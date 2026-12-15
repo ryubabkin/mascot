@@ -263,6 +263,10 @@ import ServiceManagement
     // whether the user spoke or came back since, and the look again it chose itself.
     // lookFloor: looks older than it answer for what is gone (another character); lookApplied: the newest look applied.
     var lookFloor = 0, lookApplied = 0
+    var sceneDay: (day: String, seconds: [String: Double]) = {
+        let kept = Model.underTest ? nil : UserDefaults.standard.dictionary(forKey: "scenesToday")
+        return (kept?["day"] as? String ?? "", kept?["seconds"] as? [String: Double] ?? [:])
+    }()
     var aroundSeen: AroundMarks?, aroundId = 0, soundTold: [String] = [], lookHeardSound = false, soundSteadyFrom: Date?, wokeAt: Date?, lastWatch: Date?
     var lookSkips: Set<String> = []      // kinds of change its last look chose not to be woken by, until its next look
     var aroundPending: [AroundChange] = [], aroundCall: Bool?, aroundQuiet: Bool?, aroundFocus: String?, companionFacts: [String] = [], companionHeld: [Notice] = [], stickerDueUnstarted: [String] = [], wishNew: String?, spokeSinceLook = false, cameBackAt: Date?, nextLook: Date?, aroundPossible: Bool?, slept = false, callBegan: Date?, touches: [String] = []

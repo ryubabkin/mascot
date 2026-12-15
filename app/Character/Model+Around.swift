@@ -336,6 +336,7 @@ import Foundation
             wokeAt = nil
             if slept { slept = false; changes.append(.init("woke", "the Mac woke from sleep")) }
         }
+        countScene(since: lastWatch, now: now)
         lastWatch = now
         // Sound: started once its output has run soundSteady seconds without a pause; stopped once it has been quiet
         // soundQuietAfter (hearSound); another app taking over is a change too. In a call sound is not told.
@@ -546,6 +547,7 @@ import Foundation
         if let off = tookOff, Calendar.current.isDate(off.at, inSameDayAs: now) {
             s.append(("took off today", off.things.joined(separator: ", ") + " at \(Self.hourMinute.string(from: off.at))" + (off.afterShake ? ", at a look after the user shook you" : "")))
         }
+        if let today = scenesTodayText(now: now) { s.append(("time in each scene today", today)) }      // last: the state is cut at 4,000 characters
         return s
     }
     // New scenes it began drawing by itself, today.
@@ -562,6 +564,24 @@ import Foundation
         return "\(book.made) of \(Sketchbook.most) made\(book.full ? " (full)" : ""); drew \(today) new by itself today; a new one is drawn in the background, unseen until it plays, and kept whatever the user does meanwhile"
             + (plays.isEmpty ? "" : "; times each made scene has played: \(plays)")
             + (cost > 0 ? "; the last one drawn cost \(cost) tokens" : "") + (sceneRefused.map { "; your last new scene was not begun: \($0)" } ?? "") + (letGoRefused.map { "; \($0)" } ?? "")
+    }
+    // How long each of its scenes has played today, counted at each sense while one plays (a gap where the Mac slept
+    // counts nothing); kept across restarts. A fact for its looks: without it, "tire of it after a while" had nothing to
+    // tire of, and one scene filled most evenings.
+    func countScene(since last: Date?, now: Date) {
+        let day = BoardMemory.dayKey(now)
+        if sceneDay.day != day { sceneDay = (day, [:]) }
+        guard let name = pastime?.name, let last, now > last, now.timeIntervalSince(last) <= Self.sleptAfter else { return }
+        let before = Int((sceneDay.seconds[name] ?? 0) / 60)
+        sceneDay.seconds[name, default: 0] += now.timeIntervalSince(last)
+        if Int(sceneDay.seconds[name]! / 60) != before, !Model.underTest {
+            UserDefaults.standard.set(["day": day, "seconds": sceneDay.seconds], forKey: "scenesToday")
+        }
+    }
+    func scenesTodayText(now: Date) -> String? {
+        guard sceneDay.day == BoardMemory.dayKey(now) else { return nil }
+        let played = sceneDay.seconds.filter { $0.value >= 60 }.sorted { $0.value > $1.value }
+        return played.isEmpty ? nil : played.map { "\($0.key) \(Self.minutes($0.value))" }.joined(separator: ", ")
     }
     func aroundText(now: Date) -> String { aroundState(now: now).map { "\($0.key): \($0.value)" }.joined(separator: "; ") }
 }

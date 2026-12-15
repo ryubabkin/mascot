@@ -12,6 +12,7 @@ tagged `v<version>`.
 - A scene chosen while sound played (dancing to music) no longer goes on after the sound stops: the stop now always brings a fresh look, even when that look chose to skip other sound changes.
 - It no longer knits most of the time: the look's instructions gave "knitting" as their example of what to choose, and the model copied it. The example now names no scene.
 - The principles explain what "the assistant can't change itself" means.
+- Each look now knows how long each scene has played today, so "tire of it after a while" has something to go on.
 
 ## 1.6.0 — 2026-12-15
 

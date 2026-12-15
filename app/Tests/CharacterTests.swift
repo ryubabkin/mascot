@@ -558,6 +558,19 @@ import EventKit
                         check("around: a look made in a sound's first seconds, before its start was told, is woken by its stop too",
                               early && startWaited && eTold.count == 3 && (eTold.last?["change"] as? String ?? "").contains("sound output stopped"))
                     }
+                    // How long each scene has played today: counted while it plays, not over a sleep, new each day.
+                    do {
+                        let g = Model(); g.testDeliver = { _ in }; g.testSend = { _ in }
+                        g.sense = { [] }; g.readMac = { state }; g.sinceInput = { 125 }
+                        var gAt = at; @MainActor func gTick(_ seconds: Double) { gAt = gAt.addingTimeInterval(seconds); g.notice(now: gAt) }
+                        gTick(3); g.pastime = ("knitting", gAt, gAt.addingTimeInterval(7200))
+                        for _ in 0..<8 { gTick(30) }                                   // 4 min of knitting
+                        g.pastime = ("stargazing", gAt, gAt.addingTimeInterval(7200)); for _ in 0..<2 { gTick(30) }; gTick(600)   // 1 min, then a sleep
+                        let shown = g.aroundText(now: gAt)
+                        let nextDay = gAt.addingTimeInterval(86400); g.pastime = nil; g.notice(now: nextDay)
+                        check("around: its state says how long each scene has played today, most first, not counting a sleep, and starts again each day",
+                              shown.contains("time in each scene today: knitting 4 min, stargazing 1 min") && !g.aroundText(now: nextDay).contains("time in each scene today"))
+                    }
                     let zoom = A(bundle: "us.zoom.xos", playing: true, recording: true)
                     sounding = [zoom]; tick()
                     check("around: a call is a change of its own; its sound is not told as sound", told.count == 6 && kinds(5) == ["call"] && change(5).hasSuffix("a call began") && r.status(now: at)["sound"] == nil)
