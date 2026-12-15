@@ -16,7 +16,7 @@ Details: [features](docs/features.md), [what it does on its own](docs/on-its-own
 
 ## Is it for you?
 
-- It runs on macOS 26 only.
+- It tested on macOS 26 only.
 - It speaks and hears English and Ukrainian only.
 - It needs [Claude Code](https://claude.com/claude-code) installed and signed in with a Claude subscription. Its conversations count towards your plan, like any Claude Code session.
 - It needs [Node](https://nodejs.org) 20 or newer, with npm.
