@@ -1,0 +1,38 @@
+# One request per line. Edit these to match how you really talk, before recording.
+Hey Claude, what time is it?
+Hey Claude, what is the weather like tomorrow?
+Hey Claude, search my Obsidian vault for the meeting notes.
+Hey Claude, take a note that the voice test works.
+Hey Claude, open the GitHub repository in the browser.
+Hey Claude, which files did I change today?
+Hey Claude, start the Ollama server.
+Hey Claude, switch to the local Gemma model.
+Hey Claude, find the PDF I downloaded last week.
+Hey Claude, remind me to call the bank at five.
+Hey Claude, run the tests and tell me what failed.
+Hey Claude, summarize the latest commit.
+# The next ones must NOT wake the assistant.
+I asked Claude about it yesterday and it helped.
+The cloud storage bill is due on Friday.
+Hey, could you close the window, please?
+We should talk about the project after lunch.
+# Ukrainian.
+Привіт, Клод, котра зараз година?
+Привіт, Клод, яка завтра буде погода?
+Привіт, Клод, нагадай мені купити молоко о п'ятій.
+Привіт, Клод, що в мене сьогодні в календарі?
+Переклади це на англійську, будь ласка.
+Нотатка: полити квіти ввечері.
+Ми поговоримо про це після обіду.
+# Ukrainian with English names.
+Привіт, Клод, відкрий Obsidian.
+Привіт, Клод, відкрий мій репозиторій на GitHub.
+Запусти сервер Ollama, будь ласка.
+Перемкнися на локальну модель Gemma.
+# Short ones, where the language is hardest to tell.
+Thank you.
+Дякую.
+What's this?
+Що це?
+Play hide and seek.
+Давай гратися в хованки.

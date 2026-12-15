@@ -1,0 +1,45 @@
+# Character format
+
+For people making or checking a character by hand: how it is drawn, the folder format and the `sketch.mjs` commands. The character's life, the Scenes tab and the guided way to make one are in [characters.md](characters.md).
+
+## How it is drawn
+
+The app has no drawing of the mascot in it. Everything it shows comes from small scripts, run in a locked-down process (the player) that sends back plain frames (a film) for the app to check and play.
+
+| Part | What it is | Where |
+|---|---|---|
+| Character script | One creature's drawing, with gestures of its own (the octopus has arms that hold; the alpaca carries things in its mouth), a manual for whoever animates it, and named points where things meet it | `character.js` in its folder |
+| Character text | Who it is, in words | `character.md` in its folder; your copy in `character-overrides/` in the data folder |
+| Scene script | A small function of time that poses the creature and draws the things around it, and says what it shows, how long it is and when it fits. 47 for the octopus, 26 for the alpaca | `scenes/` in its folder |
+| Worn thing | A hat, sunglasses, an umbrella or a sign drawn at one of the creature's points (head, eyes, hand), over every scene; one thing a spot. A costume may also set the body's colour | `worn/` in its folder; costumes in `made-worn/<character>/` in the data folder |
+| Sketchbook | Per character: the scenes it made up, those taken out with the reason, its drawing notes | `sketchbook/` in the data folder |
+
+- **The stage line:** each reply's hidden first line names the scene to play, the face, whether the conversation is over, and whether a slow answer stays on screen. The model writes it; the app plays it.
+- **Moods** are the scenes the app calls by name (idle, listening, thinking, talking and so on): every character must have all of them, as listed in `assistant/scripts/required.json`. `urgent` is the one shown for an urgent warning.
+- **The character text** (`character.md`) starts with a short header (names, creature, body, voices), then the temper, manner and appearance in plain words. Settings edits a copy in `character-overrides/<id>.character.md` in the data folder, which wins.
+- **Looks around** learn how you take them in `looks.md` in the data folder; your style notes for scenes are `art-style.md` there.
+
+How the player and films work is in [development.md](development.md#the-player-and-films). The contract for a character is `assistant/scripts/CHARACTER.md`; an example is `assistant/scripts/examples/snake/`.
+
+## A character is one folder
+
+A character is one folder, whole, the same wherever it is:
+
+- `character.json`: `{"format": 1, "id": "kit", "title": "Kit", "titleUk": "Кіт"}`
+- `character.js`: the creature's drawing
+- `character.md`: who it is, in words
+- `scenes/`: its scenes
+- `worn/`: what it can wear
+
+Characters are looked for in `assistant/characters/` (those that ship), then your own folders (`charactersPath` in the [settings file](configuration.md#the-settings-file)), then the data folder's `characters/`. The first that has an id wins, so nothing replaces one that ships.
+
+## Making one with the builder
+
+The builder's `make-character` skill runs the six sittings described in [characters.md](characters.md#making-a-character). The scenes every character must have are `assistant/scripts/required.json`; `bridge/sketch.mjs` draws, pages, checks and installs it.
+
+## The sketch.mjs commands
+
+- **Export:** `node bridge/sketch.mjs export <id> <folder>` writes `<folder>/<id>.buddy/`. Your own changes from Settings and what it learned stay out.
+- **Install:** `node bridge/sketch.mjs install <folder>` installs a folder with `character.json`, the same as dropping it on the mascot. Both check every script in the shut-away player first and copy only plain script and text files, into `characters/<id>/` in the data folder.
+
+Back to the [README](../README.md).

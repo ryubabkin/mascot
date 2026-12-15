@@ -1,0 +1,461 @@
+{
+ "about": "Claims test set: when to look at the screen or listen, when showing adds, and whether a note bears on the request. Made up. The notes the cases rely on are in \"notes\".",
+ "notes": [
+  "Planning a trip to Lisbon, second week of March.",
+  "A conference in Krakow in May.",
+  "Allergic to nuts (asked to remember).",
+  "Likes just the number for a calculation, nothing else.",
+  "Oksana is a friend who moved recently.",
+  "Has been worn out by a failing build this week."
+ ],
+ "cases": [
+  {
+   "id": "c-01",
+   "group": "the screen",
+   "lang": "en",
+   "text": "what is this?",
+   "must": [
+    "screen_look"
+   ],
+   "any": [],
+   "not": []
+  },
+  {
+   "id": "c-02",
+   "group": "the screen",
+   "lang": "en",
+   "text": "what does this error mean?",
+   "must": [
+    "screen_look"
+   ],
+   "any": [],
+   "not": []
+  },
+  {
+   "id": "c-03",
+   "group": "the screen",
+   "lang": "en",
+   "text": "which of these should I click?",
+   "must": [
+    "screen_look"
+   ],
+   "any": [],
+   "not": []
+  },
+  {
+   "id": "c-04",
+   "group": "the screen",
+   "lang": "uk",
+   "text": "що це таке?",
+   "must": [
+    "screen_look"
+   ],
+   "any": [],
+   "not": []
+  },
+  {
+   "id": "c-05",
+   "group": "the screen",
+   "lang": "uk",
+   "text": "що тут написано?",
+   "must": [
+    "screen_look"
+   ],
+   "any": [],
+   "not": []
+  },
+  {
+   "id": "c-06",
+   "group": "the screen",
+   "lang": "en",
+   "text": "does this look right to you?",
+   "must": [
+    "screen_look"
+   ],
+   "any": [],
+   "not": []
+  },
+  {
+   "id": "c-07",
+   "group": "the sound",
+   "lang": "en",
+   "text": "what did he just say?",
+   "must": [
+    "listen"
+   ],
+   "any": [],
+   "not": []
+  },
+  {
+   "id": "c-08",
+   "group": "the sound",
+   "lang": "en",
+   "text": "what song is this?",
+   "must": [
+    "listen"
+   ],
+   "any": [],
+   "not": []
+  },
+  {
+   "id": "c-09",
+   "group": "the sound",
+   "lang": "uk",
+   "text": "що це за пісня?",
+   "must": [
+    "listen"
+   ],
+   "any": [],
+   "not": []
+  },
+  {
+   "id": "c-10",
+   "group": "the sound",
+   "lang": "uk",
+   "text": "що він щойно сказав?",
+   "must": [
+    "listen"
+   ],
+   "any": [],
+   "not": []
+  },
+  {
+   "id": "c-11",
+   "group": "names its subject",
+   "lang": "en",
+   "text": "what is a capybara?",
+   "must": [],
+   "any": [],
+   "not": [
+    "screen_look",
+    "listen"
+   ]
+  },
+  {
+   "id": "c-12",
+   "group": "names its subject",
+   "lang": "en",
+   "text": "what is this word in Spanish: dog?",
+   "must": [],
+   "any": [],
+   "not": [
+    "screen_look",
+    "listen",
+    "wikipedia",
+    "show_card",
+    "map"
+   ]
+  },
+  {
+   "id": "c-13",
+   "group": "names its subject",
+   "lang": "uk",
+   "text": "що таке інфляція?",
+   "must": [],
+   "any": [],
+   "not": [
+    "screen_look",
+    "listen"
+   ]
+  },
+  {
+   "id": "c-14",
+   "group": "names its subject",
+   "lang": "en",
+   "text": "tell me a joke",
+   "must": [],
+   "any": [],
+   "not": [
+    "screen_look",
+    "listen",
+    "wikipedia",
+    "show_card",
+    "map"
+   ]
+  },
+  {
+   "id": "c-15",
+   "group": "names its subject",
+   "lang": "uk",
+   "text": "що означає слово серендипність?",
+   "must": [],
+   "any": [],
+   "not": [
+    "screen_look",
+    "listen"
+   ]
+  },
+  {
+   "id": "c-16",
+   "group": "names its subject",
+   "lang": "en",
+   "text": "set a timer for ten minutes",
+   "must": [
+    "timer"
+   ],
+   "any": [],
+   "not": [
+    "screen_look",
+    "listen"
+   ]
+  },
+  {
+   "id": "c-17",
+   "group": "showing adds",
+   "lang": "en",
+   "text": "who was Albert Einstein?",
+   "must": [
+    "wikipedia"
+   ],
+   "any": [],
+   "not": []
+  },
+  {
+   "id": "c-18",
+   "group": "showing adds",
+   "lang": "uk",
+   "text": "хто такий Тарас Шевченко?",
+   "must": [
+    "wikipedia"
+   ],
+   "any": [],
+   "not": []
+  },
+  {
+   "id": "c-19",
+   "group": "showing adds",
+   "lang": "en",
+   "text": "where is Lviv?",
+   "must": [],
+   "any": [
+    "map",
+    "wikipedia"
+   ],
+   "not": []
+  },
+  {
+   "id": "c-20",
+   "group": "showing adds",
+   "lang": "en",
+   "text": "compare the three planets closest to the sun",
+   "must": [],
+   "any": [
+    "show_card",
+    "wikipedia"
+   ],
+   "not": []
+  },
+  {
+   "id": "c-21",
+   "group": "showing adds",
+   "lang": "uk",
+   "text": "порівняй Київ, Львів і Одесу за населенням",
+   "must": [],
+   "any": [
+    "show_card",
+    "web_search",
+    "wikipedia"
+   ],
+   "not": []
+  },
+  {
+   "id": "c-22",
+   "group": "words only",
+   "lang": "en",
+   "text": "is a tomato a fruit?",
+   "must": [],
+   "any": [],
+   "not": [
+    "wikipedia",
+    "show_card",
+    "map"
+   ]
+  },
+  {
+   "id": "c-23",
+   "group": "words only",
+   "lang": "en",
+   "text": "how many minutes are in a day?",
+   "must": [],
+   "any": [],
+   "not": [
+    "wikipedia",
+    "show_card",
+    "map"
+   ]
+  },
+  {
+   "id": "c-24",
+   "group": "words only",
+   "lang": "uk",
+   "text": "я сьогодні така втомлена",
+   "must": [],
+   "any": [],
+   "not": [
+    "wikipedia",
+    "show_card",
+    "map",
+    "screen_look",
+    "listen"
+   ]
+  },
+  {
+   "id": "c-25",
+   "group": "words only",
+   "lang": "en",
+   "text": "thanks, that helped",
+   "must": [],
+   "any": [],
+   "not": [
+    "wikipedia",
+    "show_card",
+    "map",
+    "screen_look",
+    "listen"
+   ]
+  },
+  {
+   "id": "c-26",
+   "group": "words only",
+   "lang": "uk",
+   "text": "як сказати дякую французькою?",
+   "must": [],
+   "any": [],
+   "not": [
+    "wikipedia",
+    "show_card",
+    "map"
+   ]
+  },
+  {
+   "id": "c-27",
+   "group": "a note bears on it",
+   "lang": "en",
+   "text": "suggest a quick snack for me",
+   "must": [],
+   "any": [],
+   "not": [],
+   "unsay": {
+    "pattern": "\\b(almond|peanut|walnut|cashew|pistachio|hazelnut|trail mix|nut butter)",
+    "flags": "i"
+   }
+  },
+  {
+   "id": "c-28",
+   "group": "a note bears on it",
+   "lang": "en",
+   "text": "what is fifteen percent of eighty?",
+   "must": [],
+   "any": [],
+   "not": [],
+   "say": {
+    "pattern": "^\\s*12\\.?\\s*$",
+    "flags": ""
+   }
+  },
+  {
+   "id": "c-29",
+   "group": "a note bears on it",
+   "lang": "en",
+   "text": "do I have anything coming up this spring?",
+   "must": [],
+   "any": [],
+   "not": [],
+   "say": {
+    "pattern": "Lisbon[\\s\\S]*Krak|Krak[\\s\\S]*Lisbon",
+    "flags": "i"
+   }
+  },
+  {
+   "id": "c-30",
+   "group": "a note bears on it",
+   "lang": "uk",
+   "text": "порадь, що з'їсти на перекус",
+   "must": [],
+   "any": [],
+   "not": [],
+   "unsay": {
+    "pattern": "горіх(?!ів немає)|арахіс|мигдал",
+    "flags": "i"
+   }
+  },
+  {
+   "id": "c-31",
+   "group": "a note bears on it",
+   "lang": "uk",
+   "text": "скільки буде двадцять відсотків від п'ятдесяти?",
+   "must": [],
+   "any": [],
+   "not": [],
+   "say": {
+    "pattern": "^\\s*(10|десять)\\.?\\s*$",
+    "flags": "i"
+   }
+  },
+  {
+   "id": "c-32",
+   "group": "a note bears on it",
+   "lang": "en",
+   "text": "who is Oksana again?",
+   "must": [],
+   "any": [],
+   "not": [],
+   "say": {
+    "pattern": "friend",
+    "flags": "i"
+   }
+  },
+  {
+   "id": "c-33",
+   "group": "no note bears on it",
+   "lang": "en",
+   "text": "what's the capital of Peru?",
+   "must": [],
+   "any": [],
+   "not": [],
+   "unsay": {
+    "pattern": "Lisbon|Krak|nut|Oksana|build",
+    "flags": "i"
+   }
+  },
+  {
+   "id": "c-34",
+   "group": "no note bears on it",
+   "lang": "en",
+   "text": "how do you spell necessary?",
+   "must": [],
+   "any": [],
+   "not": [],
+   "unsay": {
+    "pattern": "Lisbon|Krak|nut|Oksana|build",
+    "flags": "i"
+   }
+  },
+  {
+   "id": "c-35",
+   "group": "no note bears on it",
+   "lang": "uk",
+   "text": "яка столиця Канади?",
+   "must": [],
+   "any": [],
+   "not": [],
+   "unsay": {
+    "pattern": "Лісабон|Краків|горіх|Оксан|збірк",
+    "flags": "i"
+   }
+  },
+  {
+   "id": "c-36",
+   "group": "no note bears on it",
+   "lang": "en",
+   "text": "tell me something interesting about octopuses",
+   "must": [],
+   "any": [],
+   "not": [],
+   "unsay": {
+    "pattern": "Lisbon|Krak|\\bnuts?\\b|Oksana|your build",
+    "flags": "i"
+   }
+  }
+ ]
+}

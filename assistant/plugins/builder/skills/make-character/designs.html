@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<!-- A page of proposed designs for a new character, for the user to choose from (the make-character skill,
+     step 1). Copy it into the working folder as designs.html and replace the designs list: each design is a
+     list of blocks [x, y, w, h, colour] on the character grid (x 0 to 16, the ground at y 9, a unit 9 pixels),
+     drawn standing, as it will look on the desktop. Each card shows it large, then at its real size on a light
+     and on a dark desktop. No script runs from elsewhere; the page needs nothing but itself. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Character designs</title>
+<style>
+  body { font: 14px -apple-system, sans-serif; margin: 24px; background: #f6f5f2; color: #222; }
+  h1 { font-size: 20px; margin: 0 0 6px; }
+  .intro { color: #555; max-width: 760px; margin: 0 0 18px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 16px; }
+  .card { background: #fff; border-radius: 12px; padding: 14px; }
+  .card.ref { outline: 2px dashed #e07a5f; }
+  .stage { display: flex; gap: 10px; align-items: flex-end; }
+  .stage span { border-radius: 8px; padding: 4px; line-height: 0; }
+  .light { background: #eeece6; }
+  .dark { background: #2b2b30; }
+  h2 { font-size: 15px; margin: 10px 0 2px; }
+  p { margin: 0; color: #555; }
+</style>
+</head>
+<body>
+<h1>Character designs</h1>
+<p class="intro">Proposals for the new character. Each is shown large, then at its real size on a light and a dark desktop. Say which you like (or which parts of several), and what to change.</p>
+<div class="grid" id="grid"></div>
+<script>
+// The view round the character: wide enough for what it holds, tall enough for its ears or hat.
+const VIEW = { x: -4, y: -10, w: 24, h: 19.5 }, U = 9;
+
+// Helpers for drawing: write a function per design idea that returns blocks, and vary it by options,
+// so that later rounds ("rounder ears", "a softer face") are a change of options, not a redrawing.
+const blob = (o = 0, { body = "#7bb8e8", belly = "#d7ecfa", eye = "#1f1714", ears = true } = {}) => [
+  ...(ears ? [[o + 3, -2, 2, 2, body], [o + 11, -2, 2, 2, body]] : []),
+  [o + 3, 0, 10, 1, body], [o + 2, 1, 12, 7, body], [o + 3, 8, 10, 1, body],
+  [o + 5, 4, 6, 3.4, belly], [o + 5, 2, 1, 1.4, eye], [o + 10, 2, 1, 1.4, eye],
+];
+
+const designs = [
+  // { ref: true } marks the card to compare against (the one chosen in the round before).
+  { name: "1. Example: a round blob", about: "Replace these with the user's designs: a name and one line on what makes each itself.", blocks: blob(0) },
+  { name: "2. Example: no ears, warmer", about: "A variation by options.", blocks: blob(0, { body: "#e8a87c", belly: "#f6dcc6", ears: false }) },
+];
+
+const svg = (blocks, scale) => `<svg viewBox="${VIEW.x} ${VIEW.y} ${VIEW.w} ${VIEW.h}" width="${VIEW.w * U * scale}" height="${VIEW.h * U * scale}" shape-rendering="crispEdges">
+  <rect x="${VIEW.x}" y="9" width="${VIEW.w}" height="0.1" fill="#c9c3b8"/>
+  ${blocks.map(([x, y, w, h, c]) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}"/>`).join("")}</svg>`;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const grid = document.getElementById("grid");
+for (const d of designs) {
+  const card = document.createElement("div"); card.className = "card" + (d.ref ? " ref" : "");
+  card.innerHTML = `<div class="stage"><span class="light">${svg(d.blocks, 1.0)}</span><span class="light">${svg(d.blocks, 0.4)}</span><span class="dark">${svg(d.blocks, 0.4)}</span></div>
+    <h2>${esc(d.name)}</h2><p>${esc(d.about)}</p>`;
+  grid.appendChild(card);
+}
+</script>
+</body>
+</html>

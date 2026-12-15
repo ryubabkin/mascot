@@ -1,0 +1,13 @@
+{
+  "name": "buddy-tts",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "kokoro-js": "1.2.1"
+  },
+  "scripts": {
+    "test": "cd .. && sh check.sh"
+  },
+  "version": "1.6.0",
+  "license": "MIT"
+}

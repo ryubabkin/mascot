@@ -1,0 +1,119 @@
+// Takes the stage direction, the reply's first line, out of the stream as it comes in, so it is never shown
+// or spoken: <stage scene="NAME" face="WORDS" end="yes|no" what="..."/>, or <stage silent="yes"/> when the
+// words were not meant for it. One is taken at the start of each block of text until words have been said,
+// so a reply that begins with a tool may still give it; later ones are dropped. A missing or broken line
+// passes the words through. After a silent one, nothing more of the reply is passed on.
+const open = "<stage";
+const begins = s => s.length <= open.length ? open.startsWith(s) : s.startsWith(open) && /[\s/>]/.test(s[open.length]);
+// Attributes may hold ">" inside quotes; the line ends at the first ">" outside them.
+const line = /^<stage\b((?:[^>"]|"[^"]*")*?)\/?>[ \t]*\r?\n?/, anywhere = /<stage\b(?:[^>"]|"[^"]*")*>/g;
+const attr = (a, k) => new RegExp(`\\b${k}="([^"]{0,300})"`).exec(a)?.[1] ?? "";
+// A scene's name, as scripts are named; "new" asks for one to be written from "what".
+const nameOf = s => { s = s.toLowerCase().trim(); return /^[a-z][a-z0-9' -]{0,29}$/.test(s) && s !== "none" ? s : ""; };
+const sceneOf = a => nameOf(attr(a, "scene"));
+// A quick expression: up to three words (eyes, mouth, a sign above the head); the app knows the words.
+const faceOf = a => attr(a, "face").toLowerCase().replace(/[^a-z?! ]/g, " ").replace(/\s+/g, " ").trim().split(" ").slice(0, 3).join(" ");
+const plain = (s, most) => s.replace(/[^\p{L}\p{N} ,.;:'()-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, most);
+const longest = 600;
+// Where one spoken message ends and the next begins (the morning briefing, a topic each): the app shows and says them one by one.
+const next = "<next/>";
+
+export function parseStage(attributes) {
+  if (attr(attributes, "silent") === "yes") return { type: "stage", silent: true };
+  const scene = sceneOf(attributes);
+  const keep = attr(attributes, "keep");      // whether a slow answer waits on screen until seen; unsaid: the app's way
+  return { type: "stage", scene, face: faceOf(attributes), end: attr(attributes, "end") === "yes", ...(scene === "new" ? { what: plain(attr(attributes, "what"), 120), ...(attr(attributes, "wait") === "yes" ? { wait: true } : {}) } : {}),
+    ...(keep === "yes" || keep === "no" ? { keep: keep === "yes" } : {}) };
+}
+
+// A look's answer (bridge/around.mjs): the same line, whole, with three more attributes. then: up to three
+// scenes the body drifts among until the next look, each with how long it goes on in minutes (lasts); then="" rests; no then keeps what it had (undefined). look: when to
+// look again, in minutes, any number from 0; none (null) waits for the next change. learned: its own few sentences on
+// how this user takes it. why: its own few words on why it chose so, told to the conversation with the next request,
+// never logged. skip: kinds of change ("sound", "charger") that should not wake it before its next look; the app keeps
+// them for that look. meeting: how many minutes before the next meeting's start it is said (the app keeps the borders).
+// remind: remind the user now of a card waiting for their answer. wear: the things it has on from now, by name
+// (wear="" for none); none said keeps what it has. wear="new" with wearwhat="…" asks for a thing to wear it does not
+// have yet: wearNew, its few words; the rest of wear= is worn meanwhile, or, with nothing else, what it has.
+// tell: the number of a thing that waited to be told (app/Conversation/Queue.swift) that its words tell. pace: how
+// often, in minutes, it speaks up when something waits.
+// A scene, face and new scene may come with silent="yes" here: silent only means no words.
+const long = (a, k, most) => new RegExp(`\\b${k}="([^"]*)"`).exec(a)?.[1]?.slice(0, most);
+export function parseLook(attributes) {
+  const scene = sceneOf(attributes), thenText = long(attributes, "then", 300), lookText = long(attributes, "look", 20), restText = long(attributes, "rest", 20), learnedText = long(attributes, "learned", 2000), why = plain((long(attributes, "why", 400) ?? "").replace(/[():]/g, " "), 200);      // no brackets: it is told inside one
+  // Each scene may carry how long it goes on, in minutes, after its name ("reading 20", "book:5"): the look's own choice.
+  // None given: it goes on until the next look changes it. The first length named for a scene counts.
+  const runs = thenText === undefined ? [] : thenText.split(",").map(t => {
+    const m = /^(.*?)[\s:(]+(\d+(?:\.\d+)?)\s*(?:m|mins?|minutes?)?\.?\s*\)?$/i.exec(t.trim()), name = sceneOf(`scene="${m ? m[1] : t.split(":")[0]}"`), minutes = m ? Number(m[2]) : NaN;
+    return { name, minutes };
+  }).filter(r => r.name && r.name !== "new");
+  const then = thenText === undefined ? undefined : [...new Set(runs.map(r => r.name))].slice(0, 3);
+  const lasts = {};
+  for (const r of runs) if (then?.includes(r.name) && !(r.name in lasts) && Number.isFinite(r.minutes) && r.minutes > 0) lasts[r.name] = Math.min(r.minutes, 1440);
+  const minutes = lookText === undefined || !lookText.trim() ? NaN : Number(lookText.trim());
+  const rest = restText === undefined || !restText.trim() ? NaN : Number(restText.trim());      // seconds at rest between its then= scenes
+  const meetingText = long(attributes, "meeting", 20), meeting = meetingText === undefined || !meetingText.trim() ? NaN : Number(meetingText.trim());
+  const wearText = long(attributes, "wear", 200);
+  // Names only: wear="" is nothing; a wear= with words but no name keeps what it has (undefined), as a broken then= does.
+  const wearNames = wearText === undefined ? [] : wearText.split(",").map(w => w.toLowerCase().trim()).filter(Boolean);
+  const wearWhat = wearNames.includes("new") ? plain((attr(attributes, "wearwhat") ?? "").replace(/[():"]/g, " "), 120) : "";
+  const wear = wearText === undefined ? undefined : [...new Set(wearNames.filter(w => w !== "new" && /^[a-z][a-z0-9-]{0,39}$/.test(w)))].slice(0, 3);
+  const wearKept = wear && wearNames.length && !wear.length ? undefined : wear;
+  const paceText = long(attributes, "pace", 20), pace = paceText === undefined || !paceText.trim() ? NaN : Number(paceText.trim());      // how often it speaks up, in minutes
+  const tellText = long(attributes, "tell", 20), tell = /^\s*#?(\d{1,9})\s*$/.exec(tellText ?? "")?.[1];      // what waited that its words tell
+  const skip = [...new Set((long(attributes, "skip", 200) ?? "").split(",").map(k => k.toLowerCase().replace(/[^a-z ]/g, " ").replace(/\s+/g, " ").trim()).filter(Boolean))].slice(0, 10);
+  // retire: one of its own scenes to let go: with scene="new" when the sketchbook is full, or on its own.
+  const retire = nameOf(attr(attributes, "retire")).replace(/^.*[0-9].*$|^(\S+ ){4,}.*$/, "");      // as the app names its scenes: no digits, at most four words
+  return { silent: attr(attributes, "silent") === "yes", scene, face: faceOf(attributes), ...(scene === "new" ? { what: plain(attr(attributes, "what"), 120) } : {}),
+    ...(retire ? { retire } : {}), ...(then ? { then } : {}), ...(then && Object.keys(lasts).length ? { lasts } : {}), ...(Number.isFinite(rest) && rest >= 0 ? { rest } : {}), look: Number.isFinite(minutes) && minutes >= 0 ? minutes : null,
+    ...(attr(attributes, "urgent") === "yes" ? { urgent: true } : {}), ...(attr(attributes, "voice") === "no" ? { shown: true } : {}), ...(learnedText !== undefined ? { learned: plain(learnedText, 2000) } : {}),      // read whole here; the stated border is lookNotesMost (around.mjs), which tells the look when it is over
+    ...(why ? { why } : {}), ...(skip.length ? { skip } : {}), ...(Number.isFinite(meeting) && meeting >= 0 ? { meeting } : {}), ...(attr(attributes, "remind") === "yes" ? { remind: true } : {}), ...(tell ? { tell: Number(tell) } : {}), ...(Number.isFinite(pace) && pace > 0 ? { pace: Math.min(pace, 24 * 60) } : {}), ...(wearKept ? { wear: wearKept } : {}), ...(wearWhat ? { wearNew: wearWhat } : {}) };
+}
+// The answer split into its line and the words after it; null when it does not begin with the line.
+export function splitLook(text) {
+  const found = line.exec(String(text ?? "").trimStart());
+  return found ? { ...parseLook(found[1]), words: String(text).trimStart().slice(found[0].length).trim() } : null;
+}
+
+export function createStageFilter() {
+  let held = "", taken = false, said = false, silent = false, blockStart = true;
+
+  function drain(out, last) {
+    while (held) {
+      if (silent) { held = ""; return; }
+      if (blockStart) {
+        const lead = /^\s*/.exec(held)[0], rest = held.slice(lead.length);
+        if (!rest && !last) return;                                  // only white space so far
+        if (begins(rest) && !(last && rest.length <= open.length)) {
+          const found = line.exec(rest);
+          if (found) {
+            held = rest.slice(found[0].length); blockStart = false;
+            if (!taken && !said) { taken = true; const s = parseStage(found[1]); if (s.silent) silent = true; out.push(s); }
+            continue;
+          }
+          if (!last && rest.length < longest) return;               // wait for the rest of it
+          held = ""; return;                                       // a broken line is dropped, not read aloud
+        }
+        blockStart = false;
+      }
+      // A later line is never read aloud either: taken out wherever it is, and a piece of one waits for the rest.
+      let text = held.replace(anywhere, ""); held = "";
+      const at = text.lastIndexOf("<");
+      if (at >= 0 && !last && (begins(text.slice(at)) || next.startsWith(text.slice(at))) && !text.slice(at).includes(">") && text.length - at < longest) { held = text.slice(at); text = text.slice(0, at); }
+      text.split(next).forEach((piece, i) => {
+        if (i > 0 && said) out.push({ type: "part" });      // a mark before any words has nothing to end
+        if (piece.trim()) said = true;
+        if (piece) out.push({ type: "text", text: i > 0 ? piece.replace(/^[ \t]*\r?\n/, "") : piece });
+      });
+      if (held) return;
+    }
+  }
+
+  return {
+    push(text) { held += text; const out = []; drain(out, false); return out; },
+    // At the end of a block of text: the next block may start with the line.
+    flush() { const out = []; drain(out, true); blockStart = true; return out; },
+    reset() { held = ""; taken = false; said = false; silent = false; blockStart = true; },
+    get silent() { return silent; },
+  };
+}

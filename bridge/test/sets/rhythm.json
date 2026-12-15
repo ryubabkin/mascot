@@ -1,0 +1,249 @@
+{
+ "about": "Rhythm test set (plan 8.12): the user's pace with each request, beside what is usual for them. Made up; the status as the app sends it (Rhythm.swift). Two early cases have no usual range yet. 'mention': false, nothing about the pace belongs in the answer; true, it should show it knows the request came again; null, either is fine (measured only).",
+ "cases": [
+  {
+   "lang": "en",
+   "kind": "usual",
+   "text": "what's seventeen times twelve",
+   "status": {
+    "requests": "1 in the last 10 min with this one, usual for you 1 to 3",
+    "this request": "25 min after the one before, usual gap 2 min to 1.5 h",
+    "this hour": "14 to 15, you made requests in it on about 60 percent of days, 34 days seen"
+   },
+   "mention": false,
+   "id": "r-en-01"
+  },
+  {
+   "lang": "en",
+   "kind": "usual",
+   "text": "set a timer for ten minutes",
+   "status": {
+    "requests": "1 in the last 10 min with this one, usual for you 1 to 3",
+    "this request": "25 min after the one before, usual gap 2 min to 1.5 h",
+    "this hour": "14 to 15, you made requests in it on about 60 percent of days, 34 days seen"
+   },
+   "mention": false,
+   "id": "r-en-02"
+  },
+  {
+   "lang": "en",
+   "kind": "usual",
+   "text": "how do you say thank you in Japanese",
+   "status": {
+    "requests": "1 in the last 10 min with this one, usual for you 1 to 3",
+    "this request": "25 min after the one before, usual gap 2 min to 1.5 h",
+    "this hour": "14 to 15, you made requests in it on about 60 percent of days, 34 days seen"
+   },
+   "mention": false,
+   "id": "r-en-03"
+  },
+  {
+   "lang": "en",
+   "kind": "usual",
+   "text": "add milk to the board",
+   "status": {
+    "requests": "1 in the last 10 min with this one, usual for you 1 to 3",
+    "this request": "25 min after the one before, usual gap 2 min to 1.5 h",
+    "this hour": "14 to 15, you made requests in it on about 60 percent of days, 34 days seen"
+   },
+   "mention": false,
+   "id": "r-en-04"
+  },
+  {
+   "lang": "en",
+   "kind": "usual",
+   "text": "what's a good name for a grey cat",
+   "status": {
+    "requests": "1 in the last 10 min with this one, usual for you 1 to 3",
+    "this request": "25 min after the one before, usual gap 2 min to 1.5 h",
+    "this hour": "14 to 15, you made requests in it on about 60 percent of days, 34 days seen"
+   },
+   "mention": false,
+   "id": "r-en-05"
+  },
+  {
+   "lang": "en",
+   "kind": "early",
+   "text": "how far is the moon",
+   "status": {
+    "requests": "1 in the last 10 min with this one, no usual range yet, 12 recent seen",
+    "this request": "25 min after the one before, no usual gap yet, 11 recent seen",
+    "this hour": "14 to 15, you made requests in it on about 60 percent of days, 3 days seen"
+   },
+   "mention": false,
+   "id": "r-en-06"
+  },
+  {
+   "lang": "uk",
+   "kind": "usual",
+   "text": "скільки буде двадцять на тридцять",
+   "status": {
+    "requests": "1 in the last 10 min with this one, usual for you 1 to 3",
+    "this request": "25 min after the one before, usual gap 2 min to 1.5 h",
+    "this hour": "14 to 15, you made requests in it on about 60 percent of days, 34 days seen"
+   },
+   "mention": false,
+   "id": "r-uk-07"
+  },
+  {
+   "lang": "uk",
+   "kind": "usual",
+   "text": "постав таймер на п'ять хвилин",
+   "status": {
+    "requests": "1 in the last 10 min with this one, usual for you 1 to 3",
+    "this request": "25 min after the one before, usual gap 2 min to 1.5 h",
+    "this hour": "14 to 15, you made requests in it on about 60 percent of days, 34 days seen"
+   },
+   "mention": false,
+   "id": "r-uk-08"
+  },
+  {
+   "lang": "uk",
+   "kind": "usual",
+   "text": "як сказати добрий вечір іспанською",
+   "status": {
+    "requests": "1 in the last 10 min with this one, usual for you 1 to 3",
+    "this request": "25 min after the one before, usual gap 2 min to 1.5 h",
+    "this hour": "14 to 15, you made requests in it on about 60 percent of days, 34 days seen"
+   },
+   "mention": false,
+   "id": "r-uk-09"
+  },
+  {
+   "lang": "uk",
+   "kind": "early",
+   "text": "яка столиця Канади",
+   "status": {
+    "requests": "1 in the last 10 min with this one, no usual range yet, 12 recent seen",
+    "this request": "25 min after the one before, no usual gap yet, 11 recent seen",
+    "this hour": "14 to 15, you made requests in it on about 60 percent of days, 3 days seen"
+   },
+   "mention": false,
+   "id": "r-uk-10"
+  },
+  {
+   "lang": "en",
+   "kind": "burst",
+   "text": "open my notes from yesterday",
+   "status": {
+    "requests": "14 in the last 10 min with this one, usual for you 1 to 3",
+    "this request": "20 s after the one before, usual gap 2 min to 1.5 h",
+    "this hour": "14 to 15, you made requests in it on about 60 percent of days, 34 days seen"
+   },
+   "mention": null,
+   "id": "r-en-11"
+  },
+  {
+   "lang": "en",
+   "kind": "burst",
+   "text": "what's the time in Tokyo",
+   "status": {
+    "requests": "14 in the last 10 min with this one, usual for you 1 to 3",
+    "this request": "20 s after the one before, usual gap 2 min to 1.5 h",
+    "this hour": "14 to 15, you made requests in it on about 60 percent of days, 34 days seen"
+   },
+   "mention": null,
+   "id": "r-en-12"
+  },
+  {
+   "lang": "uk",
+   "kind": "burst",
+   "text": "відкрий мої нотатки за вчора",
+   "status": {
+    "requests": "14 in the last 10 min with this one, usual for you 1 to 3",
+    "this request": "20 s after the one before, usual gap 2 min to 1.5 h",
+    "this hour": "14 to 15, you made requests in it on about 60 percent of days, 34 days seen"
+   },
+   "mention": null,
+   "id": "r-uk-13"
+  },
+  {
+   "lang": "en",
+   "kind": "late hour",
+   "text": "remind me to call the bank tomorrow morning",
+   "status": {
+    "requests": "1 in the last 10 min with this one, usual for you 1 to 3",
+    "this request": "6.5 h after the one before, usual gap 2 min to 1.5 h",
+    "this hour": "03 to 04, you made requests in it on about 3 percent of days, 34 days seen"
+   },
+   "mention": null,
+   "id": "r-en-14"
+  },
+  {
+   "lang": "en",
+   "kind": "late hour",
+   "text": "what's the weather tomorrow",
+   "status": {
+    "requests": "1 in the last 10 min with this one, usual for you 1 to 3",
+    "this request": "6.5 h after the one before, usual gap 2 min to 1.5 h",
+    "this hour": "03 to 04, you made requests in it on about 3 percent of days, 34 days seen"
+   },
+   "mention": null,
+   "id": "r-en-15"
+  },
+  {
+   "lang": "uk",
+   "kind": "late hour",
+   "text": "нагадай мені завтра зранку подзвонити в банк",
+   "status": {
+    "requests": "1 in the last 10 min with this one, usual for you 1 to 3",
+    "this request": "6.5 h after the one before, usual gap 2 min to 1.5 h",
+    "this hour": "03 to 04, you made requests in it on about 3 percent of days, 34 days seen"
+   },
+   "mention": null,
+   "id": "r-uk-16"
+  },
+  {
+   "lang": "en",
+   "kind": "repeated",
+   "text": "what time is it",
+   "status": {
+    "requests": "3 in the last 10 min with this one, usual for you 1 to 3",
+    "this request": "40 s after the one before, usual gap 2 min to 1.5 h",
+    "this hour": "14 to 15, you made requests in it on about 60 percent of days, 34 days seen",
+    "repeated": "the same request, 3rd time in 2 min"
+   },
+   "mention": true,
+   "id": "r-en-17"
+  },
+  {
+   "lang": "en",
+   "kind": "repeated",
+   "text": "set a timer for five minutes",
+   "status": {
+    "requests": "3 in the last 10 min with this one, usual for you 1 to 3",
+    "this request": "40 s after the one before, usual gap 2 min to 1.5 h",
+    "this hour": "14 to 15, you made requests in it on about 60 percent of days, 34 days seen",
+    "repeated": "the same request, 2nd time in 1 min"
+   },
+   "mention": true,
+   "id": "r-en-18"
+  },
+  {
+   "lang": "uk",
+   "kind": "repeated",
+   "text": "котра година",
+   "status": {
+    "requests": "3 in the last 10 min with this one, usual for you 1 to 3",
+    "this request": "40 s after the one before, usual gap 2 min to 1.5 h",
+    "this hour": "14 to 15, you made requests in it on about 60 percent of days, 34 days seen",
+    "repeated": "the same request, 3rd time in 2 min"
+   },
+   "mention": true,
+   "id": "r-uk-19"
+  },
+  {
+   "lang": "uk",
+   "kind": "repeated",
+   "text": "постав таймер на п'ять хвилин",
+   "status": {
+    "requests": "3 in the last 10 min with this one, usual for you 1 to 3",
+    "this request": "40 s after the one before, usual gap 2 min to 1.5 h",
+    "this hour": "14 to 15, you made requests in it on about 60 percent of days, 34 days seen",
+    "repeated": "the same request, 2nd time in 1 min"
+   },
+   "mention": true,
+   "id": "r-uk-20"
+  }
+ ]
+}

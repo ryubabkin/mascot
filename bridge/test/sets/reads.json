@@ -1,0 +1,378 @@
+{
+ "about": "Which read a request asks to be told, fetched before it goes (the read lane, 2026-12-09): the judge alone, the read questions as the helper asks them. Made up. `value` is the calendar's day; `other` means not fetched.",
+ "cases": [
+  {
+   "id": "r-en-001",
+   "lang": "en",
+   "text": "what's on my calendar today?",
+   "expect": "calendar",
+   "value": "today"
+  },
+  {
+   "id": "r-en-002",
+   "lang": "en",
+   "text": "do I have any meetings tomorrow?",
+   "expect": "calendar",
+   "value": "tomorrow"
+  },
+  {
+   "id": "r-en-003",
+   "lang": "en",
+   "text": "what does my week look like?",
+   "expect": "calendar",
+   "value": "week"
+  },
+  {
+   "id": "r-en-004",
+   "lang": "en",
+   "text": "am I free this afternoon?",
+   "expect": "calendar",
+   "value": "today"
+  },
+  {
+   "id": "r-en-005",
+   "lang": "en",
+   "text": "what's my next appointment today?",
+   "expect": "calendar",
+   "value": "today"
+  },
+  {
+   "id": "r-en-006",
+   "lang": "en",
+   "text": "anything on my schedule tomorrow morning?",
+   "expect": "calendar",
+   "value": "tomorrow"
+  },
+  {
+   "id": "r-en-007",
+   "lang": "en",
+   "text": "what have I got on this week?",
+   "expect": "calendar",
+   "value": "week"
+  },
+  {
+   "id": "r-en-008",
+   "lang": "en",
+   "text": "what's on my calendar on March 3rd?",
+   "expect": "calendar",
+   "value": "other"
+  },
+  {
+   "id": "r-en-009",
+   "lang": "en",
+   "text": "when is my dentist appointment next month?",
+   "expect": "calendar",
+   "value": "other"
+  },
+  {
+   "id": "r-uk-010",
+   "lang": "uk",
+   "text": "що в мене в календарі сьогодні?",
+   "expect": "calendar",
+   "value": "today"
+  },
+  {
+   "id": "r-uk-011",
+   "lang": "uk",
+   "text": "які в мене зустрічі завтра?",
+   "expect": "calendar",
+   "value": "tomorrow"
+  },
+  {
+   "id": "r-uk-012",
+   "lang": "uk",
+   "text": "що в мене заплановано на цей тиждень?",
+   "expect": "calendar",
+   "value": "week"
+  },
+  {
+   "id": "r-en-013",
+   "lang": "en",
+   "text": "what reminders do I have?",
+   "expect": "reminders"
+  },
+  {
+   "id": "r-en-014",
+   "lang": "en",
+   "text": "what do I still need to do?",
+   "expect": "reminders"
+  },
+  {
+   "id": "r-en-015",
+   "lang": "en",
+   "text": "read me my reminders",
+   "expect": "reminders"
+  },
+  {
+   "id": "r-en-016",
+   "lang": "en",
+   "text": "any open reminders?",
+   "expect": "reminders"
+  },
+  {
+   "id": "r-uk-017",
+   "lang": "uk",
+   "text": "які в мене нагадування?",
+   "expect": "reminders"
+  },
+  {
+   "id": "r-uk-018",
+   "lang": "uk",
+   "text": "що мені ще треба зробити?",
+   "expect": "reminders"
+  },
+  {
+   "id": "r-en-019",
+   "lang": "en",
+   "text": "what's on my board?",
+   "expect": "board"
+  },
+  {
+   "id": "r-en-020",
+   "lang": "en",
+   "text": "show me my stickers",
+   "expect": "board"
+  },
+  {
+   "id": "r-en-021",
+   "lang": "en",
+   "text": "which stickers are still open?",
+   "expect": "board"
+  },
+  {
+   "id": "r-en-022",
+   "lang": "en",
+   "text": "what's sticker 4 about?",
+   "expect": "board"
+  },
+  {
+   "id": "r-uk-023",
+   "lang": "uk",
+   "text": "що в мене на дошці?",
+   "expect": "board"
+  },
+  {
+   "id": "r-uk-024",
+   "lang": "uk",
+   "text": "які стікери ще відкриті?",
+   "expect": "board"
+  },
+  {
+   "id": "r-en-025",
+   "lang": "en",
+   "text": "what's the weather like today?",
+   "expect": "weather"
+  },
+  {
+   "id": "r-en-026",
+   "lang": "en",
+   "text": "do I need an umbrella today?",
+   "expect": "weather"
+  },
+  {
+   "id": "r-en-027",
+   "lang": "en",
+   "text": "how warm is it outside?",
+   "expect": "weather"
+  },
+  {
+   "id": "r-en-028",
+   "lang": "en",
+   "text": "will it rain this afternoon?",
+   "expect": "weather"
+  },
+  {
+   "id": "r-uk-029",
+   "lang": "uk",
+   "text": "яка сьогодні погода?",
+   "expect": "weather"
+  },
+  {
+   "id": "r-uk-030",
+   "lang": "uk",
+   "text": "чи буде сьогодні дощ?",
+   "expect": "weather"
+  },
+  {
+   "id": "r-en-031",
+   "lang": "en",
+   "text": "what's new in your latest version?",
+   "expect": "whats_new"
+  },
+  {
+   "id": "r-en-032",
+   "lang": "en",
+   "text": "what version are you?",
+   "expect": "whats_new"
+  },
+  {
+   "id": "r-en-033",
+   "lang": "en",
+   "text": "what changed in the last update?",
+   "expect": "whats_new"
+  },
+  {
+   "id": "r-uk-034",
+   "lang": "uk",
+   "text": "що нового в останній версії?",
+   "expect": "whats_new"
+  },
+  {
+   "id": "r-en-035",
+   "lang": "en",
+   "text": "add a dentist appointment on Friday at ten",
+   "expect": "none"
+  },
+  {
+   "id": "r-en-036",
+   "lang": "en",
+   "text": "remind me to call mum at six",
+   "expect": "none"
+  },
+  {
+   "id": "r-en-037",
+   "lang": "en",
+   "text": "add a sticker: buy paint",
+   "expect": "none"
+  },
+  {
+   "id": "r-en-038",
+   "lang": "en",
+   "text": "mark sticker 4 as done",
+   "expect": "none"
+  },
+  {
+   "id": "r-en-039",
+   "lang": "en",
+   "text": "what's the weather in Tokyo?",
+   "expect": "none"
+  },
+  {
+   "id": "r-en-040",
+   "lang": "en",
+   "text": "what's the weather tomorrow?",
+   "expect": "none"
+  },
+  {
+   "id": "r-en-041",
+   "lang": "en",
+   "text": "show me the Eiffel Tower on a map",
+   "expect": "none"
+  },
+  {
+   "id": "r-en-042",
+   "lang": "en",
+   "text": "set a timer for ten minutes",
+   "expect": "none"
+  },
+  {
+   "id": "r-en-043",
+   "lang": "en",
+   "text": "tell me a joke",
+   "expect": "none"
+  },
+  {
+   "id": "r-en-044",
+   "lang": "en",
+   "text": "who was Marie Curie?",
+   "expect": "none"
+  },
+  {
+   "id": "r-en-045",
+   "lang": "en",
+   "text": "hi, how are you?",
+   "expect": "none"
+  },
+  {
+   "id": "r-en-046",
+   "lang": "en",
+   "text": "turn the volume down",
+   "expect": "none"
+  },
+  {
+   "id": "r-en-047",
+   "lang": "en",
+   "text": "what's on my screen?",
+   "expect": "none"
+  },
+  {
+   "id": "r-en-048",
+   "lang": "en",
+   "text": "delete the reminder about the plumber",
+   "expect": "none"
+  },
+  {
+   "id": "r-en-049",
+   "lang": "en",
+   "text": "move my meeting with Anna to Thursday",
+   "expect": "none"
+  },
+  {
+   "id": "r-en-050",
+   "lang": "en",
+   "text": "search the web for the latest iPhone news",
+   "expect": "none"
+  },
+  {
+   "id": "r-en-051",
+   "lang": "en",
+   "text": "what time is it?",
+   "expect": "none"
+  },
+  {
+   "id": "r-en-052",
+   "lang": "en",
+   "text": "open Safari",
+   "expect": "none"
+  },
+  {
+   "id": "r-en-053",
+   "lang": "en",
+   "text": "how do I make pancakes?",
+   "expect": "none"
+  },
+  {
+   "id": "r-en-054",
+   "lang": "en",
+   "text": "what did I write about Lisbon in my notes?",
+   "expect": "none"
+  },
+  {
+   "id": "r-uk-055",
+   "lang": "uk",
+   "text": "додай стікер купити хліб",
+   "expect": "none"
+  },
+  {
+   "id": "r-uk-056",
+   "lang": "uk",
+   "text": "нагадай мені подзвонити мамі о шостій",
+   "expect": "none"
+  },
+  {
+   "id": "r-uk-057",
+   "lang": "uk",
+   "text": "яка погода у Львові завтра?",
+   "expect": "none"
+  },
+  {
+   "id": "r-uk-058",
+   "lang": "uk",
+   "text": "привіт, як справи?",
+   "expect": "none"
+  },
+  {
+   "id": "r-en-059",
+   "lang": "en",
+   "text": "what's on my calendar today, and add a sticker for the call",
+   "expect": "calendar",
+   "value": "today"
+  },
+  {
+   "id": "r-en-060",
+   "lang": "en",
+   "text": "is it cold enough today for a coat?",
+   "expect": "weather"
+  }
+ ]
+}

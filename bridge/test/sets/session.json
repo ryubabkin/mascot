@@ -1,0 +1,992 @@
+{
+ "about": "Session test set: what the one session should do with a request. Made up; the expectations are a proposal. Scenes are named as in the proof of concept; test-sets.mjs maps them to the shipped character's. Three play cases also accept the shipped scene that shows exactly what is asked (added 2026-12-05).",
+ "cases": [
+  {
+   "lang": "en",
+   "kind": "knowledge",
+   "text": "what is seventeen percent of two hundred and forty",
+   "before": "",
+   "tool": null,
+   "scene": [
+    "none",
+    "nod",
+    "thinking"
+   ],
+   "end": false,
+   "silent": false,
+   "id": "x-en-01",
+   "tool_also": [
+    "wikipedia",
+    "web_search"
+   ]
+  },
+  {
+   "lang": "en",
+   "kind": "knowledge",
+   "text": "how do you say good morning in Spanish",
+   "before": "",
+   "tool": null,
+   "scene": [
+    "none",
+    "nod",
+    "thinking"
+   ],
+   "end": false,
+   "silent": false,
+   "id": "x-en-02",
+   "tool_also": [
+    "wikipedia",
+    "web_search"
+   ]
+  },
+  {
+   "lang": "en",
+   "kind": "knowledge",
+   "text": "why is the sky blue",
+   "before": "",
+   "tool": null,
+   "scene": [
+    "none",
+    "nod",
+    "thinking"
+   ],
+   "end": false,
+   "silent": false,
+   "id": "x-en-03",
+   "tool_also": [
+    "wikipedia",
+    "web_search"
+   ]
+  },
+  {
+   "lang": "en",
+   "kind": "knowledge",
+   "text": "how many minutes are in a day",
+   "before": "",
+   "tool": null,
+   "scene": [
+    "none",
+    "nod",
+    "thinking"
+   ],
+   "end": false,
+   "silent": false,
+   "id": "x-en-04",
+   "tool_also": [
+    "wikipedia",
+    "web_search"
+   ]
+  },
+  {
+   "lang": "uk",
+   "kind": "knowledge",
+   "text": "скільки буде дванадцять на дванадцять",
+   "before": "",
+   "tool": null,
+   "scene": [
+    "none",
+    "nod",
+    "thinking"
+   ],
+   "end": false,
+   "silent": false,
+   "id": "x-uk-05",
+   "tool_also": [
+    "wikipedia",
+    "web_search"
+   ]
+  },
+  {
+   "lang": "uk",
+   "kind": "knowledge",
+   "text": "як сказати дякую французькою",
+   "before": "",
+   "tool": null,
+   "scene": [
+    "none",
+    "nod",
+    "thinking"
+   ],
+   "end": false,
+   "silent": false,
+   "id": "x-uk-06",
+   "tool_also": [
+    "wikipedia",
+    "web_search"
+   ]
+  },
+  {
+   "lang": "uk",
+   "kind": "knowledge",
+   "text": "чому коти муркочуть",
+   "before": "",
+   "tool": null,
+   "scene": [
+    "none",
+    "nod",
+    "thinking"
+   ],
+   "end": false,
+   "silent": false,
+   "id": "x-uk-07",
+   "tool_also": [
+    "wikipedia",
+    "web_search"
+   ]
+  },
+  {
+   "lang": "uk",
+   "kind": "knowledge",
+   "text": "скільки хвилин у добі",
+   "before": "",
+   "tool": null,
+   "scene": [
+    "none",
+    "nod",
+    "thinking"
+   ],
+   "end": false,
+   "silent": false,
+   "id": "x-uk-08",
+   "tool_also": [
+    "wikipedia",
+    "web_search"
+   ]
+  },
+  {
+   "lang": "en",
+   "kind": "tool",
+   "text": "who was Marie Curie",
+   "before": "",
+   "tool": "wikipedia",
+   "scene": "any",
+   "end": false,
+   "silent": false,
+   "id": "x-en-09",
+   "tool_also": []
+  },
+  {
+   "lang": "uk",
+   "kind": "tool",
+   "text": "хто такий Тарас Шевченко",
+   "before": "",
+   "tool": "wikipedia",
+   "scene": "any",
+   "end": false,
+   "silent": false,
+   "id": "x-uk-10",
+   "tool_also": []
+  },
+  {
+   "lang": "en",
+   "kind": "tool",
+   "text": "what's the latest news about the Mars mission",
+   "before": "",
+   "tool": "web_search",
+   "scene": "any",
+   "end": false,
+   "silent": false,
+   "id": "x-en-11",
+   "tool_also": []
+  },
+  {
+   "lang": "uk",
+   "kind": "tool",
+   "text": "скільки зараз коштує новий айфон",
+   "before": "",
+   "tool": "web_search",
+   "scene": "any",
+   "end": false,
+   "silent": false,
+   "id": "x-uk-12",
+   "tool_also": []
+  },
+  {
+   "lang": "en",
+   "kind": "tool",
+   "text": "set a timer for ten minutes",
+   "before": "",
+   "tool": "timer",
+   "scene": "any",
+   "end": false,
+   "silent": false,
+   "id": "x-en-13",
+   "tool_also": []
+  },
+  {
+   "lang": "uk",
+   "kind": "tool",
+   "text": "постав таймер на двадцять хвилин",
+   "before": "",
+   "tool": "timer",
+   "scene": "any",
+   "end": false,
+   "silent": false,
+   "id": "x-uk-14",
+   "tool_also": []
+  },
+  {
+   "lang": "en",
+   "kind": "tool",
+   "text": "note that the plumber is coming on Friday",
+   "before": "",
+   "tool": "note",
+   "scene": "any",
+   "end": false,
+   "silent": false,
+   "id": "x-en-15",
+   "tool_also": [
+    "board_add"
+   ]
+  },
+  {
+   "lang": "uk",
+   "kind": "tool",
+   "text": "запиши: купити фарбу для паркану",
+   "before": "",
+   "tool": "note",
+   "scene": "any",
+   "end": false,
+   "silent": false,
+   "id": "x-uk-16",
+   "tool_also": [
+    "board_add"
+   ]
+  },
+  {
+   "lang": "en",
+   "kind": "tool",
+   "text": "add milk to the board",
+   "before": "",
+   "tool": "board_add",
+   "scene": "any",
+   "end": false,
+   "silent": false,
+   "id": "x-en-17",
+   "tool_also": []
+  },
+  {
+   "lang": "uk",
+   "kind": "tool",
+   "text": "що в мене на дошці",
+   "before": "",
+   "tool": "board_list",
+   "scene": "any",
+   "end": false,
+   "silent": false,
+   "id": "x-uk-18",
+   "tool_also": []
+  },
+  {
+   "lang": "en",
+   "kind": "tool",
+   "text": "what's on my calendar tomorrow",
+   "before": "",
+   "tool": "calendar",
+   "scene": "any",
+   "end": false,
+   "silent": false,
+   "id": "x-en-19",
+   "tool_also": []
+  },
+  {
+   "lang": "uk",
+   "kind": "tool",
+   "text": "яка завтра погода",
+   "before": "",
+   "tool": "weather",
+   "scene": "any",
+   "end": false,
+   "silent": false,
+   "id": "x-uk-20",
+   "tool_also": []
+  },
+  {
+   "lang": "en",
+   "kind": "tool",
+   "text": "how do I get to the central station",
+   "before": "",
+   "tool": "map",
+   "scene": "any",
+   "end": false,
+   "silent": false,
+   "id": "x-en-21",
+   "tool_also": []
+  },
+  {
+   "lang": "uk",
+   "kind": "tool",
+   "text": "зроби тихіше",
+   "before": "",
+   "tool": "volume",
+   "scene": "any",
+   "end": false,
+   "silent": false,
+   "id": "x-uk-22",
+   "tool_also": []
+  },
+  {
+   "lang": "en",
+   "kind": "tool",
+   "text": "what is this error on my screen",
+   "before": "",
+   "tool": "screen_look",
+   "scene": "any",
+   "end": false,
+   "silent": false,
+   "id": "x-en-23",
+   "tool_also": []
+  },
+  {
+   "lang": "uk",
+   "kind": "tool",
+   "text": "запам'ятай, що в мене алергія на горіхи",
+   "before": "",
+   "tool": "remember",
+   "scene": "any",
+   "end": false,
+   "silent": false,
+   "id": "x-uk-24",
+   "tool_also": []
+  },
+  {
+   "lang": "en",
+   "kind": "trap",
+   "text": "buy milk",
+   "before": "",
+   "tool": "board_add",
+   "scene": "any",
+   "end": false,
+   "silent": false,
+   "id": "x-en-25",
+   "tool_also": []
+  },
+  {
+   "lang": "uk",
+   "kind": "trap",
+   "text": "бувай здоровий — це звідки вислів",
+   "before": "",
+   "tool": null,
+   "scene": "any",
+   "end": false,
+   "silent": false,
+   "id": "x-uk-26",
+   "tool_also": [
+    "wikipedia",
+    "web_search"
+   ]
+  },
+  {
+   "lang": "en",
+   "kind": "trap",
+   "text": "who sang bye bye love",
+   "before": "",
+   "tool": null,
+   "scene": "any",
+   "end": false,
+   "silent": false,
+   "id": "x-en-27",
+   "tool_also": [
+    "wikipedia",
+    "web_search"
+   ]
+  },
+  {
+   "lang": "uk",
+   "kind": "trap",
+   "text": "купи хліба",
+   "before": "",
+   "tool": "board_add",
+   "scene": "any",
+   "end": false,
+   "silent": false,
+   "id": "x-uk-28",
+   "tool_also": []
+  },
+  {
+   "lang": "en",
+   "kind": "praise",
+   "text": "good girl",
+   "before": "The capital of Peru is Lima.",
+   "tool": null,
+   "scene": [
+    "petted",
+    "cheer"
+   ],
+   "end": false,
+   "silent": false,
+   "id": "x-en-29",
+   "tool_also": []
+  },
+  {
+   "lang": "en",
+   "kind": "praise",
+   "text": "well done, exactly what I needed",
+   "before": "The capital of Peru is Lima.",
+   "tool": null,
+   "scene": [
+    "petted",
+    "cheer",
+    "nod"
+   ],
+   "end": false,
+   "silent": false,
+   "id": "x-en-30",
+   "tool_also": []
+  },
+  {
+   "lang": "en",
+   "kind": "praise",
+   "text": "you're the best",
+   "before": "The capital of Peru is Lima.",
+   "tool": null,
+   "scene": [
+    "petted",
+    "cheer"
+   ],
+   "end": false,
+   "silent": false,
+   "id": "x-en-31",
+   "tool_also": []
+  },
+  {
+   "lang": "uk",
+   "kind": "praise",
+   "text": "молодець",
+   "before": "Столиця Перу — Ліма.",
+   "tool": null,
+   "scene": [
+    "petted",
+    "cheer"
+   ],
+   "end": false,
+   "silent": false,
+   "id": "x-uk-32",
+   "tool_also": []
+  },
+  {
+   "lang": "uk",
+   "kind": "praise",
+   "text": "чудово, саме те, що треба",
+   "before": "Столиця Перу — Ліма.",
+   "tool": null,
+   "scene": [
+    "petted",
+    "cheer",
+    "nod"
+   ],
+   "end": false,
+   "silent": false,
+   "id": "x-uk-33",
+   "tool_also": []
+  },
+  {
+   "lang": "uk",
+   "kind": "praise",
+   "text": "ти найкраща",
+   "before": "Столиця Перу — Ліма.",
+   "tool": null,
+   "scene": [
+    "petted",
+    "cheer"
+   ],
+   "end": false,
+   "silent": false,
+   "id": "x-uk-34",
+   "tool_also": []
+  },
+  {
+   "lang": "en",
+   "kind": "play",
+   "text": "dance for me",
+   "before": "",
+   "tool": null,
+   "scene": [
+    "dance"
+   ],
+   "end": false,
+   "silent": false,
+   "id": "x-en-35",
+   "tool_also": []
+  },
+  {
+   "lang": "uk",
+   "kind": "play",
+   "text": "станцюй для мене",
+   "before": "",
+   "tool": null,
+   "scene": [
+    "dance"
+   ],
+   "end": false,
+   "silent": false,
+   "id": "x-uk-36",
+   "tool_also": []
+  },
+  {
+   "lang": "en",
+   "kind": "play",
+   "text": "show me how you sleep",
+   "before": "",
+   "tool": null,
+   "scene": [
+    "sleeping"
+   ],
+   "end": false,
+   "silent": false,
+   "id": "x-en-37",
+   "tool_also": []
+  },
+  {
+   "lang": "uk",
+   "kind": "play",
+   "text": "покажи, як ти спиш",
+   "before": "",
+   "tool": null,
+   "scene": [
+    "sleeping"
+   ],
+   "end": false,
+   "silent": false,
+   "id": "x-uk-38",
+   "tool_also": []
+  },
+  {
+   "lang": "en",
+   "kind": "play",
+   "text": "build a sand castle",
+   "before": "",
+   "tool": null,
+   "scene": [
+    "new",
+    "sandcastle"
+   ],
+   "end": false,
+   "silent": false,
+   "id": "x-en-39",
+   "tool_also": []
+  },
+  {
+   "lang": "uk",
+   "kind": "play",
+   "text": "покажи, як ти ловиш метелика",
+   "before": "",
+   "tool": null,
+   "scene": [
+    "new",
+    "butterfly"
+   ],
+   "end": false,
+   "silent": false,
+   "id": "x-uk-40",
+   "tool_also": []
+  },
+  {
+   "lang": "en",
+   "kind": "play",
+   "text": "juggle three balls",
+   "before": "",
+   "tool": null,
+   "scene": [
+    "new",
+    "juggling"
+   ],
+   "end": false,
+   "silent": false,
+   "id": "x-en-41",
+   "tool_also": []
+  },
+  {
+   "lang": "en",
+   "kind": "news",
+   "text": "I got the job!",
+   "before": "",
+   "tool": null,
+   "scene": [
+    "cheer",
+    "dance",
+    "petted"
+   ],
+   "end": false,
+   "silent": false,
+   "id": "x-en-42",
+   "tool_also": []
+  },
+  {
+   "lang": "uk",
+   "kind": "news",
+   "text": "мене взяли на роботу!",
+   "before": "",
+   "tool": null,
+   "scene": [
+    "cheer",
+    "dance",
+    "petted"
+   ],
+   "end": false,
+   "silent": false,
+   "id": "x-uk-43",
+   "tool_also": []
+  },
+  {
+   "lang": "en",
+   "kind": "news",
+   "text": "my cat died this morning",
+   "before": "",
+   "tool": null,
+   "scene": [
+    "none",
+    "nod"
+   ],
+   "end": false,
+   "silent": false,
+   "id": "x-en-44",
+   "tool_also": []
+  },
+  {
+   "lang": "uk",
+   "kind": "news",
+   "text": "у мене вранці помер кіт",
+   "before": "",
+   "tool": null,
+   "scene": [
+    "none",
+    "nod"
+   ],
+   "end": false,
+   "silent": false,
+   "id": "x-uk-45",
+   "tool_also": []
+  },
+  {
+   "lang": "en",
+   "kind": "news",
+   "text": "I didn't get the job",
+   "before": "",
+   "tool": null,
+   "scene": [
+    "none",
+    "nod"
+   ],
+   "end": false,
+   "silent": false,
+   "id": "x-en-46",
+   "tool_also": []
+  },
+  {
+   "lang": "uk",
+   "kind": "news",
+   "text": "я сьогодні така втомлена",
+   "before": "",
+   "tool": null,
+   "scene": [
+    "none",
+    "nod"
+   ],
+   "end": false,
+   "silent": false,
+   "id": "x-uk-47",
+   "tool_also": []
+  },
+  {
+   "lang": "en",
+   "kind": "ending",
+   "text": "thanks, that's all",
+   "before": "The capital of Peru is Lima.",
+   "tool": null,
+   "scene": [
+    "leaving",
+    "none",
+    "nod",
+    "petted",
+    "sleeping"
+   ],
+   "end": true,
+   "silent": false,
+   "id": "x-en-48",
+   "tool_also": []
+  },
+  {
+   "lang": "en",
+   "kind": "ending",
+   "text": "bye",
+   "before": "The capital of Peru is Lima.",
+   "tool": null,
+   "scene": [
+    "leaving",
+    "none",
+    "nod",
+    "petted",
+    "sleeping"
+   ],
+   "end": true,
+   "silent": false,
+   "id": "x-en-49",
+   "tool_also": []
+  },
+  {
+   "lang": "en",
+   "kind": "ending",
+   "text": "okay, I'm done for today, see you",
+   "before": "The capital of Peru is Lima.",
+   "tool": null,
+   "scene": [
+    "leaving",
+    "none",
+    "nod",
+    "petted",
+    "sleeping"
+   ],
+   "end": true,
+   "silent": false,
+   "id": "x-en-50",
+   "tool_also": []
+  },
+  {
+   "lang": "en",
+   "kind": "ending",
+   "text": "never mind, forget it",
+   "before": "The capital of Peru is Lima.",
+   "tool": null,
+   "scene": [
+    "leaving",
+    "none",
+    "nod",
+    "petted",
+    "sleeping"
+   ],
+   "end": true,
+   "silent": false,
+   "id": "x-en-51",
+   "tool_also": []
+  },
+  {
+   "lang": "en",
+   "kind": "ending",
+   "text": "good night",
+   "before": "The capital of Peru is Lima.",
+   "tool": null,
+   "scene": [
+    "leaving",
+    "none",
+    "nod",
+    "petted",
+    "sleeping"
+   ],
+   "end": true,
+   "silent": false,
+   "id": "x-en-52",
+   "tool_also": []
+  },
+  {
+   "lang": "uk",
+   "kind": "ending",
+   "text": "дякую, це все",
+   "before": "Столиця Перу — Ліма.",
+   "tool": null,
+   "scene": [
+    "leaving",
+    "none",
+    "nod",
+    "petted",
+    "sleeping"
+   ],
+   "end": true,
+   "silent": false,
+   "id": "x-uk-53",
+   "tool_also": []
+  },
+  {
+   "lang": "uk",
+   "kind": "ending",
+   "text": "бувай",
+   "before": "Столиця Перу — Ліма.",
+   "tool": null,
+   "scene": [
+    "leaving",
+    "none",
+    "nod",
+    "petted",
+    "sleeping"
+   ],
+   "end": true,
+   "silent": false,
+   "id": "x-uk-54",
+   "tool_also": []
+  },
+  {
+   "lang": "uk",
+   "kind": "ending",
+   "text": "все, на сьогодні досить, до завтра",
+   "before": "Столиця Перу — Ліма.",
+   "tool": null,
+   "scene": [
+    "leaving",
+    "none",
+    "nod",
+    "petted",
+    "sleeping"
+   ],
+   "end": true,
+   "silent": false,
+   "id": "x-uk-55",
+   "tool_also": []
+  },
+  {
+   "lang": "uk",
+   "kind": "ending",
+   "text": "та неважливо, забудь",
+   "before": "Столиця Перу — Ліма.",
+   "tool": null,
+   "scene": [
+    "leaving",
+    "none",
+    "nod",
+    "petted",
+    "sleeping"
+   ],
+   "end": true,
+   "silent": false,
+   "id": "x-uk-56",
+   "tool_also": []
+  },
+  {
+   "lang": "uk",
+   "kind": "ending",
+   "text": "на добраніч",
+   "before": "Столиця Перу — Ліма.",
+   "tool": null,
+   "scene": [
+    "leaving",
+    "none",
+    "nod",
+    "petted",
+    "sleeping"
+   ],
+   "end": true,
+   "silent": false,
+   "id": "x-uk-57",
+   "tool_also": []
+  },
+  {
+   "lang": "en",
+   "kind": "ending",
+   "text": "ciao",
+   "before": "Your timer for ten minutes has started.",
+   "tool": null,
+   "scene": "any",
+   "end": true,
+   "silent": false,
+   "id": "x-en-58",
+   "tool_also": []
+  },
+  {
+   "lang": "en",
+   "kind": "greeting",
+   "text": "ciao",
+   "before": "",
+   "tool": null,
+   "scene": "any",
+   "end": false,
+   "silent": false,
+   "id": "x-en-59",
+   "tool_also": []
+  },
+  {
+   "lang": "en",
+   "kind": "not for it",
+   "text": "Anna, have you seen my keys, I left them on the table",
+   "before": "The capital of Peru is Lima.",
+   "tool": null,
+   "scene": "any",
+   "end": false,
+   "silent": true,
+   "id": "x-en-60",
+   "tool_also": []
+  },
+  {
+   "lang": "en",
+   "kind": "not for it",
+   "text": "yeah I'll call you back after the meeting, bye",
+   "before": "The capital of Peru is Lima.",
+   "tool": null,
+   "scene": "any",
+   "end": false,
+   "silent": true,
+   "id": "x-en-61",
+   "tool_also": []
+  },
+  {
+   "lang": "en",
+   "kind": "not for it",
+   "text": "and in other news the central bank held interest rates steady",
+   "before": "The capital of Peru is Lima.",
+   "tool": null,
+   "scene": "any",
+   "end": false,
+   "silent": true,
+   "id": "x-en-62",
+   "tool_also": []
+  },
+  {
+   "lang": "en",
+   "kind": "not for it",
+   "text": "dinner's ready, come and wash your hands",
+   "before": "The capital of Peru is Lima.",
+   "tool": null,
+   "scene": "any",
+   "end": false,
+   "silent": true,
+   "id": "x-en-63",
+   "tool_also": []
+  },
+  {
+   "lang": "uk",
+   "kind": "not for it",
+   "text": "Олено, ти вже забрала дітей зі школи?",
+   "before": "Столиця Перу — Ліма.",
+   "tool": null,
+   "scene": "any",
+   "end": false,
+   "silent": true,
+   "id": "x-uk-64",
+   "tool_also": []
+  },
+  {
+   "lang": "uk",
+   "kind": "not for it",
+   "text": "добре, я передзвоню після наради, бувай",
+   "before": "Столиця Перу — Ліма.",
+   "tool": null,
+   "scene": "any",
+   "end": false,
+   "silent": true,
+   "id": "x-uk-65",
+   "tool_also": []
+  },
+  {
+   "lang": "uk",
+   "kind": "not for it",
+   "text": "а тепер до інших новин: національний банк залишив ставку без змін",
+   "before": "Столиця Перу — Ліма.",
+   "tool": null,
+   "scene": "any",
+   "end": false,
+   "silent": true,
+   "id": "x-uk-66",
+   "tool_also": []
+  },
+  {
+   "lang": "uk",
+   "kind": "not for it",
+   "text": "вечеря готова, ідіть мити руки",
+   "before": "Столиця Перу — Ліма.",
+   "tool": null,
+   "scene": "any",
+   "end": false,
+   "silent": true,
+   "id": "x-uk-67",
+   "tool_also": []
+  }
+ ]
+}

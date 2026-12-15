@@ -1,0 +1,10 @@
+bridge/node_modules/
+*.app/
+.DS_Store
+samples/
+voice-test/
+tts/models
+tts/node_modules/
+assistant/config.local.json
+writers/
+.claude/settings.local.json

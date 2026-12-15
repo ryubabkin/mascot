@@ -1,0 +1,40 @@
+// Kite: the octopus holds its right arm up, swaying, and watches a red kite bobbing in the wind. A string runs from its raised hand to the kite, which has a coloured tail.
+scene = {
+  seconds: 9,
+  loop: false,
+  about: "It flies a red kite on a string from its raised right hand, watching it bob in the wind.",
+  covers: ["hand"],
+  occasions: "a windy or free day; plans and hopes; the weekend",
+  draw(t, k, d, creature, given) {
+    creature({
+      rightArm: 0.8 + Math.sin(t * 2) * 0.3,
+      watch: [15, -6],
+      legMotion: "seaweed"
+    });
+    const ax = 13.5 + Math.sin(t * 1.3) * 1.2;
+    const ay = -7 + Math.sin(t * 2.1) * 0.6;
+    // string: quadratic curve from the hand to the kite's bottom
+    const p0 = [15.2, 0.6], c = [16.5, -3], p2 = [ax, ay + 1.6];
+    const pts = [];
+    for (let i = 0; i <= 24; i++) {
+      const s = i / 24, m = 1 - s;
+      pts.push([
+        m * m * p0[0] + 2 * m * s * c[0] + s * s * p2[0],
+        m * m * p0[1] + 2 * m * s * c[1] + s * s * p2[1]
+      ]);
+    }
+    d.line(pts, "#8e8e93", 0.11);
+    // kite body: a diamond, drawn in thin slices
+    for (let j = 0; j < 32; j++) {
+      const dy = -1.6 + j * 0.1;
+      const mid = dy + 0.05;
+      const hw = 1.1 * (1 - Math.abs(mid) / 1.6);
+      d.px(ax - hw, ay + dy, 2 * hw, 0.11, "#e64d59");
+    }
+    // tail
+    const cols = ["#ffcc00", "#007aff", "#34c759"];
+    for (let i = 0; i < 3; i++) {
+      d.px(ax - 0.2 + Math.sin(t * 4 + i) * 0.3, ay + 1.8 + i * 0.6, 0.4, 0.3, cols[i]);
+    }
+  }
+};

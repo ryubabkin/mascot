@@ -1,0 +1,109 @@
+# What it does on its own
+
+What Buddy does and says without being asked: alerts, watches, follows, the news it keeps for you, and the morning briefing. How to talk to it is in [features.md](features.md); its body and pastimes are in [characters.md](characters.md); every setting named here is in [configuration.md](configuration.md).
+
+## In short
+
+Between conversations it:
+
+- takes a look around now and then (see [characters.md](characters.md#looking-around-by-itself)), drifts among its pastimes and dresses for the weather and holidays;
+- tells you news and your own things at its own pace. A small thing may only be shown in its cloud, not spoken: it stays until you click Buddy or talk to it, and counts as told only then;
+- mentions a meeting before it starts;
+- gives the morning briefing after your first words of the day;
+- comes back at its own wake-ups;
+- now and then draws itself a new scene.
+
+Two limits hold all of it:
+
+- **Nothing unasked in quiet hours, a call, focus or while the screen is shared.** What it held back is mentioned with your next request. Timers and alarms you set still ring, and with **Appear if urgent** on, what you asked to be told still shows under a "!". The code calls this border "the gate".
+- **The day's allowance:** a budget of tokens a day for what it does by itself (1,000,000 by default; in Settings, under Behaviour). It is released hour by hour outside quiet hours, so the morning can't use up the evening. What you ask for is never counted.
+
+## Alerts
+
+- **Meetings:** when a meeting is an hour away or less, its look around chooses when to say it (0 to 60 minutes before the start), learned from how soon you clicked the last ones; 5 minutes before when no look around can be had. The app says it with its title.
+- **Reminders** with a time are said when due.
+- **A slow answer** stays until seen, and **a card waiting** is mentioned once (see [features.md](features.md#what-to-expect-when-you-talk)).
+- It waits while it is listening, working, talking or playing.
+- **Its own wake-ups:** moments Claude sets itself, to ask how something went or to check on something.
+  - The app keeps them across restarts: up to 20, at most every half hour, up to 60 days ahead. One missed while the Mac was off comes once.
+  - What you ask to be reminded of goes to Reminders, the calendar or a timer, never to a wake-up.
+
+## Watches
+
+- "Tell me when the download finishes": a watch on Downloads. It tells once and stops; a file watch ends after a day (a week at most). A file arriving in another folder takes a click to watch.
+- Up to 10 watches, each surviving a restart. A web page is followed instead ([Follows](#follows)).
+- "What are you watching?" lists them; "stop watching the download" (or the folder's name) ends one, "stop watching" ends all. **Settings → Features** lists them, each with **Stop watching**.
+
+## Follows
+
+Ask it to follow something; a card shows the address (or the connector and what to watch for). Each follow stays until you stop it, in **Settings → Follows** or by asking, except a page, which ends at its date. Up to 20 follows, pages included.
+
+| Kind | How it is checked | Pace |
+|---|---|---|
+| A feed (a channel, a blog, a newsletter, a releases page) | The app finds the feed that page names (on the page's own site, public https only) and reads it itself, with no tokens. What is new (titles, dates and links) is marked as other people's words | Hourly unless you asked otherwise |
+| A topic with no feed (a launch date) | A small background session on Haiku that can only search the web and read public https pages, asked for neutral news (no politics, religion or sports unless the topic is about them). Up to 10 topics, never while you are talking to it. What it found before is not told again | Daily unless you asked otherwise; every 6 hours at most often |
+| Something through a connector you added (an X account, a GitHub repository's releases, mail from a given sender) | A small background session that may use only that connector's tools that read (by the connector's own claim), no other tools or connectors, up to 5 things a connector. Mail is listed, never opened or marked | Daily unless you asked otherwise; hourly at most often |
+| A web page itself ("tell me when tickets go on sale", "watch the status page") | The app fetches it at the pace you asked for, without cookies, and tells Claude when it changes or when given words appear or disappear. That shows under "!" even in quiet hours, a call or focus, like anything you asked to be told. A clock ticking on the page is not a change. Words that came or went end it; so do its end date (a week unless you asked, 30 days at most) and five failed fetches in a row, each said | Hourly unless you asked otherwise, every 15 minutes at most often |
+
+Follows start with five topics, given once: AI news, cinema and shows, science and space, prizes and awards, records and curiosities. They are ordinary topics: stop any of them, and they are not given again.
+
+## What waits to be told, and its pace
+
+One queue in the data folder holds news and your own things, in this order:
+
+| Priority | What | Worth telling for |
+|---|---|---|
+| 1 (a look at once) | A new task through a connector you follow; an event added to or changed in your calendar (its day and time only, never its title or place) | A day; a calendar change until the event starts |
+| 2 | A sticker due today or overdue (each day it holds); that new mail arrived through a connector (nothing of who or what); anything else through a connector | A day |
+| 3 | A feed's news | Two days |
+| 4 | A topic's news; every other sticker, with its numbers only (state, dates, how long untouched, importance), once a day and again when it changes | Three days; a day |
+
+- A sticker resolved, put off or moved on, or an event gone, waits no more. A quiet day and **Stickers go to Claude** off hold the stickers.
+- **The weather:** with it on, its looks around also get the next hours' forecast, and a change in what is coming is told as it comes, for it to judge whether it is worth a word. While you are away at night (quiet hours, or midnight to 05:00 when none are set), a new sky or forecast wakes no look around; the next one sees it.
+- **Its pace:** how often it speaks up when something waits.
+  - To start with, a look around comes about 15 minutes after it last spoke: while you are at the Mac with nothing of yours open, outside quiet hours, a call, focus and a shared screen, and not before the day's morning briefing.
+  - Each look around sees its last remarks and what you did after each (stroked, shook, answered, opened the link, or nothing) and how much waits, and changes the pace as it sees fit: once a minute at most often, once a day at least.
+  - "Remind me less", "every two hours" or "more often today" reach its looks around as your words, and it sets its pace by them.
+  - While a sticker due today or overdue is not started, a look around comes at least once an hour, however slow the pace; that too can be changed in words.
+  - Settings shows the pace, with **Reset**.
+- Whether now is a good moment, which one to tell and in what words is its judgement at a look around. A told item's link shows as a button under the words, and those words stay after being spoken until you click or something else comes.
+- "What else is on your list?", "any news?" or "what was that news?" goes down all that waits, then what was told lately. News told this way waits no more; stickers and tasks stay.
+
+## Morning briefing
+
+Once a day, after your **first words to Buddy that day** (spoken, typed or a click), at whatever hour, it tells the day.
+
+- The briefing is gathered as soon as your day starts and you are at the Mac, so your first words are answered and the briefing follows in the same answer, with one greeting. If it is not ready yet, it comes in a turn of its own as soon as it is, without a second greeting.
+- Until the briefing is told, Buddy says nothing of its own (a macOS warning still comes).
+- Your day starts the first time you are at the Mac after the night: your quiet hours, or 00:00–05:00 if you have none. Calls, focus and a shared screen hold it.
+
+It comes in parts, one topic per spoken message, each said after the one before. A usual order, which the assistant may change:
+
+1. Good morning, the date, and one of the day's observances.
+2. One event from history on that date, with how long ago it was.
+3. The weather.
+4. Stickers, reminders and meetings.
+5. Mail and your own topics.
+
+What you asked comes first, as a message of its own. Anything you say stops the rest. On a quiet day there are fewer parts; with nothing at all to tell, there is no briefing. Ask and it looks up the details ("which meetings?").
+
+| Topic (default order) | What the app gathers |
+|---|---|
+| This day | The date, the day's observances and events from that date, from Wikipedia's "on this day", in Ukrainian or English as the app speaks. Only the date is sent |
+| Stickers | Open, overdue, due today and resolved, as counts. Left out when **Stickers go to Claude** is off or you said "quiet today" |
+| Meetings | How many are left today, and when the first starts |
+| Reminders | Due today or overdue (a count) |
+| Birthdays | From the Birthdays calendar (a count, never names) |
+| Weather | Today's lowest and highest temperature, and when rain or snow comes, for the city it last looked up. Its switch is also the weather it dresses for |
+| Your own topics | Up to 8: see below |
+
+**Your own topics:**
+
+- "Add my GitHub pull requests to the briefing": a short name and a line of what to look at, and through which connector, with a click each time. It looks every morning with its tools and brings only the count or the one thing that matters.
+- It walks you through adding a missing connector.
+- A topic can be a number counted through a connector ("add my unread mail", through Gmail): a small background session with only that connector's reading tools counts it, and only the number reaches the conversation ("Mail: 12").
+- "What's in my briefing" lists them; it removes one when you ask.
+
+Once a week, when resolved stickers have faded, it offers at the briefing to take them off; nothing is removed without your yes.
+
+Back to the [README](../README.md).

@@ -1,0 +1,403 @@
+import SwiftUI
+import AVFoundation
+import Network
+import ServiceManagement
+
+// Part of the Model (Model.swift), kept with the rest of its area.
+@MainActor extension Model {
+    // MARK: Performances and the repertoire
+    var performancesOn: Bool { preference("performances", true) && engine == "cloud" }
+    var mayPerform: Bool {
+        performancesOn && online && approvals.isEmpty && questions.isEmpty && !failed && hiding == nil && chase == nil && leftAt == nil
+    }
+    // The borders that stop a movement, whoever chose it: "Reduce motion", a call, focus or held alerts. When and
+    // whether to move is the conversation's choice (its stage line); these only stop it.
+    var mayMove: Bool { movesForUser && !inCallNow }
+    // In a reply to the user's own request a call is no border: they are talking to it, and asked (otherwise
+    // "jump on one leg" during a call showed nothing). What it does by itself still keeps still in a call.
+    var movesForUser: Bool { mayPerform && !reduceMotion() && !holdingAlerts }
+    // A new scene, written for this reply (scene="new").
+    // aside: drawn to keep, not to play now (a look's new scene while another plays): what plays now is left alone.
+    func askPerformer(_ movement: String, asked: Bool, unasked: Bool = false, waits: Bool = false, retire: String? = nil, aside: Bool = false, now: Date = Date()) {
+        if aside { performId += 1; setAside[performId] = asked }
+        else {
+            if let old = awaiting { setAside[old.id] = old.asked }      // still kept when it comes
+            performId += 1; awaiting = (performId, asked, now); performAsked = now; awaitingWanted = movement
+        }
+        if let retire { sceneRetire[performId] = retire }
+        if unasked { drawingUnasked.insert(performId) } else if asked { drawingAsked[performId] = (movement, now) }
+        if waits { drawingWaited.insert(performId) }
+        let given: [String: Any] = [:], worn = outfit.things
+        send(["type": "write_scene", "id": performId, "unasked": unasked, "character": CharacterPack.chosen.id, "wanted": movement, "lessons": book.lessons, "examples": book.examples, "given": given, "worn": worn])
+    }
+    // The reply's stage direction (assistant/prompts/BODY.md): the scene its body plays, its face, whether the conversation
+    // is over, or that the words were not meant for it. The words never wait for a scene that has to be written.
+    func take(stage m: [String: Any], now: Date = Date()) {
+        guard busy else { return }
+        // The judge's first face: shown at once, replaced by the reply's own stage line, an empty face too.
+        if m["early"] as? Bool == true { let before = expression?.until; show(face: m["face"] as? String ?? "", now: now); earlyFace = expression?.until != before ? expression?.face : nil; return }
+        dropEarlyFace()
+        // The user's own request, not an event of its own nor words overheard (from the call itself, say).
+        let byUser = eventTurn != turn && !overheardTurn
+        record(["event": "stage", "scene": logName(m["scene"] as? String ?? ""), "face": logFace(m["face"] as? String ?? ""), "kind": m["silent"] as? Bool == true ? "not for it" : m["end"] as? Bool == true ? "ends" : "",
+                "why": (m["scene"] as? String ?? "").isEmpty || (byUser && movesForUser) ? "" : whyStill ?? ""])
+        // Not for it: nothing is shown or said, and attending ends when it would have before these words.
+        if m["silent"] as? Bool == true { silentReply = true; activity = ""; text = ""; speaker.stop(); awakeUntil = min(awakeUntil, untilBeforeHeard); return }
+        if m["end"] as? Bool == true { endsConversation = true }
+        if let keep = m["keep"] as? Bool { keepMarked = keep }
+        show(face: m["face"] as? String ?? "", now: now)
+        let scene = (m["scene"] as? String ?? "").lowercased(), before = (performId, filmId)
+        // Only the ids this reply's scene took: a film of something unasked still on its way keeps its own borders.
+        let mine = { byUser ? (self.performId != before.0 ? self.performId : -1, self.filmId != before.1 ? self.filmId : -1) : nil }
+        // A scene the user gave to goodbyes (repertoire_change) plays at the end when the reply named none.
+        if scene.isEmpty, m["end"] as? Bool == true, byUser ? movesForUser : mayMove { actOut("goodbye", now: now); stagedTurn = turn; forUser = mine(); return }
+        guard !scene.isEmpty, byUser ? movesForUser : mayMove else { return }
+        // In a turn of its own (an event, a wake-up) a scene is something done unasked: it passes the gate, and counts.
+        if !byUser, !mayGoUnasked(moving: true, now: now) { return }
+        // Celebrating is the reply's own choice; a scene the user gave to celebrations plays in its place.
+        if scene == "celebrating", actOut("celebration", now: now) { stagedTurn = turn; forUser = mine(); return }
+        if act(scene, what: m["what"] as? String ?? "", unasked: !byUser, waits: byUser && m["wait"] as? Bool == true, now: now) { stagedTurn = turn; forUser = mine() }
+    }
+    // A tool's act later in the same reply (a sticker, a drawing, a move) takes over from the scene that reply's stage
+    // line began: the reply chose both, the act last ("working" kept both stickers from
+    // being acted out). So that scene doesn't keep it where it is (Errands.whyStays), and goes once an errand sets off,
+    // with a kept scene's film still on its way. A scene from anywhere else (a look, an earlier request) still holds it.
+    var stagedNow: Bool { busy && stagedTurn == turn }
+    // A change it goes to (change: true) takes over any scene, also one from an earlier request.
+    func actTakesOver(change: Bool = false) {
+        guard stagedNow || change else { return }
+        dropPerformance(); sceneWaiting = sceneWaiting.filter { !$0.value.asked }
+    }
+    // A scene by name, played once: one of its own, a kept one, or a new one to be drawn from "what".
+    // Whether anything began: "new" needs what to draw, and a name it has.
+    // unasked: drawn by its own choice (a look, a turn of its own), paid from the day's allowance (bridge/allowance.mjs).
+    // waits: the user asked to see it (wait="yes"); one the reply chose by itself doesn't keep them waiting.
+    @discardableResult func act(_ scene: String, what: String, unasked: Bool = false, waits: Bool = false, retire: String? = nil, now: Date) -> Bool {
+        if scene == "new" {
+            guard !what.isEmpty else { return false }
+            askPerformer(what, asked: true, unasked: unasked, waits: waits, retire: retire, now: now)
+        } else if let own = playable.first(where: { $0.name.lowercased() == scene }) {
+            record(["event": "performance", "kind": "built in"]); perform(Performance(name: own.name, about: own.about, mood: own.mood, seconds: own.seconds), now: now)
+        } else if let sketch = book.named(scene) {
+            record(["event": "performance", "kind": "kept"]); play(sketch, asked: true, now: now)
+        } else { return false }
+        return true
+    }
+    // The chosen character's sketchbook.
+    var book: Sketchbook { sketchbook.open(CharacterPack.chosen.id); return sketchbook }
+    // What the scene writer answered: a new scene with its film, or nothing.
+    func sceneArrived(id: Int, _ m: [String: Any], now: Date = Date()) {
+        // One no longer to be played (another request came, a game began): it still goes into the sketchbook.
+        let retire = sceneRetire.removeValue(forKey: id), byItself = drawingUnasked.remove(id) != nil
+        // One the conversation asked for: it hears what became of it, whatever came between, so it can say so or try again.
+        let told = drawingAsked.removeValue(forKey: id), waited = drawingWaited.remove(id) != nil
+        func tell(_ what: String) { if let told { madeTold("the new scene \"\(told.what)\" asked at \(Self.hourMinute.string(from: told.at)) \(what)", now: now) } }
+        func failed() -> String {
+            let why = Self.plainWhy(m["why"] as? String ?? "")
+            return "was not drawn" + (m["interrupted"] as? Bool == true ? ": a newer request stopped it" : m["blocked"] as? Bool == true ? ": the critic stopped it" : "") + (why.isEmpty ? "" : " (\(why))")
+        }
+        // What one costs, for its looks: the last drawn, writer and critic together.
+        if m["script"] != nil, let tokens = m["tokens"] as? Int { UserDefaults.standard.set(tokens + (m["criticTokens"] as? Int ?? 0), forKey: "sceneTokens") }
+        if let asked = setAside.removeValue(forKey: id) {
+            let keptAs = asked ? keep(m, retire: retire) : nil, kept = keptAs != nil
+            if kept, byItself { scenesDrawn(now: now) }
+            if m["spent"] as? Bool != true { tell(keptAs.map { "is drawn and kept as \"\($0.name)\", not shown as something newer came first; name it to show it" } ?? failed()) }
+            // One its look began while another scene played: its looks hear what became of it, as the conversation would.
+            if told == nil, byItself {
+                lookTold(m["spent"] as? Bool == true ? "could not draw the new scene it began: the day's tokens for now were spent"
+                         : keptAs.map { "drew the new scene it began, kept as \"\($0.name)\"" } ?? "could not draw the new scene it began: it " + failed(), now: now)
+            }
+            record(["event": "performance", "kind": kept ? "kept for later" : m["spent"] as? Bool == true ? "allowance spent" : "set aside", "tokens": (m["tokens"] as? Int ?? 0) + (m["criticTokens"] as? Int ?? 0), "why": kept ? "" : Self.plainWhy(m["why"] as? String ?? "")])
+            return
+        }
+        guard let wanted = awaiting, wanted.id == id else { return }
+        awaiting = nil
+        // Not drawn because the day's allowance for now was spent (bridge/allowance.mjs): the conversation hears so.
+        if m["spent"] as? Bool == true { lookTold("could not draw the new scene \"\(awaitingWanted)\": the day's tokens for now were spent", now: now); record(["event": "performance", "kind": "allowance spent"]); return }
+        // How long the scene took and what writing it spent; how long the critic took and what it spent.
+        if let performAsked { record(["event": "performance", "ms": Int(now.timeIntervalSince(performAsked) * 1000), "tokens": m["tokens"] as? Int ?? 0]) }
+        if let looked = m["looked"] as? Int { record(["event": "performance", "kind": "checked", "ms": looked, "tokens": m["criticTokens"] as? Int ?? 0]) }
+        // A new scene goes into the sketchbook whatever happens next, so it is there another time.
+        let new = wanted.asked ? keep(m, retire: retire) : nil
+        if new != nil, byItself { scenesDrawn(now: now) }      // counted once it is there: one not drawn cost little or nothing
+        // Not drawn: nothing more to do than say so, with the writer's or critic's reason in the log too.
+        if new == nil {
+            tell(failed())
+            record(["event": "performance", "kind": m["blocked"] as? Bool == true ? "blocked" : "none", "why": Self.plainWhy(m["why"] as? String ?? "")]); return
+        }
+        // One the reply chose by itself, come after its answer was over: kept among its scenes for another time, not played
+        // out of the blue (only a scene they asked for is waited for).
+        if let new, !waited, !byItself, !busy, !speaking, partsWaiting.isEmpty {
+            tell("is drawn and kept as \"\(new.name)\", not shown as your answer was over by then; name it to show it")
+            record(["event": "performance", "kind": "kept for later"]); return
+        }
+        // However long it took, one still waited for is played: a newer request or a game would have set it aside.
+        let byUser = forUser?.perform == id
+        guard byUser ? movesForUser : mayMove else {
+            if let new { tell("is drawn and kept as \"\(new.name)\", not shown as it was no moment to move; name it to show it") }
+            record(["event": "performance", "kind": "not now"]); return
+        }
+        guard !listening, !ears.capturing, !transcribing else {
+            record(["event": "performance", "kind": "listening"])
+            if let new { sceneLater = (new, now.addingTimeInterval(Stage.waitsFor), byUser) }      // it was asked for: shown as soon as it stops listening
+            return
+        }
+        if let new {
+            record(["event": "performance", "kind": "written"]); book.played(new.name); perform(new, now: now)
+            if byItself { actedOut("played your new scene \"\(new.name)\"", now: now) }      // what the user does after it is kept, as for a remark
+            return
+        }
+        record(["event": "performance", "kind": "none"])
+    }
+    // The writer's reason, as a line for the conversation: one line, no quotes, no home folder, 200 characters at most.
+    static func plainWhy(_ s: String) -> String {
+        var t = s.replacingOccurrences(of: NSHomeDirectory(), with: "~").replacingOccurrences(of: #"[\s"“”«»]+"#, with: " ", options: .regularExpression)
+        t = t.trimmingCharacters(in: .whitespaces)
+        return String(t.prefix(200))
+    }
+
+    // A scene from the sketchbook: its film is made again, with what it wears now, and it plays when that comes.
+    @discardableResult func play(_ sketch: Sketch, asked: Bool, now: Date) -> Int {
+        filmId += 1; sceneWaiting[filmId] = (sketch, now, asked)
+        let given: [String: Any] = [:], worn = outfit.things
+        send(["type": "scene_film", "id": filmId, "character": CharacterPack.chosen.id, "script": sketch.script, "given": given, "worn": worn])
+        return filmId
+    }
+    // The frame of a written scene that is showing on the stage now.
+    func sceneNow(at now: Date) -> [Film.Shape]? {
+        guard let scene = performance?.scene else { return nil }
+        let age = now.timeIntervalSince(performedSince)
+        return age >= 0 && age < scene.film.seconds ? scene.film.frame(at: age) : nil
+    }
+    // After a verdict, the mascot writes its lessons again from all of them. Not waited for.
+    func askLessons() {
+        guard !book.judged.isEmpty else { return }
+        filmId += 1
+        send(["type": "lessons", "id": filmId, "character": book.character, "judged": book.judged, "lessons": book.lessons])
+    }
+    // "counts": something it chose. "reactable": a stroke or shake right after it is told to the session as being about it.
+    func perform(_ what: Performance, now: Date = Date(), counts: Bool = true, reactable: Bool? = nil) {
+        guard what.scene != nil || what.mood != nil else { return }
+        if reactable ?? counts { lastPerformance = (what, now.addingTimeInterval(what.duration)) }
+        if let mood = what.mood { askedMood = (mood, what.name, now, now.addingTimeInterval(what.duration)); performance = nil }
+        else { askedMood = nil; performance = what; performedSince = now }
+        pastime = nil
+    }
+    // Whether the chosen character can show this mood: one made as scripts has the scenes it was given, the others have all.
+    func shows(_ mood: Mood) -> Bool { mood == .pastime ? pastimeNow != nil : CharacterPack.chosen.scripted.map { $0.contains(mood.rawValue) } ?? true }
+    // Which pastime is on, when the mood is .pastime: one it was asked for, or the one it picked by itself.
+    var pastimeNow: String? { askedMood.flatMap { $0.mood == .pastime ? $0.name : nil } ?? pastime?.name }
+    // The pastime it was asked for, while that still plays: once it has, the one it picked by itself is drawn, from its own start.
+    func askedPastime(at now: Date) -> String? { askedMood.flatMap { $0.mood == .pastime && now < $0.until ? $0.name : nil } }
+    // What it can show by name without anything new being written: every scene the character has, each with what it
+    // shows (the scene's own words) and, for one the app also calls by name, when the app shows it. Nothing here
+    // chooses: the conversation reads the list (its stage line, `repertoire_list`) and names what fits.
+    var playable: [(name: String, mood: Mood, about: String, when: [String], uses: String, seconds: Double?)] {
+        CharacterPack.chosen.said.values.sorted { $0.name < $1.name }.compactMap { s in
+            if let m = Mood(rawValue: s.name) { return m == .performing || m == .pastime ? nil : (s.name, m, s.about, s.when, s.moment, nil) }
+            return s.seconds > 0 ? (s.name, Mood.pastime, s.about, s.when, Repertoire.pastimeUse, s.seconds) : nil
+        }
+    }
+    // What the mascot's own window shows for this mood right now, from the mood's script: with what it wears and
+    // the reply's expression. "dir": which way it is running, where a game moves it. While a film is on its way
+    // it stands as in idle, or shows whatever of it there is, or nothing yet.
+    func filmShapes(for mood: Mood, at now: Date, dir: Int = 0) -> [Film.Shape] {
+        if let found = film(for: mood, at: now, dir: dir) { return found.film.frame(at: found.position, round: found.round) }
+        guard mood != .performing else { return [] }
+        if mood != .idle, let idle = film(for: .idle, at: now) { return idle.film.frame(at: idle.position, round: true) }
+        return (films.first { $0.key.hasPrefix("\(CharacterPack.chosen.id)/") }?.value).map { $0.frame(at: now.timeIntervalSinceReferenceDate, round: true) } ?? []
+    }
+    // How long the scene for this mood lasts, from its film or, before that comes, from what its script says; nil
+    // when the character doesn't have it or its length isn't known.
+    func sceneSeconds(_ mood: Mood, at now: Date = Date()) -> Double? {
+        guard shows(mood), mood != .performing, mood != .pastime else { return nil }
+        if let film = film(for: mood, at: now)?.film { return film.seconds }
+        return CharacterPack.chosen.said[mood.rawValue].flatMap { $0.seconds > 0 ? $0.seconds : nil }
+    }
+    // How long until that picture changes; nil when there is no film for it.
+    func filmWait(for mood: Mood, at now: Date) -> Double? {
+        film(for: mood, at: now).map { $0.film.wait(from: $0.position, round: $0.round) }
+    }
+    private func film(for mood: Mood, at now: Date, dir: Int = 0) -> (film: Film, position: Double, round: Bool)? {
+        guard mood != .performing else { return nil }
+        let pack = CharacterPack.chosen
+        var mood = mood
+        if !shows(mood) { guard mood != .idle else { return nil }; mood = .idle }      // a scene it wasn't given: it stands by
+        // What it wears, in every scene: a scene that uses a spot itself (its own cap, shut eyes, a hand holding a cup)
+        // leaves off what goes there (player-run.mjs).
+        var given: [String: Any] = [:], worn = outfit.things
+        // Running goes some way: a game gives it, a walk keeps its own (none, and the scene had no way to look).
+        if mood == .running { given["dir"] = dir != 0 ? dir : walkDir }
+        // A pastime is the scene of its own name; every other mood is the scene named as the mood.
+        let asked = askedPastime(at: now), scene = mood == .pastime ? asked ?? pastime?.name ?? "idle" : mood.rawValue
+        if let face = expression(at: now), Expression.shows(in: mood) {
+            if let eyes = face.eyes { given["eyes"] = eyes.rawValue }
+            if let mouth = face.mouth { given["mouth"] = mouth.rawValue }
+            if let sign = face.sign { given["sign"] = "\(sign)"; worn.append("sign") }
+        }
+        if mood == .idle, given["eyes"] == nil, let look = eyesToPointer() { given["eyes"] = look }
+        if pack.scripted != nil { worn = worn.filter(pack.wornScripts.contains) }
+        let key = (["\(pack.id)/\(scene)"] + given.keys.sorted().map { "\($0)=\(given[$0]!)" } + worn).joined(separator: " ")
+        // The first time in this run it is asked for afresh, even when a copy from last time can show meanwhile:
+        // a script may have changed since.
+        if !filmFresh.contains(key) { askFilm(key, scene: scene, given: given, worn: worn, now: now) }
+        if films[key] == nil, !filmLooked.contains(key) { filmLooked.insert(key); if let old = filmCache.read(key) { remember(old, as: key) } }
+        // While a film with what it wears now is on its way, the same scene as it had it shows (an outfit just changed).
+        let base = "\(pack.id)/\(scene)"
+        // Nothing of this scene yet: the plain one from last time, or the one the app ships with. With some other dressing
+        // of it there, that one shows (it keeps what it wears), never the plain one over it.
+        let dressing = films.first(where: { $0.key.hasPrefix(base + " ") })?.value
+        if films[key] == nil, dressing == nil, films[base] == nil, !filmLooked.contains(base) { filmLooked.insert(base); if let old = filmCache.read(base) { remember(old, as: base) } }
+        guard let film = films[key] ?? dressing ?? films[base] else { return nil }
+        // A mood whose beginning the app keeps plays from that moment; the others go round with the clock.
+        let timed = askedMood.map { $0.mood == mood && now < $0.until } ?? false || errandScene?.mood == mood || mood == .pastime || [.yawning, .appearing, .leaving, .hiding].contains(mood)
+        if mood == .pastime, asked == nil { return (film, pastimePosition(film, at: now), false) }   // its own: entry, body going round, exit
+        return timed ? (film, age(of: mood, at: now), false) : (film, now.timeIntervalSinceReferenceDate, true)
+    }
+    // Asked for once; if no film comes, again after a while.
+    func askFilm(_ key: String, scene: String, given: [String: Any], worn: [String], now: Date) {
+        if let asked = filmFailed[key], now.timeIntervalSince(asked) < Film.retry { return }
+        if testSend == nil { guard !Self.underTest else { return }; _ = try? connect() }
+        filmId += 1; filmAsked[filmId] = key; filmFailed[key] = now
+        send(["type": "film", "id": filmId, "character": CharacterPack.chosen.id, "scene": scene, "given": given, "worn": worn])
+    }
+    func filmArrived(id: Int, ok: Bool, film raw: Any?) {
+        if let waiting = sceneWaiting.removeValue(forKey: id) {       // a kept scene's film: it plays now, if it is still wanted
+            let now = Date()
+            // One that cannot be drawn leaves the drift, as a name it no longer has does, and is not asked for again and again.
+            guard ok, let film = Film(raw) else {
+                if !waiting.asked { drift?.removeAll { $0 == waiting.sketch.name }; record(["event": "drift", "kind": "skips", "why": "a kept scene it cannot draw"]) }
+                return
+            }
+            guard now.timeIntervalSince(waiting.at) <= Stage.filmLate, forUser?.film == id ? movesForUser : mayMove, !listening, !ears.capturing, !transcribing else {
+                if !waiting.asked { record(["event": "drift", "kind": "skips", "why": now.timeIntervalSince(waiting.at) > Stage.filmLate ? "a kept scene's film too late" : "busy when its film came"]) }
+                return
+            }
+            book.played(waiting.sketch.name)
+            perform(Performance(name: waiting.sketch.name, about: waiting.sketch.about, when: waiting.sketch.when, scene: .init(script: waiting.sketch.script, film: film)), now: now, counts: waiting.asked, reactable: true)
+            return
+        }
+        guard let key = filmAsked.removeValue(forKey: id) else { return }
+        guard ok, let new = Film(raw) else { record(["event": "film", "kind": ok ? "refused" : "failed"]); return }
+        filmFailed[key] = nil; filmFresh.insert(key); remember(new, as: key)
+        filmCache.write(key, raw)
+    }
+    // A prototype: in idle its eyes turn towards the pointer, as one of the eyes every character's scenes
+    // already have (left, right, up, down), so each way is a film drawn once and nothing runs live. Nil when the pointer
+    // is close by (it looks out at the user), off in Settings, or it isn't on screen.
+    func eyesToPointer() -> String? {
+        guard preference("eyesFollow", true), let me = creatureFrame(), let p = pointerAt() else { return nil }
+        let dx = p.x - me.midX, dy = p.y - me.midY
+        guard max(abs(dx), abs(dy)) > max(me.width, me.height) * 0.75 else { return nil }
+        return abs(dx) >= abs(dy) ? (dx < 0 ? "left" : "right") : (dy < 0 ? "up" : "down")
+    }
+    // Every frame of the character's plain idle film (nothing worn, no face given): where its body goes as it breathes.
+    func plainIdle() -> [Film.Shape] {
+        let base = "\(CharacterPack.chosen.id)/idle"
+        return (films[base] ?? filmCache.read(base))?.frames.flatMap { $0 } ?? []
+    }
+    func remember(_ film: Film, as key: String) {
+        films[key] = film; filmOrder.removeAll { $0 == key }; filmOrder.append(key)
+        if filmOrder.count > Film.kept { films[filmOrder.removeFirst()] = nil }
+    }
+    // Marks to draw on a display: the creature goes there and plays the scene its tool named (the window does it), and
+    // they begin once it is there, never from the air; where it can't go, at once. What it
+    // does is told back. "wiping": marks already there that it wipes off once there, as the new ones begin (clear: true).
+    @discardableResult func drawOnScreen(_ marks: [Mark], on display: NSRect, act: (scene: String, seconds: Double?), wiping: Set<Int> = []) -> String {
+        let gone = whiteboard.add(marks, on: display, front: Self.underTest ? nil : NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
+        let room = gone > 0 ? "The \(gone) oldest mark\(gone == 1 ? "" : "s") went to make room: at most \(Mark.kept) stay on the screen. " : ""
+        let new = Array(max(0, whiteboard.marks.count - marks.count)..<whiteboard.marks.count)
+        let ids = new.map { whiteboard.marks[$0].id }
+        let begin = { [weak self] in guard let self else { return }; self.whiteboard.wipe(wiping); for id in ids { self.whiteboard.begin(id: id) } }
+        guard let drawMarks else { begin(); return room }
+        return room + drawMarks(new, act.scene, act.seconds, begin)
+    }
+    // Its drawing wiped off the screen: it goes there and the marks fade under its hands once it is there (what
+    // it changes it touches); where it can't go, they fade at once. What it does is told back.
+    @discardableResult func wipeScreen(act: (scene: String, seconds: Double?)) -> String {
+        let there = whiteboard.showing
+        guard !there.isEmpty else { return "" }
+        let ids = Set(there.map(\.id)), starts = there.map(\.mark.start)
+        let middle = CGPoint(x: starts.map(\.x).reduce(0, +) / CGFloat(starts.count), y: starts.map(\.y).reduce(0, +) / CGFloat(starts.count))
+        let wipe = { [weak self] in self?.whiteboard.wipe(ids); return }
+        guard let wipeMarks else { wipe(); return "" }
+        return wipeMarks(middle, act.scene, act.seconds, wipe)
+    }
+    // The act a tool named: its scene, the tool's own unless the assistant named another (the helper fills
+    // it in), and for how long. Going there is not the assistant's to choose (what it changes
+    // it touches; a sticker can't appear from nowhere, a drawing from the air): "none" only means no scene of its own
+    // there, so it walks there, carries and writes, and plays nothing more.
+    func actOf(_ args: [String: Any]) -> (scene: String, seconds: Double?) {
+        let scene = (args["scene"] as? String ?? "").trimmingCharacters(in: .whitespaces).lowercased()
+        guard scene != "none" else { return ("none", 0) }
+        let seconds = (args["seconds"] as? NSNumber)?.doubleValue
+        return (String(scene.prefix(30)), seconds.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil })
+    }
+    func dropPerformance() {
+        if let a = awaiting { setAside[a.id] = a.asked }      // what is being written is kept when it comes, not played
+        awaiting = nil; performance = nil; askedMood = nil
+    }
+    // A written scene into the sketchbook, as a performance to play.
+    func keep(_ m: [String: Any], retire: String? = nil) -> Performance? {
+        guard let script = m["script"] as? String, let film = Film(m["film"]),
+              let sketch = book.add(name: film.name, about: film.about, when: film.when, occasions: film.occasions, script: script, retire: retire) else { return nil }
+        return Performance(name: sketch.name, about: sketch.about, when: sketch.when, scene: .init(script: script, film: film))
+    }
+    // A rule for the scenes it makes up, said aloud ("no scenes with food"): added to the user's own style notes.
+    func sceneRuleTool(_ args: [String: Any]) -> (Bool, String) {
+        guard let rule = Plain.clean(args["rule"] as? String ?? "") else { return (false, "That is no rule: a few plain words are needed.") }
+        let now = Setup.artStyle.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard now.count + rule.count + 3 <= Setup.longestArtStyle else { return (false, "The style notes are full: the user can shorten them in Settings.") }
+        Setup.artStyle = (now.isEmpty ? "" : now + "\n") + "- " + rule + "\n"
+        objectWillChange.send()
+        return (true, "Added to the style notes for your scenes: \(rule). It applies from the next new scene.")
+    }
+    // The conversation takes a scene it made out of its sketchbook (when the user doesn't like it), with what was wrong with it:
+    // it is not shown again, and the scene writer's notes are written again from the scenes taken out.
+    func removeSceneTool(_ args: [String: Any]) -> (Bool, String) {
+        let name = (args["name"] as? String ?? "").lowercased(), why = (args["reason"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let sketch = book.named(name) else { return (false, "You have no scene you made called \"\(name)\". Yours: " + (book.kept.isEmpty ? "none." : book.kept.map(\.name).joined(separator: ", "))) }
+        guard sketch.uses.isEmpty else { return (false, "That scene is used for: \(sketch.uses.joined(separator: ", ")). It stays until it is taken off that moment (repertoire_change).") }
+        guard book.reject(name, reason: why) else { return (false, "It could not be removed.") }
+        if performance?.name == name { performance = nil }
+        sendPersona(); record(["event": "performance", "kind": "removed"]); askLessons()
+        return (true, "Removed: \(name). Say so in a few words.")
+    }
+    func repertoireTool(_ name: String, _ args: [String: Any]) -> (Bool, String) {
+        if name == "repertoire_list" {
+            let kept = book.kept.map { s in "- \(s.name): \(s.about.isEmpty ? s.name : s.about); fits \(s.when.joined(separator: ", "))" + (s.uses.isEmpty ? "" : "; used for \(s.uses.joined(separator: ", "))") }
+            return (true, "Its own (always kept):\n" + playable.map { "- \($0.name): \($0.about.isEmpty ? $0.name : $0.about) (\($0.uses))" }.joined(separator: "\n")
+                    + "\nScenes it made up and the user kept:\n" + (kept.isEmpty ? "none yet" : kept.joined(separator: "\n")))
+        }
+        let scene = (args["name"] as? String ?? "").lowercased(), moment = args["moment"] as? String ?? ""
+        guard let sketch = book.kept.first(where: { $0.name == scene }) else { return (false, "No kept scene is called \(scene).") }
+        defer { objectWillChange.send() }
+        switch args["action"] as? String {
+        case "use": return book.use(scene, for: moment, on: true) ? (true, "\(scene) is now used for \(moment).") : (false, "Name a moment: goodbye, celebration or timer.")
+        case "unuse": return book.use(scene, for: moment, on: false) ? (true, "\(scene) is no longer used for \(moment).") : (false, "Name a moment: goodbye, celebration or timer.")
+        case "forget": return book.remove(scene) ? { sendPersona(); return (true, "Forgot \(scene).") }() : (false, "\(scene) is used for \(sketch.uses.joined(separator: ", ")): take it off first.")
+        default: return (false, "Unknown action.")
+        }
+    }
+    // After an update, once things are quiet: its new version, and that it can say what's new. A first install says nothing.
+    static let newsAfter = 15.0
+    // The app's own short line, said unasked, so it passes the gate (Unasked.swift); held, its facts reach the next request.
+    func moveLine(_ facts: String, _ fallback: String) {
+        guard !busy, !speaking, hiding == nil, chase == nil, approvals.isEmpty, questions.isEmpty, notices.isEmpty else { return }
+        // An answer on screen not read yet: the line can't show, so its facts wait for the next request.
+        if urgent || unread { holdUnasked(facts, why: "an answer on screen not read yet", now: Date()); return }
+        guard mayGoUnasked(facts) else { return }
+        showMoveLine(fallback)
+    }
+    func showMoveLine(_ line: String) {
+        guard !busy, !speaking, !urgent, !unread, hiding == nil, chase == nil, approvals.isEmpty, questions.isEmpty, notices.isEmpty else { return }
+        text = line; resultShownUntil = Date().addingTimeInterval(7)
+        if !inCallNow { speaker.say(line) }
+    }
+    // The app's moments that a kept scene can stand in for (Repertoire.events).
+    @discardableResult func actOut(_ event: String, now: Date = Date()) -> Bool {
+        guard preference("performances", true), !reduceMotion(), hiding == nil, chase == nil, leftAt == nil, let sketch = book.forEvent(event) else { return false }
+        play(sketch, asked: false, now: now)
+        return true
+    }
+}

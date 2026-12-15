@@ -1,0 +1,2 @@
+// Idle: the octopus simply stands on its six legs with resting values: curling tentacle tips with a rare twitch, arms hanging, eyes open and blinking by themselves. No props.
+scene = { seconds: 8, loop: true, about: "Idle: standing at rest, blinking, tentacles curling gently.", draw(t, k, d, creature, given) { creature({}); } };

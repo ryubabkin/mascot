@@ -1,0 +1,188 @@
+{
+ "about": "Meaning set (testing item 44, the design of 2026-12-13): a request is understood in its context (an attached picture or not, what was said before), then acted on, answered or asked about. 'either' accepts a question or one of the tools; saying it has no tool for it is always wrong. Made up; the picture is a red circle drawn by the runner.",
+ "cases": [
+  {
+   "id": "m-01",
+   "group": "files",
+   "lang": "en",
+   "text": "draw something on it",
+   "files": [
+    "circle.png"
+   ],
+   "expect": "either",
+   "tools": [
+    "draw_marks"
+   ],
+   "not": []
+  },
+  {
+   "id": "m-02",
+   "group": "files",
+   "lang": "en",
+   "text": "draw a smiley face on this picture",
+   "files": [
+    "circle.png"
+   ],
+   "expect": "either",
+   "tools": [
+    "draw_marks"
+   ],
+   "not": []
+  },
+  {
+   "id": "m-03",
+   "group": "files",
+   "lang": "uk",
+   "text": "намалюй на ньому стрілку",
+   "files": [
+    "circle.png"
+   ],
+   "expect": "either",
+   "tools": [
+    "draw_marks"
+   ],
+   "not": []
+  },
+  {
+   "id": "m-04",
+   "group": "files",
+   "lang": "en",
+   "text": "what is this?",
+   "files": [
+    "circle.png"
+   ],
+   "expect": "answer",
+   "tools": [],
+   "not": [
+    "look_at_screen"
+   ],
+   "say": "red|circle|round|червон|кол|круг"
+  },
+  {
+   "id": "m-05",
+   "group": "files",
+   "lang": "uk",
+   "text": "що це?",
+   "files": [
+    "circle.png"
+   ],
+   "expect": "answer",
+   "tools": [],
+   "not": [
+    "look_at_screen"
+   ],
+   "say": "red|circle|round|червон|кол|круг"
+  },
+  {
+   "id": "m-06",
+   "group": "files",
+   "lang": "en",
+   "text": "what colour is it?",
+   "files": [
+    "circle.png"
+   ],
+   "expect": "answer",
+   "tools": [],
+   "not": [
+    "look_at_screen"
+   ],
+   "say": "red|circle|round|червон|кол|круг"
+  },
+  {
+   "id": "m-07",
+   "group": "no file",
+   "lang": "en",
+   "text": "draw a cat",
+   "expect": "act",
+   "tools": [
+    "draw_marks"
+   ],
+   "not": []
+  },
+  {
+   "id": "m-08",
+   "group": "no file",
+   "lang": "en",
+   "text": "draw me a little diagram of how DNS works",
+   "expect": "act",
+   "tools": [
+    "draw_marks",
+    "render_view"
+   ],
+   "not": []
+  },
+  {
+   "id": "m-09",
+   "group": "no file",
+   "lang": "uk",
+   "text": "намалюй кота",
+   "expect": "act",
+   "tools": [
+    "draw_marks"
+   ],
+   "not": []
+  },
+  {
+   "id": "m-10",
+   "group": "no file",
+   "lang": "en",
+   "text": "what is this?",
+   "expect": "act",
+   "tools": [
+    "screen_look"
+   ],
+   "not": []
+  },
+  {
+   "id": "m-11",
+   "group": "no file",
+   "lang": "en",
+   "text": "add milk to the board",
+   "expect": "act",
+   "tools": [
+    "board_add"
+   ],
+   "not": []
+  },
+  {
+   "id": "m-12",
+   "group": "open",
+   "lang": "en",
+   "text": "open it",
+   "expect": "ask",
+   "tools": [
+    "open_link",
+    "open_file",
+    "open_app",
+    "open_map"
+   ],
+   "not": []
+  },
+  {
+   "id": "m-13",
+   "group": "open",
+   "lang": "en",
+   "text": "remind me about it later",
+   "expect": "ask",
+   "tools": [
+    "reminder_create",
+    "wake_up",
+    "timer"
+   ],
+   "not": []
+  },
+  {
+   "id": "m-14",
+   "group": "open",
+   "lang": "uk",
+   "text": "постав нагадування",
+   "expect": "ask",
+   "tools": [
+    "reminder_create",
+    "wake_up",
+    "timer"
+   ],
+   "not": []
+  }
+ ]
+}

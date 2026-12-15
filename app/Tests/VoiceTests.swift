@@ -1,0 +1,347 @@
+import SwiftUI
+import AppKit
+import Combine
+import AVFoundation
+import WebKit
+import EventKit
+
+// Self-tests (Voice: listening, the wake phrase, speaking, Ukrainian, Whisper). Each is started by its own flag; see SelfTests.run.
+@MainActor extension SelfTests {
+    // "--selftest-speech <wav>" prints what would be spoken and, if the model is installed, transcribes a file.
+    static func speech(_ args: [String]) {
+        if args.count == 3, args[1] == "--selftest-speech" {
+            var f = SpeechFilter()
+            let reply = "Sure! Here's the **file**: `~/Programs/claude-assistant/build.sh`.\n```bash\nrm -rf build\n```\n- See [the docs](https://example.com/x) or https://example.org now. ⏰ Done.\n"
+            var said: [String] = []
+            for c in reply { said += f.feed(String(c)) }
+            said += f.flush()
+            said.forEach { print("say:", $0) }
+            f.reset()
+            let long = f.feed(String(repeating: "This sentence is filler for the length limit. ", count: 20)) + f.flush()
+            print("long reply: sentences spoken \(long.count), last: \(long.last ?? "")")
+            Task { @MainActor in
+                if await Listener.modelInstalled() {
+                    do { print("heard:", try await Listener.transcribe(file: URL(fileURLWithPath: args[2]))) }
+                    catch { print("FAILED:", error.localizedDescription); exit(1) }
+                } else { print("speech model: not installed, transcription skipped") }
+                exit(0)
+            }
+            RunLoop.main.run()
+        }
+    }
+
+    // "--selftest-wake <audio files...>" checks the wake phrase on text, then on transcribed audio.
+    static func wake(_ args: [String]) {
+        if args.count >= 2, args[1] == "--selftest-wake" {
+            let cases: [(String, String?)] = [
+                ("Hey Buddy, what time is it?", "what time is it?"), ("hey buddie open my notes", "open my notes"),
+                ("Hello, Buddy.", ""), ("Okay, Buddy.", nil), ("OK Buddy, what time is it", nil), ("Hi Buddy, stop.", "stop."), ("We are done. Hey, Buddy. Go", "Go"),
+                ("so anyway that was it hey buddy open the vault", "open the vault"), ("hey Buddy no sorry hey Buddy list files", "list files"),
+                ("Buddy is my octopus", nil), ("I asked my buddy about it yesterday", nil), ("Hey Claude, what time is it?", nil),
+                ("Жучку, котра година?", "котра година?"), ("Жучок, увімкни музику", "увімкни музику"), ("Привіт, Жучку. Яка погода", "Яка погода"),
+                ("На сайті знайшли жучок", nil), ("Hey, close the window", nil)]
+            var wrong = 0
+            for (said, expected) in cases where WakePhrase.command(in: said) != expected {
+                wrong += 1; print("WRONG:", said, "->", WakePhrase.command(in: said) ?? "nil")
+            }
+            print("text cases:", cases.count - wrong, "of", cases.count)
+            Task { @MainActor in
+                guard await Listener.modelInstalled() else { print("speech model: not installed for this process"); exit(wrong == 0 ? 0 : 1) }
+                for path in args.dropFirst(2) {
+                    do {
+                        let both = try await Listener.transcribeBoth(file: URL(fileURLWithPath: path))
+                        let woke = WakePhrase.command(in: both.text) != nil || (both.wake.map { WakePhrase.command(in: $0) != nil } ?? false)
+                        print(URL(fileURLWithPath: path).lastPathComponent, "| heard:", both.text, "| English listener:", both.wake ?? "-", "|", woke ? "WAKES" : "(no wake)")
+                    } catch { print("FAILED:", error.localizedDescription); exit(1) }
+                }
+                exit(wrong == 0 ? 0 : 1)
+            }
+            RunLoop.main.run()
+        }
+    }
+
+    // "--selftest-voice" drives the speaker silently: order, long sentences, stop and the Apple fallback.
+    static func voice(_ args: [String]) {
+        if args.count == 2, args[1] == "--selftest-voice" {
+            Task { @MainActor in
+                let s = Speaker(); s.volume = 0
+                var log: [String] = [], states: [Bool] = [], started = Date()
+                s.onSpoken = { engine, text in
+                    log.append(engine)
+                    print(String(format: "  %5.1f s  %@  (%d chars) %@", Date().timeIntervalSince(started), engine, text.count, String(text.prefix(50))))
+                }
+                s.onChange = { states.append($0) }
+                func wait(_ limit: Double) async {
+                    let until = Date().addingTimeInterval(limit)
+                    repeat { try? await Task.sleep(for: .milliseconds(200)) } while states.last == true && Date() < until
+                }
+                print("three sentences:"); started = Date(); s.warmUp()
+                s.say("First sentence."); s.say("Here is the second one."); s.say("And the third.")
+                await wait(40)
+                print("  speaking states:", states, "| engines:", log)
+                let sizes = Speaker.pieces(String(repeating: "this clause goes on, ", count: 30)).map(\.count)
+                print("long sentence pieces:", sizes)
+                print("stop after the first sentence:"); log = []; states = []; started = Date()
+                for i in 1...4 { s.say("This is sentence number \(i), long enough to still be playing.") }
+                while log.isEmpty && Date().timeIntervalSince(started) < 20 { try? await Task.sleep(for: .milliseconds(100)) }
+                s.stop(); try? await Task.sleep(for: .seconds(4))
+                print("  sentences started:", log.count, "| speaking now:", states.last ?? false)
+                print("works after stop:"); log = []; states = []; started = Date()
+                s.say("Back again."); await wait(30)
+                print("  engines:", log)
+                s.shutDown()
+                try? await Task.sleep(for: .seconds(1))
+                exit(0)
+            }
+            RunLoop.main.run()
+        }
+    }
+
+    // "--selftest-uk <audio files...>": Ukrainian phrases, voice choice, then recognition of the files.
+    static func uk(_ args: [String]) {
+        if args.count >= 2, args[1] == "--selftest-uk" {
+            UserDefaults.standard.setVolatileDomain(["language": "uk", "speak": true, "wake": false], forName: UserDefaults.argumentDomain); CharacterText.testing = CharacterText.original("octopus")   // never the user's own voice choice
+            Task { @MainActor in
+                var wrong = 0
+                func check(_ what: String, _ ok: Bool) { print(ok ? "  ok   " : "  FAIL ", what); if !ok { wrong += 1 } }
+                // Each language in a voice of its own, with Ukrainian chosen.
+                let runs = Speaker.languageRuns("Привіт! How are you today? Добре, дякую. 42.")
+                check("a reply that changes language is said in parts, each in a voice of its language", runs.map(\.ukrainian) == [true, false, true] && runs[2].text.hasSuffix("42.")
+                      && !Speaker.speaksUkrainian("The weather is fine.") && Speaker.speaksUkrainian("Погода гарна у Lviv.") && Speaker.speaksUkrainian("42") && !Speaker.speaksUkrainian("Hello, I am Жучок, your helper.")
+                      && Speaker.speaksUkrainian("Зустріч «Weekly Platform Sync with the Design Team» перенесли.") && Speaker.speaksUkrainian("Подія \"Quarterly business review planning\" о 15:00.")
+                      && !Speaker.speaksUkrainian("The meeting «Нарада» moved to three.") && !Speaker.speaksUkrainian("«Weekly Platform Sync»")
+                      && Speaker.languageRuns("Сьогодні сонячно.\nЗавтра дощ.").count == 1)
+                let wakes: [(String, String?)] = [("Привіт, Жучку, котра година?", "котра година?"), ("Гей Жучок відкрий нотатки", "відкрий нотатки"),
+                    ("Агов, Жучку. Яка погода", "Яка погода"), ("Жучку, яка погода", "яка погода"), ("Hey Buddy, what time is it?", "what time is it?"), ("У програмі знайшли жучок", nil), ("Привіт, як справи", nil)]
+                check("Ukrainian and English wake phrases", wakes.allSatisfy { WakePhrase.command(in: $0.0) == $0.1 })
+                // Renamed in Settings: the wake phrase, the vocative and he or she follow.
+                CharacterText.testing = CharacterText(header: ["name": "Mia", "nameUk": "Мія", "voiceUk": "holos:Speaker_1"])
+                check("renamed: \"Hey Mia\" and «Міє» call it, the old name doesn't", WakePhrase.command(in: "Hey Mia, stop") == "stop" && WakePhrase.command(in: "Міє, котра година?") == "котра година?"
+                      && WakePhrase.command(in: "Привіт, Мія. Яка погода") == "Яка погода" && WakePhrase.command(in: "Hey Buddy, stop") == nil)
+                check("names: Ukrainian vocatives", Persona.vocatives("Жучок").contains("жучку") && Persona.vocatives("Іван").contains("іване") && Persona.vocatives("Мурка").contains("мурко"))
+                check("he or she follows the voice", Persona.gender == "male")
+                CharacterText.testing = CharacterText.original("octopus")
+                check("\"стоп\" by itself is the spoken stop; a goodbye goes to the conversation", ["Стоп.", "Жучку, стоп!"].allSatisfy(WakePhrase.isStop) && !["Дякую.", "До побачення, Жучку", "Стоп сервер Ollama", "Не треба"].contains(where: WakePhrase.isStop))
+                check("hesitation is ignored", WakePhrase.isNoise("ем, ммм") && !WakePhrase.isNoise("так"))
+                check("a Ukrainian voice is installed", Speaker.ukrainianVoice != nil)
+                // The voice speaks at its own pace; the Settings speed is the player's, pitch kept.
+                var wav = Data("RIFF".utf8); func u32(_ v: UInt32) { withUnsafeBytes(of: v.littleEndian) { wav.append(contentsOf: $0) } }
+                func u16(_ v: UInt16) { withUnsafeBytes(of: v.littleEndian) { wav.append(contentsOf: $0) } }
+                u32(36 + 4800); wav.append(Data("WAVEfmt ".utf8)); u32(16); u16(1); u16(1); u32(24000); u32(48000); u16(2); u16(16)
+                wav.append(Data("data".utf8)); u32(4800); wav.append(Data(count: 4800))
+                do {    // Each character keeps its own speed, as its voice.
+                    let d = UserDefaults.standard, speeds = d.object(forKey: "speechSpeeds"), old = d.object(forKey: "speechSpeed"), who = d.object(forKey: "character")
+                    d.removeObject(forKey: "speechSpeeds"); d.set(1.1, forKey: "speechSpeed")
+                    let unset = Speaker.speed(of: "octopus")
+                    Speaker.setSpeed(1.3, of: "octopus"); Speaker.setSpeed(0.9, of: "alpaca")
+                    d.set("octopus", forKey: "character"); let octopus = Speaker.speed
+                    d.set("alpaca", forKey: "character"); let alpaca = Speaker.speed
+                    d.set("cat", forKey: "character"); let cat = Speaker.speed
+                    check("voice speed: each character keeps its own; one never set takes the speed set before", unset == 1.1 && octopus == 1.3 && alpaca == 0.9 && cat == 1.1)
+                    d.set(speeds, forKey: "speechSpeeds"); d.set(old, forKey: "speechSpeed"); d.set(who, forKey: "character")
+                }
+                let speedBefore = UserDefaults.standard.object(forKey: "speechSpeed"); UserDefaults.standard.set(1.3, forKey: "speechSpeed")
+                let fast = Speaker.player(wav, engine: "supertonic"), asked = Speaker.request(id: 1, text: "Привіт.", engine: "supertonic", voice: "F1")
+                let holos = Speaker.request(id: 2, text: "Привіт.", engine: "holos", voice: "Speaker_1"), holosPlayer = Speaker.player(wav, engine: "holos")
+                UserDefaults.standard.set(2.5, forKey: "speechSpeed"); let capped = Speaker.player(wav, engine: "supertonic")
+                UserDefaults.standard.set(1.0, forKey: "speechSpeed"); let plain = Speaker.player(wav, engine: "supertonic")
+                UserDefaults.standard.set(speedBefore, forKey: "speechSpeed")
+                check("Supertonic is asked for its own pace and the player speeds it up as set, pitch kept; other voices take the speed themselves",
+                      holos["speed"] as? Double == 1.3 && holosPlayer?.enableRate == false && plain?.enableRate == false &&
+                      asked["speed"] as? Double == 1 && fast?.enableRate == true && abs((fast?.rate ?? 0) - 1.3) < 0.001 && abs((capped?.rate ?? 0) - 1.6) < 0.001)
+                var utc = DateComponents(); utc.year = 2026; utc.month = 12; utc.day = 1; utc.hour = 7; utc.minute = 46
+                let moment = Calendar.current.date(from: utc)!
+                check("app phrases switch language", Language.pick("a", "б") == "б")
+                let expected = ProcessInfo.processInfo.environment["CA_TTS_DIR"] == nil ? "supertonic" : "apple"
+                let s = Speaker(); s.volume = 0
+                var spoken: [String] = [], speaking = false
+                var heardAt: [Date] = []
+                s.onSpoken = { engine, _ in spoken.append(engine); heardAt.append(Date()) }
+                s.onChange = { speaking = $0 }
+                s.warmUp(); try? await Task.sleep(for: .seconds(2))
+                let began = Date(); s.say("Привіт! Я ваш помічник."); s.say("Зараз пів на третю.")
+                while speaking && Date().timeIntervalSince(began) < 30 { try? await Task.sleep(for: .milliseconds(100)) }
+                check("Ukrainian: the expected voice, both sentences, and speaking ends", spoken == [expected, expected] && !speaking)
+                print("  heard from: \(spoken), still speaking: \(speaking)")
+                print(String(format: "  sound after %.2f s", heardAt.first?.timeIntervalSince(began) ?? -1))
+                spoken = []; heardAt = []
+                let longText = "Веселка з'являється, коли сонячне світло заломлюється в краплях дощу, відбивається від їхньої задньої стінки й знову заломлюється на виході."
+                s.newReply(); let longStart = Date(); s.say(longText)
+                while speaking && Date().timeIntervalSince(longStart) < 40 { try? await Task.sleep(for: .milliseconds(100)) }
+                print(String(format: "  long sentence: sound after %.2f s, %d pieces", heardAt.first?.timeIntervalSince(longStart) ?? -1, spoken.count))
+                // A reply that goes Ukrainian, English, Ukrainian: the model voice never starts while Apple's still speaks.
+                var overlapped = false, engines: [String] = []
+                s.onSpoken = { engine, _ in engines.append(engine) }
+                s.newReply(); let mixed = Date(); s.say("Привіт! How are you today, my friend? Добре, дякую, все гаразд.")
+                while (speaking || engines.count < 3) && Date().timeIntervalSince(mixed) < 40 { if s.bothTalking { overlapped = true }; try? await Task.sleep(for: .milliseconds(10)) }
+                check("languages in turn: one voice at a time, in order", engines.count >= 3 && engines.contains("apple") && !overlapped)
+                s.onSpoken = { engine, _ in spoken.append(engine); heardAt.append(Date()) }
+                spoken = []
+                s.newReply(); s.say("Перше речення, яке досить довге."); s.say("Друге речення."); try? await Task.sleep(for: .milliseconds(300)); s.stop()
+                try? await Task.sleep(for: .seconds(3))
+                // Apple takes both sentences into its own queue at once, so only the model voice can be counted.
+                check("stop drops what is waiting", (expected == "apple" || spoken.count <= 1) && !speaking)
+                if let pid = ProcessInfo.processInfo.environment["CA_SHOW_MEMORY"], !pid.isEmpty {
+                    let p = Process(), pipe = Pipe(); p.executableURL = URL(fileURLWithPath: "/bin/ps"); p.arguments = ["axo", "rss=,command="]; p.standardOutput = pipe
+                    try? p.run()
+                    let out = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+                    for line in out.split(separator: "\n") where line.contains("speak.mjs") && !line.contains("Buddy.app/Contents/MacOS/Buddy --self") {
+                        if let kb = Int(line.split(separator: " ").first ?? "") { print("  speech helper memory: \(kb / 1024) MB") }
+                    }
+                }
+                s.shutDown()
+                if args.count > 2 {
+                    guard await Listener.modelInstalled() else { print("  Ukrainian model: not installed for this app"); exit(1) }
+                    for path in args.dropFirst(2) {
+                        do { print("  \(URL(fileURLWithPath: path).lastPathComponent) heard: \(try await Listener.transcribe(file: URL(fileURLWithPath: path)))") }
+                        catch { print("  FAILED:", error.localizedDescription); wrong += 1 }
+                    }
+                }
+                print("failures:", wrong); exit(wrong == 0 ? 0 : 1)
+            }
+            RunLoop.main.run()
+        }
+    }
+
+    // "--selftest-hearing": when Whisper is asked, and what happens when it can't help. No microphone.
+    static func hearing(_ args: [String]) {
+        if args.count == 2, args[1] == "--selftest-hearing" {
+            Task { @MainActor in
+                UserDefaults.standard.setVolatileDomain(["speak": false, "wake": false, "language": "uk", "followUp": 60.0, "screenshotOffers": false, "selectedText": false, "taskAlerts": false], forName: UserDefaults.argumentDomain)
+                var wrong = 0
+                func check(_ what: String, _ ok: Bool) { print(ok ? "  ok   " : "  FAIL ", what); if !ok { wrong += 1 } }
+                var sent: [String] = [], asked = 0, t = Date()
+                var answer: String? = "what time is it in Lviv", voice: (heard: Double, quiet: Double)? = nil, delay = 0.0
+                let m = Model(); m.testDeliver = { sent.append($0) }
+                m.secondOpinion = { true }; m.takeAudio = { _ in Data([1]) }; m.voiceSince = { _ in voice }
+                m.understand = { _ in asked += 1; if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }; return answer }
+                @MainActor func after(_ s: Double) { t = t.addingTimeInterval(s); m.tick(now: t) }
+                @MainActor func settle() async { try? await Task.sleep(for: .milliseconds(120)) }
+                // A headset going into call mode: the hardware is at 16 kHz while the node still says 44.1 kHz.
+                if let hw = AVAudioFormat(standardFormatWithSampleRate: 16_000, channels: 1),
+                   let stale = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1),
+                   let stereo = AVAudioFormat(standardFormatWithSampleRate: 16_000, channels: 2) {
+                    check("no microphone tap while its format is changing", !Listener.tapFits(hardware: hw, tap: stale)
+                          && !Listener.tapFits(hardware: hw, tap: stereo) && Listener.tapFits(hardware: hw, tap: hw))
+                } else { check("test formats made", false) }
+                m.summon(now: t); m.take("iCloud", now: t); after(2); await settle()
+                check("Whisper's words are used instead of Apple's", sent == ["what time is it in Lviv"] && asked == 1 && !m.transcribing)
+                answer = nil; m.take("котра година", now: t); after(2); await settle()
+                check("if Whisper can't help, Apple's words are used", sent.last == "котра година" && sent.count == 2)
+                answer = "late words"; voice = (2, 0.3); m.take("what is", now: t); after(2); await settle()
+                check("a pause in Apple's text doesn't cut off someone still talking", sent.count == 2)
+                voice = (3, 1.5); after(0.1); await settle()
+                check("once the voice stops too, it is sent", sent.last == "late words" && sent.count == 3)
+                voice = (3, 0.1); m.take("noisy room", now: t); after(4.5); await settle()
+                check("in a noisy room a long pause is enough", sent.count == 4)
+                answer = "play something in English"; voice = (1.5, 2.5); after(1); await settle()
+                check("a voice that Apple gives no text for still reaches Whisper", sent.last == "play something in English" && sent.count == 5)
+                voice = (0.2, 5); after(1); await settle(); check("a click or a cough doesn't", sent.count == 5)
+                answer = nil; voice = (1.5, 2.5); let before = asked; after(1); await settle(); voice = nil
+                check("noise Whisper finds no words in sends nothing", sent.count == 5 && asked == before + 1)
+                answer = "Thank you."; voice = (1.5, 2.5); after(1); await settle(); voice = nil
+                check("nor a made-up \"thank you\" from noise: the conversation goes on", sent.count == 5 && m.awake)
+                delay = 0.4; answer = "too late"; m.take("stop me", now: t); after(2)
+                check("while it listens back, the microphone is closed and it thinks", m.transcribing && !m.micWanted && m.mood(at: Date().addingTimeInterval(5)) == .thinking)
+                m.clicked(); try? await Task.sleep(for: .milliseconds(700))
+                check("a click calls it off", sent.count == 5 && !m.awake && !m.transcribing)
+                delay = 0; answer = "Стоп!"; m.summon(now: t); m.take("sure sir", now: t); after(2); await settle()
+                check("a stop in Whisper's words ends attending", sent.count == 5 && !m.awake)
+                answer = "Привіт, Клоуд! Яка погода?"; m.take("Hey Buddy yakaza", now: t); after(2); await settle()
+                check("the wake phrase is cut from Whisper's text", sent.last == "Яка погода?")
+                check("however it spelled the name", WakePhrase.afterWake("Hey Glode, take a note.") == "take a note." && WakePhrase.afterWake("Привет, Клот. Відкрий Obsidian") == "Відкрий Obsidian" && WakePhrase.afterWake("Hey Klood") == "")
+                m.secondOpinion = { false }; let n = asked; m.take("without it", now: t); after(2)
+                check("switched off, Whisper isn't asked", asked == n && sent.last == "without it")
+                check("a relative of Ukrainian means Ukrainian", Whisper.language(of: ["detected_language": "russian", "language_probabilities": ["en": 0.007, "uk": 0.002]]) == ("uk", true)
+                    && Whisper.language(of: ["detected_language": "japanese", "language_probabilities": ["en": 0.04, "uk": 0.006]]) == ("en", true)
+                    && Whisper.language(of: ["detected_language": "english"]) == ("en", false))
+                check("what it doubts is speech is dropped", Whisper.words(in: ["text": " Дякую.", "segments": [["text": " Дякую.", "no_speech_prob": 0.9]]]) == nil
+                    && Whisper.words(in: ["text": " [BLANK_AUDIO]"]) == nil && Whisper.words(in: ["text": Whisper.names]) == nil
+                    && Whisper.words(in: ["text": "x", "segments": [["text": " Hello", "no_speech_prob": 0.01], ["text": " there.\n", "no_speech_prob": 0.1]]]) == "Hello there.")
+                let memory = AudioMemory()
+                func tone(_ seconds: Double, _ loud: Float) { for i in 0..<Int(seconds * 10) { memory.add((0..<1600).map { loud * sin(Float($0 + i) * 0.3) }) } }
+                tone(2, 0.003); let mark = memory.mark(back: 0); tone(1, 0.2); tone(2, 0.003)
+                let heard = memory.voice(since: mark)
+                check("it knows when a voice was heard and how long ago it stopped", abs(heard.heard - 1) < 0.25 && abs(heard.quiet - 2) < 0.25)
+                let wav = memory.wav(from: mark)
+                check("the sound since a mark is a 16 kHz WAV", wav?.count == 44 + 3 * 16_000 * 2 && wav?.prefix(4) == Data("RIFF".utf8))
+                tone(100, 0.003)
+                check("only about the last minute is remembered", (memory.wav(from: 0)?.count ?? 0) <= 44 + 66 * 16_000 * 2)
+                print("failures:", wrong); exit(wrong == 0 ? 0 : 1)
+            }
+            RunLoop.main.run()
+        }
+    }
+
+    // "--selftest-whisper <audio dir>": the real Whisper on recorded lines, and that it stops.
+    static func whisper(_ args: [String]) {
+        if args.count == 3, args[1] == "--selftest-whisper" {
+            Task { @MainActor in
+                let whisper = Whisper()
+                var began = Date()
+                guard await whisper.ready() else { print("FAILED: not ready"); exit(1) }
+                print(String(format: "ready in %.1f s", Date().timeIntervalSince(began)))
+                for file in args[2].split(separator: ",").map(String.init) {
+                    began = Date()
+                    let words = await whisper.transcribe((try? Data(contentsOf: URL(fileURLWithPath: file))) ?? Data())
+                    print(URL(fileURLWithPath: file).lastPathComponent, String(format: "%.2f s", Date().timeIntervalSince(began)), words ?? "(nothing)")
+                }
+                var silence = AudioMemory.wav([Int16](repeating: 0, count: 48_000))
+                print("silence ->", await whisper.transcribe(silence) ?? "(nothing)")
+                silence = Data()
+                if args.count == 3 && ProcessInfo.processInfo.environment["CA_HOLD"] == "1" { print("holding"); fflush(stdout); try? await Task.sleep(for: .seconds(60)) }
+                whisper.stop(); try? await Task.sleep(for: .seconds(1))
+                exit(0)
+            }
+            RunLoop.main.run()
+        }
+    }
+
+    // "--selftest-speech-delay": how long until sound, and any gaps between pieces (volume 0, real helper).
+    static func speechDelay(_ args: [String]) {
+        if args.count == 2, args[1] == "--selftest-speech-delay" {
+            Task { @MainActor in
+                var wrong = 0
+                func check(_ what: String, _ ok: Bool) { print(ok ? "  ok   " : "  FAIL ", what); if !ok { wrong += 1 } }
+                let long = "Bruce Lee was a Hong Kong and American martial artist, actor, filmmaker, and philosopher, who is widely considered the most influential martial artist of all time."
+                let replies = ["Sure, one moment.", "That's 416.5.", "You have three events today, and the next one is the planning meeting at ten.", long,
+                    "I couldn't find a current rate today so the newest figure I have is from the national bank and it was published yesterday morning for the euro", long + " " + long]
+                for text in replies {
+                    let pieces = Speaker.pieces(text)
+                    // nothing lost or added by cutting
+                    if pieces.joined(separator: " ").filter({ !$0.isWhitespace }) != text.filter({ !$0.isWhitespace }) { check("pieces keep all the text", false) }
+                }
+                check("a first piece stays short", replies.allSatisfy { Speaker.pieces($0).first!.count <= 90 })
+                check("later pieces may grow, never past 400", replies.allSatisfy { Speaker.pieces($0).allSatisfy { $0.count <= 400 } })
+                print("  long sentence cut as:", Speaker.pieces(long))
+                var f = SpeechFilter()
+                let early = f.feed("Bruce Lee was a martial artist, ")
+                check("the first clause is spoken before the sentence ends", early == ["Bruce Lee was a martial artist,"])
+                check("a short opening is not cut off", { var g = SpeechFilter(); return g.feed("Yes, ").isEmpty }())
+                let s = Speaker(); s.volume = 0
+                var starts: [(at: Date, text: String)] = [], speaking = false
+                s.onSpoken = { _, t in starts.append((Date(), t)) }
+                s.onChange = { speaking = $0 }
+                s.warmUp(); s.say("Ready."); try? await Task.sleep(for: .seconds(3))
+                for text in replies.dropFirst() {
+                    starts = []
+                    s.newReply(); let began = Date(); s.say(text)
+                    var gaps: [Double] = [], lastEnd: Date?, seen = 0
+                    while speaking && Date().timeIntervalSince(began) < 60 {
+                        if starts.count > seen {
+                            if let end = lastEnd { gaps.append(max(0, starts[seen].at.timeIntervalSince(end))) }
+                            seen = starts.count
+                            lastEnd = starts[seen - 1].at.addingTimeInterval(s.playingSeconds)
+                        }
+                        try? await Task.sleep(for: .milliseconds(20))
+                    }
+                    print(String(format: "  %3d chars: sound after %.2f s | %d pieces | gaps between them: %@", text.count,
+                        starts.first?.at.timeIntervalSince(began) ?? -1, starts.count, gaps.map { String(format: "%.2f", $0) }.joined(separator: " ") as NSString))
+                }
+                s.shutDown(); try? await Task.sleep(for: .seconds(1))
+                print("failures:", wrong); exit(wrong == 0 ? 0 : 1)
+            }
+            RunLoop.main.run()
+        }
+    }
+}

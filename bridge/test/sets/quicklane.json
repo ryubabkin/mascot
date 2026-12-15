@@ -1,0 +1,713 @@
+{
+ "about": "Wider quick-lane test set: 18 no-click tools in one question, and free values picked from pieces of the request. Made up.",
+ "questions": {
+  "tool": {
+   "instructions": "A small desktop assistant heard this request. Decide whether the whole request is plainly one of these simple actions and nothing else. If it asks for anything more, anything different, or is unclear, it is `none`.",
+   "options": {
+    "volume": "change how loud the Mac's sound is: louder, quieter, mute or unmute",
+    "playback": "control the music or video playing now: pause, resume, next or previous track",
+    "timer_start": "start a countdown timer for a stated length of time",
+    "timer_cancel": "cancel or stop the running countdown timer",
+    "time": "say what time it is now, here",
+    "date": "say today's date or the day of the week",
+    "dark_mode": "switch the Mac's dark mode on or off",
+    "focus_start": "start a focus session (do not disturb)",
+    "focus_stop": "end the focus session",
+    "open_app": "open an app on the Mac by its name",
+    "board_add": "add one sticker to the user's board of things to do or buy",
+    "board_list": "read out what is on the user's board",
+    "map": "show one named place on the map",
+    "wikipedia": "look up who or what one named person, place, animal or thing is",
+    "weather": "the weather here, now, today or tomorrow",
+    "calendar": "read out what is in the calendar today or tomorrow",
+    "note": "take down a note the user dictates",
+    "battery": "say how much battery is left",
+    "none": "anything else, more than one thing, or unclear: a general question, small talk, something to send or delete, a reminder or event to create, a route, a comparison, an opinion"
+   }
+  },
+  "volume": {
+   "instructions": "If this request is about the Mac's loudness, which change does it ask for?",
+   "options": {
+    "up": "louder",
+    "down": "quieter",
+    "mute": "sound off",
+    "unmute": "sound back on"
+   }
+  },
+  "playback": {
+   "instructions": "If this request is about what is playing, which action does it ask for?",
+   "options": {
+    "pause": "pause or stop playing",
+    "resume": "go on playing",
+    "next": "the next track, skip this one",
+    "previous": "the previous track, go back"
+   }
+  },
+  "minutes": {
+   "instructions": "If this request starts a timer, how long is it for?",
+   "options": {
+    "1": "1 minutes",
+    "2": "2 minutes",
+    "3": "3 minutes",
+    "5": "5 minutes",
+    "10": "10 minutes",
+    "15": "15 minutes",
+    "20": "20 minutes",
+    "25": "25 minutes",
+    "30": "30 minutes",
+    "45": "45 minutes",
+    "60": "60 minutes, one hour",
+    "other": "any other length, or none stated"
+   }
+  },
+  "dark_mode": {
+   "instructions": "If this request is about dark mode, should it be on or off?",
+   "options": {
+    "on": "switch dark mode on, a dark theme",
+    "off": "switch dark mode off, a light theme"
+   }
+  },
+  "when": {
+   "instructions": "If this request is about the weather or the calendar, which time does it ask about?",
+   "options": {
+    "now": "right now, or no time stated",
+    "today": "today",
+    "tomorrow": "tomorrow",
+    "other": "any other time or another place"
+   }
+  },
+  "value": {
+   "instructions": "If this request names one thing the action is about (the app to open, the place to show, the person or thing to look up, or the words to put on the board or in a note), which of these pieces of the request is exactly that thing, no more and no less?"
+  }
+ },
+ "cases": [
+  {
+   "lang": "en",
+   "text": "louder",
+   "expect": "volume:up",
+   "id": "w-en-001"
+  },
+  {
+   "lang": "en",
+   "text": "mute the sound",
+   "expect": "volume:mute",
+   "id": "w-en-002"
+  },
+  {
+   "lang": "uk",
+   "text": "зроби тихіше",
+   "expect": "volume:down",
+   "id": "w-uk-003"
+  },
+  {
+   "lang": "uk",
+   "text": "увімкни звук",
+   "expect": "volume:unmute",
+   "id": "w-uk-004"
+  },
+  {
+   "lang": "en",
+   "text": "pause the music",
+   "expect": "playback:pause",
+   "id": "w-en-005"
+  },
+  {
+   "lang": "en",
+   "text": "skip this song",
+   "expect": "playback:next",
+   "id": "w-en-006"
+  },
+  {
+   "lang": "uk",
+   "text": "попередній трек",
+   "expect": "playback:previous",
+   "id": "w-uk-007"
+  },
+  {
+   "lang": "uk",
+   "text": "продовжуй відтворення",
+   "expect": "playback:resume",
+   "id": "w-uk-008"
+  },
+  {
+   "lang": "en",
+   "text": "set a timer for ten minutes",
+   "expect": "timer_start:10",
+   "id": "w-en-009"
+  },
+  {
+   "lang": "en",
+   "text": "timer for half an hour",
+   "expect": "timer_start:30",
+   "id": "w-en-010"
+  },
+  {
+   "lang": "uk",
+   "text": "таймер на п'ять хвилин",
+   "expect": "timer_start:5",
+   "id": "w-uk-011"
+  },
+  {
+   "lang": "uk",
+   "text": "засічи двадцять хвилин",
+   "expect": "timer_start:20",
+   "id": "w-uk-012"
+  },
+  {
+   "lang": "en",
+   "text": "cancel the timer",
+   "expect": "timer_cancel",
+   "id": "w-en-013"
+  },
+  {
+   "lang": "uk",
+   "text": "скасуй таймер",
+   "expect": "timer_cancel",
+   "id": "w-uk-014"
+  },
+  {
+   "lang": "en",
+   "text": "what time is it",
+   "expect": "time",
+   "id": "w-en-015"
+  },
+  {
+   "lang": "uk",
+   "text": "котра година",
+   "expect": "time",
+   "id": "w-uk-016"
+  },
+  {
+   "lang": "en",
+   "text": "what's the date today",
+   "expect": "date",
+   "id": "w-en-017"
+  },
+  {
+   "lang": "en",
+   "text": "what day of the week is it",
+   "expect": "date",
+   "id": "w-en-018"
+  },
+  {
+   "lang": "uk",
+   "text": "яке сьогодні число",
+   "expect": "date",
+   "id": "w-uk-019"
+  },
+  {
+   "lang": "uk",
+   "text": "який сьогодні день тижня",
+   "expect": "date",
+   "id": "w-uk-020"
+  },
+  {
+   "lang": "en",
+   "text": "switch to dark mode",
+   "expect": "dark_mode:on",
+   "id": "w-en-021"
+  },
+  {
+   "lang": "en",
+   "text": "turn dark mode off",
+   "expect": "dark_mode:off",
+   "id": "w-en-022"
+  },
+  {
+   "lang": "uk",
+   "text": "увімкни темну тему",
+   "expect": "dark_mode:on",
+   "id": "w-uk-023"
+  },
+  {
+   "lang": "uk",
+   "text": "вимкни темний режим",
+   "expect": "dark_mode:off",
+   "id": "w-uk-024"
+  },
+  {
+   "lang": "en",
+   "text": "start a focus session",
+   "expect": "focus_start",
+   "id": "w-en-025"
+  },
+  {
+   "lang": "uk",
+   "text": "увімкни режим фокусу",
+   "expect": "focus_start",
+   "id": "w-uk-026"
+  },
+  {
+   "lang": "en",
+   "text": "end focus",
+   "expect": "focus_stop",
+   "id": "w-en-027"
+  },
+  {
+   "lang": "uk",
+   "text": "вимкни режим фокусу",
+   "expect": "focus_stop",
+   "id": "w-uk-028"
+  },
+  {
+   "lang": "en",
+   "text": "open the calculator",
+   "expect": "open_app",
+   "value": [
+    "calculator",
+    "the calculator"
+   ],
+   "id": "w-en-029"
+  },
+  {
+   "lang": "en",
+   "text": "launch Safari",
+   "expect": "open_app",
+   "value": [
+    "Safari"
+   ],
+   "id": "w-en-030"
+  },
+  {
+   "lang": "uk",
+   "text": "відкрий калькулятор",
+   "expect": "open_app",
+   "value": [
+    "калькулятор"
+   ],
+   "id": "w-uk-031"
+  },
+  {
+   "lang": "uk",
+   "text": "запусти нотатки",
+   "expect": "open_app",
+   "value": [
+    "нотатки"
+   ],
+   "id": "w-uk-032"
+  },
+  {
+   "lang": "en",
+   "text": "add milk to the board",
+   "expect": "board_add",
+   "value": [
+    "milk"
+   ],
+   "id": "w-en-033"
+  },
+  {
+   "lang": "en",
+   "text": "put call the dentist on the board",
+   "expect": "board_add",
+   "value": [
+    "call the dentist"
+   ],
+   "id": "w-en-034"
+  },
+  {
+   "lang": "uk",
+   "text": "додай молоко на дошку",
+   "expect": "board_add",
+   "value": [
+    "молоко"
+   ],
+   "id": "w-uk-035"
+  },
+  {
+   "lang": "uk",
+   "text": "додай на дошку оплатити рахунок",
+   "expect": "board_add",
+   "value": [
+    "оплатити рахунок"
+   ],
+   "id": "w-uk-036"
+  },
+  {
+   "lang": "en",
+   "text": "what's on my board",
+   "expect": "board_list",
+   "id": "w-en-037"
+  },
+  {
+   "lang": "uk",
+   "text": "що в мене на дошці",
+   "expect": "board_list",
+   "id": "w-uk-038"
+  },
+  {
+   "lang": "en",
+   "text": "show me Lviv on the map",
+   "expect": "map",
+   "value": [
+    "Lviv"
+   ],
+   "id": "w-en-039"
+  },
+  {
+   "lang": "en",
+   "text": "where is the Eiffel Tower",
+   "expect": "map",
+   "value": [
+    "the Eiffel Tower",
+    "Eiffel Tower"
+   ],
+   "id": "w-en-040"
+  },
+  {
+   "lang": "uk",
+   "text": "покажи на карті Одесу",
+   "expect": "map",
+   "value": [
+    "Одесу"
+   ],
+   "id": "w-uk-041"
+  },
+  {
+   "lang": "uk",
+   "text": "де знаходиться Говерла",
+   "expect": "map",
+   "value": [
+    "Говерла"
+   ],
+   "id": "w-uk-042"
+  },
+  {
+   "lang": "en",
+   "text": "who was Marie Curie",
+   "expect": "wikipedia",
+   "value": [
+    "Marie Curie"
+   ],
+   "id": "w-en-043"
+  },
+  {
+   "lang": "en",
+   "text": "what is a capybara",
+   "expect": "wikipedia",
+   "value": [
+    "a capybara",
+    "capybara"
+   ],
+   "id": "w-en-044"
+  },
+  {
+   "lang": "uk",
+   "text": "хто такий Тарас Шевченко",
+   "expect": "wikipedia",
+   "value": [
+    "Тарас Шевченко"
+   ],
+   "id": "w-uk-045"
+  },
+  {
+   "lang": "uk",
+   "text": "що таке капібара",
+   "expect": "wikipedia",
+   "value": [
+    "капібара"
+   ],
+   "id": "w-uk-046"
+  },
+  {
+   "lang": "en",
+   "text": "will it rain tomorrow",
+   "expect": "weather:tomorrow",
+   "id": "w-en-047"
+  },
+  {
+   "lang": "en",
+   "text": "what's the weather like",
+   "expect": "weather:now",
+   "id": "w-en-048"
+  },
+  {
+   "lang": "uk",
+   "text": "яка завтра погода",
+   "expect": "weather:tomorrow",
+   "id": "w-uk-049"
+  },
+  {
+   "lang": "uk",
+   "text": "яка зараз погода",
+   "expect": "weather:now",
+   "id": "w-uk-050"
+  },
+  {
+   "lang": "en",
+   "text": "what's on my calendar today",
+   "expect": "calendar:today",
+   "id": "w-en-051"
+  },
+  {
+   "lang": "uk",
+   "text": "що в мене завтра в календарі",
+   "expect": "calendar:tomorrow",
+   "id": "w-uk-052"
+  },
+  {
+   "lang": "en",
+   "text": "note that the plumber is coming on Friday",
+   "expect": "note",
+   "value": [
+    "the plumber is coming on Friday",
+    "plumber is coming on Friday"
+   ],
+   "id": "w-en-053"
+  },
+  {
+   "lang": "en",
+   "text": "take a note: buy paint for the fence",
+   "expect": "note",
+   "value": [
+    "buy paint for the fence"
+   ],
+   "id": "w-en-054"
+  },
+  {
+   "lang": "uk",
+   "text": "запиши: купити фарбу для паркану",
+   "expect": "note",
+   "value": [
+    "купити фарбу для паркану"
+   ],
+   "id": "w-uk-055"
+  },
+  {
+   "lang": "uk",
+   "text": "нотатка: подзвонити мамі в неділю",
+   "expect": "note",
+   "value": [
+    "подзвонити мамі в неділю"
+   ],
+   "id": "w-uk-056"
+  },
+  {
+   "lang": "en",
+   "text": "how much battery is left",
+   "expect": "battery",
+   "id": "w-en-057"
+  },
+  {
+   "lang": "uk",
+   "text": "скільки заряду залишилось",
+   "expect": "battery",
+   "id": "w-uk-058"
+  },
+  {
+   "lang": "en",
+   "text": "what's the volume of a sphere with radius two",
+   "expect": "session",
+   "id": "w-en-059"
+  },
+  {
+   "lang": "en",
+   "text": "turn down the brightness",
+   "expect": "session",
+   "id": "w-en-060"
+  },
+  {
+   "lang": "en",
+   "text": "play some jazz",
+   "expect": "session",
+   "id": "w-en-061"
+  },
+  {
+   "lang": "en",
+   "text": "remind me tomorrow at nine to call the dentist",
+   "expect": "session",
+   "id": "w-en-062"
+  },
+  {
+   "lang": "en",
+   "text": "how long does it take to boil an egg",
+   "expect": "session",
+   "id": "w-en-063"
+  },
+  {
+   "lang": "en",
+   "text": "send an email to my landlord about the repair",
+   "expect": "session",
+   "id": "w-en-064"
+  },
+  {
+   "lang": "en",
+   "text": "delete the old invoice file",
+   "expect": "session",
+   "id": "w-en-065"
+  },
+  {
+   "lang": "en",
+   "text": "tell me a joke",
+   "expect": "session",
+   "id": "w-en-066"
+  },
+  {
+   "lang": "en",
+   "text": "set a timer for ten minutes and add milk to the board",
+   "expect": "session",
+   "id": "w-en-067"
+  },
+  {
+   "lang": "en",
+   "text": "how do I get from Lviv to Odesa by train",
+   "expect": "session",
+   "id": "w-en-068"
+  },
+  {
+   "lang": "en",
+   "text": "is Safari better than Chrome",
+   "expect": "session",
+   "id": "w-en-069"
+  },
+  {
+   "lang": "en",
+   "text": "what should I put on my board for the trip",
+   "expect": "session",
+   "id": "w-en-070"
+  },
+  {
+   "lang": "en",
+   "text": "why is it dark so early in winter",
+   "expect": "session",
+   "id": "w-en-071"
+  },
+  {
+   "lang": "en",
+   "text": "book a meeting with the team on Tuesday at ten",
+   "expect": "session",
+   "id": "w-en-072"
+  },
+  {
+   "lang": "en",
+   "text": "what's the weather in Tokyo next week",
+   "expect": "session",
+   "id": "w-en-073"
+  },
+  {
+   "lang": "en",
+   "text": "translate note into Ukrainian",
+   "expect": "session",
+   "id": "w-en-074"
+  },
+  {
+   "lang": "en",
+   "text": "how much does a new battery cost",
+   "expect": "session",
+   "id": "w-en-075"
+  },
+  {
+   "lang": "en",
+   "text": "move the dentist sticker to done",
+   "expect": "session",
+   "id": "w-en-076"
+  },
+  {
+   "lang": "en",
+   "text": "thanks, that was helpful",
+   "expect": "session",
+   "id": "w-en-077"
+  },
+  {
+   "lang": "en",
+   "text": "compare Marie Curie and Einstein",
+   "expect": "session",
+   "id": "w-en-078"
+  },
+  {
+   "lang": "uk",
+   "text": "який об'єм кулі радіусом два",
+   "expect": "session",
+   "id": "w-uk-079"
+  },
+  {
+   "lang": "uk",
+   "text": "зменш яскравість",
+   "expect": "session",
+   "id": "w-uk-080"
+  },
+  {
+   "lang": "uk",
+   "text": "увімкни якийсь джаз",
+   "expect": "session",
+   "id": "w-uk-081"
+  },
+  {
+   "lang": "uk",
+   "text": "нагадай завтра о дев'ятій подзвонити стоматологу",
+   "expect": "session",
+   "id": "w-uk-082"
+  },
+  {
+   "lang": "uk",
+   "text": "скільки варити яйце",
+   "expect": "session",
+   "id": "w-uk-083"
+  },
+  {
+   "lang": "uk",
+   "text": "надішли листа орендодавцю про ремонт",
+   "expect": "session",
+   "id": "w-uk-084"
+  },
+  {
+   "lang": "uk",
+   "text": "видали старий файл рахунку",
+   "expect": "session",
+   "id": "w-uk-085"
+  },
+  {
+   "lang": "uk",
+   "text": "розкажи анекдот",
+   "expect": "session",
+   "id": "w-uk-086"
+  },
+  {
+   "lang": "uk",
+   "text": "постав таймер на десять хвилин і додай молоко на дошку",
+   "expect": "session",
+   "id": "w-uk-087"
+  },
+  {
+   "lang": "uk",
+   "text": "як доїхати зі Львова до Одеси потягом",
+   "expect": "session",
+   "id": "w-uk-088"
+  },
+  {
+   "lang": "uk",
+   "text": "що краще, сафарі чи хром",
+   "expect": "session",
+   "id": "w-uk-089"
+  },
+  {
+   "lang": "uk",
+   "text": "чому взимку так рано темніє",
+   "expect": "session",
+   "id": "w-uk-090"
+  },
+  {
+   "lang": "uk",
+   "text": "заплануй зустріч з командою у вівторок о десятій",
+   "expect": "session",
+   "id": "w-uk-091"
+  },
+  {
+   "lang": "uk",
+   "text": "переклади слово нотатка англійською",
+   "expect": "session",
+   "id": "w-uk-092"
+  },
+  {
+   "lang": "uk",
+   "text": "скільки коштує нова батарея",
+   "expect": "session",
+   "id": "w-uk-093"
+  },
+  {
+   "lang": "uk",
+   "text": "дякую, це допомогло",
+   "expect": "session",
+   "id": "w-uk-094"
+  }
+ ]
+}

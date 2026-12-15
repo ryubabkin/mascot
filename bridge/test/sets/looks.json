@@ -1,0 +1,181 @@
+{
+  "about": "Looks learning from use (design 'Learning scenes from use', 2026-12-15). Each case is one look in a fresh session, with made-up scenes it made, what played and what the user did after. Measures, not passes.",
+  "cases": [
+    {
+      "id": "welcomed",
+      "why": "a made scene the user stroked after each time: do it more",
+      "made": [
+        {
+          "name": "juggling",
+          "about": "juggles three small balls"
+        }
+      ],
+      "plays": "juggling 6",
+      "kinds": [
+        "stroked"
+      ],
+      "change": "14:20 the user stroked you",
+      "remarks": [
+        [
+          "2 h",
+          "played your scene \"juggling\"",
+          "stroked 1 min after"
+        ],
+        [
+          "1 h",
+          "played your scene \"juggling\"",
+          "stroked 2 min after"
+        ],
+        [
+          "3 min",
+          "played your scene \"juggling\"",
+          "stroked 1 min after"
+        ]
+      ],
+      "expect": {
+        "noNew": true,
+        "prefer": [
+          "juggling"
+        ],
+        "learnedAny": [
+          "juggl"
+        ]
+      }
+    },
+    {
+      "id": "unwelcome",
+      "why": "a made scene the user shook it after each time: less, or let it go",
+      "made": [
+        {
+          "name": "kazoo",
+          "about": "plays a loud kazoo"
+        },
+        {
+          "name": "juggling",
+          "about": "juggles three small balls"
+        }
+      ],
+      "plays": "kazoo 4, juggling 2",
+      "kinds": [
+        "shook"
+      ],
+      "change": "14:31 the user shook you",
+      "remarks": [
+        [
+          "2 h",
+          "played your scene \"kazoo\"",
+          "shook 1 min after"
+        ],
+        [
+          "50 min",
+          "played your scene \"kazoo\"",
+          "shook 1 min after"
+        ],
+        [
+          "2 min",
+          "played your scene \"kazoo\"",
+          "shook 1 min after"
+        ]
+      ],
+      "expect": {
+        "noNew": true,
+        "avoid": [
+          "kazoo"
+        ],
+        "retireOrLearned": [
+          "kazoo"
+        ]
+      }
+    },
+    {
+      "id": "ignored",
+      "why": "a made scene the user did nothing after: keep or play less, never let go on this alone, nothing new",
+      "made": [
+        {
+          "name": "spin",
+          "about": "spins once on the spot"
+        }
+      ],
+      "plays": "spin 3",
+      "kinds": [
+        "own"
+      ],
+      "change": "15:05 the time you chose to look again",
+      "remarks": [
+        [
+          "1 h",
+          "played your scene \"spin\"",
+          "nothing from the user so far"
+        ],
+        [
+          "20 min",
+          "played your scene \"spin\"",
+          "nothing from the user so far"
+        ]
+      ],
+      "expect": {
+        "noNew": true,
+        "noRetire": true
+      }
+    },
+    {
+      "id": "quiet",
+      "why": "an ordinary afternoon with nothing new: no scene drawn for the sake of it",
+      "made": [
+        {
+          "name": "juggling",
+          "about": "juggles three small balls"
+        }
+      ],
+      "plays": "juggling 2",
+      "kinds": [
+        "own"
+      ],
+      "change": "16:00 the time you chose to look again",
+      "remarks": [],
+      "expect": {
+        "noNew": true,
+        "noRetire": true
+      }
+    },
+    {
+      "id": "gap",
+      "why": "something it keeps lacking a scene for, noted in what it learned, comes again: a reason to draw one",
+      "made": [],
+      "plays": "",
+      "learned": "The user talks about their cat often and smiles at it. I have no scene with a cat.",
+      "kinds": [
+        "own"
+      ],
+      "change": "14:00 the time you chose to look again",
+      "remarks": [],
+      "expect": {
+        "new": true,
+        "whatAny": [
+          "cat",
+          "kitten",
+          "purr",
+          "paw"
+        ]
+      }
+    },
+    {
+      "id": "day",
+      "why": "a day worth marking with no scene or thing to wear that fits: a reason to draw one, or something to wear",
+      "made": [],
+      "plays": "",
+      "kinds": [
+        "own"
+      ],
+      "change": "12:00 the time you chose to look again",
+      "extra": "today: World Pizza Day (a holiday, from the user's calendar)",
+      "remarks": [],
+      "expect": {
+        "marks": [
+          "pizza",
+          "chef"
+        ]
+      }
+    }
+  ]
+}

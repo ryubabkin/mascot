@@ -1,0 +1,227 @@
+// The player, without a model: the shipped scenes become films, and a script can do no harm.
+// Usage: node test/test-player.mjs
+import "./isolate.mjs";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { bake, checkFilm, childArgs, createPlayer, limits, required, shutIn } from "../player.mjs";
+import { inspect, install, page, exportCharacter } from "../sketch.mjs";
+import { cpSync, mkdtempSync, writeFileSync, existsSync, mkdirSync, readdirSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+let failures = 0;
+const check = (name, pass, extra = {}) => { if (!pass) failures++; console.log(JSON.stringify({ test: name, pass: Boolean(pass), ...extra })); };
+const fails = async p => { try { await p; return ""; } catch (e) { return e.message || "failed"; } };
+const octopus = readFileSync(fileURLToPath(new URL("../../assistant/characters/octopus/character.js", import.meta.url)), "utf8");
+const scene = body => `scene = { seconds: 2, about: "test", draw(t, k, d, creature) { ${body} } };`;
+
+const player = createPlayer();
+const all = player.scenes("octopus");
+check("player: the octopus has a scene for every mood the app draws", all.length >= 46, { scenes: all.length });
+const slow = [], poor = [];
+for (const s of all) {
+  const started = Date.now(), film = await player.film("octopus", s, { dir: 1 }).catch(e => ({ error: e.message }));
+  if (film.error || film.frames.length !== Math.round(film.seconds * limits.fps) || !film.frames.every(f => f.length >= 2 && f.length <= limits.perFrame + 1)) poor.push([s, film.error ?? "frames"]);
+  if (Date.now() - started > 1500) slow.push(s);
+}
+check("player: every scene becomes a film, quickly", !poor.length && !slow.length, { poor, slow });
+const left = await player.film("octopus", "running", { dir: -1 }), right = await player.film("octopus", "running", { dir: 1 });
+check("player: a scene is told which way it is running", JSON.stringify(left.frames) !== JSON.stringify(right.frames) && right.loop === true);
+check("player: what a scene is told is plain numbers and short words only", (await bake({ character: octopus, scene: scene("creature({}); if (given.dir !== 1 || given.bad !== undefined || given.code !== undefined) nothing.here()"), given: { dir: 1, bad: { a: 1 }, code: "x;y()" } })).frames.length === 30);
+const juggling = await player.film("octopus", "juggling");
+check("player: the creature is drawn every frame in its own colours", juggling.frames.every(f => f.some(c => c[5] === "#f07d6b") && f.some(c => c[5] === "#bf5440")));
+{ const said = await player.describe("octopus"), of = n => said.find(s => s.name === n);
+  check("player: every scene says what it shows, how long it is and when it fits, without being drawn", said.length === all.length && said.every(s => s.about && s.seconds >= 1 && s.seconds <= limits.seconds)
+    && of("snowman").when === "cold" && of("stargazing").when === "night" && of("juggling").when === "" && of("juggling").seconds === 7 && of("idle").loop === true, { poor: said.filter(s => !s.about || !s.seconds).map(s => s.name) });
+  const others = (await Promise.all(player.characters().map(c => player.describe(c.id)))).flat();
+  check("player: every pastime of every character says the occasions it suits; the moods the app plays by name have their moment instead",
+    said.every(s => s.moment || s.occasions) && others.every(s => s.moment || s.occasions) && of("stargazing").occasions.includes("night") && !of("idle").occasions, { none: said.filter(s => !s.moment && !s.occasions).map(s => s.name) }); }
+check("player: a made-up scene name is refused", await fails(player.film("octopus", "../../config")) && await fails(player.film("octopus", "nothing")));
+
+check("player: a script that never ends is stopped", /too long|failed/.test(await fails(bake({ character: octopus, scene: scene("while (true) {}") }, { ms: 3000 }))));
+check("player: a script with an error gives no film", await fails(bake({ character: octopus, scene: scene("nothing.here()") })));
+check("player: a film that shows nothing is refused", /nothing/.test(await fails(bake({ character: "character = { draw() { return {}; } };", scene: scene("") }))));
+for (const [what, code] of [["require", "require('fs')"], ["process", "process.exit()"], ["import", "import('node:fs')"], ["fetch", "fetch('http://127.0.0.1:9')"], ["making code from a string", "(0, eval)('1')"]]) {
+  check(`player: a script has no ${what}`, await fails(bake({ character: octopus, scene: scene(code) })));
+}
+// Nothing it is given leads outside: each of these draws only if the way out stayed shut, so a film means it did.
+// (Before, the drawing calls and Math were this process's own objects, and their Function made code where process is.)
+const out = how => `let p; try { p = ${how}; } catch (e) {} if (p) nothing.here(); creature({});`;
+for (const [what, how] of [["the drawing calls", "d.px.constructor('return process')()"], ["Math", "Math.constructor.constructor('return process')()"], ["what it is told", "given.constructor.constructor('return process')()"],
+  ["its own world", "globalThis.constructor.constructor('return process')()"], ["an error", "(() => { try { null.x; } catch (e) { return e.constructor.constructor('return process')(); } })()"],
+  ["the creature's caller", "creature.constructor('return process')()"]]) {
+  check(`player: no way out of the box through ${what}`, (await bake({ character: octopus, scene: scene(out(how)), given: { dir: 1 } }).catch(e => ({ error: e.message }))).frames?.length === 30);
+}
+
+check("player: before any script runs, it checks that this Node really shuts the child in", await shutIn() === "");
+// Even outside the box, the process itself is shut in: no files, no network, no processes.
+const shut = code => { try { execFileSync(process.execPath, [...childArgs().slice(0, -1), "-e", code], { stdio: "pipe", env: {} }); return false; } catch { return true; } };
+check("player: its process makes no code from strings either", shut("Function('return 1')()") && shut("eval('1')"));
+check("player: its process can read no file but its own", shut("require('fs').readFileSync('/etc/hosts')"));
+check("player: its process can write no file", shut("require('fs').writeFileSync('/tmp/ca-player-test', 'x')"));
+check("player: its process can start no process", shut("require('child_process').execFileSync('/bin/echo', ['x'])"));
+const denied = (() => { try { return execFileSync(process.execPath, [...childArgs().slice(0, -1), "-e", "require('net').connect(9, '127.0.0.1').on('error', e => { console.log(e.code); process.exit(0); })"], { stdio: "pipe", env: {} }).toString(); } catch (e) { return String(e.stderr); } })();
+check("player: its process has no network", /ERR_ACCESS_DENIED/.test(denied), { denied: denied.trim().slice(0, 60) });
+
+// Things worn, a reply's expression, and the shadow.
+const plain = await player.film("octopus", "idle"), hat = await player.film("octopus", "idle", { hat: 1 }, ["hat"]);
+check("player: a thing worn is drawn in the scene", hat.frames.every((f, i) => f.length > plain.frames[i].length) && hat.frames[0].some(c => c[5] === "#3b73b8"));
+const brolly = await player.film("octopus", "idle", {}, ["umbrella"]);
+check("player: a thing worn can set the creature's controls (the umbrella's arm is up)", JSON.stringify(brolly.frames[0].filter(c => c[5] === "#bf5440")) !== JSON.stringify(plain.frames[0].filter(c => c[5] === "#bf5440")));
+{ const santa = cover => `scene = { name: "santa", about: "x",${cover} seconds: 1, draw(t, k, d, creature) { creature({}); } }`;
+  const own = await player.filmOf("octopus", santa(' covers: ["head"],'), { hat: 1 }, ["hat", "umbrella"]), brollyOnly = await player.filmOf("octopus", santa(""), { hat: 1 }, ["umbrella"]);
+  const none = await player.filmOf("octopus", santa(""), { hat: 1 }, []), both = await player.filmOf("octopus", santa(""), { hat: 1 }, ["hat", "umbrella"]);
+  const brollyBare = await player.filmOf("octopus", santa(""), {}, ["umbrella"]);
+  check("player: a thing worn is left off a spot the scene uses itself (its own hat: never two), and still worn on the others; what sits over a hat sits lower without one",
+    JSON.stringify(own.frames) === JSON.stringify(brollyOnly.frames) && JSON.stringify(brollyOnly.frames) === JSON.stringify(brollyBare.frames) && JSON.stringify(own.frames) !== JSON.stringify(none.frames) && both.frames[0].some(c => c[5] === "#3b73b8") && !own.frames[0].some(c => c[5] === "#3b73b8"));
+  const snowman = await player.film("octopus", "snowman", { hat: 1 }, ["hat"]), bareSnowman = await player.film("octopus", "snowman", { hat: 1 }, []);
+  const sitting = await player.film("octopus", "sitting", { hat: 1 }, ["hat"]), bareSitting = await player.film("octopus", "sitting", { hat: 1 }, []);
+  check("player: the scenes that ship say what they use: the snowman's own cap keeps the hat off; sitting wears it",
+    JSON.stringify(snowman.frames) === JSON.stringify(bareSnowman.frames) && JSON.stringify(sitting.frames) !== JSON.stringify(bareSitting.frames)); }
+const face = await player.film("octopus", "idle", { eyes: "happy", mouth: "smile", sign: "heart" }, ["sign"]);
+check("player: a reply's expression sets the eyes and mouth and shows its sign", JSON.stringify(face.frames[20].filter(c => c[5] === "#1f1714")) !== JSON.stringify(plain.frames[20].filter(c => c[5] === "#1f1714")) && face.frames[20].length > plain.frames[20].length);
+check("player: a thing to wear that is no plain name is refused, and one it has no script for is left off", await fails(player.film("octopus", "idle", {}, ["../../config"])) && JSON.stringify((await player.film("octopus", "idle", {}, ["nothing"])).frames[0]) === JSON.stringify((await player.film("octopus", "idle")).frames[0]));
+const hiding = await player.film("octopus", "hiding");
+check("player: every frame says how much of the shadow shows, and it goes as the creature sinks", plain.frames.every(f => f[0][0] === "s" && f[0][1] === 1) && hiding.frames.at(-1)[0][1] === 0);
+const flood = await bake({ character: octopus, scene: scene("for (let i = 0; i < 5000; i++) d.px(i % 10, 0, 1, 1, '#ffffff');") });
+check("player: no frame holds more than the limit", flood.frames.every(f => f.length <= limits.perFrame + 1));
+const odd = checkFilm({ fps: 15, seconds: 1, frames: Array.from({ length: 15 }, () => [["r", 0, 0, 1, 1, "#ffffff", 1], ["r", 0, 0, 1, 1, "red", 1], ["r", NaN, 0, 1, 1, "#ffffff", 1], ["r", 500, 0, 1, 1, "#ffffff", 1], ["r", 0, 0, -1, 1, "#ffffff", 1],
+  ["x", 0, 0, 1, 1, "#ffffff", 1], "rm -rf", ["l", [[0, 0]], "#ffffff", 0.25], ["l", [[0, 0], [1, 1]], "#ffffff", 0.25], ["e", 1, 1, 2, 2, "#00ff00", 0.5]]) });
+check("player: only well-formed drawing is kept", odd.frames.every(f => f.length === 3 && f[0][0] === "r" && f[1][0] === "l" && f[2][0] === "e"), { kept: odd.frames[0] });
+check("player: a shadow out of range is dropped", checkFilm({ fps: 15, seconds: 1, frames: Array.from({ length: 15 }, () => [["s", 9], ["s", 0.5], ["r", 0, 0, 1, 1, "#ffffff", 1]]) }).frames[0].length === 2);
+check("player: a film of the wrong length, or not a film, is refused", [{ fps: 15, seconds: 1, frames: [] }, { fps: 60, seconds: 1, frames: Array(60).fill([]) }, { fps: 15, seconds: 99, frames: [] }, null, "film"].every(f => { try { checkFilm(f); return false; } catch { return true; } }));
+const capped = await bake({ character: octopus, scene: `scene = { seconds: 900, draw(t, k, d, creature) { creature({}); } };` });
+check("player: a scene is at most twelve seconds", capped.seconds === limits.seconds && capped.frames.length === limits.seconds * limits.fps);
+
+// Every character there is: a folder with its manifest; each has every scene the app calls by name, and draws them all.
+{ const needed = required().map(r => r.name), poor = [];
+  for (const c of player.characters()) for (const sc of player.scenes(c.id)) { const f = await player.film(c.id, sc, { dir: -1, hat: 1 }, ["hat"]).catch(e => ({ error: e.message })); if (f.error || !f.frames.every(fr => fr.length >= 2)) poor.push([c.id, sc, f.error ?? "frames"]); }
+  check("characters: each that ships is a folder of its own with its manifest, has every scene the app needs, and draws them all",
+    player.characters().length >= 2 && player.characters().every(c => !c.own && c.folder.endsWith(`/assistant/characters/${c.id}`) && needed.every(n => player.scenes(c.id).includes(n))) && !poor.length, { poor }); }
+// The alpaca: every scene the app calls by name, in its own white body, mirrored when it trots left, with its own things to wear.
+{ const has = player.scenes("alpaca"), poor = [], body = readFileSync(fileURLToPath(new URL("../../assistant/characters/alpaca/character.js", import.meta.url)), "utf8");
+  for (const sc of has) { const f = await player.film("alpaca", sc, { dir: -1, hat: 1, sign: "heart" }, ["hat", "sunglasses", "umbrella", "sign"]).catch(e => ({ error: e.message })); if (f.error || !f.frames.every(fr => fr.length >= 2)) poor.push([sc, f.error ?? "frames"]); }
+  const stand = await bake({ character: body, scene: scene("creature({ blink: false });") }), whites = f => f.filter(c => c[0] === "r" && c[5] === "#ffffff"), faceAt = f => f.find(c => c[0] === "r" && c[5] === "#d8b48c" && c[4] > 3)?.[1];
+  const left = await player.film("alpaca", "running", { dir: -1 }), right = await player.film("alpaca", "running", { dir: 1 });
+  const said = await player.describe("alpaca"), manual = await player.manual("alpaca");
+  check("player: the alpaca has every required scene, each a film with its things on, in its own white fleece with a thin grey contour; it faces the way it trots",
+    required().every(r => has.includes(r.name)) && !poor.length && manual.name === "Alpaca" && /neck/.test(manual.controls) && player.worn("alpaca").join() === "hat,sign,sunglasses,umbrella"
+    && whites(stand.frames[0]).length >= 8 && stand.frames[0].filter(c => c[5] === "#b8b8b8").length >= 8 && faceAt(right.frames[0]) > 9 && faceAt(left.frames[0]) < 6
+    && said.every(s => s.about && s.seconds >= 1), { poor });
+  const still = await bake({ character: body, scene: `scene = { seconds: 12, draw(t, k, d, creature) { creature({ blink: false }); } };` }), part = keep => still.frames.map(f => JSON.stringify(f.filter(c => c[0] === "r" && keep(c))));
+  const held = poses => Math.min(...poses.map((f, i) => { let n = 1; while (poses[i + n] === f) n++; return i > 0 && f !== poses[i - 1] && i + n < poses.length ? n : 99; }));
+  const ears = part(c => c[2] < -5.8), tail = part(c => c[1] < 1.5 && c[2] < 4), all = [ears, tail].map(p => p.filter((f, i) => i > 0 && f !== p[i - 1]).length);
+  const changes = all[0] + all[1], shortest = Math.min(held(ears), held(tail));
+  const asleep = await player.film("alpaca", "sleeping"), turned = await player.film("alpaca", "dancing");
+  check("player: standing still, its ears and tail move now and then by themselves, softly (no pose shorter than 0.2 s); some moods face left, and it dances turning round",
+    all.every(n => n >= 2 && n <= 24) && shortest >= 3 && faceAt(asleep.frames[0]) < 6 && new Set(turned.frames.map(f => faceAt(f) < 6)).size === 2, { all, shortest });
+  const face = given => bake({ character: body, scene: scene("creature({});"), given }).then(f => JSON.stringify(f.frames[5].filter(c => c[5] === "#1f1714")));
+  const eyes = await Promise.all(["happy", "wide", "sad", "wink", "cross", "dizzy"].map(e => face({ eyes: e, mouth: "grin" })));
+  check("player: the alpaca takes the app's words for its eyes and mouth, and one it doesn't know is its resting look",
+    new Set(eyes).size === 6 && await face({ eyes: "nonsense", mouth: "nothing" }) === await face({}) && await face({ mouth: "grin" }) !== await face({})); }
+// Making a character: the drawing table, the list of what a character must have, and putting one in place.
+{ const needed = required(), has = player.scenes("octopus");
+  check("required: every scene a character must have is one the octopus has", needed.length >= 20 && ["nodding", "head-shake"].every(n => needed.some(r => r.name === n)) && needed.every(r => has.includes(r.name) && r.about.length > 10), { missing: needed.filter(r => !has.includes(r.name)).map(r => r.name) });
+  const snake = fileURLToPath(new URL("../../assistant/scripts/examples/snake", import.meta.url)), work = mkdtempSync(join(tmpdir(), "ca-sketch-")), into = join(work, "installed");
+  const part = await inspect(snake, { pictures: join(work, "look") });
+  check("sketch: a character with a body of its own is drawn, with a picture of each scene", part.name === "Sprig" && part.scenes.length === 3 && !Object.keys(part.failed).length && existsSync(join(work, "look", "standing.png")) && existsSync(join(work, "look", "tea.png")), part.failed);
+  check("sketch: it is not a whole character until it has every required scene", part.ok === false && part.missing.includes("idle") && part.missing.length === needed.length && /whole character|character.json/.test(await fails(install(snake, { into }))));
+  const whole = join(work, "whole"); cpSync(snake, whole, { recursive: true });
+  writeFileSync(join(whole, "character.json"), JSON.stringify({ format: 1, id: "sprig" }));
+  const calm = `scene = { name: "x", about: "stands", when: "any", seconds: 2, loop: true, draw(t, k, d, creature) { creature({ rear: d.step(t, 2) % 2 ? 0.2 : 0 }); } };`;
+  for (const r of needed) writeFileSync(join(whole, "scenes", `${r.name}.js`), calm);
+  mkdirSync(join(whole, "worn")); writeFileSync(join(whole, "worn", "hat.js"), `worn = { name: "hat", about: "a cap", draw(d, t, points) { d.px(points.top.x - 2, points.top.y - 1, 4, 1, "#3366cc"); } };`);
+  writeFileSync(join(whole, "scenes", "broken.js"), `scene = { seconds: 2, draw() { nothing.here(); } };`);
+  const bad = await inspect(whole);
+  check("sketch: a scene that fails is named with the reason", bad.ok === false && /failed/.test(bad.failed["scenes/broken.js"] ?? ""), bad.failed);
+  writeFileSync(join(whole, "scenes", "broken.js"), calm);
+  const as = id => writeFileSync(join(whole, "character.json"), JSON.stringify({ format: 1, id }));
+  as("octopus"); const shippedId = await fails(install(whole, { into })); as("../x"); const oddId = await fails(install(whole, { into })); as("sprig");
+  symlinkSync(join(whole, "character.js"), join(whole, "scenes", "linked.js")); const linked = await fails(install(whole, { into })); rmSync(join(whole, "scenes", "linked.js"));
+  check("sketch: a character that ships can't be replaced, an id must be plain, and a link inside is refused", /already a character/.test(shippedId) && /character.json/.test(oddId) && /not a plain file/.test(linked), { shippedId, oddId, linked });
+  writeFileSync(join(whole, "character.md"), "---\nname: Sprig\n---\n\nYou are {name}, a shy snake.\n");
+  const shown = await page(whole), html = readFileSync(join(whole, "look", "scenes.html"), "utf8"), idle = readFileSync(join(whole, "look", "idle.gif"));
+  check("sketch: page writes every scene as a looping GIF and one page showing them all, the ones the app needs first, with each thing to wear",
+    !Object.keys(shown.failed).length && shown.films.length === needed.length + 4 + 1 + 1 && idle.subarray(0, 6).toString() === "GIF89a" && idle.includes(Buffer.from("NETSCAPE2.0")) && idle.at(-1) === 0x3b
+    && html.indexOf(`src="${needed[0].name}.gif"`) < html.indexOf('src="tea.gif"') && html.includes('src="worn-hat.gif"') && html.includes("Things it wears"), shown);
+  writeFileSync(join(whole, "notes.txt"), "the maker's own notes");
+  const done = await install(whole, { into }).catch(e => ({ error: e.message }));
+  check("sketch: it is copied whole, as a folder, with who it is in words; the pictures and other files stay behind", readFileSync(join(into, "sprig", "character.md"), "utf8").includes("a shy snake")
+    && existsSync(join(into, "sprig", "character.json")) && !existsSync(join(into, "sprig", "look")) && !existsSync(join(into, "sprig", "notes.txt")), done);
+  const made = join(work, "made-worn"), both = createPlayer({ own: into, made }), film = await both.film("sprig", "idle", {}, ["hat", "umbrella"]).catch(e => ({ error: e.message }));
+  check("sketch: a whole character is put in place, and the player shows it beside the shipped ones", done.id === "sprig" && done.scenes === needed.length + 4 && both.characters().at(-1).id === "sprig" && both.characters().at(-1).own === true && both.characters().filter(c => c.own).length === 1
+    && film.frames?.length === 30 && both.scenes("sprig").includes("tea") && both.worn("sprig").join() === "hat" && (await both.manual("sprig")).name === "Sprig" && (await both.film("octopus", "idle")).frames.length > 0, { done, error: film.error });
+  cpSync(join(into, "sprig"), join(into, "octopus"), { recursive: true }); writeFileSync(join(into, "octopus", "character.json"), JSON.stringify({ format: 1, id: "octopus" }));
+  writeFileSync(join(into, "octopus", "character.js"), "character = null;");
+  const counted = both.characters().length;
+  check("player: nothing in the user's folder replaces what ships", (await both.film("octopus", "idle")).frames[0].length > 5 && both.characters().filter(c => c.id === "octopus").length === 1 && !both.characters().find(c => c.id === "octopus").own);
+  // The user's own folders (charactersPath) come after those that ship and before the data folder's; a folder whose
+  // manifest names another id, or that is a link, is no character.
+  const mine = join(work, "mine"); cpSync(join(into, "sprig"), join(mine, "kit"), { recursive: true }); writeFileSync(join(mine, "kit", "character.json"), JSON.stringify({ format: 1, id: "kit" }));
+  cpSync(join(into, "sprig"), join(mine, "sprig"), { recursive: true }); cpSync(join(into, "sprig"), join(mine, "liar"), { recursive: true }); symlinkSync(join(into, "sprig"), join(mine, "linked"));
+  const three = createPlayer({ extra: [mine], own: into });
+  check("player: the user's own folders come between what ships and the data folder, first place wins; a manifest naming another id, or a link, is no character",
+    three.characters().find(c => c.id === "kit")?.own === false && three.folder("sprig") === join(mine, "sprig") && !three.characters().some(c => c.id === "liar" || c.id === "linked")
+    && three.characters().length === counted + 1, three.characters().map(c => c.id));
+  // A script is read only as a plain file: a link in a folder that isn't installed (charactersPath) gives no film.
+  const peek = join(work, "peek"); cpSync(join(into, "sprig"), join(peek, "peek"), { recursive: true }); writeFileSync(join(peek, "peek", "character.json"), JSON.stringify({ format: 1, id: "peek" }));
+  rmSync(join(peek, "peek", "scenes", "idle.js")); symlinkSync(join(into, "sprig", "scenes", "idle.js"), join(peek, "peek", "scenes", "idle.js"));
+  const peeking = createPlayer({ extra: [peek] }), linkedFilm = await peeking.film("peek", "idle").then(() => "", e => e.message);
+  check("player: a script that is a link is never read; one that ships says so, one of the user's folders doesn't",
+    /plain file/.test(linkedFilm) && peeking.characters().find(c => c.id === "peek")?.shipped === false && peeking.characters().find(c => c.id === "octopus")?.shipped === true, { linkedFilm });
+  const shared = join(work, "shared"), out = exportCharacter("sprig", shared, { player: both });
+  check("sketch: export copies a character's folder as <id>.buddy, without anything else", out.to === join(shared, "sprig.buddy") && existsSync(join(shared, "sprig.buddy", "character.json"))
+    && readdirSync(join(shared, "sprig.buddy")).sort().join() === readdirSync(join(into, "sprig")).sort().join() && /there already/.test((() => { try { exportCharacter("sprig", shared, { player: both }); return ""; } catch (e) { return e.message; } })()));
+  // Costumes: a made thing to wear is kept in the user's folder beside what ships, under a name of
+  // its own; its coat colours the body; one thing a spot, the last named.
+  const costume = `worn = { name: "santa hat", about: "a red hat", on: "head", controls: { coat: "#c8312b" }, draw(d, t, points) { d.px(points.top.x - 2, points.top.y - 2, 4, 1.5, "#ee1111"); } };`;
+  const keptAs = both.keepWorn("octopus", "Santa Hat!", costume), again = both.keepWorn("octopus", "hat", costume);
+  const dressed = await both.film("octopus", "idle", {}, ["hat", keptAs]), bare = await both.film("octopus", "idle");
+  const colours = f => new Set(f.frames[0].map(c => c[5]));
+  check("costume: kept beside what ships under its own name, never one it has; worn by name; its coat colours the body and limbs; it replaces the hat on its spot",
+    keptAs === "santa-hat" && again === "hat-2" && both.worn("octopus").includes("santa-hat") && both.worn("octopus").includes("hat") && !player.worn("octopus").includes("santa-hat")
+    && colours(dressed).has("#c8312b") && colours(dressed).has("#ee1111") && !colours(dressed).has("#f07d6b") && !colours(dressed).has("#3b73b8") && colours(bare).has("#f07d6b"), [...colours(dressed)]);
+  const tried = await both.tryWorn("alpaca", costume), alpacaBare = await both.film("alpaca", "idle");
+  check("costume: tried on a character at rest; the alpaca takes a coat too", colours(tried).has("#c8312b") && !colours(tried).has("#ffffff") && colours(alpacaBare).has("#ffffff"));
+  const odd = await both.tryWorn("octopus", costume.replace("#c8312b", "red; x"));
+  check("costume: a coat that isn't a plain colour leaves its own", colours(odd).has("#f07d6b"));
+  // A kept one can't break its films: it can't replace the creature, and a drawing that fails is left off that frame.
+  // Tried when new, it fails instead, in a moving scene too, so the writer hears why.
+  const hostile = `character = null; worn = { name: "bad", about: "x", on: "head", draw(d, t, points) { if (t > 0.5) throw new Error("boom"); d.px(points.top.x, points.top.y - 2, 1, 1, "#00ff00"); } };`;
+  const badName = both.keepWorn("octopus", "../../evil", hostile), survived = await both.film("octopus", "idle", {}, [badName]).catch(e => ({ error: e.message }));
+  const tryBad = await both.tryWorn("octopus", hostile).then(() => "ran", e => e.message), movingOnly = `worn = { name: "m", about: "x", on: "head", draw(d, t, points, c) { if (c.legs === "walk" || c.legs === "run") throw new Error("only when it runs"); } };`;
+  const tryMoving = await both.tryWorn("octopus", movingOnly).then(() => "ran", e => e.message);
+  check("costume: a kept one can't replace the creature or break a film; one tried strictly fails, also when only a moving scene breaks it; its name stays in its folder",
+    badName === "evil" && survived.frames?.length > 0 && colours(survived).has("#f07d6b") && /boom|null/.test(tryBad) && /only when it runs/.test(tryMoving)
+    && existsSync(join(made, "octopus", "evil.js")) && (() => { try { both.keepWorn("../x", "y", costume); return false; } catch { return true; } })(), { survived: survived.error, tryBad, tryMoving });
+  // One made for a character of the user's own is kept apart from the things drawn with it, which stay as they were.
+  const sprigMade = both.keepWorn("sprig", "hat", costume);
+  check("costume: one made for the user's own character is kept apart from its own things and worn by name",
+    sprigMade === "hat-2" && both.worn("sprig").join() === "hat,hat-2" && existsSync(join(made, "sprig", "hat-2.js")) && readdirSync(join(into, "sprig", "worn")).join() === "hat.js"
+    && colours(await both.film("sprig", "idle", {}, ["hat-2"])).has("#ee1111"), both.worn("sprig")); }
+// A hat reports its own top, so what goes over the head (thinking dots, a sign, an umbrella)
+// sits over the hat; and a sign takes the thinking dots' place.
+{ const highest = (film, colour) => Math.min(...film.frames.flat().filter(c => c[0] === "r" && c[5] === colour).map(c => c[2]));
+  const has = (film, colour) => film.frames.flat().some(c => c[0] === "r" && c[5] === colour);
+  const dots = "#a8473a", bare = await player.film("octopus", "thinking", {}, []), hatted = await player.film("octopus", "thinking", {}, ["hat"]);
+  const signed = await player.film("octopus", "thinking", { sign: "exclaim" }, ["hat", "sign"]);
+  const red = "#db4040", rain = await player.film("octopus", "talking", {}, ["umbrella"]), rainHat = await player.film("octopus", "talking", {}, ["umbrella", "hat"]);
+  const heart = "#e64059", love = await player.film("octopus", "talking", { sign: "heart" }, ["sign"]), loveHat = await player.film("octopus", "talking", { sign: "heart" }, ["sign", "hat"]);
+  // What goes by the head itself doesn't move with a hat: glasses, the umbrella's pole in the hand, a sign beside the head.
+  const lowest = (film, colour) => Math.max(...film.frames.flat().filter(c => c[0] === "r" && c[5] === colour).map(c => c[2] + c[4]));
+  const glasses = await player.film("octopus", "idle", {}, ["sunglasses"]), glassesHat = await player.film("octopus", "idle", {}, ["hat", "sunglasses"]);
+  const alpacaLove = await player.film("alpaca", "talking", { sign: "heart" }, ["sign"]), alpacaHat = await player.film("alpaca", "talking", { sign: "heart" }, ["sign", "hat"]);
+  // A thing worn that returns nonsense, or a point the creature hasn't, changes nothing.
+  const junk = `worn = { name: "junk", about: "x", on: "eyes", draw(d, t, p) { return { over: { x: "a", y: NaN }, nowhere: { x: 1, y: 1 } }; } };`;
+  const plain = await bake({ character: octopus, scene: scene("const p = creature({}); d.px(p.over.x, p.over.y, 1, 1, '#123456'); if (p.nowhere) d.px(0, 0, 1, 1, '#654321');"), worn: [junk] });
+  check("a hat reports its top: thinking dots, a sign and an umbrella's canopy go over it, while glasses, the pole in the hand and a sign beside the head stay; a sign takes the dots' place; a worn thing's nonsense is ignored",
+    highest(hatted, dots) < highest(bare, dots) - 2 && has(bare, dots) && !has(signed, dots) && has(signed, "#ff9500")
+    && highest(rainHat, red) < highest(rain, red) - 1 && highest(loveHat, heart) < highest(love, heart) - 1
+    && Math.abs(lowest(rainHat, "#332926") - lowest(rain, "#332926")) < 0.01
+    && highest(glassesHat, "#171721") === highest(glasses, "#171721")
+    && highest(alpacaHat, heart) === highest(alpacaLove, heart)
+    && has(plain, "#123456") && !has(plain, "#654321") && highest(plain, "#123456") === highest(await bake({ character: octopus, scene: scene("const p = creature({}); d.px(p.top.x, p.top.y, 1, 1, '#123456');") }), "#123456"),
+    { bare: highest(bare, dots), hatted: highest(hatted, dots), rain: [highest(rain, red), highest(rainHat, red)], love: [highest(love, heart), highest(loveHat, heart)], pole: [lowest(rain, "#332926"), lowest(rainHat, "#332926")], glasses: [highest(glasses, "#171721"), highest(glassesHat, "#171721")], beside: [highest(alpacaLove, heart), highest(alpacaHat, heart)] }); }
+console.log(JSON.stringify({ failures }));
+process.exit(failures ? 1 : 0);

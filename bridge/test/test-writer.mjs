@@ -1,0 +1,125 @@
+// The scene writer, without a model: a made-up model answers. Usage: node test/test-writer.mjs
+// With "cloud" it also asks the real model for one new scene (the builder's default model), which must run.
+import "./isolate.mjs";
+import { createPlayer } from "../player.mjs";
+import { inflateSync } from "node:zlib";
+import { createWriter, guideFor, readReply, readVerdict, criticFor, readWorn } from "../writer.mjs";
+import { sheet } from "../frames.mjs";
+import { findProgram, loadConfig } from "../config.mjs";
+
+let failures = 0;
+const check = (name, pass, extra = {}) => { if (!pass) failures++; console.log(JSON.stringify({ test: name, pass: Boolean(pass), ...extra })); };
+const player = createPlayer();
+const good = `scene = { name: "tail wave", about: "waves an arm", when: "any", seconds: 2, draw(t, k, d, creature) { creature({ rightArm: d.step(t, 4) % 2 ? 0.5 : 1.5 }); } };`;
+const broken = `scene = { name: "oops", about: "fails", when: "any", seconds: 2, draw(t, k, d, creature) { nothing.here(); } };`;
+
+// A model that says the next line of its list to each message, and remembers what it was told.
+// The critic is a session of its own (its task begins "You check"): it says the next of its own lines, or "ok".
+function pretend(lines, verdicts = []) {
+  const told = [], systems = [], shown = [], critics = [];
+  const query = ({ prompt, options }) => {
+    const critic = options.systemPrompt.startsWith("You check");
+    (critic ? critics : systems).push(options);
+    const it = (async function* () {
+      for await (const u of prompt) {
+        (critic ? shown : told).push(u.message.content);
+        const text = critic ? verdicts.shift() ?? "ok" : lines.shift() ?? "none";
+        if (text === "fail") throw new Error("no critic");
+        if (text === "error") { yield { type: "result", subtype: "error_during_execution", is_error: true, result: "boom", usage: { input_tokens: 1000, output_tokens: 0 } }; continue; }
+        yield { type: "assistant", message: { content: [{ type: "text", text }] } };
+        yield { type: "result", subtype: "success", result: text, usage: critic ? { input_tokens: 500, output_tokens: 100 } : { input_tokens: 1000, cache_read_input_tokens: 2000, output_tokens: 100 } };
+      }
+    })();
+    it.close = () => {};
+    return it;
+  };
+  return { query, told, systems, shown, critics };
+}
+const writerWith = (lines, style = "", verdicts = []) => { const p = pretend(lines, verdicts); return { ...p, writer: createWriter({ query: p.query, claude: "claude", cleanEnv: () => ({}), models: { sonnet: "s", opus: "o" }, player, style: () => style }) }; };
+const ask = { character: "octopus", wanted: "wave", model: "sonnet" };
+
+check("reply: a script, or nothing; a pick is no longer read", readReply("none").none && readReply("mood: juggling").none && readReply("scene: Tail Wave").none
+  && readReply("```js\n" + good + "\n```\n").script === good.trim() && readReply("I can't do that.").none);
+
+{ const { writer, told } = writerWith(["mood: juggling"]); const r = await writer.write({ ...ask, worn: ["hat", "../x", 7], known: ["mood: juggling"] });
+  check("writer: a pick is nothing", r.none === true && !r.pick);
+  const sent = JSON.parse(told[0]);
+  check("writer: what is wanted goes as data, with what it wears, and nothing about scenes it has", sent.wanted === "wave" && !("known" in sent) && !("may_invent" in sent) && JSON.stringify(sent.wearing) === '["hat"]'); writer.close(); }
+{ const { writer, systems } = writerWith([good], "No food. Thick outlines."); const r = await writer.write({ ...ask, lessons: "1. I keep props small.", examples: ["scene = { name: \"mine\" };"] });
+  check("writer: a new script comes back with its film", r.script === good && r.film?.frames.length === 30 && r.film.name === "tail wave" && r.film.when === "any");
+  const sys = systems[0].systemPrompt;
+  check("writer: its guide holds the character's manual, the user's style, its lessons and examples", sys.includes("leftArm, rightArm") && sys.includes("No food. Thick outlines.") && sys.includes("I keep props small.") && sys.includes('name: "mine"') && sys.includes("dunks"));
+  check("writer: it has no tools, settings or memory, and uses the builder's model", systems[0].tools.length === 0 && systems[0].settingSources.length === 0 && systems[0].persistSession === false && systems[0].model === "s"); writer.close(); }
+{ const { writer, told } = writerWith([broken, good]); const r = await writer.write(ask);
+  check("writer: a script that fails is sent back once to be mended", r.script === good && r.film && told.length === 2 && /failed/.test(told[1])); writer.close(); }
+{ const { writer } = writerWith([broken, broken]); const r = await writer.write(ask);
+  check("writer: a script that still fails gives nothing", r.none === true && !r.film); writer.close(); }
+{ const { writer } = writerWith([`scene = { name: "x", seconds: 2, draw() { while (true) {} } };`, "none"]); const r = await writer.write(ask);
+  check("writer: a script that never ends gives nothing", r.none === true); writer.close(); }
+// Costumes: a thing to wear, written once, tried on, looked at, mended once.
+{ const costume = `worn = { name: "santa hat", about: "a red hat with a white bobble", on: "head", controls: { coat: "#c8312b" }, draw(d, t, points) { d.px(points.top.x - 2, points.top.y - 2, 4, 1.5, "#ee1111"); } };`;
+  check("costume: a reply is a script with its name, what it is and its spot; anything else is nothing",
+    readWorn(costume).name === "santa hat" && readWorn(costume).on === "head" && readWorn(costume).about === "a red hat with a white bobble" && readWorn("none").none
+    && readWorn(costume.replace('on: "head"', 'on: "body"')).none && readWorn(costume.replace('name: "santa hat", ', "")).none);
+  const { writer, systems, told, shown } = writerWith([costume], "No food.");
+  const r = await writer.wear({ character: "octopus", wanted: "a Santa costume", model: "sonnet" });
+  const sent = JSON.parse(told[0]);
+  check("costume: written from its own guide with the coat control, the user's style and what it has; tried on and looked at once",
+    r.script === costume && r.name === "santa hat" && sent.wanted === "a Santa costume" && sent.has.includes("hat") && systems[0].systemPrompt.includes("coat (rest") && systems[0].systemPrompt.includes("No food.")
+    && systems[0].systemPrompt.includes("woolly hat") && systems[0].tools.length === 0 && shown.length === 1 && r.tokens > 0, { r: Object.keys(r), sent });
+  const mended = writerWith([costume.replace("points.top.x", "nowhere.x"), costume]), m2 = await mended.writer.wear({ character: "octopus", wanted: "a Santa costume" });
+  const broken2 = writerWith([costume, costume], "", ["broken: the hat floats off its head", "broken: still"]), m3 = await broken2.writer.wear({ character: "octopus", wanted: "a Santa costume" });
+  check("costume: one that fails or that the critic stops is sent back once; still broken, nothing", m2.script === costume && mended.told.length === 2 && /failed/.test(mended.told[1]) && m3.none === true && broken2.told.length === 2 && broken2.shown.length === 2); }
+{ const p = pretend([]); const w = createWriter({ query: () => { throw new Error("no model"); }, claude: "claude", cleanEnv: () => ({}), models: { sonnet: "s" }, player });
+  check("writer: when the model can't be reached, nothing is shown", (await w.write(ask)).none === true); }
+{ const { writer, told, systems } = writerWith(["1. I keep the prop at my eye. The far one was rejected."]);
+  const text = await writer.lessons({ character: "octopus", lessons: "1. Old note.", model: "opus", judged: [{ verdict: "rejected", reason: "the spyglass is far from an eye", about: "spyglass", script: good }, { verdict: "kept", script: good }, { verdict: "trial", script: good }, "junk"] });
+  check("writer: lessons are written from the verdicts, the reasons and the notes so far", text.startsWith("1. I keep the prop") && told[0].includes("REJECTED (the user's reason: the spyglass is far from an eye)") && !told[0].includes("KEPT") && told[0].includes("Old note.") && !told[0].includes("TRIAL") && systems[0].model === "o");
+  check("writer: with nothing judged, the notes stay as they are", await writer.lessons({ character: "octopus", lessons: "1. Old note.", judged: [] }) === "1. Old note."); writer.close(); }
+{ const film = await player.filmOf("octopus", good, {}, ["hat"]), s = sheet(film), raw = inflateSync(s.png.subarray(s.png.indexOf("IDAT") + 4, s.png.length - 16)), row = s.width * 3 + 1;
+  const at = (x, y) => [...raw.subarray(y * row + 1 + x * 3, y * row + 4 + x * 3)], colours = new Set(); for (let y = 0; y < s.height; y += 4) for (let x = 0; x < s.width; x += 4) colours.add(at(x, y).join());
+  check("frames: a film becomes one small picture of six frames, the creature in each", s.png.subarray(1, 4).toString() === "PNG" && s.width === 768 && s.height === 352 && s.frames === 6 && raw.length === row * s.height && colours.size > 4
+    && at(4, 4).join() === "228,228,228" && [0, 1, 2].every(i => at(i * 256 + 128, 100).join() !== "228,228,228" && at(i * 256 + 128, 176 + 100).join() !== "228,228,228"), { bytes: s.png.length }); }
+check("critic: only a plain \"broken\" stops a scene", readVerdict("ok").ok && readVerdict("OK, looks fine").ok && readVerdict("I think it is broken").ok && readVerdict("").ok
+  && readVerdict("broken: the creature is cut off <at> the left\nmore").broken === "the creature is cut off at the left" && readVerdict("```\nBroken: x\n```").broken === "x");
+check("critic: its task holds the character and the user's limits", criticFor({ manual: { name: "Octo", about: "An octopus." }, style: "No food." }).includes("animation of Octo") && criticFor({ manual: { name: "Octo", about: "" }, style: "No food." }).includes("No food.") && !criticFor({ manual: { name: "", about: "" } }).includes("{"));
+{ const { writer, shown, critics } = writerWith([good], "No food.", ["ok"]); const r = await writer.write({ ...ask, worn: ["hat"] });
+  const note = JSON.parse(shown[0]?.[1]?.text ?? "{}");
+  check("critic: it sees the frames once, what was wanted and what is worn, with no tools, on the stronger model", r.script === good && shown.length === 1 && shown[0][0].type === "image" && shown[0][0].source.data.length > 500 && note.wanted === "wave" && note.shows === "waves an arm" && note.wearing[0] === "hat"
+    && critics[0].tools.length === 0 && critics[0].model === "o" && critics[0].systemPrompt.includes("No food.") && typeof r.looked === "number"); writer.close(); }
+{ const { writer } = writerWith([good, good], "", ["ok", "ok"]); const r = await writer.write(ask), second = await writer.write(ask);
+  check("cost: a scene tells what writing it and checking it spent, cached reads counted in full; the next in the same session only its own",
+    r.script === good && r.tokens === 3100 && r.criticTokens === 600 && second.tokens === 3100 && second.criticTokens === 600, { r, second }); writer.close(); }
+{ const { writer } = writerWith([good, good], "", ["broken: a second hat", "ok"]); const r = await writer.write(ask);
+  check("cost: a scene mended once tells the sum of both tries, each counted once", r.script === good && r.tokens === 6200 && r.criticTokens === 1200, r); writer.close(); }
+{ const { writer } = writerWith([broken, "error"]); const r = await writer.write(ask);
+  check("cost: a scene whose writer failed still tells what it spent", r.none === true && r.tokens === 4100 && r.criticTokens === 0, r); writer.close(); }
+{ const { writer, told, shown } = writerWith([good, good], "", ["broken: a second hat on top of the first", "ok"]); const r = await writer.write(ask);
+  check("critic: a scene it stops is sent back once to be mended, with what is wrong", r.script === good && r.film && told.length === 2 && /a second hat/.test(told[1]) && shown.length === 2); writer.close(); }
+{ const { writer } = writerWith([good, good], "", ["broken: nothing moves", "broken: nothing moves"]); const r = await writer.write(ask);
+  check("critic: one it stops twice is not shown", r.none === true && r.blocked === true && !r.film); writer.close(); }
+{ const { writer } = writerWith([good], "", ["fail"]); const r = await writer.write(ask);
+  check("critic: when it can't be asked, the scene goes through", r.script === good && r.film); writer.close(); }
+{ const { writer, told } = writerWith([good], "No food.", ["fail"]); const r = await writer.write(ask);
+  check("critic: but not when the user has limits: a scene nobody looked at is held back, and not sent to be mended", r.none === true && r.blocked === true && !r.script && told.length === 1, r); writer.close(); }
+check("guide: \"$&\" or a slot's name inside a filled part stays as written",
+  guideFor({ manual: { name: "a$&b", about: "", controls: "x {style} $' y" }, style: "z" }, "{name}|{controls}|{style}") === "a$&b|x {style} $' y|\n## The user's own notes on style and limits: these come before everything above about taste, and a limit is a rule\nz\n");
+{ const { writer, systems } = writerWith([good]); await writer.write({ ...ask, examples: ["scene = { name: \"older\" };", "scene = { name: \"newest\" };"] }); const sys = systems[0].systemPrompt;
+  check("writer: its newest own example and a shipped one, not the older own one", sys.includes('name: "newest"') && sys.includes("dunks") && !sys.includes('name: "older"')); writer.close(); }
+{ const p = pretend([good]), w = createWriter({ query: p.query, claude: "claude", cleanEnv: () => ({}), models: { sonnet: "s", opus: "o" }, player: { ...player, script() { throw new Error("none"); } }, style: () => "" });
+  await w.write({ ...ask, examples: ["scene = { name: \"older\" };", "scene = { name: \"newest\" };"] }); const sys = p.systems[0].systemPrompt;
+  check("writer: a character with none of the shipped scenes still gets two examples, its own", sys.includes('name: "newest"') && sys.includes('name: "older"')); w.close(); }
+check("guide: two examples at most, the character's newest own one first", guideFor({ manual: { name: "", about: "", controls: "" }, examples: ["A1", "B2", "C3"] }, "{examples}") === "A1\n\nB2");
+check("guide: a made-up character name or missing parts do no harm", guideFor({ manual: { name: "", about: "", controls: "" } }, "{name}|{about}|{controls}|{style}|{lessons}|{examples}") === "a small creature||||" + "|(none yet)");
+
+if (process.argv[2] === "cloud") {
+  const { query } = await import("@anthropic-ai/claude-agent-sdk"), config = loadConfig();
+  const env = () => Object.fromEntries(["HOME", "USER", "LOGNAME", "SHELL", "LANG", "TMPDIR", "PATH"].filter(k => process.env[k]).map(k => [k, process.env[k]]));
+  const real = createWriter({ query, claude: findProgram("claude") ?? "claude", cleanEnv: env, models: config.builder.models, player });
+  const started = Date.now();
+  const r = await real.write({ character: "octopus", wanted: "plays a little guitar", model: "sonnet" });
+  check("cloud: asked for something new, it writes a scene that runs", r.script && r.film?.frames.length >= 30 && r.film.name, { seconds: (Date.now() - started) / 1000, name: r.film?.name, about: r.film?.about, why: r.why });
+  real.close();
+}
+console.log(JSON.stringify({ failures }));
+process.exit(failures ? 1 : 0);

@@ -1,0 +1,770 @@
+{
+ "about": "Which group of the assistant's tools a request needs (2026-12-08 proposal): the judge alone, one Choice over the groups and none, as the helper asks it. Groups are those in bridge/mac-tools.mjs (toolGroups); a case expecting stickers, calendar, places or opening (grouped until 2026-12-09) or drawing or builder (grouped until 2026-12-13) is always loaded since and expects none. Made up. Hard cases are follow-ups whose words carry no group, indirect wordings, or requests close to an always-loaded tool. `also` lists other answers that are right too.",
+ "cases": [
+  {
+   "id": "g-en-001",
+   "lang": "en",
+   "text": "draw me a little diagram on the screen of how DNS works",
+   "expect": "drawing"
+  },
+  {
+   "id": "g-en-002",
+   "lang": "en",
+   "text": "explain the water cycle with a sketch on the screen",
+   "expect": "drawing"
+  },
+  {
+   "id": "g-en-003",
+   "lang": "en",
+   "text": "draw on my screen how the planets line up",
+   "expect": "drawing"
+  },
+  {
+   "id": "g-en-004",
+   "lang": "en",
+   "text": "sketch the three parts of a neuron on the screen for me",
+   "expect": "drawing"
+  },
+  {
+   "id": "g-uk-005",
+   "lang": "uk",
+   "text": "намалюй на екрані схему, як працює сонячна панель",
+   "expect": "drawing"
+  },
+  {
+   "id": "g-en-006",
+   "lang": "en",
+   "text": "tell me when my download finishes",
+   "expect": "watching"
+  },
+  {
+   "id": "g-en-007",
+   "lang": "en",
+   "text": "keep an eye on the Apple newsroom page and tell me when there's news",
+   "expect": "watching"
+  },
+  {
+   "id": "g-en-008",
+   "lang": "en",
+   "text": "what are you watching for me right now?",
+   "expect": "watching"
+  },
+  {
+   "id": "g-en-009",
+   "lang": "en",
+   "text": "stop watching that page",
+   "expect": "watching"
+  },
+  {
+   "id": "g-en-010",
+   "lang": "en",
+   "text": "check back with me in an hour on how the meeting went",
+   "expect": "watching"
+  },
+  {
+   "id": "g-uk-011",
+   "lang": "uk",
+   "text": "скажи мені, коли в Завантаженнях з'явиться новий файл",
+   "expect": "watching"
+  },
+  {
+   "id": "g-en-012",
+   "lang": "en",
+   "text": "add a dark mode to my website project",
+   "expect": "builder"
+  },
+  {
+   "id": "g-en-013",
+   "lang": "en",
+   "text": "fix the failing test in my api repository",
+   "expect": "builder"
+  },
+  {
+   "id": "g-en-014",
+   "lang": "en",
+   "text": "is the builder still working?",
+   "expect": "builder"
+  },
+  {
+   "id": "g-en-015",
+   "lang": "en",
+   "text": "which folders can the builder work in?",
+   "expect": "builder"
+  },
+  {
+   "id": "g-en-016",
+   "lang": "en",
+   "text": "show me the builder's last report",
+   "expect": "builder"
+  },
+  {
+   "id": "g-uk-017",
+   "lang": "uk",
+   "text": "попроси білдера додати кнопку експорту в мій проєкт",
+   "expect": "builder"
+  },
+  {
+   "id": "g-en-018",
+   "lang": "en",
+   "text": "why is my Mac so slow?",
+   "expect": "mac"
+  },
+  {
+   "id": "g-en-019",
+   "lang": "en",
+   "text": "what's eating my battery?",
+   "expect": "mac"
+  },
+  {
+   "id": "g-en-020",
+   "lang": "en",
+   "text": "quit Slack, it's frozen",
+   "expect": "mac"
+  },
+  {
+   "id": "g-en-021",
+   "lang": "en",
+   "text": "how much did I use you this week?",
+   "expect": "mac"
+  },
+  {
+   "id": "g-en-022",
+   "lang": "en",
+   "text": "what's new in your latest version?",
+   "expect": "mac"
+  },
+  {
+   "id": "g-uk-023",
+   "lang": "uk",
+   "text": "чому ноутбук так гріється?",
+   "expect": "mac"
+  },
+  {
+   "id": "g-en-024",
+   "lang": "en",
+   "text": "list all the scenes you can play",
+   "expect": "scenes"
+  },
+  {
+   "id": "g-en-025",
+   "lang": "en",
+   "text": "never show the moonwalk again, I hate it",
+   "expect": "scenes"
+  },
+  {
+   "id": "g-en-026",
+   "lang": "en",
+   "text": "use the juggling when we celebrate from now on",
+   "expect": "scenes"
+  },
+  {
+   "id": "g-en-027",
+   "lang": "en",
+   "text": "no scenes with food, please",
+   "expect": "scenes"
+  },
+  {
+   "id": "g-uk-028",
+   "lang": "uk",
+   "text": "прибери ту сцену з гітарою, вона погана",
+   "expect": "scenes"
+  },
+  {
+   "id": "g-en-029",
+   "lang": "en",
+   "text": "find the PDF with my lease contract",
+   "expect": "files"
+  },
+  {
+   "id": "g-en-030",
+   "lang": "en",
+   "text": "run my Morning Routine shortcut",
+   "expect": "files"
+  },
+  {
+   "id": "g-en-031",
+   "lang": "en",
+   "text": "what shortcuts do I have?",
+   "expect": "files"
+  },
+  {
+   "id": "g-en-032",
+   "lang": "en",
+   "text": "which notes link to Project Alpha?",
+   "expect": "files"
+  },
+  {
+   "id": "g-en-033",
+   "lang": "en",
+   "text": "move the note Ideas into the Archive folder",
+   "expect": "files"
+  },
+  {
+   "id": "g-en-034",
+   "lang": "en",
+   "text": "delete the draft you saved in your folder yesterday",
+   "expect": "files"
+  },
+  {
+   "id": "g-uk-035",
+   "lang": "uk",
+   "text": "знайди файл з податковою декларацією",
+   "expect": "files"
+  },
+  {
+   "id": "g-en-036",
+   "lang": "en",
+   "text": "add a sticker: call the plumber",
+   "expect": "stickers"
+  },
+  {
+   "id": "g-en-037",
+   "lang": "en",
+   "text": "mark sticker 4 as done",
+   "expect": "stickers"
+  },
+  {
+   "id": "g-en-038",
+   "lang": "en",
+   "text": "what's on my board?",
+   "expect": "stickers"
+  },
+  {
+   "id": "g-en-039",
+   "lang": "en",
+   "text": "take the dentist sticker off the board",
+   "expect": "stickers"
+  },
+  {
+   "id": "g-uk-040",
+   "lang": "uk",
+   "text": "додай стікер купити фарбу",
+   "expect": "stickers"
+  },
+  {
+   "id": "g-en-041",
+   "lang": "en",
+   "text": "what's on my calendar tomorrow?",
+   "expect": "calendar"
+  },
+  {
+   "id": "g-en-042",
+   "lang": "en",
+   "text": "remind me to call mum at six",
+   "expect": "calendar"
+  },
+  {
+   "id": "g-en-043",
+   "lang": "en",
+   "text": "put a dentist appointment on Friday at ten",
+   "expect": "calendar"
+  },
+  {
+   "id": "g-uk-044",
+   "lang": "uk",
+   "text": "які в мене нагадування на сьогодні?",
+   "expect": "calendar"
+  },
+  {
+   "id": "g-en-045",
+   "lang": "en",
+   "text": "show me the Eiffel Tower on a map",
+   "expect": "places"
+  },
+  {
+   "id": "g-en-046",
+   "lang": "en",
+   "text": "street view of Tower Bridge",
+   "expect": "places"
+  },
+  {
+   "id": "g-en-047",
+   "lang": "en",
+   "text": "take me somewhere random",
+   "expect": "places"
+  },
+  {
+   "id": "g-en-048",
+   "lang": "en",
+   "text": "what's the weather like today?",
+   "expect": "places"
+  },
+  {
+   "id": "g-uk-049",
+   "lang": "uk",
+   "text": "яка погода завтра у Львові?",
+   "expect": "none"
+  },
+  {
+   "id": "g-en-050",
+   "lang": "en",
+   "text": "open Safari",
+   "expect": "opening"
+  },
+  {
+   "id": "g-en-051",
+   "lang": "en",
+   "text": "open my note about the trip to Lisbon",
+   "expect": "opening"
+  },
+  {
+   "id": "g-en-052",
+   "lang": "en",
+   "text": "open the photo I saved on the desktop",
+   "expect": "opening",
+   "also": [
+    "files"
+   ]
+  },
+  {
+   "id": "g-en-053",
+   "lang": "en",
+   "text": "open the BBC news website",
+   "expect": "opening"
+  },
+  {
+   "id": "g-uk-054",
+   "lang": "uk",
+   "text": "відкрий Telegram",
+   "expect": "opening"
+  },
+  {
+   "id": "g-en-055",
+   "lang": "en",
+   "text": "hi, how are you?",
+   "expect": "none"
+  },
+  {
+   "id": "g-en-056",
+   "lang": "en",
+   "text": "what time is it?",
+   "expect": "none"
+  },
+  {
+   "id": "g-en-057",
+   "lang": "en",
+   "text": "tell me a joke",
+   "expect": "none"
+  },
+  {
+   "id": "g-en-058",
+   "lang": "en",
+   "text": "who was Marie Curie?",
+   "expect": "none"
+  },
+  {
+   "id": "g-en-059",
+   "lang": "en",
+   "text": "set a timer for ten minutes",
+   "expect": "none"
+  },
+  {
+   "id": "g-en-060",
+   "lang": "en",
+   "text": "turn the volume down",
+   "expect": "none"
+  },
+  {
+   "id": "g-en-061",
+   "lang": "en",
+   "text": "pause the music",
+   "expect": "none"
+  },
+  {
+   "id": "g-en-062",
+   "lang": "en",
+   "text": "what's the capital of Peru?",
+   "expect": "none"
+  },
+  {
+   "id": "g-en-063",
+   "lang": "en",
+   "text": "search the web for the latest iPhone news",
+   "expect": "none"
+  },
+  {
+   "id": "g-en-064",
+   "lang": "en",
+   "text": "how do you say good morning in Spanish?",
+   "expect": "none"
+  },
+  {
+   "id": "g-en-065",
+   "lang": "en",
+   "text": "how do I make pancakes?",
+   "expect": "none"
+  },
+  {
+   "id": "g-en-066",
+   "lang": "en",
+   "text": "dance for me",
+   "expect": "none"
+  },
+  {
+   "id": "g-en-067",
+   "lang": "en",
+   "text": "let's play hide and seek",
+   "expect": "none"
+  },
+  {
+   "id": "g-en-068",
+   "lang": "en",
+   "text": "play catch me with my son",
+   "expect": "views"
+  },
+  {
+   "id": "g-en-069",
+   "lang": "en",
+   "text": "what's on my screen?",
+   "expect": "none",
+   "also": [
+    "screen"
+   ]
+  },
+  {
+   "id": "g-en-070",
+   "lang": "en",
+   "text": "what did he just say in the video?",
+   "expect": "none"
+  },
+  {
+   "id": "g-en-071",
+   "lang": "en",
+   "text": "start a focus session for 25 minutes",
+   "expect": "none"
+  },
+  {
+   "id": "g-en-072",
+   "lang": "en",
+   "text": "remember that my sister's name is Olya",
+   "expect": "none"
+  },
+  {
+   "id": "g-en-073",
+   "lang": "en",
+   "text": "take a note: buy milk",
+   "expect": "none"
+  },
+  {
+   "id": "g-en-074",
+   "lang": "en",
+   "text": "where are you on the screen?",
+   "expect": "none"
+  },
+  {
+   "id": "g-en-075",
+   "lang": "en",
+   "text": "clear the marks off the screen",
+   "expect": "none"
+  },
+  {
+   "id": "g-en-076",
+   "lang": "en",
+   "text": "thanks, that's all",
+   "expect": "none"
+  },
+  {
+   "id": "g-en-077",
+   "lang": "en",
+   "text": "what do you think about remote work?",
+   "expect": "none"
+  },
+  {
+   "id": "g-en-078",
+   "lang": "en",
+   "text": "summarise what I selected",
+   "expect": "screen"
+  },
+  {
+   "id": "g-uk-079",
+   "lang": "uk",
+   "text": "привіт, як справи?",
+   "expect": "none"
+  },
+  {
+   "id": "g-uk-080",
+   "lang": "uk",
+   "text": "розкажи анекдот",
+   "expect": "none"
+  },
+  {
+   "id": "g-uk-081",
+   "lang": "uk",
+   "text": "встанови таймер на п'ять хвилин",
+   "expect": "none"
+  },
+  {
+   "id": "g-uk-082",
+   "lang": "uk",
+   "text": "хто такий Шевченко?",
+   "expect": "none"
+  },
+  {
+   "id": "g-uk-083",
+   "lang": "uk",
+   "text": "запиши: купити хліб",
+   "expect": "none"
+  },
+  {
+   "id": "g-uk-084",
+   "lang": "uk",
+   "text": "зроби тихіше",
+   "expect": "none"
+  },
+  {
+   "id": "g-en-085",
+   "lang": "en",
+   "text": "do it again",
+   "expect": "none",
+   "hard": true
+  },
+  {
+   "id": "g-en-086",
+   "lang": "en",
+   "text": "and for tomorrow?",
+   "expect": "none",
+   "hard": true
+  },
+  {
+   "id": "g-en-087",
+   "lang": "en",
+   "text": "yes, quit it",
+   "expect": "none",
+   "hard": true,
+   "also": [
+    "mac"
+   ]
+  },
+  {
+   "id": "g-en-088",
+   "lang": "en",
+   "text": "the other one",
+   "expect": "none",
+   "hard": true
+  },
+  {
+   "id": "g-en-089",
+   "lang": "en",
+   "text": "what can you do?",
+   "expect": "none",
+   "hard": true
+  },
+  {
+   "id": "g-en-090",
+   "lang": "en",
+   "text": "snooze it till tomorrow",
+   "expect": "none",
+   "hard": true
+  },
+  {
+   "id": "g-en-091",
+   "lang": "en",
+   "text": "my laptop fan is screaming, what's going on?",
+   "expect": "mac"
+  },
+  {
+   "id": "g-en-092",
+   "lang": "en",
+   "text": "can you get the robot to tidy up the readme in my side project?",
+   "expect": "builder"
+  },
+  {
+   "id": "g-en-093",
+   "lang": "en",
+   "text": "ping me once the new episode page goes live",
+   "expect": "watching"
+  },
+  {
+   "id": "g-en-094",
+   "lang": "en",
+   "text": "that juggling thing you do is getting old, drop it",
+   "expect": "scenes",
+   "hard": true
+  },
+  {
+   "id": "g-en-095",
+   "lang": "en",
+   "text": "where did I put the scan of my passport?",
+   "expect": "files"
+  },
+  {
+   "id": "g-en-096",
+   "lang": "en",
+   "text": "stick a yellow note up: renew insurance",
+   "expect": "stickers"
+  },
+  {
+   "id": "g-en-097",
+   "lang": "en",
+   "text": "am I free on Thursday afternoon?",
+   "expect": "calendar"
+  },
+  {
+   "id": "g-en-098",
+   "lang": "en",
+   "text": "how do I get a feel for the streets around the Colosseum?",
+   "expect": "places",
+   "hard": true
+  },
+  {
+   "id": "g-en-099",
+   "lang": "en",
+   "text": "bring up Spotify",
+   "expect": "opening"
+  },
+  {
+   "id": "g-en-100",
+   "lang": "en",
+   "text": "walk me through how a bill becomes law, drawing it out on screen",
+   "expect": "drawing"
+  },
+  {
+   "id": "g-en-101",
+   "lang": "en",
+   "text": "what's on my calendar tomorrow, and add a sticker to prepare the slides",
+   "expect": "calendar",
+   "also": [
+    "stickers"
+   ]
+  },
+  {
+   "id": "g-en-102",
+   "lang": "en",
+   "text": "ugh, long day. anyway, is the builder done yet?",
+   "expect": "builder"
+  },
+  {
+   "id": "g-en-103",
+   "lang": "en",
+   "text": "great job earlier! can you also remind me to water the plants at 8?",
+   "expect": "calendar"
+  },
+  {
+   "id": "g-en-104",
+   "lang": "en",
+   "text": "find my note about the Lisbon trip",
+   "expect": "none",
+   "also": [
+    "opening"
+   ]
+  },
+  {
+   "id": "g-en-105",
+   "lang": "en",
+   "text": "what's the weather in Tokyo next week?",
+   "expect": "none"
+  },
+  {
+   "id": "g-en-106",
+   "lang": "en",
+   "text": "draw me a cat",
+   "expect": "none",
+   "also": [
+    "drawing",
+    "views"
+   ],
+   "hard": true
+  },
+  {
+   "id": "g-en-107",
+   "lang": "en",
+   "text": "who's that actor in the film I'm watching?",
+   "expect": "none"
+  },
+  {
+   "id": "g-en-108",
+   "lang": "en",
+   "text": "quiet, I'm on a call",
+   "expect": "none"
+  },
+  {
+   "id": "g-uk-109",
+   "lang": "uk",
+   "text": "нагадай мені завтра о дев'ятій про зустріч",
+   "expect": "calendar"
+  },
+  {
+   "id": "g-uk-110",
+   "lang": "uk",
+   "text": "що в мене на дошці?",
+   "expect": "stickers"
+  },
+  {
+   "id": "g-uk-111",
+   "lang": "uk",
+   "text": "покажи на мапі Софійський собор",
+   "expect": "places"
+  },
+  {
+   "id": "g-uk-112",
+   "lang": "uk",
+   "text": "відкрий мою нотатку про відпустку",
+   "expect": "opening"
+  },
+  {
+   "id": "g-uk-113",
+   "lang": "uk",
+   "text": "скільки я тебе сьогодні використав?",
+   "expect": "mac"
+  },
+  {
+   "id": "g-uk-114",
+   "lang": "uk",
+   "text": "ну то зроби це ще раз",
+   "expect": "none",
+   "hard": true
+  },
+  {
+   "id": "g-uk-115",
+   "lang": "uk",
+   "text": "перевір через годину, чи закінчилося завантаження",
+   "expect": "watching",
+   "hard": true
+  },
+  {
+   "id": "g-en-116",
+   "lang": "en",
+   "text": "where's the Save button on my screen?",
+   "expect": "screen"
+  },
+  {
+   "id": "g-en-117",
+   "lang": "en",
+   "text": "look at the screenshot I just took",
+   "expect": "screen"
+  },
+  {
+   "id": "g-uk-118",
+   "lang": "uk",
+   "text": "що я виділив? поясни це",
+   "expect": "screen"
+  },
+  {
+   "id": "g-en-120",
+   "lang": "en",
+   "text": "let's play a game",
+   "expect": "views"
+  },
+  {
+   "id": "g-uk-121",
+   "lang": "uk",
+   "text": "покажи таблицю з цими цінами",
+   "expect": "none"
+  },
+  {
+   "id": "g-en-122",
+   "lang": "en",
+   "text": "make me a little chart of my week",
+   "expect": "none",
+   "also": [
+    "views"
+   ]
+  },
+  {
+   "id": "g-en-123",
+   "lang": "en",
+   "text": "draw me a quick comparison of the two phones in your bubble",
+   "expect": "views"
+  }
+ ]
+}

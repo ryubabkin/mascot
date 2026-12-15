@@ -1,0 +1,4 @@
+{
+  "name": "assistant-obsidian",
+  "description": "Obsidian formats, Bases, Canvas, CLI and LLM wikis: loaded only when the notes folder is an Obsidian vault"
+}

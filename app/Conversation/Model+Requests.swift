@@ -1,0 +1,723 @@
+// Part of the Model (Model.swift): the request flow. Calling it, sending a request, receiving the helper's messages,
+// the tick, approvals and questions.
+import SwiftUI
+
+extension Model {
+    func usedPrivately(_ name: String) {
+        if name == Self.listenTool { soundHeard = true }
+        if name == "mcp__mac__look_at_screen" || name == Self.listenTool { screenSeen = true }
+        else if !Stage.harmlessTools.contains(name) { privateTalk = true }
+        if name == "WebFetch" { readPage = true }
+    }
+    func holdCard(_ m: [String: Any]) {
+        heldCards.append(m)
+        if heldCards.count == 1 { speaker.say(Language.pick("A grown-up is needed: I have something to ask.", "Потрібен дорослий: я маю щось запитати.")) }
+    }
+    func releaseHeldCards() {
+        guard hiding == nil, !hidingSoon, chase == nil, !heldCards.isEmpty else { return }
+        Task { @MainActor in
+            guard hiding == nil, !hidingSoon, chase == nil, !heldCards.isEmpty else { return }
+            let held = heldCards; heldCards = []
+            cardsWaitUntil = Date().addingTimeInterval(Self.cardPause)
+            for m in held { receive(m) }
+        }
+    }
+
+
+    // One click on the mascot does the obvious thing: stop, close the cloud, go to sleep or wake up.
+    func clicked() {
+        defer { releaseKeyboard?() }
+        pastime = nil
+        if heldRequest != nil { heldRequest = nil; clearAnswer(); return }      // a request on hold is called off
+        if reportOpen && !busy && approvals.isEmpty && questions.isEmpty && notices.isEmpty { reportOpen = false; return }
+        if chase != nil { endChase(); return }
+        if hiding != nil || hidingSoon { stopHiding(); return }
+        if !notices.isEmpty { acknowledge(); return }
+        if typing { cancelTyping(); return }
+        if transcribing { sleep(); return }
+        if clip != nil { clip = nil; typed = ""; return }
+        if screenshot != nil { dismissScreenshot(); return }
+        if unread && !busy { unread = false; speaker.stop(); sleep(); return }
+        if ears.capturing { ears.finishUtterance() }
+        else if busy { stop() }
+        else if speaking { hush() }
+        else if awake { sleep() }
+        else if !text.isEmpty || !hours.isEmpty || card != nil { clearAnswer() }
+        else if !attachments.isEmpty { attachments = []; typed = "" }
+    }
+
+    // Called by holding Fn or a double click on the mascot: open the microphone and
+    // listen. While nothing is always listening, this is the only thing that opens it.
+    func summon(now: Date = Date()) {
+        presenting = false; sharedHolds = false     // called: it shows at once, also on a shared screen (watchSharing)
+        yieldEvent()
+        guard !busy, !ears.capturing, !transcribing else { return }
+        if chase != nil { endChase() }
+        if hiding != nil { stopHiding() }
+        speaker.stop()                       // never listen to herself
+        quiet = false; speaker.muted = false; typing = false; typed = ""; heldTurn = false; calledNow = true
+        if !awake { clearAnswer(); unread = false }
+        awake = true
+        awakeUntil = now.addingTimeInterval(wakeEnabled ? max(followUp, 10) : Self.callWait)
+        chimeWhenReady = true                // once the microphone is open, so no words are lost
+        ears.prepare()
+        warmSession()
+        showSelection()
+        ears.forgiveFailures(); micTrouble = nil; ringing = nil
+        if ears.healthy { chime() }
+        else if ears.isOpen { ears.reopen() }
+        else { ears.refresh() }
+    }
+
+    // Called by the keyboard shortcut or the menu: a line to type in. The microphone stays closed.
+    // Fn held: listen while it is down; let go: send what was said at once. Afterwards the answer
+    // stays on screen as usual, but the microphone doesn't keep listening: the next request is
+    // another hold (or a wake phrase).
+    var inConversation: Bool { awake && !heldTurn }
+    func holdToTalk(_ down: Bool, now: Date = Date()) {
+        if down {
+            if !typing { yieldEvent() }
+            guard !typing, approvals.isEmpty, questions.isEmpty else { return }
+            holding = true; heldTurn = false
+            // While it works, Fn stops it and listens at once: the request ends here without waiting for the helper, so
+            // the microphone opens while the key is down (busy's own didSet summons it). Its late messages are dropped.
+            if busy { stop(now: true); return }
+            if speaking { hush() }
+            summon(now: now)
+            awakeUntil = .distantFuture                 // no timeout while the key is held
+        } else if holding {
+            holding = false
+            awakeUntil = now.addingTimeInterval(followUp)
+            guard ears.isOpen || testDeliver != nil else { sleep(); return }      // let go before it could listen
+            heldTurn = true
+            ears.released(now: now)
+            ears.refresh()
+        }
+    }
+
+    // Fn turned out to be part of a shortcut: nothing is sent.
+    func holdCancelled() {
+        guard holding else { return }
+        holding = false; sleep()
+    }
+
+    func summonTyping(now: Date = Date()) {
+        if typing { cancelTyping(); return }
+        presenting = false
+        yieldEvent()
+        guard !busy, approvals.isEmpty, questions.isEmpty else { return }
+        if chase != nil { endChase() }
+        if hiding != nil { stopHiding() }
+        speaker.stop(); ears.endCapture(); input = ""; ears.forget()
+        // Within a conversation the last answer stays above the line.
+        if !awake { clearAnswer(); unread = false }
+        quiet = true; awake = true; chimeWhenReady = false
+        showSelection()                      // read before the line takes the keyboard
+        typing = true
+        awakeUntil = now.addingTimeInterval(max(followUp, Self.typingTime))
+        ears.refresh()
+    }
+
+    func cancelTyping() {
+        guard typing else { return }
+        typing = false; typed = ""; clip = nil; clipSelected = false
+        if !busy { sleep() }
+    }
+
+    func chime() {
+        chimeWhenReady = false
+        if testDeliver == nil && !inCallNow { NSSound(named: "Tink")?.play() }
+    }
+
+    func wake(now: Date) {
+        awake = true; heldTurn = false; awakeUntil = now.addingTimeInterval(followUp)
+        presenting = false; sharedHolds = false     // called by the wake phrase: it shows at once, also on a shared screen
+        warmSession()
+        if testDeliver == nil { NSSound(named: "Tink")?.play() }
+    }
+
+
+    // Dropping a file only notes its path. Whether it may be read is still decided by the security rules.
+    func attach(_ urls: [URL]) -> Bool {
+        if let folder = Self.characterFolder(urls) { offerCharacter(folder); return true }
+        let paths = urls.filter(\.isFileURL).map { $0.standardizedFileURL.path(percentEncoded: false) }
+        guard !paths.isEmpty else { return false }
+        for path in paths where !attachments.contains(path) && attachments.count < 20 { attachments.append(path) }
+        if !busy { clearAnswer(); notice("files", Self.filesFacts(paths)) }
+        return true
+    }
+
+    // Empties the cloud of the last answer.
+    // Every path that clears the cloud is the user's own doing (a click, a wake, a dropped file, a request), so a remark
+    // shown, not spoken, is seen by then; an event turn of its own drops it untold first (begin).
+    func clearAnswer() { if shownRemark != nil && unread { unread = false }; text = ""; hours = []; card = nil; failed = false; place = nil; link = nil; urgent = false; partsWaiting = [] }
+    // A reply in parts (<next/>, bridge/stage-filter.mjs; the morning briefing, a topic each): each later part waits until the
+    // one before has been said, then takes the bubble and is said. Not spoken (typed, silent, speech off): one bubble.
+    var partsSpoken: Bool { !silentTurn && !speaker.muted && (speaker.enabled || Self.underTest) }      // self-tests run with speech off
+    func nextPart() {
+        guard let first = partsWaiting.first, !speaking else { return }
+        if first.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {       // still coming, or a mark at the very end
+            if partsWaiting.count > 1 || !busy { partsWaiting.removeFirst() }
+            return
+        }
+        partsWaiting.removeFirst(); text = first
+        speaker.feed(first); if !partsWaiting.isEmpty || !busy { speaker.flush() }      // whole unless it is still coming
+    }
+    // Once it has said its answer aloud, the words leave the cloud. What wasn't
+    // spoken stays: a typed conversation, a card or list, a silent result, an alert, anything waiting for a click.
+    static let afterSpeaking = 1.5
+    func dropSpokenAnswer() {
+        // Words with a link under them (show_link, or news its look told) stay for the click.
+        guard !busy, !speaking, !text.isEmpty, link == nil, !speaker.muted, !silentTurn, !unread, !urgent, card == nil, hours.isEmpty, approvals.isEmpty, questions.isEmpty, notices.isEmpty,
+              !typing, clip == nil, screenshot == nil, attachments.isEmpty, hiding == nil, chase == nil, !failed else { return }
+        text = ""; link = nil; resultShownUntil = nil
+    }
+
+    func detach(_ path: String) { attachments.removeAll { $0 == path }; if attachments.isEmpty { typed = "" } }
+
+    func sendTyped() {
+        yieldEvent()
+        guard !busy, !typed.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        ears.endCapture(); input = typed; typing = false; typed = ""; quiet = true
+        submit()
+    }
+
+    func submit() {
+        let q = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !q.isEmpty { yieldEvent() }
+        guard !q.isEmpty, !busy else { return }
+        input = ""
+        // A request keeps the conversation open; the cloud closes when it goes back to sleep.
+        awake = true; awakeUntil = Date().addingTimeInterval(followUp)
+        if hiding != nil { stopHiding() }
+        if chase != nil { endChase() }
+        typing = false; ears.forget()
+        // Under the shown selection or copied text, a request is about it, however it came (typed, spoken): as its buttons
+        // and its own typing line are. Not words overheard (said without calling it): those never take
+        // the text along. With no connection the words are held as said, as before, instead of lost with the card.
+        if clipShown, !overheardNext, engine != "cloud" || online, askAboutClip(q) { return }
+        // A shortcut, or the conversation. "Stop" is the other shortcut, taken where speech is heard (WakePhrase.isStop).
+        if attachments.isEmpty, let words = VoiceNote.parse(q) { saveNote(q, words); return }
+        deliverRequest(q, canHold: attachments.isEmpty)
+    }
+
+    // MARK: Maps
+
+    // Straight to today's note: Claude isn't asked, and the words don't leave the Mac.
+    func saveNote(_ question: String, _ words: String) {
+        record(["event": "local", "kind": "voice note"])
+        clip = nil; clipSelected = false; screenshot = nil; lastRequest = ""
+        begin(question, Language.pick("Saving the note...", "Записую..."))
+        do {
+            try connect()
+            send(["type": "note", "text": words, "title": VoiceNote.title(words), "language": Language.code, "turn": turn])
+        } catch { fail(error.localizedDescription) }
+    }
+
+    // Sends to Claude (with the quick judge on, the helper may also do a simple action at once: bridge/jev.mjs).
+    // canHold: a request said or typed as it is, which may wait for the connection; a button's action doesn't (its mode would be lost).
+    func deliverRequest(_ q: String, canHold: Bool, counted: Bool = false, resent: Bool = false) {
+        lastRequest = q; lastCanHold = canHold || resent; lastFiles = attachments; clip = nil; screenshot = nil      // resent: a held one, which may be held again
+        record(["event": "request", "engine": engine])
+        // Checked before anything is marked as running.
+        if engine == "cloud" && !online { onHold("There's no connection, so I can't reach Claude.", request: canHold ? q : nil); return }
+        // The user's first words may start their day; the morning briefing is gathered at the next tick.
+        noteDayStart(now: Date()); boardLooked = .distantPast
+        // Counted once it goes (a held request comes here again); its files belong to it, so another file is another request.
+        if !counted {
+            let asked = ([q.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)] + lastFiles).joined(separator: "\n")
+            recentRequests = Array((recentRequests + [(asked, Date())]).suffix(30))
+            rhythm.request(at: Date()); rhythmChanged()
+        }
+        begin(q, freshPending ? Self.freshLine : "On it...")
+        freshPending = false
+        // Files, and text that was selected or copied, are private.
+        requestPrivate = !lastFiles.isEmpty || q.contains(TextAction.dataMarker)
+        if requestPrivate { privateTalk = true }
+        // What happened while it hid and wasn't told yet comes with the request.
+        if !hidingNews.isEmpty { holdUnasked(hidingNews.joined(separator: " "), why: "the request came first", now: Date()); hidingNews = [] }
+        // The morning briefing, ready when the user's words come: told in the same answer, so it greets them once.
+        let briefing = briefingWithRequest(canHold: canHold, now: Date())
+        if briefing != nil { briefingTurn = turn }
+        do {
+            try connect()
+            send(["type": "user", "turn": turn, "text": q, "language": Language.code, "briefing": briefing ?? "",
+                  "offline": !online, "files": lastFiles, "body": preference("performances", true), "status": status(now: Date()),
+                  "projects": BuilderFolders.all, "builderModel": BuilderFolders.model, "builderAdvisor": BuilderFolders.advisor, "held": heldUnasked, "looks": lookDone,
+                  "connectorsOff": Connectors.off, "overheard": overheardNext, "private": requestPrivate])
+            if lookStranger && (!lookDone.isEmpty || !heldUnasked.isEmpty) { readPage = true }
+            lookStranger = false
+            overheardTurn = overheardNext; overheardNext = false
+            heldUnasked = []; lookDone = []
+            attachments = []; typed = ""
+        } catch { fail(error.localizedDescription) }
+    }
+
+    func begin(_ question: String, _ placeholder: String, fresh: Bool = true) {
+        speaker.newReply()
+        speaker.muted = (quiet && !UserDefaults.standard.bool(forKey: "speakTyped")) || inCallNow
+        clearAnswer(); unread = false; resultShownUntil = nil
+        if characterOffer?.stage != .adding { characterOffer = nil }      // a new request goes first; one being added stays to say how it went
+        usedTool = false; ignoreDone = false; mapAsked = false
+        copyBack = nil; silentTurn = false; copied = false; translating = false; pendingGame = nil
+        celebrateUntil = .distantPast; lookCalledOff = false; turnStarted = Date(); firstWords = nil; if fresh { if let event = eventTurn { send(["type": "stop", "turn": event]); eventTurn = nil }; turn += 1 }; silentReply = false; endsConversation = false; keepMarked = nil
+        activity = placeholder; dropPerformance(); busy = true; usedSource = nil
+    }
+
+    func finish() {
+        if eventTurn == turn { eventTurn = nil }
+        if urgent && text.isEmpty && card == nil && hours.isEmpty { urgent = false }      // nothing shown: nothing to click
+        pendingLook = nil; pendingSound = nil     // a picture or sound not handed over goes with the turn
+        busy = false; activity = ""; approvals.removeAll { !$0.builder }; questions.removeAll { !$0.builder }
+        onTurnEnd?()
+        applyWaitingSetup()
+    }
+
+    static func isNetworkError(_ message: String) -> Bool {
+        message.range(of: "enotfound|econnrefused|econnreset|etimedout|ehostunreach|enetunreach|eai_again|fetch failed|unable to connect|could not connect|couldn't reach|connection error|network error|request timed out",
+                      options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
+    // MARK: Start at login
+
+    func fail(_ message: String) {
+        // Something it noticed by itself failed: nobody asked, so nothing is shown.
+        if busy && eventTurn == turn { record(["event": "event", "kind": "failed"]); text = ""; speaker.stop(); finish(); return }
+        if engine == "cloud" && busy && Self.isNetworkError(message) {
+            finish()
+            onHold("I couldn't reach Claude.", request: usedTool || !lastCanHold ? nil : lastRequest, counted: true)      // files or a button's mode would be lost
+            return
+        }
+        failed = true; lastProblem = Self.clock() + ": " + String(message.prefix(200))
+        text += (text.isEmpty ? "" : "\n\n") + "Something went wrong: \(message)"
+        speaker.stop(); speaker.say(Language.pick("Something went wrong. The details are on screen.", "Щось пішло не так. Подробиці на екрані."))
+        finish()
+    }
+
+    // One line in the usage log, if debug mode is on. Only names and numbers get through.
+    func record(_ fields: [String: Any]) { if UsageLog.enabled { usageLog?.add(fields) } }
+
+    // What the assistant is told about itself with each request: how it looks and what is going on
+    // around it right now, as short facts. A new kind of state only needs a line here. Nothing
+    // private belongs in it: it is the app's own state, never what was read or said.
+    func status(now: Date) -> [String: String] {
+        var s: [String: String] = [:]
+        // The stickers on the board, for a "by the way" when a request touches one and for questions about the board (the
+        // remind-well skill): with how long each has been as it is, what was put off, and what was mentioned today.
+        let cards = boardCards().filter { $0.state != "resolved" || boardMemory.memory[$0.id] != nil }
+        if !cards.isEmpty && Self.stickersToClaude && !boardMemory.quiet(on: now) {
+            s["stickers"] = cards.sorted { ($0.state == "resolved" ? 1 : 0) < ($1.state == "resolved" ? 1 : 0) }.prefix(30).map { c in
+                let more = boardMemory.facts(c, now: now)
+                return "\(c.number > 0 ? "#\(c.number) " : "")\(c.title) (\(c.state == "active" ? "in progress" : c.state)\(c.importance == "normal" ? "" : ", \(c.importance) importance")\(c.colour.isEmpty ? "" : ", \(c.colour)")\(c.due.isEmpty ? "" : ", due \(c.due)")\(more.isEmpty ? "" : ", " + more))"
+            }.joined(separator: "; ")
+        } else if boardMemory.quiet(on: now) { s["sticker reminders"] = "quiet for the rest of today, the user asked" }
+        if !whiteboard.showing.isEmpty { s["drawing"] = "your marks are on the screen now; \"clean up\" or \"clear that\" means them (clear_marks), not the stickers" }
+        if let coming = briefingComing(now: now) { s["morning briefing"] = coming }
+        // A new scene it asked for and is still waiting for, so it knows one is on the way.
+        if !drawingAsked.isEmpty { s["new scenes being drawn"] = drawingAsked.sorted { $0.key < $1.key }.map { "\"\($0.value.what)\", asked at \(Self.hourMinute.string(from: $0.value.at))" }.joined(separator: "; ") }
+        s["your version"] = AppVersion.label
+        s["wearing"] = outfit.things.isEmpty ? "nothing" : outfit.things.joined(separator: " and ")
+        // Facts only: numbers, never a conclusion such as "low" or "late"; the time goes with every request.
+        // Which app plays and the Mac's state go to the deciders only (aroundState), not into the conversation.
+        if sense != nil {
+            if macState.battery != nil { s["battery"] = macState.batteryText }
+            if let since = soundSince, !inCallNow { s["sound"] = "output running for \(Self.minutes(now.timeIntervalSince(since)))" }
+        }
+        s.merge(recentFacts(now: now)) { a, _ in a }
+        if !keptSeen.isEmpty { s["kept answers seen"] = "the last were seen after " + keptSeen.map { Self.minutes(Double($0)) }.joined(separator: ", ") }
+        // What "this" may mean: only that there is something, never what it says.
+        if UserDefaults.standard.bool(forKey: "selectedText") && selectionAllowed(), let n = reportedSelection()?.count, n > 0 { s["selection"] = "text is selected in another app, \(n) characters; selected_text reads it" }
+        if let shot = screenshot ?? (now < recentShotUntil ? recentShot : nil), !shot.isEmpty { s["screenshot"] = "the user took one \(max(1, Int(now.timeIntervalSince(shotSeen)))) s ago; the screenshot tool gives its path" }
+        if let focus { s["focus"] = (focus.onBreak ? "on a break, " : "session running, ") + "\(focus.left(now)) min left" }
+        if let build { s["builder"] = "working on a task, \(build.minutes(now)) min so far" }
+        // Not their names: those are the user's words.
+        if let soonest = countdowns.first { s["timers"] = "\(countdowns.count) running, the next in \(max(1, (soonest.left(now) + 59) / 60)) min" }
+        return s
+    }
+
+    // now: the request ends here at once (Fn: the user wants to speak), not when the helper says it has stopped.
+    func stop(now: Bool = false) {
+        drawingWaited = []      // stopped: no longer waited for (it is still kept if it comes)
+        lookNumber += 1; stopWalking()       // a move under way (a walk, a look for lines) doesn't finish into hiding
+        speaker.stop(); heldRequest = nil; send(["type": "stop", "turn": turn])
+        lookCalledOff = true; pendingLook = nil; pendingSound = nil    // a look or listen about to be taken, or taken and not yet handed over, is called off
+        guard busy else { return }
+        if now { text += (text.isEmpty ? "" : "\n\n") + "(stopped)"; turn += 1; finish(); return }
+        let stopping = turn
+        // The helper answers; if it can't, the request still ends here.
+        Task {
+            try? await Task.sleep(for: .seconds(Self.stopPatience))
+            if busy && turn == stopping { text += (text.isEmpty ? "" : "\n\n") + "(stopped)"; finish() }
+        }
+    }
+    func hush() { speaker.stop() }
+
+    // MARK: Event turns. Something the app noticed is told to the session as plain facts, in a turn of its own;
+    // the session may answer or stay silent. Nothing shows until it says or does something.
+
+    // kind: stroked, shaken, files, due, selection or screenshot (`eventKinds` in bridge/bridge.mjs). facts: sizes, counts and
+    // app names only, never what was selected, dropped or shown.
+    // silent: an urgent thing in quiet hours, a call, focus or on a shared screen; its turn is shown under the "!", not spoken.
+    // Whether an event can be told now: nothing unseen is wiped by it.
+    var eventsOpen: Bool {
+        engine == "cloud" && !busy && eventTurn == nil && !speaking && !ears.capturing && !transcribing && (bridge.running || testSend != nil)
+            && !unread && !urgent && card == nil && hours.isEmpty
+    }
+    @discardableResult func happened(_ kind: String, _ facts: String, silent: Bool = false) -> Bool {
+        guard eventsOpen, !facts.isEmpty else { return false }
+        turn += 1; eventTurn = turn; urgentEvent = silent ? turn : nil
+        send(["type": "event", "turn": turn, "kind": kind, "facts": facts, "language": Language.code])      // what it says unasked is in the chosen language too
+        return true
+    }
+
+    // What the app noticed, told as an event; each kind at most once every few seconds, so a long stroke or a burst of
+    // screenshots is one event. The reflex (a face, a dizzy look, the alert itself) has already happened.
+    static let eventGap = 20.0
+    func notice(_ kind: String, _ facts: String, now: Date = Date()) {
+        guard now.timeIntervalSince(lastEvents[kind] ?? .distantPast) >= Self.eventGap, hiding == nil, chase == nil else { return }
+        // What it may be about: a scene that has just played (a new one says so), else an answer just given.
+        var after = now.timeIntervalSince(lastAnswered ?? .distantPast) < Self.eventGap ? " a few seconds after your last answer" : ""
+        if let last = lastPerformance, now < last.over.addingTimeInterval(Stage.reactTime) {
+            let new = last.what.scene != nil && (book.named(last.what.name)?.shown ?? 2) <= 1
+            after = " right after your scene \"\(last.what.name)\"\(new ? ", which you made up just now" : "")"
+        }
+        let told = facts.replacingOccurrences(of: "{after}", with: after)
+        // Something the user didn't just do (a reminder come due) passes the gate for anything unasked; held, it waits for the next request.
+        if Self.unaskedKinds.contains(kind), let why = unaskedHold(now: now) { holdUnasked(told, why: why, now: now); lastEvents[kind] = now; return }
+        if happened(kind, told) { lastEvents[kind] = now; if Self.unaskedKinds.contains(kind) { mayGoUnasked(now: now) } }      // a refused one doesn't spend the gap
+    }
+    static let unaskedKinds: Set<String> = ["due", "wake", "watch", "follow"]
+    static func filesFacts(_ paths: [String]) -> String {
+        let kinds = Array(Set(paths.map { URL(fileURLWithPath: $0).pathExtension.lowercased() }.filter { !$0.isEmpty && $0.count <= 8 })).sorted().prefix(5)
+        return "The user dropped \(paths.count) \(paths.count == 1 ? "file" : "files") on you\(kinds.isEmpty ? "" : " (" + kinds.joined(separator: ", ") + ")"). You have not read them."
+    }
+
+    // The user calls or types during an event turn: it is stopped under its own number, and the user comes first.
+    func yieldEvent() {
+        guard let event = eventTurn, event == turn else { return }
+        send(["type": "stop", "turn": event]); speaker.stop()
+        eventTurn = nil; turn += 1
+        if busy { finish() }
+    }
+
+
+    func receive(_ m: [String: Any]) {
+        let string = { (key: String) in m[key] as? String ?? "" }
+        let flag = { (key: String) in m[key] as? Bool ?? false }
+        let id = m["id"] as? Int ?? 0
+        // Late messages from an earlier request are dropped; a card it waits for is turned down.
+        if let from = m["turn"] as? Int, from != turn {
+            if ["permission", "question"].contains(string("type")) { send(["type": "permission", "id": id, "allow": false, "session": false]) }
+            if string("type") == "app_tool" {
+                if string("name") == "act" { record(["event": "act", "kind": "stays", "why": "an earlier request"]) }
+                send(["type": "app_result", "id": id, "ok": false, "text": "That request is over."])
+            }
+            if string("type") == "tool" { usedPrivately(string("name")) }      // it may have run before the stop: its session read it
+            return
+        }
+        // An event turn opens only when its session says or does something; a silent one never does.
+        // While the user is speaking or it is talking, the event turn is stopped instead: the user comes first.
+        if let from = m["turn"] as? Int, from == eventTurn, !busy {
+            let type = string("type")
+            if ["done", "error"].contains(type) { eventTurn = nil; return }
+            let acts = (type == "delta" && !string("text").isEmpty) || (type == "stage" && !flag("silent")) || ["app_tool", "permission", "question", "card"].contains(type)
+            if type == "tool" { usedPrivately(string("name")) }      // a turn that reads something and says nothing yet still has read it
+            guard acts else { return }
+            if ears.capturing || transcribing || speaking { yieldEvent(); if type == "app_tool" { send(["type": "app_result", "id": id, "ok": false, "text": "The user is talking."]) }; if ["permission", "question"].contains(type) { send(["type": "permission", "id": id, "allow": false, "session": false]) }; return }
+            shownRemark = nil      // its own turn takes the cloud: a remark shown there and not yet seen stays untold
+            begin("", "", fresh: false)
+            if urgentEvent == from { urgentEvent = nil; silentTurn = true; urgent = true }
+        }
+        // Trouble beside the request doesn't end it.
+        if string("type") == "error" && flag("aside") && busy { return }
+        switch string("type") {
+        case "ready":
+            modelName = string("model")
+            record(["event": "session", "engine": engine, "model": modelName])
+        case "context":
+            let used = m["used"] as? Int ?? 0, limit = m["max"] as? Int ?? 0, percent = (m["percent"] as? Double) ?? Double(m["percent"] as? Int ?? 0)
+            contextUse = Self.contextText(used: used, max: limit, percent: percent)
+            // What the conversation's context is made of, in tokens: numbers only.
+            if let parts = m["parts"] as? [String: Any] { record(parts.merging(["event": "context", "total": used]) { $1 }) }
+        case "compacted":
+            // Claude Code compacted the conversation: what it read no longer counts, unless it was read in
+            // the last turns, which a compaction keeps word for word (then "ok" is false). Its size and summary stay shown.
+            if flag("ok") { forgetRead() }
+            record(["event": "compacted", "ok": flag("ok")])
+        case "noted":
+            // What was added to its notes: silent; the lines are in Settings, under
+            // "Memory", where they can be deleted.
+            objectWillChange.send()
+        case "summarised":
+            let before = m["before"] as? Int ?? 0, after = m["after"] as? Int ?? 0
+            summarised = Self.clock() + ": " + Self.thousands(before) + (after > 0 ? " down to " + Self.thousands(after) : "") + " tokens"
+        case "fresh":
+            forgetContext()
+            if busy && requestPrivate { privateTalk = true }     // the new conversation starts with this request
+            startedFresh = Self.clock() + ", the last one couldn't be taken up again"
+            // Said while it works on the request, so "and the second one?" isn't a surprise.
+            if busy { activity = Self.freshLine } else { freshPending = true }
+        case "paragraph":
+            if silentReply { break }
+            if !silentTurn { speaker.flush() }
+            if !text.isEmpty { text += "\n\n" }
+        case "part":
+            if silentReply { break }
+            if !partsSpoken { if !text.isEmpty { text += "\n\n" }; break }
+            speaker.flush(); partsWaiting.append("")
+        case "delta":
+            if silentReply { break }
+            if firstWords == nil && busy { firstWords = Date() }
+            if !partsWaiting.isEmpty { partsWaiting[partsWaiting.count - 1] += string("text"); activity = ""; break }
+            text += string("text"); activity = ""
+            if !silentTurn { speaker.feed(string("text")) }
+        case "card":
+            if busy, let new = Card(m["card"] as? [String: Any] ?? [:]) { card = new }
+        case "build":
+            take(build: m)
+        case "connectors":
+            connectors = (m["list"] as? [[String: Any]] ?? []).map(Connector.init)
+            connectorNote = flag("unavailable") ? Language.pick("Connectors are listed on the cloud engine.", "Перелік доступний для хмарного рушія.") : string("error")
+        case "link":
+            // Only a public https address, and only while its answer is on: the user opens it with the button.
+            if busy, let url = Watch.allowedPage(string("url")) { link = url }
+        case "place":
+            let name = string("name").trimmingCharacters(in: .whitespacesAndNewlines)
+            if busy && !name.isEmpty { place = Place(name: String(name.prefix(80)), latitude: (m["lat"] as? NSNumber)?.doubleValue, longitude: (m["lon"] as? NSNumber)?.doubleValue) }
+        case "resumed":
+            startedFresh = "no: continued from before the restart"
+            privateTalk = m["private"] as? Bool ?? true            // the helper keeps it; with no word, the stricter
+        case "server":
+            let state = string("state")
+            serverState = state == "starting" ? "starting..." : state == "ready" ? "started by this app" : "stopped"
+            if busy && state == "starting" { activity = "Starting the local model server..." }
+        case "retrying":
+            // Claude Code retries for a long time. Two tries without any answer: offer the local model.
+            if engine == "cloud" && busy && eventTurn == turn && (m["attempt"] as? Int ?? 0) >= 2 { send(["type": "stop", "turn": turn]); ignoreDone = true; text = ""; speaker.stop(); finish(); break }
+            if engine == "cloud" && busy && (m["attempt"] as? Int ?? 0) >= 2 && (m["status"] as? Int ?? 0) == 0 {
+                send(["type": "stop", "turn": turn]); ignoreDone = true
+                finish()
+                onHold("Claude isn't answering.", request: nil)
+            }
+        case "wake_judged":
+            wakeJudged(id: m["id"] as? Int ?? -1, wake: flag("wake"))
+        case "stage":
+            take(stage: m)
+        case "film":
+            filmArrived(id: id, ok: flag("ok"), film: m["film"])
+        case "scene":
+            sceneArrived(id: id, m)
+        case "characters":
+            if let list = m["list"] as? [[String: Any]] { CharacterPack.setScripted(list); objectWillChange.send() }
+        case "character_offer":
+            characterOffered(m)
+        case "character_installed":
+            characterInstalled(m)
+        case "worn_made":
+            wornMade(m, now: Date())
+        case "follows_found":
+            followsFound(m, now: Date())
+        case "counted":
+            counted(m)
+        case "spent":
+            // What its own work spent from the day's allowance, by part; the log's time gives the hour.
+            record(["event": "spent", "kind": string("part"), "tokens": m["tokens"] as? Int ?? 0])
+        case "looked":
+            // A look's answer: logged as names and numbers, then applied.
+            let usage = m["usage"] as? [String: Any]
+            // What it chose: names and numbers only (its words by their length).
+            // A scene by its name only when the character has it, a face by the words it takes, an error by its kind.
+            let then = (m["then"] as? [String]).map { $0.isEmpty ? "rest" : $0.map(logName).joined(separator: ":") } ?? "kept"
+            let error = string("error"), failure = error.isEmpty ? "" : error.contains("no stage line") ? "no stage line" : error.contains("session ended") ? "session ended" : "failed"
+            record(["event": "look", "kind": (m["kinds"] as? [String] ?? []).joined(separator: ":"), "ms": usage?["ms"] as? Int ?? 0, "tokens": usage?["tokens"] as? Int ?? 0,
+                    "outcome": flag("none") ? string("reason") : string("words").isEmpty ? "silent" : "words", "scene": logName(string("scene")), "then": flag("none") ? "" : then,
+                    "rest": m["rest"] as? NSNumber as Any, "look": m["look"] as? NSNumber as Any, "face": logFace(string("face")), "urgent": flag("urgent") ? 1 : 0,
+                    "chars": string("words").count, "noted": flag("noted") ? 1 : 0, "dropped": m["dropped"] as? NSNumber as Any, "detail": failure, "skip": (m["skip"] as? [String] ?? []).map { $0.lowercased() }.filter { Self.changeKinds.contains($0) && !Self.unskippable.contains($0) }.joined(separator: ":")])
+            // A finished Claude Code session it was told of: said by the app as before when the day's allowance can't pay a look.
+            if flag("none"), string("reason") == "cap" || string("reason") == "local" { companionHeld.forEach(sayCompanion) }
+            if !flag("none") || string("reason") == "cap" || string("reason") == "local" { companionHeld = [] }
+            applyLook(m)
+        case "lessons":
+            if string("character") == sketchbook.character, !string("text").isEmpty { sketchbook.setLessons(string("text")) }
+        case "tool":
+            usedTool = true
+            // The words before a tool are finished: said now, not after the tool with the words that follow it.
+            if !flag("subagent") && !silentTurn && !silentReply { speaker.flush() }
+            record(["event": "tool", "tool": Self.label(string("name"))])
+            if string("name").hasPrefix("mcp__mac__board_") { onBoardTool?() }
+            if let service = UsageLog.service(ofTool: string("name")) { record(["event": "service", "service": service]) }
+            if string("name") == "mcp__mac__open_map" { mapAsked = true }
+            usedPrivately(string("name"))
+            // Its body shows thinking whatever the tool: the helper's "activity" isn't used for it.
+            let first = string("detail").split(separator: "\n").first.map(String.init) ?? ""
+            activity = (flag("subagent") ? "Subagent · " : "") + Self.label(string("name")) + (first.isEmpty ? "" : ": " + first)
+        case "app_tool":
+            appTool(m)
+        case "permission":
+            permission(m)
+        case "question":
+            if hiding != nil || hidingSoon || chase != nil { holdCard(m); break }
+            typing = false
+            let items = (m["questions"] as? [[String: Any]] ?? []).map { q in
+                Question(text: q["question"] as? String ?? "",
+                         options: (q["options"] as? [[String: Any]] ?? []).compactMap { $0["label"] as? String },
+                         multi: q["multiSelect"] as? Bool ?? false)
+            }
+            var texts = Set<String>()       // answers go back by question text, so each text is asked once
+            questions.append(Questions(id: id, items: items.filter { texts.insert($0.text).inserted }, builder: flag("builder")))
+            speaker.flush()
+            if let first = items.first, !silentTurn { speaker.say(SpeechFilter.clean(first.text)) }
+        case "cancel":
+            approvals.removeAll { $0.id == id }; questions.removeAll { $0.id == id }
+            heldCards.removeAll { ($0["id"] as? Int) == id }
+        case "briefed":
+            if let carried = briefingTurn, (m["turn"] as? Int ?? -1) == carried { briefingSent(now: Date()) }
+        case "done":
+            let use = m["usage"] as? [String: Any] ?? [:]
+            var line: [String: Any] = ["event": "done", "ok": flag("ok"), "ms": Int(Date().timeIntervalSince(turnStarted) * 1000)]
+            if let firstWords { line["first_ms"] = Int(firstWords.timeIntervalSince(turnStarted) * 1000) }
+            for key in ["input", "cached", "output", "cost"] { if let n = use[key] as? NSNumber { line[key] = n } }
+            // The judge's group for this request (names and numbers only): which, how sure, how long it waited, whether given.
+            if let group = m["group"] as? String { line["group"] = group; for key in ["sure", "waited", "given"] { if let n = m[key] as? NSNumber { line[key] = n } }; if let read = m["read"] as? String { line["read"] = read } }
+            // Files attached to the request, and how many went inline: numbers only.
+            for key in ["files", "inlined"] { if let n = m[key] as? NSNumber { line[key] = n } }
+            if let quick = m["quick"] as? String { line["event"] = "quick"; line["kind"] = quick }     // the quick lane answered: its action's name
+            if !use.isEmpty || m["quick"] is String { record(line) }
+            if let carried = briefingTurn, (m["turn"] as? Int ?? turn) == carried { briefingTurn = nil }      // told or not (briefed), it is over
+            dropEarlyFace()      // a reply with no stage line of its own: the first guess goes
+            if ignoreDone { ignoreDone = false; return }
+            if flag("ok") && !flag("stopped") && !silentReply { lastAnswered = Date() }
+            if eventTurn == nil && !silentReply { spokeSinceLook = true; spokeToUser(now: Date()) }      // a look follows the user's request
+            if !busy && flag("stopped") { return }
+            // A board note named in the answer ("by the way ...") counts as mentioned today.
+            let said = text.lowercased()
+            for card in boardCards() where card.state != "resolved" && card.title.count >= 4 && said.contains(card.title.lowercased()) { boardMemory.memory[card.id]?.mentioned = Date() }
+            if flag("stopped") { speaker.stop() } else { speaker.flush() }
+            if flag("stopped") { text += (text.isEmpty ? "" : "\n\n") + "(stopped)"; finish() }
+            else if !flag("ok") {
+                let slow = Date().timeIntervalSince(turnStarted) >= Notices.longTask
+                fail(string("error")); keepIfSlow(slow)
+            } else {
+                if let name = pendingGame {          // asked through Claude: start now that the reply is over
+                    pendingGame = nil; finish()
+                    if name == "catch_me" { startChase() }
+                    return
+                }
+                finishTextWork()
+                if !text.isEmpty || card != nil { answeredAt = Date() }
+                keepIfSlow(Date().timeIntervalSince(turnStarted) >= Notices.longTask)
+                finish()
+            }
+        case "error":
+            fail(string("message"))
+        default:
+            break
+        }
+    }
+
+    // MARK: Weather quick lane. The city is the only thing sent to Open-Meteo, and only when you ask.
+
+    // "mcp__mac__reminder_create" reads as "reminder create".
+    static let listenTool = "mcp__mac__listen"
+    static func label(_ tool: String) -> String {
+        tool.hasPrefix("mcp__mac__") ? tool.dropFirst("mcp__mac__".count).replacingOccurrences(of: "_", with: " ") : tool
+    }
+
+    // Ends a spoken request after a pause, sends the assistant back to sleep after a quiet spell,
+    // and restarts the transcriber now and then so its transcript stays small.
+    func tick(now: Date = Date()) {
+        watchSharing(now: now)
+        nextPart()
+        sendHeld(now: now)
+        // The quiet spell is counted from when she has finished working and talking.
+        ears.stopWhisperIfIdle(now: now)
+        // Asking Whisper about a sound with no words doesn't keep the conversation open: in a noisy
+        // room that would hold the microphone open for ever.
+        // A silent turn (the words were not for it) keeps nothing open: the television can't hold it awake.
+        if awake && !silentReply && (busy || speaking || (transcribing && !ears.blind)) { awakeUntil = now.addingTimeInterval(followUp) }
+        // The conversation said it is over: attending ends once the reply has been said, or a moment to read it if it wasn't.
+        if endsConversation && !busy && !speaking { endsConversation = false; if awake { awakeUntil = speaker.muted || silentTurn ? now.addingTimeInterval(Self.readingTime) : .distantPast } }
+        if awake && !ears.capturing && !transcribing && now > awakeUntil { sleep() }
+        speaker.heal(now: now)
+        if let at = spokeAt, now.timeIntervalSince(at) >= Self.afterSpeaking { spokeAt = nil; dropSpokenAnswer() }
+        if let p = performance, now.timeIntervalSince(performedSince) >= p.duration { performance = nil }    // over: nothing more to look at
+        if let later = sceneLater {      // the scene that had to wait: now, if it is free in time
+            if now > later.until { sceneLater = nil }
+            else if later.forUser ? movesForUser : mayMove, !listening, !ears.capturing, !transcribing, performance == nil { sceneLater = nil; book.played(later.what.name); record(["event": "performance", "kind": "written"]); perform(later.what, now: now) }
+        }
+        whiteboard.tick(now: now, front: Self.underTest ? nil : NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
+        passTime(now: now)
+        play(now: now)
+        runChase(now: now)
+        runTimers(now: now)
+        ring(now: now)
+        runCompanion(now: now)
+        runWatches(now: now)
+        runFollows(now: now)
+        runWakeUps(now: now)
+        notice(now: now)
+        notify(now: now)
+        watchBoard(now: now)
+        watchScreenshots(now: now)
+        watchSelection(now: now)
+        tellNews(now: now)
+        if now.timeIntervalSince(powerLooked) > 30 {
+            powerLooked = now
+            let on = !Model.underTest && Power.saving(Power.read())
+            if on != saving { saving = on }
+        }
+        if let trouble = micTrouble, now.timeIntervalSince(trouble) > Self.micRetry {
+            micTrouble = nil; ears.forgiveFailures(); ears.refresh()
+        }
+        ears.checkHealth(now: now)
+        ears.listen(now: now, pretending: testDeliver != nil)
+    }
+    func newChat() {
+        speaker.stop(); heldRequest = nil
+        send(["type": "new"])
+        forgetContext(); startedFresh = Self.clock() + ", by you"
+        typing = false; attachments = []; typed = ""
+        stopHiding(); endChase(); clip = nil; screenshot = nil
+        clearAnswer(); modelName = ""
+        finish()
+    }
+    func use(_ newEngine: String) {
+        guard newEngine != engine, !busy else { return }
+        engine = newEngine
+        forgetContext(); startedFresh = Self.clock() + ", engine switch"
+        UserDefaults.standard.set(newEngine, forKey: "engine")
+        clearAnswer(); modelName = ""
+        do {
+            if bridge.running { send(["type": "engine", "engine": newEngine]) } else { try connect() }
+        } catch { fail(error.localizedDescription) }
+    }
+    // Returns whether the click was taken.
+    @discardableResult func decide(_ a: Approval, allow: Bool, session: Bool = false, choice: String? = nil) -> Bool {
+        guard approvals.contains(where: { $0.id == a.id }) else { return false }
+        if allow && Date() < cardsWaitUntil { return false }          // just shown after a game: a stray click
+        approvals.removeAll { $0.id == a.id }
+        if a.preview != nil && !allow { pendingLook = nil }            // a look refused: its picture goes at once
+        if a.tool == Self.label(Self.listenTool) && !allow { pendingSound = nil }      // and a listen's sound
+        if allow && (a.preview != nil || a.tool == Self.label(Self.listenTool)) { lookCalledOff = false }      // an Esc for an earlier one doesn't stop this
+        var reply: [String: Any] = ["type": "permission", "id": a.id, "allow": allow, "session": session]
+        if allow, let choice, a.choices.contains(choice) { reply["choice"] = choice }
+        send(reply)
+        record(["event": "approval", "tool": a.tool, "allowed": allow])
+        releaseKeyboard?()
+        return true
+    }
+    func answer(_ q: Questions, _ answers: [String: String]?) {
+        questions.removeAll { $0.id == q.id }
+        var m: [String: Any] = ["type": "answer", "id": q.id]
+        if let answers { m["answers"] = answers }
+        send(m)
+        releaseKeyboard?()
+    }
+    static func thousands(_ n: Int) -> String { n < 1000 ? "\(n)" : "\((n + 500) / 1000)k" }
+    static func contextText(used: Int, max: Int, percent: Double) -> String {
+        "\(Int(percent.rounded()))% used (\(thousands(used)) of \(thousands(max)) tokens)"
+    }
+    static func clock() -> String { Date().formatted(date: .omitted, time: .shortened) }
+    func forgetContext() { contextUse = ""; summarised = ""; forgetRead() }
+    func forgetRead() { privateTalk = false; readPage = false; screenSeen = false; soundHeard = false }
+}

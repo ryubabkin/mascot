@@ -1,0 +1,563 @@
+import Foundation
+
+// Part of the Model (Model.swift): what is around it, as numbers and plain words. The whole state goes to
+// the deciders with each `around` message, beside the conversation and never into it. Nothing here
+// concludes anything: no "late", no "low"; what the sound is like is Apple's classifier's labels with their confidence
+// (SoundKind), not a verdict; the deciders judge.
+@MainActor extension Model {
+    // Sound output from other apps: when it began, which apps, and when it last stopped. macOS says only that an app's
+    // output is running, not that anything is heard. Its own voice doesn't count, nor a process with no bundle id (the
+    // `say` command's, for one). It counts from the second reading in a row, so a single chime is nothing; a pause
+    // shorter than soundQuietAfter (between two songs) is not a stop.
+    func hearSound(_ apps: [Sound.App], now: Date) {
+        let names = Array(Set(apps.filter { $0.playing && !$0.bundle.isEmpty && !$0.bundle.lowercased().hasPrefix("local.buddy") }.map { Sound.name(of: $0.bundle) })).sorted()
+        if !names.isEmpty {
+            if soundSince == nil {
+                guard let first = soundFirst else { soundFirst = now; return }
+                soundSince = first
+            }
+            soundQuietSince = nil; soundApps = names
+        } else if soundSince == nil { soundFirst = nil
+        } else if let since = soundSince {
+            let quiet = soundQuietSince ?? now
+            soundQuietSince = quiet
+            if now.timeIntervalSince(quiet) >= Self.soundQuietAfter {
+                soundEnded = (quiet, max(0, Int(quiet.timeIntervalSince(since) / 60)))
+                soundSince = nil; soundFirst = nil; soundQuietSince = nil; soundApps = []
+            }
+        }
+    }
+
+    // MARK: Looks. Every change brings a look at once; the look decides whether
+    // to act, now or later, and when to look again. Code senses and tells; it decides nothing about timing. What stays
+    // here: the sound sense confirms a sound for a few seconds (a pause between two songs is not a change), a look
+    // waits while the user is in a request (listening, answering, speaking) or a game, and comes when it ends, and
+    // there are no looks on the local engine, offline or with no helper.
+
+    static let soundSteady = 10.0                   // sound output must have run this long before it counts as started
+    static let pendingKept = 40                     // changes kept for a look that skips them; the look is told the latest
+    static let sleptAfter = 60.0                    // this long between two senses: the Mac slept or the app was paused
+
+    // No look at all now: what changed is only state then.
+    var lookImpossible: Bool { engine != "cloud" || !online || !(bridge.running || testSend != nil) }
+    // A look waits: someone is busy with it, or it is busy itself. What changed meanwhile is told when this ends.
+    // A request or a turn of its own that waits only for the user's click on its card is no reason: the look may
+    // choose to remind them.
+    var lookWaits: Bool {
+        ((busy || eventTurn != nil) && approvals.isEmpty && questions.isEmpty) || speaking || ears.capturing || transcribing || hiding != nil || chase != nil
+    }
+
+    // The user stroking or shaking it: told at its next look, once a kind each time.
+    func touched(_ kind: String) { if !touches.contains(kind) { touches.append(kind) } }
+
+    // A look's answer, applied only if it answers the latest look. While the user is in the middle of
+    // something with it, the answer waits; applied later, its moment has passed: its gesture is dropped and its words
+    // are told with the next request instead. Its gesture plays once where a movement may (not in a call, focus, a
+    // shared screen, quiet hours or "Reduce motion") and never over a scene already playing; its words go through the
+    // gate for anything unasked; the set it chose is what the body drifts among until the next look; its own time is kept.
+    // The body's last choice is kept on disk (names and a number), so after a restart it carries on as its last look
+    // left it until its next look, also when no look can be had then (the day's allowance spent).
+    static var bodyFile: URL { Setup.userFolder.appending(path: "body.json") }
+    // A start of the app is a fresh day for what it does by itself: the helper's count of today's tokens is cleared (a
+    // product decision: a restart drops all limits).
+    static var lookCount: URL { Setup.userFolder.appending(path: "looks-today.json") }
+    static func freshLimits() { try? FileManager.default.removeItem(at: lookCount) }
+    func keepBody() {
+        var kept: [String: Any] = ["character": CharacterPack.chosen.id, "then": drift ?? [], "lasts": driftLasts, "rest": driftRest, "wear": outfit.things]
+        kept["wornSince"] = wornSince.mapValues { $0.timeIntervalSince1970 }
+        if let off = tookOff { kept["tookOff"] = ["things": off.things, "at": off.at.timeIntervalSince1970, "afterShake": off.afterShake] }
+        guard let data = try? JSONSerialization.data(withJSONObject: kept) else { return }
+        try? FileManager.default.createDirectory(at: Setup.userFolder, withIntermediateDirectories: true)
+        try? data.write(to: Self.bodyFile, options: .atomic)
+    }
+    var keptBody: [String: Any]? {
+        guard let data = try? Data(contentsOf: Self.bodyFile), let kept = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              kept["character"] as? String == CharacterPack.chosen.id else { return nil }
+        return kept
+    }
+    func restoreBody() {
+        restoreWear()
+        guard drift == nil, let then = keptBody?["then"] as? [String] else { return }
+        drift = then; driftRest = (keptBody?["rest"] as? NSNumber)?.doubleValue ?? 0
+        driftLasts = Self.lasts(keptBody?["lasts"], of: then)
+    }
+    // How long each scene goes on, in minutes, as its look chose: only for scenes of its set, above 0.
+    static func lasts(_ any: Any?, of then: [String]) -> [String: Double] {
+        var out: [String: Double] = [:]
+        for (name, value) in any as? [String: Any] ?? [:] {
+            if then.contains(name.lowercased()), let v = (value as? NSNumber)?.doubleValue, v.isFinite, v > 0 { out[name.lowercased()] = v }
+        }
+        return out
+    }
+    static func minutesSaid(_ m: Double) -> String {
+        let r = (m * 10).rounded() / 10
+        return r == r.rounded() ? "\(Int(r)) min" : String(format: "%.1f min", r)
+    }
+    func madeTold(_ what: String, now: Date) { lookDone = Array((lookDone + ["\(Self.hourMinute.string(from: now)), \(what)"]).suffix(6)) }
+    // The holiday calendars the user ticked (Settings), by id.
+    static var holidayCalendars: Set<String> { Set((UserDefaults.standard.string(forKey: "holidayCalendars") ?? "").split(separator: "\n").map(String.init)) }
+    func applyLook(_ m: [String: Any], now: Date = Date(), waited: Bool = false) {
+        // Looks answer in the order they went out. One answered while a newer look is still out is applied all the same
+        // (its tokens are spent, and the newer one follows); only one older than what was applied, or than another
+        // character, is not.
+        let id = m["id"] as? Int ?? 0
+        guard id >= lookFloor, id >= lookApplied, m["none"] as? Bool != true else {
+            if m["none"] as? Bool != true { record(["event": "look applied", "kind": "dropped", "why": id < lookFloor ? "another character" : "a newer look was applied"]) }
+            return
+        }
+        if lookWaits || listening { lookAnswer = m; record(["event": "look applied", "kind": "waits", "why": listening ? "listening" : whyBusy]); return }
+        lookAnswer = nil; lookApplied = id
+        // What this look did, with its own why, goes to the conversation with the next request (never to the log), so
+        // "why did you dance?" has its answer.
+        // Its why comes first: a line the conversation is given is cut at its end.
+        var did: [String] = []
+        let why = (m["why"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines), because = why.isEmpty ? "" : "(why: \(why)) "
+        if let n = m["dropped"] as? Int, n > 0 { did.append("named \(n == 1 ? "a scene or a thing to wear" : "\(n) scenes or things to wear") you do not have, which were left out") }
+        if let then = (m["then"] as? [String])?.map({ $0.lowercased() }) {
+            let rest = (m["rest"] as? NSNumber)?.doubleValue ?? 0, changed = then != drift
+            let newRest = rest.isFinite && rest >= 0 ? rest : 0      // none chosen: one after another, nothing added by code
+            let lasts = Self.lasts(m["lasts"], of: then)
+            if changed || newRest != driftRest || lasts != driftLasts {
+                let named = then.map { n in lasts[n].map { "\(n) for \(Self.minutesSaid($0))" } ?? n }
+                did.append(then.isEmpty ? "chose to rest" : "chose to carry on with \(named.joined(separator: ", "))\(newRest > 0 ? ", resting \(Int(newRest.rounded())) s between" : "")")
+            }
+            drift = then; driftRest = newRest; driftLasts = lasts; keepBody()
+            if changed {                                            // a new set takes over; the same set keeps its pace
+                // The scene playing, if not in the new set, ends at the end of its round (its exit, if it has one): a motion is never cut.
+                // What comes next is then the new set, at once.
+                if let p = pastime, !then.contains(p.name), pastimeExit == nil {
+                    pastimeNext = "look"
+                    record(["event": "drift", "kind": "ends", "scene": p.name, "round": pastimeRound, "why": "its look chose other scenes"])
+                }
+                nextPastime = min(nextPastime, now)
+            }
+        }
+        // What it wears: its own choice, from the weather and the date (wear=; none said keeps it).
+        if let wear = (m["wear"] as? [String])?.map({ $0.lowercased() }).sorted(), Set(wear) != Set(outfit.things) {      // the same things in another order are no change
+            // Facts for its later looks: since when it wears this, and what it took off, when, and whether a shake brought that look.
+            let off = outfit.things.filter { !wear.contains($0) }
+            if !off.isEmpty { tookOff = (off, now, (m["kinds"] as? [String] ?? []).contains("shook")) }
+            outfit = Outfit(things: wear); wornSince = Dictionary(uniqueKeysWithValues: wear.map { ($0, wornSince[$0] ?? now) }); keepBody()
+            did.append(wear.isEmpty ? "chose to wear nothing" : "chose to wear \(wear.joined(separator: " and "))")
+            record(["event": "look applied", "kind": "wear", "detail": wear.joined(separator: " ")])
+        }
+        // Something to wear it doesn't have yet (wear="new"): made by the writer, which costs a writer and
+        // a critic, paid from the day's allowance of tokens; one at a time, on the cloud.
+        if let what = (m["wearNew"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !what.isEmpty {
+            if let making = wornMaking, now.timeIntervalSince(making.at) < Self.wornLost { did.append("asked for a new thing to wear while \"\(making.what)\" is still being made; it was left") }
+            else if engine != "cloud" { did.append("asked for a new thing to wear, which can't be made on the local engine") }
+            else if mayGoUnasked(now: now) {
+                wornId += 1; wornMaking = (wornId, String(what.prefix(120)), now)
+                send(["type": "write_worn", "id": wornId, "character": CharacterPack.chosen.id, "wanted": String(what.prefix(120)), "wearing": outfit.things])
+                wornFor = CharacterPack.chosen.id
+                did.append("began having a new thing to wear made: \(what.prefix(120))")
+                record(["event": "look applied", "kind": "wear new", "detail": "asked"])
+            } else { did.append("asked for a new thing to wear, not made now: \(unaskedHold(now: now) ?? "not now")") }
+        }
+        defer { if !did.isEmpty { lookTold(because + did.joined(separator: "; "), now: now) } }
+        // When to say the next meeting, of those it was told about: its own choice, within the borders (Notices).
+        // Only the newest look was asked about the meeting meetingAsked names: an older one's meeting= is for another.
+        if (m["id"] as? Int) == aroundId, let minutes = (m["meeting"] as? NSNumber)?.doubleValue, minutes.isFinite, minutes >= 0,
+           let next = meetingsAhead.first(where: { Notices.noticeId($0) == meetingAsked }), next.start > now {
+            meetingLeads[meetingAsked] = min(Notices.meetingHorizon, minutes * 60)
+            did.append("chose to say the meeting at \(Self.hourMinute.string(from: next.start)) \(Int(minutes.rounded())) min before it starts")
+            record(["event": "look applied", "kind": "meeting", "minutes": Int(minutes.rounded())])
+        }
+        // A card waiting: reminding the user of it is its choice, once, within the borders for anything unasked.
+        if waitingSince != nil { cardJudged = true }
+        if m["remind"] as? Bool == true, waitingSince != nil, nudges == 0, !speaking, preference("nudges", true) {
+            if mayGoUnasked(now: now) { cardHeld = ""; remindOfCard(now: now); did.append("reminded the user of the card waiting for their answer") }
+            else { cardHeld = unaskedHold(now: now) ?? "the gate" }
+            record(["event": "look applied", "kind": "remind", "why": cardHeld])
+        }
+        lookAgain(inMinutes: (m["look"] as? NSNumber)?.doubleValue, now: now)
+        lookSkips = Set((m["skip"] as? [String] ?? []).map { $0.lowercased() }).intersection(Self.changeKinds).subtracting(Self.unskippable)
+        if let face = m["face"] as? String, !face.isEmpty, !busy, eventTurn == nil { show(face: face, now: now) }      // a reply under way keeps its own
+        let scene = (m["scene"] as? String ?? "").lowercased(), what = m["what"] as? String ?? "", retire = m["retire"] as? String
+        var playedGesture: String?
+        letGoRefused = nil      // told once, at the look after the one it was refused at
+        let spoken = !(m["words"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let playing = sceneNow(at: now) != nil || awaiting != nil || (askedMood.map { now < $0.until } ?? false)
+        // Marked urgent at a look macOS's warning brought, with "Appear if urgent" on: it appears within the
+        // user's borders too, its words shown under the "!", not spoken there; with no gesture named, its urgent scene.
+        let urgentNow = m["urgent"] as? Bool == true && urgentAppears && (m["kinds"] as? [String] ?? []).contains(where: Self.warningKinds.contains)
+        let gesture = urgentNow && scene.isEmpty && CharacterPack.chosen.said["urgent"] != nil ? "urgent" : scene
+        // Its gestures are its body, as the drift is: they stop where a movement must. A new scene it starts drawing by
+        // itself costs a writer and a critic, paid from the day's allowance; one drawn to answer the user is the conversation's.
+        let mayGesture = urgentNow ? mayPerform && !reduceMotion() : !waited && mayMove && unaskedHold(now: now, moving: true) == nil
+        // A new scene is drawn only at a look with nothing to say 
+        // a remark goes with a scene it has, or none, so nothing waits. A full sketchbook needs one named to let go.
+        let notNew = gesture != "new" ? nil : spoken ? "a new scene is drawn only at a look with no words: with words, name one you have"
+            : book.full && !(retire.map(book.mayRetire) ?? false) ? "your scenes are full (\(Sketchbook.most)): name one of your own made scenes that no moment uses, with retire=" : nil
+        if gesture == "new" { sceneRefused = notNew }      // its next looks are told; the conversation isn't, as it can't act on it
+        if let notNew { record(["event": "look applied", "kind": "no gesture", "scene": "new", "why": spoken ? "with words" : "full"]) }
+        // A new scene asked for while another plays is drawn now and kept for later, not thrown away:
+        // within the same borders as any gesture by itself, one such drawing at a time.
+        else if gesture == "new", playing, !what.isEmpty, mayGesture, !setAside.keys.contains(where: drawingUnasked.contains) {
+            askPerformer(what, asked: true, unasked: true, retire: book.full ? retire : nil, aside: true, now: now)
+            did.append("began drawing a new scene, kept for later as another scene is playing: \(what)")
+            record(["event": "look applied", "kind": "drawing aside", "scene": "new"])
+        }
+        else if !gesture.isEmpty {
+            let why = playing ? "a scene playing" : mayGesture ? nil : waited ? "it waited for the user" : urgentNow ? (whyStill ?? "reduce motion") : whyStill ?? unaskedHold(now: now, moving: true) ?? "may not move"
+            if why == nil, act(gesture, what: what, unasked: true, retire: book.full ? retire : nil, now: now) {
+                if gesture == "new", !urgentNow { mayGoUnasked(moving: true, now: now) }
+                did.append(gesture == "new" ? "began drawing a new scene: \(what)" : "played your scene \"\(gesture)\"")
+                if gesture != "new" { playedGesture = gesture }
+                record(["event": "look applied", "kind": "gesture", "scene": logName(gesture)])
+            } else { record(["event": "look applied", "kind": "no gesture", "scene": logName(gesture), "why": why ?? (gesture == "new" ? "nothing to draw" : "unknown scene")]) }
+        }
+        // Letting one of its own made scenes go, without drawing another: one no
+        // moment of the app uses.
+        // As the user's taking one out does: the scene writer learns from it, and the conversation's list of scenes follows.
+        if gesture != "new", let retire, !retire.isEmpty {
+            if book.kept.contains(where: { $0.name == retire }), removeSceneTool(["name": retire, "reason": "its looks let it go: the user did not welcome it, or it was no longer needed"]).0 {
+                did.append("let go of your scene \"\(retire)\""); record(["event": "look applied", "kind": "let go"])
+            } else { letGoRefused = "\"\(retire)\" can't be let go: it is not one of your own made scenes, or one of the app's moments uses it" }
+        }
+        // Before today's morning briefing a look's words are dropped, as if none were said (the old morning
+        // routine); a macOS warning still goes its way.
+        var words = (m["words"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if !words.isEmpty, briefingAhead(now: now), !(m["kinds"] as? [String] ?? []).contains(where: Self.warningKinds.contains) {
+            record(["event": "look applied", "kind": "words dropped", "why": "the briefing first", "chars": words.count]); words = ""
+        }
+        let shown = m["shown"] as? Bool == true && !urgentNow, tellN = (m["tell"] as? NSNumber)?.intValue
+        let said = !words.isEmpty && (urgentNow ? sayUrgently(words, now: now) : sayLooking(words, waited: waited, because: because, spoken: !shown, now: now))
+        if said, shown {
+            // Shown, not spoken: it counts as told once the user has seen it (remarkSeen).
+            shownRemark = (words, tellN); link = tellN.flatMap { n in facts.first { $0.n == n && $0.told == nil } }.flatMap { URL(string: $0.link) }
+            did.append("showed in your cloud, not spoken, told once the user sees it: \"\(words)\"")
+        } else if said { did.append(urgentNow ? "said, marked urgent: \"\(words)\"" : "said: \"\(words)\"") }
+        // What waited that its words told (tell="N"): said, or held for the user's next request, it waits no more.
+        // A look shown others' words may carry them in its words or its why, told or not (tell=): the next request treats them as a page's.
+        if strangerLooks.contains(m["id"] as? Int ?? -1), !words.isEmpty || !why.isEmpty { lookStranger = true }
+        var toldFact: Fact?
+        if !words.isEmpty, !(said && shown), let n = tellN, let f = factTold(n, said: said && !urgentNow, now: now) {
+            toldFact = f
+            did.append("told #\(n), from \(f.source)")
+            record(["event": "look applied", "kind": "told", "detail": f.category])
+        }
+        // Words that reached the user are a remark: its pace counts from it, and what the user does next is told with it.
+        // A gesture with them is part of the same remark; one without words is kept on its own, to see what the user does after it.
+        if said, !shown {
+            remarked((toldFact.map { "you told #\($0.n) (\($0.category))" } ?? "you spoke (\(words.count) characters)") + (playedGesture.map { ", playing your scene \"\($0)\"" } ?? ""), link: toldFact?.link ?? "", now: now)
+            record(["event": "remark", "kind": toldFact?.category ?? "own", "tokens": (m["usage"] as? [String: Any])?["tokens"] as? Int ?? 0])
+        } else if let playedGesture { actedOut("played your scene \"\(playedGesture)\"", now: now) }
+        // How often it speaks up when something waits: its own choice (pace=, minutes), kept across restarts.
+        if let pace = (m["pace"] as? NSNumber)?.doubleValue, pace.isFinite, pace > 0, Self.paceKept(pace) != Self.pace {
+            UserDefaults.standard.set(Self.paceKept(pace), forKey: "pace")
+            did.append("chose to speak up about every \(Self.minutesText(Self.pace)) when something waits")
+            record(["event": "look applied", "kind": "pace", "minutes": Int(Self.pace.rounded())])
+        }
+    }
+    static let warningKinds: Set<String> = ["battery warning", "heat", "memory"]      // macOS's own warnings (8.6)
+    // What always wakes it, whatever its last look chose to skip: macOS's warnings (as past the day's tokens), its own
+    // chosen time, and looks becoming possible.
+    static let unskippable: Set<String> = warningKinds.union(["own", "start", "meeting", "card", "wish", "not started"])
+    // Every kind of change a look is told (AroundMarks adds the Mac's own): a skip names only these.
+    static let changeKinds: Set<String> = warningKinds.union(["woke", "sound", "call", "quiet hours", "charger", "low power mode", "spoke", "back", "stroked", "shook", "start", "own", "meeting", "card", "weather", "holiday", "news", "pace", "focus", "claude code", "wish", "not started"])
+    // Urgent words appear over what was shown, but never over a request being answered or a card waiting for a click.
+    // Its urgent words come as a card of their own, as a reminder does: nothing the user has open is covered, and the
+    // card comes at the first quiet moment (notify), under the "!" and not spoken within the user's borders.
+    @discardableResult func sayUrgently(_ words: String, now: Date) -> Bool {
+        record(["event": "look applied", "kind": "words urgent", "chars": words.count])
+        waitingNotices.append(Notice(id: "look|\(now.timeIntervalSinceReferenceDate)", heading: Language.pick("It noticed", "Помічено"), title: words, detail: "", spokenAs: words))
+        return true
+    }
+    // Its words never cover what the user has open or is in the middle of: then, as when the gate holds them, they
+    // are told with the next request. Said, they are spoken (even after a typed request) and stay a moment to be read.
+    // spoken false (voice="no"): shown in its cloud until the user clicks it or talks to it, with no sound.
+    @discardableResult func sayLooking(_ words: String, waited: Bool = false, because: String = "", spoken: Bool = true, now: Date) -> Bool {
+        let facts = "at a look around you \(because)wanted to say: \"\(words)\""
+        if waited || showsCloud || awake || unread {
+            record(["event": "look applied", "kind": "words held", "why": waited ? "the user was busy" : showsCloud ? "cloud open" : awake ? "conversation open" : "unread answer", "chars": words.count])
+            holdUnasked(facts, why: waited ? "the user being busy" : "something else open", now: now); return false
+        }
+        guard mayGoUnasked(facts, now: now) else { record(["event": "look applied", "kind": "words held", "why": unaskedHold(now: now) ?? "the gate", "chars": words.count]); return false }
+        record(["event": "look applied", "kind": spoken ? "words said" : "words shown", "chars": words.count])
+        silentTurn = false; text = words; link = nil
+        if spoken { resultShownUntil = now.addingTimeInterval(Self.readingTime); speaker.say(words, always: true) } else { unread = true }      // not keptAt: that times answers kept until seen
+        return true
+    }
+    // A look's words shown, not spoken, have been seen (the user clicked it or talked to it): now they are told.
+    func remarkSeen(_ r: (words: String, tell: Int?), now: Date) {
+        let f = r.tell.flatMap { factTold($0, said: false, now: now) }
+        remarked(f.map { "you told #\($0.n) (\($0.category)), shown and seen" } ?? "you showed words (\(r.words.count) characters), seen", link: f?.link ?? "", now: now)
+        record(["event": "remark", "kind": f?.category ?? "own", "detail": "seen"])
+    }
+    // Why the body may not move now, by name: the borders in mayMove. Nil: it may.
+    var whyStill: String? {
+        !preference("performances", true) ? "performances off" : engine != "cloud" ? "local engine" : !online ? "offline"
+            : !approvals.isEmpty || !questions.isEmpty ? "a card waiting" : failed ? "an error" : hiding != nil ? "hiding" : chase != nil ? "a chase"
+            : leftAt != nil ? "leaving" : reduceMotion() ? "reduce motion" : inCallNow ? "a call" : presenting ? "presenting" : sharedHolds ? "screen shared"
+            : holdingAlerts ? "focus" : nil
+    }
+    // For the log: a scene by its name when the character has it (a kept one's name is its own words), and a face by
+    // the words it takes.
+    func logName(_ s: String) -> String {
+        let n = s.lowercased()
+        if n.isEmpty || n == "new" || CharacterPack.chosen.said[n] != nil || Mood(rawValue: n) != nil { return n }
+        return book.named(n) != nil ? "kept" : "unknown"
+    }
+    func logFace(_ f: String) -> String {
+        guard !f.isEmpty else { return "" }
+        return Expression(f).map { e in [e.eyes?.rawValue, e.mouth?.rawValue, e.sign.map { "\($0)" }].compactMap { $0 }.joined(separator: " ") } ?? "unknown"
+    }
+    // A state of the looks, logged once when it begins.
+    func lookNote(_ kind: String, why: String) {
+        guard lookNoted != kind + why else { return }
+        lookNoted = kind + why; record(["event": "look held", "kind": kind, "why": why])
+    }
+    // Why an answer to a look waits for the user.
+    var whyBusy: String {
+        busy ? "a request" : eventTurn != nil ? "a turn of its own" : speaking ? "speaking" : ears.capturing || transcribing ? "hearing" : hiding != nil ? "hiding" : chase != nil ? "a chase" : "busy"
+    }
+    // What it did by itself at its looks goes to the conversation with the next request, so "why did you say that?" has an answer.
+    func lookTold(_ what: String, now: Date) { lookDone = Array((lookDone + ["\(Self.hourMinute.string(from: now)), at a look around you \(what)"]).suffix(6)) }
+
+    // The look again it chose at its last look (called with the answer's `look`): any number of minutes,
+    // or none, and then its next look comes with the next change.
+    func lookAgain(inMinutes minutes: Double?, now: Date = Date()) {
+        nextLook = minutes.flatMap { $0.isFinite && $0 >= 0 ? now.addingTimeInterval($0 * 60) : nil }
+    }
+
+    // Called with each sense (every few seconds), after the state was read.
+    func watchAround(now: Date) {
+        if let waiting = lookAnswer {      // an answer that waited: applied once the user is free (a newer answer takes its place)
+            if !lookWaits && !listening { lookAnswer = nil; applyLook(waiting, now: now, waited: true) }
+        }
+        var changes: [AroundChange] = []
+        // Waking: a sleep macOS announced is told by its wake notice, once (the app may sense in between, in dark wakes);
+        // a long gap since the last sense with no sleep announced is told too (the app was paused).
+        if !slept, let last = lastWatch, now.timeIntervalSince(last) > Self.sleptAfter {
+            changes.append(.init("woke", "nothing was sensed for \(Int(now.timeIntervalSince(last) / 60)) min: the Mac slept or the app was paused"))
+        }
+        if wokeAt != nil {
+            wokeAt = nil
+            if slept { slept = false; changes.append(.init("woke", "the Mac woke from sleep")) }
+        }
+        lastWatch = now
+        // Sound: started once its output has run soundSteady seconds without a pause; stopped once it has been quiet
+        // soundQuietAfter (hearSound); another app taking over is a change too. In a call sound is not told.
+        if soundSince == nil { soundSteadyFrom = nil }
+        else if soundQuietSince != nil { soundSteadyFrom = .distantFuture }
+        else if soundSteadyFrom == nil { soundSteadyFrom = soundSince }
+        else if soundSteadyFrom == .distantFuture { soundSteadyFrom = now }
+        if soundApps != soundAppsSeen.apps { soundAppsSeen = (soundApps, now) }      // which apps play must hold a moment too
+        // What it sounds like, while it plays and not in a call; a new strongest label must hold a moment too.
+        soundLike = soundKinds(soundSince != nil && !inCallNow)
+        let top = soundLike.first?.name ?? ""
+        if top != soundKindSeen.top { soundKindSeen = (top, now) }
+        let like = soundLike.isEmpty ? "" : "; it sounds like \(SoundKind.words(soundLike))"
+        if (soundSince != nil) != soundNoted { soundNoted = soundSince != nil; record(["event": "sense", "kind": soundNoted ? "sound on" : "sound off", "apps": soundApps.count, "why": inCallNow ? "in a call: not told" : ""]) }
+        if !inCallNow {
+            if let steady = soundSteadyFrom, steady != .distantFuture, now.timeIntervalSince(steady) >= Self.soundSteady,
+               soundTold != soundApps, now.timeIntervalSince(soundAppsSeen.since) >= Self.soundSteady || soundTold.isEmpty {
+                let from = soundApps.joined(separator: " and ")
+                changes.append(soundTold.isEmpty ? .init("sound", "sound output started, from \(from)\(like)") : .init("sound", "sound output now comes from \(from)\(like)"))
+                record(["event": "sense", "kind": soundTold.isEmpty ? "sound started" : "sound from other apps", "apps": soundApps.count, "detail": top])
+                soundTold = soundApps; soundKindTold = soundLike.prefix(3).map(\.name)
+            } else if !soundTold.isEmpty, !top.isEmpty, soundKindTold.first != top, now.timeIntervalSince(soundKindSeen.since) >= Self.soundSteady {
+                // What it sounds like changed (a song ended and someone talks), or was not known when it started.
+                changes.append(.init("sound", "the sound from \(soundApps.joined(separator: " and ")) now sounds like \(SoundKind.words(soundLike))"))
+                record(["event": "sense", "kind": "sound kind", "detail": top])
+                soundKindTold = soundLike.prefix(3).map(\.name)
+            } else if soundSince == nil, !soundTold.isEmpty {
+                soundTold = []; soundKindTold = []; changes.append(.init("sound", "sound output stopped after running for \(soundEnded?.minutes ?? 0) min"))
+                record(["event": "sense", "kind": "sound stopped", "minutes": soundEnded?.minutes ?? 0])
+            }
+        }
+        // A call: sound is not sensed during it, so what played before is forgotten, and sound after it is told anew.
+        if let was = aroundCall, was != inCallNow { changes.append(.init("call", inCallNow ? "a call began" : "the call ended"))
+            if inCallNow { soundTold = []; soundKindTold = []; callBegan = now }
+            else { if let ended = soundEnded, ended.at >= callBegan ?? now { soundEnded = nil }; callBegan = nil }      // a stop in the call was not heard
+        }
+        aroundCall = inCallNow
+        // The user's focus timer: its start, its break and its end: what its body does meanwhile is the look's.
+        let focusNow = focus.map { $0.onBreak ? "break" : "focus" } ?? "none"
+        if let was = aroundFocus, was != focusNow {
+            let until = focus.map { " until \(Self.hourMinute.string(from: $0.ends))" } ?? ""
+            changes.append(.init("focus", focusNow == "focus" ? "the user began a focus timer\(until)" : focusNow == "break" ? "the focus timer ended; a break began\(until)" : was == "break" ? "the break ended or was stopped" : "the focus timer ended or was stopped"))
+        }
+        aroundFocus = focusNow
+        let q = Self.quietHours, quiet = Self.inQuietHours(now, from: q.from, to: q.to)
+        if let was = aroundQuiet, was != quiet { changes.append(.init("quiet hours", quiet ? "quiet hours began" : "quiet hours ended")) }
+        aroundQuiet = quiet
+        // The weather, for what it wears: first known since the start, or a new sky outside, is a change (the temperature
+        // alone goes with the state).
+        // Away at night (quiet hours, or the night when none are set; nobody at the Mac), a new sky brings no look: it is
+        // noted, and the next look sees it with the state (to save tokens).
+        let night = q.from != q.to ? q : Self.defaultNight, awayAtNight = !userPresent() && Self.inQuietHours(now, from: night.from, to: night.to)
+        if let weather, weather.sky != weatherTold {
+            if !awayAtNight { changes.append(.init("weather", weatherTold == nil ? "the weather outside is known: \(weather.words)" : "the weather outside is now \(weather.sky.isEmpty ? "different" : weather.sky)")) }
+            weatherTold = weather.sky
+        }
+        // A change in the next hours' forecast (rain coming, say) is a change too, until it starts: then the sky above is.
+        // The first one known comes with the weather's own words.
+        // Only a change in what is coming counts, not the same rain an hour later.
+        if let weather, Weather.skiesOf(weather.ahead) != weatherAheadTold {
+            if weatherAheadTold != nil, !weather.ahead.isEmpty, !awayAtNight { changes.append(.init("weather", "the forecast for the next hours changed: \(weather.ahead)")) }
+            weatherAheadTold = Weather.skiesOf(weather.ahead)
+        }
+        // A holiday today, from the calendars the user ticked: read once a day, and again when the ticks
+        // change; a day with one is a change, once.
+        let ticked = Self.holidayCalendars, key = BoardMemory.dayKey(now) + "|" + ticked.sorted().joined(separator: ",")
+        if holidays.key != key, let holidaysOn, let found = holidaysOn(now, ticked) { holidays = (key, found) }      // none read without access: tried again
+        let today = BoardMemory.dayKey(now) + "|" + holidays.names.joined(separator: ", ")
+        if !holidays.names.isEmpty, holidaysTold != today {
+            changes.append(.init("holiday", "today is \(holidays.names.joined(separator: " and "))")); holidaysTold = today
+        }
+        let marks = AroundMarks(macState)
+        if let old = aroundSeen { changes += old.changes(to: marks) }
+        aroundSeen = marks
+        if spokeSinceLook { spokeSinceLook = false; changes.append(.init("spoke", "the user spoke with you")); reacted("spoke", now: now) }
+        if cameBackAt != nil { cameBackAt = nil; changes.append(.init("back", "the user unlocked the Mac")) }
+        for t in touches { changes.append(.init(t, t == "stroked" ? "the user stroked you" : "the user shook you")); reacted(t, now: now) }      // plain facts: the look judges what they meant
+        touches = []
+        // Looks become possible (the start, back online, back on the cloud engine): that is a look too. While they
+        // are not, what changes is only state, and an own look that comes due is gone.
+        let possible = !lookImpossible
+        if possible != aroundPossible {
+            if possible {
+                if aroundId == 0 { restoreBody() }
+                changes.insert(.init("start", aroundId == 0 ? "your first look since the app started" : "you can look around again"), at: 0)
+            }
+            aroundPossible = possible
+        }
+        // A wake is kept for then (after sleep the network often comes back a few seconds after the first sense).
+        if !possible {
+            lookNote("looks off", why: engine != "cloud" ? "local engine" : !online ? "offline" : "helper not running")
+            drift = nil; lookAnswer = nil; lookSkips = []      // with no mind to choose, the body rests
+            aroundPending = (aroundPending + stamped(changes, now)).filter { $0.kind == "woke" }.suffix(1)
+            if let next = nextLook, now >= next { nextLook = nil }
+            return
+        }
+        // New things to tell came into the queue (Queue.swift). What comes first in the user's order (priority 1) brings a
+        // look at once; the rest wait for its pace. Whether to tell one now is the look's choice either way.
+        if !factsNew.isEmpty {
+            let first = briefingAhead(now: now) ? [] : factsNew.filter { Fact.categories[$0]?.priority == 1 }      // nothing to say before the briefing
+            if !first.isEmpty {
+                let kinds = Dictionary(grouping: first, by: { $0 }).map { "\($0.value.count) from a \($0.key)" }.sorted().joined(separator: ", ")
+                changes.append(.init("news", "new things to tell came in, first in the user's order: \(kinds)"))
+            }
+            factsNew = []
+        }
+        // Its pace: something waits and it has been about that long since it last spoke (Queue.swift, paceDue).
+        // Or the fixed rule: a sticker due today or overdue not started (an hour at most between looks); not to be skipped.
+        if let why = paceWhy(now: now) {
+            paceWokeAt = now
+            let unstarted = stickerDueUnstarted.isEmpty ? "" : "; due today or overdue and not started: " + stickerDueUnstarted.joined(separator: ", ") + " (others' words)"
+            changes.append(why == "pace" ? .init("pace", "your pace (about every \(Self.minutesText(Self.pace))) has passed, and \(waitingFacts(now: now).count) things wait to be told" + unstarted)
+                : .init("not started", "an hour has passed since you last spoke, and the user's standing wish asks you to nudge them at least once an hour" + unstarted))
+        }
+        // A wish of the user's about how often it speaks up, told to the conversation (board_reminders): the look sets its pace by it.
+        if let w = wishNew { changes.append(.init("wish", "the user told the conversation a wish about how often you speak up: \(w)")); wishNew = nil }
+        // One of the user's Claude Code sessions finished (Companion.swift): whether to tell it is the look's.
+        for fact in companionFacts { changes.append(.init("claude code", fact)) }
+        companionFacts = []
+        // A card waiting for the user's answer: told when it begins, and when the user is back at the Mac to it.
+        if let since = waitingSince {
+            if !cardTold { cardTold = true; changes.append(.init("card", "a card began waiting for the user's answer")) }
+            else if wasAway, userPresent(), !cardBackTold { cardBackTold = true; changes.append(.init("card", "the user is back at the Mac; the card has waited \(Self.minutes(now.timeIntervalSince(since)))")) }
+        }
+        // The next meeting within the hour: told once as a change (while looks can be had); when to say it is the look's choice (meeting=).
+        if let next = nextMeeting(now: now), !meetingsTold.contains(Notices.noticeId(next)) {
+            meetingsTold.insert(Notices.noticeId(next))
+            changes.append(.init("meeting", "a meeting in the user's calendar starts at \(Self.hourMinute.string(from: next.start)), in \(Self.minutes(next.start.timeIntervalSince(now))), \(next.placeKind)"))
+        }
+        if let next = nextLook, now >= next { nextLook = nil; changes.append(.init("own", "the time you chose to look again")) }
+        // Each change keeps the time it happened, so a look that waited says when.
+        aroundPending += stamped(changes, now)
+        if !aroundPending.isEmpty && lookWaits { lookNote("waits", why: whyBusy) }
+        guard !aroundPending.isEmpty, !lookWaits else { return }
+        // What its last look chose not to be woken by waits for its next look: the time it chose, or a change it didn't
+        // skip. Each kind is still counted for the user's rhythm as it happens, and the oldest go past a border of 40.
+        if aroundPending.allSatisfy({ lookSkips.contains($0.kind) }) {
+            rhythm.roll(now)
+            for k in Set(aroundPending.filter { !$0.counted }.map(\.kind)) { rhythm.happened(k, at: now) }
+            if aroundPending.contains(where: { !$0.counted }) { rhythmChanged() }
+            for i in aroundPending.indices { aroundPending[i].counted = true }
+            aroundPending = Array(aroundPending.suffix(Self.pendingKept))
+            lookNote("skipped", why: Set(aroundPending.map(\.kind)).sorted().joined(separator: ":"))
+            return
+        }
+        lookNoted = ""
+        let told = aroundPending; aroundPending = []; lookSkips = []
+        aroundId += 1
+        var kinds: [String] = []
+        for c in told where !kinds.contains(c.kind) { kinds.append(c.kind) }
+        let around = kinds.filter { $0 != "own" && $0 != "pace" }      // its own times are not something that happens around it
+        rhythm.roll(now); let often = rhythm.often(around)      // how often these usually come, before this one is counted
+        var counting: [String] = []
+        for c in told where c.kind != "own" && c.kind != "pace" && !c.counted && !counting.contains(c.kind) { counting.append(c.kind) }
+        for k in counting { rhythm.happened(k, at: now) }; rhythmChanged()
+        meetingAsked = nextMeeting(now: now).map(Notices.noticeId) ?? ""
+        if waitingFacts(now: now).prefix(Fact.shown).contains(where: \.stranger) { strangerLooks = Array((strangerLooks + [aroundId]).suffix(8)) }
+        send(["type": "around", "id": aroundId, "kinds": kinds, "change": told.map(\.text).joined(separator: "; "),
+              "state": aroundText(now: now) + (often.isEmpty ? "" : "; how often these come: \(often)"), "language": Language.code])
+    }
+    private func stamped(_ changes: [AroundChange], _ now: Date) -> [AroundChange] { changes.map { AroundChange($0.kind, "\(Self.hourMinute.string(from: now)) \($0.text)") } }
+    static let hourMinute: DateFormatter = { let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "HH:mm"; return f }()
+
+    static func minutes(_ seconds: TimeInterval) -> String {
+        let m = Int(max(0, seconds) / 60)
+        return m < 1 ? "under a minute" : m < 120 ? "\(m) min" : "\(m / 60) h \(m % 60) min"
+    }
+
+    // The whole state, in order. `call` and `sound` say what the app senses; `body` how it carries on now.
+    func aroundState(now: Date) -> [(key: String, value: String)] {
+        var s: [(key: String, value: String)] = []
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "EEEE d MMMM HH:mm"
+        let q = Self.quietHours
+        s.append(("time", f.string(from: now) + (Self.inQuietHours(now, from: q.from, to: q.to) ? " (quiet hours)" : "")))
+        s.append(("battery", macState.batteryText + macState.warningText))
+        if inCallNow { s.append(("sound", "the user is in a call")) }
+        else if let since = soundSince { s.append(("sound", "output from \(soundApps.joined(separator: " and ")) running for \(Self.minutes(now.timeIntervalSince(since)))"
+                                                     + (soundLike.isEmpty ? "" : ", sounds like \(SoundKind.words(soundLike))"))) }
+        else if let ended = soundEnded, now.timeIntervalSince(ended.at) < 2 * 3600 { s.append(("sound", "none; it stopped \(Self.minutes(now.timeIntervalSince(ended.at))) ago after running for \(ended.minutes) min")) }
+        else { s.append(("sound", "none")) }
+        if let weather { s.append(("weather", weather.words)) }
+        if let f = focus { s.append(("focus", "\(f.onBreak ? "a break" : "the user's focus timer") until \(Self.hourMinute.string(from: f.ends))")) }
+        if briefingAhead(now: now) { s.append(("morning briefing", "still to come today, after the user's first words; it tells the day's news, and no words of yours are said before it")) }
+        if !holidays.names.isEmpty, holidays.key.hasPrefix(BoardMemory.dayKey(now) + "|") { s.append(("today", holidays.names.joined(separator: ", ") + " (a holiday, from the user's calendar)")) }
+        s.append(("Mac", macState.line))
+        s.append(("last request", recentRequests.last.map { "\(Self.minutes(now.timeIntervalSince($0.at))) ago" } ?? "none since the app started"))
+        s.append(("keyboard and mouse", "last used \(Int(max(0, sinceInput()) / 60)) min ago"))
+        if let since = waitingSince {
+            s.append(("card waiting", "for \(Self.minutes(now.timeIntervalSince(since))); the user is \(userPresent() ? "at the Mac" : "away from it")\(wasAway ? " (was away meanwhile)" : ""); \(nudges > 0 ? "you reminded them" : cardHeld.isEmpty ? "not reminded yet" : "your reminder was held: \(cardHeld)")"
+                      + (cardWaits.isEmpty ? "" : "; the last cards: " + cardWaits.suffix(3).joined(separator: "; "))))
+        }
+        if let next = nextMeeting(now: now) {
+            let chosen = meetingLeads[Notices.noticeId(next)].map { "you chose to say it \(Int(($0 / 60).rounded())) min before" } ?? "no time chosen: it is said \(Int(Notices.meetingLead / 60)) min before"
+            s.append(("next meeting", "at \(Self.hourMinute.string(from: next.start)), in \(Self.minutes(next.start.timeIntervalSince(now))), \(next.placeKind); \(chosen)"))
+            if !meetingActs.isEmpty { s.append(("last meetings said", meetingActs.suffix(3).map { "\($0.before) min before, clicked after \(Self.minutes(Double($0.clicked)))" }.joined(separator: "; "))) }
+        }
+        if let waiting = waitingText(now: now) { s.append(("waiting to be told", waiting)) }
+        s.append(("speaking up", paceText(now: now)))
+        s.append(("your scenes", scenesText(now: now)))
+        let mood = mood(at: now)
+        s.append(("your body", mood == .pastime ? "passing the time: \(pastime?.name ?? "idle")\(pastime.map { p in ", \(Self.minutesSaid(max(0, now.timeIntervalSince(p.began)) / 60)) so far\(driftLasts[p.name].map { " of \(Self.minutesSaid($0))" } ?? ", no length")\(pastimeExit != nil ? ", ending" : "")" } ?? "")" : "\(mood)"))
+        let when = DateFormatter(); when.locale = Locale(identifier: "en_US_POSIX"); when.dateFormat = "EEE d MMM HH:mm"
+        s.append(("wearing", outfit.things.isEmpty ? "nothing" : outfit.things.map { t in t + (wornSince[t].map { " (since \(when.string(from: $0)))" } ?? "") }.joined(separator: ", ")))
+        if let off = tookOff, Calendar.current.isDate(off.at, inSameDayAs: now) {
+            s.append(("took off today", off.things.joined(separator: ", ") + " at \(Self.hourMinute.string(from: off.at))" + (off.afterShake ? ", at a look after the user shook you" : "")))
+        }
+        return s
+    }
+    // New scenes it began drawing by itself, today.
+    func scenesDrawn(now: Date) {
+        let day = BoardMemory.dayKey(now), d = UserDefaults.standard
+        d.set(d.string(forKey: "scenesDrawnDay") == day ? d.integer(forKey: "scenesDrawn") + 1 : 1, forKey: "scenesDrawn"); d.set(day, forKey: "scenesDrawnDay")
+    }
+    func scenesText(now: Date) -> String {
+        let d = UserDefaults.standard, today = d.string(forKey: "scenesDrawnDay") == BoardMemory.dayKey(now) ? d.integer(forKey: "scenesDrawn") : 0
+        let cost = d.integer(forKey: "sceneTokens")
+        // How often each made scene has played, most first: facts for what to do more or less, or let go.
+        let plays = book.kept.sorted { $0.shown > $1.shown }.map { "\($0.name) \($0.shown)" }.joined(separator: ", ")
+        // A fact the looks kept misreading: drawing is not moving, and nothing the user does stops it.
+        return "\(book.made) of \(Sketchbook.most) made\(book.full ? " (full)" : ""); drew \(today) new by itself today; a new one is drawn in the background, unseen until it plays, and kept whatever the user does meanwhile"
+            + (plays.isEmpty ? "" : "; times each made scene has played: \(plays)")
+            + (cost > 0 ? "; the last one drawn cost \(cost) tokens" : "") + (sceneRefused.map { "; your last new scene was not begun: \($0)" } ?? "") + (letGoRefused.map { "; \($0)" } ?? "")
+    }
+    func aroundText(now: Date) -> String { aroundState(now: now).map { "\($0.key): \($0.value)" }.joined(separator: "; ") }
+}

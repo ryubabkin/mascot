@@ -1,0 +1,659 @@
+// The conversation's state machine: all of Model's stored properties, init, the helper's start and the app's start.
+// Each area adds its part as `extension Model` in Model+<Area>.swift; the request flow is Model+Requests.swift.
+import SwiftUI
+import AVFoundation
+import Network
+import ServiceManagement
+
+// MARK: - Model
+
+@MainActor final class Model: ObservableObject, EarsOwner {
+    @Published var text = ""              // the answer shown in the cloud; empty means no cloud
+    @Published var activity = ""
+    @Published var hours: [Hour] = []
+    @Published var card: Card?
+    @Published var busy = false { didSet { if busy != oldValue { ears.refresh(); if !busy && holding { Task { @MainActor in if !self.busy && self.holding { self.summon(); self.awakeUntil = .distantFuture } } } } } }
+    @Published var failed = false
+    // Values that only decide the mascot's mood are not published: the frame clock asks for the mood
+    // 40 times a second anyway, and publishing them redrew every window on each change.
+    var input = ""
+    @Published var clip: String?                // copied text shown with buttons, before anything is sent
+    @Published var characterOffer: CharacterOffer?  // a character folder dropped on it, before the user adds it (Model+CharacterOffer)
+    @Published var screenshot: String?          // a new screenshot being offered
+    @Published var clipSelected = false         // the text shown is what's selected, not what was copied
+    @Published var usedSource: String?    // what "this" turned out to be, named above the answer
+    var selectionAllowed: () -> Bool = { Selection.allowed() }
+    var reportedSelection: () -> String? = { Selection.reported() }
+    var frontApp: () -> String = { NSWorkspace.shared.frontmostApplication?.localizedName ?? "" }
+    @Published var copied = false               // a rewritten text has been put on the clipboard
+    var readClipboard: () -> Clip = { Clip.read() }
+    var clipboardCount: () -> Int = { NSPasteboard.general.changeCount }
+    var writeClipboard: (String) -> Void = { NSPasteboard.general.clearContents(); NSPasteboard.general.setString($0, forType: .string) }
+    var pictureFolder = Setup.dataFolder.appending(path: "clipboard", directoryHint: .isDirectory)
+    var screenshotFolder = ScreenshotWatch.systemFolder
+    var copyBack: Int?                  // put the answer on the clipboard, if it still has this change count
+    var silentTurn = false              // long wording isn't read aloud
+    var translating = false             // a short translation is read aloud once it is complete
+    var recentShot: String?, recentShotUntil = Date.distantPast    // so "what's this?" can mean it
+    var shotSeen = Date.distantPast, answeredAt = Date.distantPast
+    var pendingGame: String?            // catch me, asked for by Claude: it starts when the reply ends
+    static let spokenTranslation = 300
+    var screenshots: ScreenshotWatch?, screenshotUntil = Date.distantPast, lastLook = Date.distantPast
+    @Published var chase: Chase? { didSet { if chase == nil { releaseHeldCards() } } }     // a game of catch me under way
+    var chaseEndedAt: CGPoint?          // where it was when the chase ended, from the top left of its screen
+    var chaseArea: () -> CGSize = { NSScreen.main?.frame.size ?? CGSize(width: 1440, height: 900) }
+    @Published var notices: [Notice] = []       // announced meetings and reminders, until acknowledged
+    @Published var unread = false {             // a slow answer stays until it has been seen
+        didSet {
+            if oldValue && !unread, let at = keptAt { keptSeen = Array((keptSeen + [max(0, Int(Date().timeIntervalSince(at)))]).suffix(5)); keptAt = nil }
+            if oldValue && !unread, let r = shownRemark { shownRemark = nil; remarkSeen(r, now: Date()) }      // only the user clears it
+        }
+    }
+    // Whether the reply's stage line asked to keep it until seen (nil: it didn't say); when the last kept one was kept,
+    // and how many seconds the last few took to be seen: told with each request, for its judgement.
+    var keepMarked: Bool?, keptAt: Date?, keptSeen: [Int] = []
+    // A look's words shown, not spoken (voice="no"): told only once the user has seen them ,
+    // that is once they click it or talk to it, which clears it.
+    var shownRemark: (words: String, tell: Int?)?
+    var waitingNotices: [Notice] = []
+    // Meetings and reminders already announced, with when: kept on disk so a relaunch doesn't announce
+    // them again, and forgotten after two days.
+    var seenNotices: [String: Date] = [:]
+    var seenFile: URL? { didSet { loadSeen() } }
+    var calendarAhead: ((Date, Date) async -> [Meeting]?)?      // what is new in the calendar, for its looks (Queue.swift)
+    var lastAgendaCheck = Date.distantPast, checkingAgenda = false, lastCalendarCheck = Date.distantPast, checkingCalendar = false
+    // The meetings of the next hour, from the last agenda check; when to say each is its look's choice (meeting=, by its
+    // notice id, in seconds before its start); those told to a look as the next one, and the one the last look was asked about.
+    var meetingsAhead: [Meeting] = []
+    var meetingLeads: [String: Double] = [:]
+    var meetingsTold: Set<String> = [], meetingAsked = ""
+    // How the last few meeting announcements were taken (numbers only), kept on disk for the looks.
+    var meetingActs: [MeetingAct] = []
+    var meetingActsFile: URL? { didSet { if let meetingActsFile { meetingActs = Store.load([MeetingAct].self, from: meetingActsFile) ?? [] } } }
+    var waitingSince: Date?, nudges = 0, wasAway = false, settleAt: Date?   // a card waiting: reminded once, then settled
+    // A waiting card, for the looks (whether and when to remind is its judgement): told
+    // as a change when it begins and when the user comes back to it; how the last few were answered, in plain facts.
+    // cardJudged: a look answered while it waited (else, as when no look can be had, the app reminds by itself);
+    // cardHeld: why the reminder its look chose was held, told to the next look.
+    var cardTold = false, cardBackTold = false, cardJudged = false, cardHeld = "", cardWaits: [String] = []
+    var comingUp: ((Date, Date) async -> (meetings: [Meeting], reminders: [DueReminder]))?   // set once the app is up
+    var onAlert: ((String) -> Void)?            // for tests
+    @Published var hiding: Hiding? { didSet { if hiding == nil { releaseHeldCards() } } }      // it hides (Model+HideSeek.swift)
+    @Published var hidingSoon = false        // it walks to a hiding place: cards keep waiting, Esc stops it
+    var hideWalk = 0                         // which walk to a hiding place is the latest
+    var hidingNews: [String] = []            // what happened while it hid, not yet told
+    // The window's legs (Errands.swift), in AppKit's points: go there and play a scene (nil while the app isn't up);
+    // walk there, then "arrived" (false: stopped on the way), or why it stays; a sticker's frame on screen.
+    var goTo: ((NSPoint, String, Double?) -> String)?
+    var walkTo: ((NSPoint, @escaping (Bool) -> Void) -> String?)?
+    var stopWalking: () -> Void = {}
+    var stickerFrame: (String) -> NSRect? = { _ in nil }
+    // Cards that came during a game (or while it hides) wait for it to end, so a child's next click can't land on Allow;
+    // then Allow stays off for a moment.
+    var heldCards: [[String: Any]] = []
+    @Published var lastProblem = ""          // shown under Health in Settings
+    // For Settings: how the parts are doing right now.
+    var health: [(String, String)] {
+        let mic = AVCaptureDevice.default(for: .audio)?.localizedName ?? Language.pick("none", "немає")
+        let ear = micTrouble != nil ? Language.pick("trouble, trying again", "проблема, пробую знову") : ears.isOpen ? Language.pick("open", "відкритий") : Language.pick("closed", "закритий")
+        return [(Language.pick("Microphone", "Мікрофон"), "\(mic), \(ear)"),
+                (Language.pick("Helper", "Помічник"), bridge.running ? Language.pick("running", "працює") : Language.pick("starts with the next request", "запуститься з наступним запитом")),
+                ("Whisper", !Whisper.installed ? Language.pick("not installed", "не встановлено") : ears.whisperLoaded ? Language.pick("loaded", "завантажено") : Language.pick("loads when you call", "завантажиться, коли покличете")),
+                (Language.pick("Battery saver", "Економія батареї"), saving ? Language.pick("on", "увімкнена") : Language.pick("off (on below \(Power.below)% on battery)", "вимкнена (вмикається від батареї нижче \(Power.below)%)")),
+                (Language.pick("Version", "Версія"), AppVersion.label),
+                (Language.pick("Programs", "Програми"), ["node": "Node", "claude": "Claude Code"].sorted { $0.key > $1.key }.map { "\($0.value): \(Setup.program($0.key, key: $0.key) != nil ? Language.pick("found", "є") : Language.pick("missing", "немає"))" }.joined(separator: ", ")),
+                (Language.pick("Last problem", "Остання проблема"), lastProblem.isEmpty ? Language.pick("none", "немає") : lastProblem)]
+    }
+    // MARK: The board (see BoardMemory.swift)
+    var boardCards: () -> [BoardCard] = { [] }
+    var boardRead: () -> Bool = { true }      // false until the board file could be read: no cards is then not "none"
+    var boardMemory = BoardMemory()
+    var boardMemoryFile: URL? { didSet { if let f = boardMemoryFile, let c = Store.load(BoardMemory.self, from: f, template: BoardMemory()) { boardMemory = c } } }
+    var userPresent: () -> Bool = { true }        // someone used the keyboard or pointer in the last two minutes
+    var morningHeld: (day: String, text: String)?   // the morning briefing, gathered, waiting for a free moment to be told
+    var briefingTurn: Int?                         // the request that carries the morning briefing, until it is answered
+    var sinceInput: () -> TimeInterval = { 0 }     // seconds since the keyboard or pointer was last used (a number only)
+    var inCall: () -> Bool = { false }
+    var boardLooked = Date.distantPast
+
+
+    var freshPending = false            // a new conversation began while it waited: say so with the next request
+    // Said once when the conversation couldn't be taken up again: it lives on otherwise.
+    static var freshLine: String { Language.pick("I lost the thread of our conversation, so this is a new one...", "Я загубив нитку нашої розмови, тож починаємо нову...") }
+    @Published var cardsWaitUntil = Date.distantPast
+    static let cardPause = 1.5
+    // What a tool read makes the conversation private: no notes from it, nothing acted out unasked, the free tools ask.
+    // The note came before anything was read, so this reply's movement stands; later ones are off.
+    // A listen is the same: what was heard is private for notes, as what was seen.
+    // Focus is a timer: "focus" quiets alerts while it runs, then a
+    // "break" timer follows. Every timer command works on them; they are kept across restarts too.
+    var focus: Focus? {
+        guard let c = countdowns.first(where: { $0.kind == "focus" || $0.kind == "break" }) else { return nil }
+        return Focus(onBreak: c.kind == "break", ends: c.ends, minutes: c.seconds / 60)
+    }
+    @Published var countdowns: [Countdown] = []   // running timers, the soonest first
+    @Published var build: Build?                  // the builder at work
+    var usageLog: UsageLog?                       // once the app is up; written only in debug mode
+    var companionEvents: () -> [CompanionEvent] = { [] }     // from the hooks, once the app is up
+    @Published var watches: [Watch] = []
+    var watchFile: URL?
+    var pageBaselineChanged: Set<UUID> = []       // followed pages whose words are to be written (Model+Follows)
+    var listFolder: (String) -> [Watch.Found]? = { Watch.list($0) }
+    var downloadsFolder = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0].path(percentEncoded: false)
+    var filesLooked = Date.distantPast, arriving: [UUID: [String: Int]] = [:]
+    var pagesLooking: Set<UUID> = []
+    @Published var follows: [Follow] = []         // what the user follows (Follows.swift)
+    // What waits to be told (Queue.swift): the facts, their file, the last number given, and the categories of those
+    // come in since the last look (a change its looks are told of).
+    @Published var facts: [Fact] = []
+    var factFile: URL?, factNumber = 0, factsNew: [String] = []
+    // Looks whose state showed others' words (what waits to be told), and whether what its looks did since the last
+    // request may carry them: then the free tools ask with that request, as after a page (kept apart from readPage,
+    // which a compaction clears before the request goes).
+    var strangerLooks: [Int] = [], lookStranger = false
+    // Its pace of speaking up (Queue.swift): when its words last reached the user, when the pace last woke a look,
+    // and its last few remarks with what the user did after each (stroked, shook, spoke), for its looks.
+    var lastRemark: Date?, paceWokeAt: Date?
+    var remarks: [Remark] = []
+    var followFile: URL?
+    var followsLooking: Set<UUID> = []
+    var followLookup: (id: Int, follows: [UUID], at: Date)?      // the topics being looked up now (bridge/follow.mjs)
+    var counting: [Int: CheckedContinuation<Int?, Never>] = [:], countId = 0     // numbers counted through a connector (Model+Briefing)
+    var followLookupId = 0
+    var placesFound: [String: (lat: Double, lon: Double, name: String?)] = [:]     // a city's place, found once a run
+    // A followed feed as it is: no cookies, nothing kept, a short wait (tests give their own).
+    var fetchRaw: (URL) async throws -> String = { url in String(decoding: try await Model.fetchPublic(url, most: 3_000_000), as: UTF8.self) }
+    // A watched page's words: no cookies, nothing kept, a short wait (tests give their own).
+    var applePlaceOverride: ((String) async -> (lat: Double, lon: Double, name: String?)?)?     // tests: no map search
+    var fetchPage: (URL) async throws -> String = { url in Watch.pageText(String(decoding: try await Model.fetchPublic(url, most: Watch.longestPage * 2), as: UTF8.self)) }
+    @Published var connectors: [Connector] = []              // as the helper last reported them
+    @Published var connectorNote = ""
+    var companion = Companion(), companionLooked = Date.distantPast
+    var firstWords: Date?, performAsked: Date?
+    @Published var report: BuildReport?           // what it said when it finished
+    @Published var reportOpen = false
+    var countdownFile: URL?                       // where they are kept, once the app is up
+    @Published var place: Place?                  // a place the last answer was about, which can go on a map
+    @Published var link: URL?                     // a page the last answer was about (show_link), opened by its button
+    var mapAsked = false                  // Claude asked to open the map itself: no second offer
+    var placeAskedUntil = Date.distantPast
+    var lastPlace: Place? { didSet { lastPlaceAt = Date() } }
+    var lastPlaceAt = Date.distantPast
+    // The gate for anything unasked (Unasked.swift): what it held, told with the next request.
+    var heldUnasked: [String] = []
+    var partsWaiting: [String] = []     // the reply's later parts, not yet shown or said
+    // A shared screen (Unasked.swift, watchSharing): the mascot and the stickers are hidden, nothing unasked goes and
+    // alerts are silent, until the sharing ends or the user calls it (summon).
+    @Published var presenting = false { didSet { BoardWall.presenting = presenting } }
+    var sharedHolds = false             // the screen is shared and the user is not with it: a border, also while something urgent shows
+    @Published var urgent = false       // what is shown is urgent: under a "!", kept until a click
+    var urgentEvent: Int?               // an event turn to be shown under the "!", not spoken (Unasked.swift)
+    var judgeKey: () -> String = { Model.underTest ? "" : JudgeKey.read() }      // the self-tests never read the real one
+    var screenShared: () -> Bool = { !Model.underTest && ScreenWatch.watched() }      // the self-tests never read the real one
+    var sharedSince: Date?, sharingChecked = Date.distantPast
+    var wakeUps: [WakeUp] = []          // the conversation's own wake-ups (WakeUps.swift)
+    var wakeUpFile: URL?
+    var rhythm = Rhythm()               // how this user usually works (Rhythm.swift): counts only
+    var rhythmFile: URL? { didSet { if let f = rhythmFile, let r = Store.load(Rhythm.self, from: f, template: Rhythm()), r.fits { rhythm = r } } }
+    func rhythmChanged() { if let rhythmFile { Store.save(rhythm, to: rhythmFile) } }
+    var openMap: (URL) -> Bool = { MapBrowser.open($0) }
+    var openLink: (URL) -> Void = { NSWorkspace.shared.open($0) }      // replaced in tests
+    var locatePlace: (String) async -> (latitude: Double, longitude: Double)? = { await Place.locate($0) }
+    var openStreet: (Place, @escaping () -> Bool) async -> StreetResult = { await MapBrowser.street($0, still: $1) }
+    var spotsLeft: [Place] = []                     // random spots not yet visited
+    // Performances: what is being acted out, and what decides whether to.
+    @Published var performance: Performance?
+    var expression: (face: Expression, until: Date)?           // a reply's or a line's quick expression, and when it goes
+    var earlyFace: Expression?                                  // the judge's first guess shown, until the reply's own
+    var performedSince = Date.distantPast
+    var filmCache = FilmCache(folder: nil)                  // films from the last run; the real folder once the app is up
+    var filmFresh: Set<String> = [], filmLooked: Set<String> = []     // drawn afresh in this run; looked for among last run's
+    var sketchbook = Sketchbook(folder: nil)                // scenes written as scripts; the real folder once the app is up
+    var sceneWaiting: [Int: (sketch: Sketch, at: Date, asked: Bool)] = [:]     // kept scenes whose film is on its way
+    var sceneLater: (what: Performance, until: Date, forUser: Bool)?       // a new scene that came while it was listening: played once it is free
+    var awaitingWanted = ""                                 // what the scene being waited for should show
+    var lastAnswered: Date?                                 // when its last answer ended: a shake soon after is about that answer
+    var lastPerformance: (what: Performance, over: Date)?
+    // A built-in activity shown because it was asked for (Repertoire.swift).
+    var askedMood: (mood: Mood, name: String, began: Date, until: Date)?      // name: which pastime, when the mood is .pastime
+    var performId = 0, awaiting: (id: Int, asked: Bool, at: Date)?
+    var forUser: (perform: Int, film: Int)?        // the new or kept scene of a reply to the user's own request (movesForUser)
+    var sceneRetire: [Int: String] = [:]
+    var drawingAsked: [Int: (what: String, at: Date)] = [:]      // new scenes the conversation asked for, until each comes, whatever came between
+    var drawingUnasked: Set<Int> = []     // scenes being written that its looks began by themselves, by id
+    var drawingWaited: Set<Int> = []      // new scenes the user asked to see (wait="yes"), by id: it shows it is at work on them
+    var letGoRefused: String?             // why its last look couldn't let a scene go, for its next looks
+    var sceneRefused: String?             // why its last look's new scene was not begun, for its next looks  // a scene its look named to let go for the new one being written, by id
+    var setAside: [Int: Bool] = [:]       // scenes still being written that are no longer to be played, by id: whether asked for
+    // Scenes made from scripts arrive as films (Film.swift) and are kept by what they show: the mood, what it wears, its expression.
+    var films: [String: Film] = [:], filmOrder: [String] = [], filmAsked: [Int: String] = [:], filmFailed: [String: Date] = [:], filmId = 0
+    // Called by name or summoned since its last spoken request. A request heard without that, while it was still
+    // listening after an answer, is told to the conversation as such: it judges whether the words were for it.
+    var calledNow = false, overheardNext = false, overheardTurn = false, untilBeforeHeard = Date.distantPast
+    var eventTurn: Int?            // the number of a turn about something the app noticed, while it runs
+    var lastEvents: [String: Date] = [:]
+    var selectionSeen = -1, selectionReading = -1, selectionLooked = Date.distantPast      // the size of the selection last seen while attending (or, with the judge on, at all)
+    var wakeAsked: (id: Int, size: Int, app: String, at: Date)?, wakeIds = 0, selectionWhileAwake = false      // a selection made while not attending, put to the judge
+    static let readingTime = 8.0                    // a reply that ends the conversation unspoken stays this long to be read
+    var silentReply = false                         // the stage line said the words were not meant for it: nothing is shown or said
+    var endsConversation = false                    // the stage line said the conversation is over: it ends once the reply is spoken
+    // Lines the app says in the character's own words (Model+Voice.swift).
+    var recentRequests: [(text: String, at: Date)] = []      // for the mood: the same question again, a flurry, a long quiet
+    var noticeShownAt: [String: Date] = [:]                  // when a card went up, for those that go by themselves
+    var spokeAt: Date?                                       // when it last stopped speaking: a said answer then goes
+    // Each read is told, not only the first: a compaction keeps the last turns word for word, so the helper needs to know
+    // when the last one was.
+    var privateTalk = false { didSet { if privateTalk { send(["type": "private"]) } } }      // something private is in this conversation: the helper takes no notes from it
+    // The screen was looked at: private too (no notes from it), but look-ups stay free;
+    // maps, web searches and freed connector tools ask again.
+    var screenSeen = false { didSet { if screenSeen { send(["type": "private"]) } } }
+    // Not private (notes may come from it), but told too, so a compaction that keeps it word for word keeps the mark.
+    var readPage = false { didSet { if readPage { send(["type": "marked"]) } } }      // a web page was read in it: its text could ask for words to be carried out
+    var soundHeard = false { didSet { if soundHeard { send(["type": "marked"]) } } }  // the Mac's sound was heard in it: like a page, its words could ask for a look
+    var requestPrivate = false                      // the request under way carries files or selected or copied text
+    @Published var outfit = Outfit()
+    var sense: (() -> [Sound.App])?             // which apps make or take sound; set once the app is up
+    var readMac: (() -> MacState)?              // the Mac's state
+    var macState = MacState()
+    // Sound output from other apps: since when, which apps, and the last time it stopped. It counts from the
+    // second reading in a row; a pause shorter than soundQuietAfter, between two songs say, is not a stop.
+    var soundSince: Date?, soundFirst: Date?, soundQuietSince: Date?, soundApps: [String] = [], soundEnded: (at: Date, minutes: Int)?
+    static let soundQuietAfter = 20.0
+    // Looks: what was last seen, the sound apps last told, changes waiting for a look, the Mac's last wake,
+    // whether the user spoke or came back since, and the look again it chose itself.
+    // lookFloor: looks older than it answer for what is gone (another character); lookApplied: the newest look applied.
+    var lookFloor = 0, lookApplied = 0
+    var aroundSeen: AroundMarks?, aroundId = 0, soundTold: [String] = [], soundSteadyFrom: Date?, wokeAt: Date?, lastWatch: Date?
+    var lookSkips: Set<String> = []      // kinds of change its last look chose not to be woken by, until its next look
+    var aroundPending: [AroundChange] = [], aroundCall: Bool?, aroundQuiet: Bool?, aroundFocus: String?, companionFacts: [String] = [], companionHeld: [Notice] = [], stickerDueUnstarted: [String] = [], wishNew: String?, spokeSinceLook = false, cameBackAt: Date?, nextLook: Date?, aroundPossible: Bool?, slept = false, callBegan: Date?, touches: [String] = []
+    var drift: [String]?, driftRest = 0.0, driftLasts: [String: Double] = [:], lookDone: [String] = [], lookAnswer: [String: Any]?      // the scenes its last look chose for the body (nil: none yet, rest); what its looks did, for the conversation
+    var soundAppsSeen: (apps: [String], since: Date) = ([], .distantPast)
+    // What the sound is like (SoundKind): heard now, the strongest names last told, and since when the strongest is what it is.
+    var soundLike: [SoundKind.Label] = [], soundKindTold: [String] = [], soundKindSeen: (top: String, since: Date) = ("", .distantPast)
+    var soundKinds: (_ playing: Bool) -> [SoundKind.Label] = { _ in [] }      // the app's listener; tests give their own
+    // In a call (a calling app or a browser using a microphone): no speech, chimes or sounds, and no
+    // listening for "Hey Buddy"; alerts show as silent cards. Calling it by hand still works.
+    var inCallNow = false
+    var weatherNow: ((String) async -> Weather?)?
+    var pettedUntil = Date.distantPast, dizzyUntil = Date.distantPast
+    var sensed = Date.distantPast, weatherAsked = Date.distantPast, weatherCity = "", weather: Weather?, weatherTold: String?, weatherAheadTold: String?
+    // Today's holidays from the calendars the user ticked: read once a day and when the ticks change;
+    // the day and names last told to its looks.
+    var holidaysOn: ((Date, Set<String>) -> [String]?)?
+    var birthdaysToday: ((Date) -> Int?)?
+    var remindersDue: ((Date) async -> Int?)?                   // the morning briefing's facts (Model+Briefing): a count only
+    var forecastNow: ((String) async -> String?)?
+    var onThisDay: ((Date) async -> (days: [String], events: [String])?)?
+    var briefingGathering = false
+    // The briefing's slow parts (Wikipedia, the forecast, counts through connectors), fetched once the user's day starts at
+    // the Mac, so the briefing built at their first words is quick. The rest is read when it is built.
+    var briefingEarly: (day: String, thisDay: (days: [String], events: [String])?, weather: String?, counted: [String: Int?])?
+    var holidays: (key: String, names: [String]) = ("", []), holidaysTold = ""
+    var wornSince: [String: Date] = [:]                 // since when it has worn each thing it wears now
+    var tookOff: (things: [String], at: Date, afterShake: Bool)?      // what it last took off, for today's looks
+    var wornMaking: (id: Int, what: String, at: Date)?               // a thing to wear being made for it (write_worn)
+    var wornId = 0, wornFor = ""
+    static let pettedTime = 2.6, dizzyTime = 4.0, senseEvery = 2.5
+    var control: (MacControl) async throws -> String = { try await $0.perform() }
+    var holdingAlerts: Bool { presenting || sharedHolds || (focus.map { !$0.onBreak } ?? false) }
+    @Published var peek: Peek?                  // the part of the mascot that sticks out while it hides
+    var windowList: () -> [Win] = WindowList.current
+    var lookAtScreen: () async -> [ScreenPicture]? = { nil }      // the real screen only once the app is up
+    var lookNumber = 0, lineChecked = Date.distantPast, lineMisses = 0, checkingLine = false
+    static let lineEvery = 3.0
+    var windowExists: (Int) -> Bool = WindowList.exists
+    var screenAreas: () -> [CGRect] = { WindowList.screens() }
+    // What it may perceive on the desktop (Desktop.swift). The window gives where the creature and its own
+    // things are, counted from the top left of the main screen; nil while it is out of sight.
+    var desktopScreens: () -> [Desktop.Screen] = { Desktop.screensNow() }
+    var windowOwner: (Win) -> String? = { Desktop.owner($0) }
+    var creatureFrame: () -> CGRect? = { nil }
+    // Where the pointer is, top-left origin as creatureFrame (its eyes follow it in idle).
+    var pointerAt: () -> CGPoint? = { let p = NSEvent.mouseLocation; return CGPoint(x: p.x, y: (NSScreen.screens.first?.frame.maxY ?? 0) - p.y) }
+    var ownThings: () -> [(what: String, frames: [CGRect])] = { [] }
+    var desktopNames: [String: Int] = [:]           // the window each name in the last answer meant, by its number
+    func desktopTold() -> String {
+        let windows = Desktop.named(windowList(), owner: windowOwner)
+        desktopNames = Dictionary(windows.map { ($0.name, $0.win.id) }, uniquingKeysWith: { a, _ in a })
+        return Desktop.told(screens: desktopScreens(), windows: windows, me: creatureFrame(),
+                            away: chase != nil ? "running about the screens in a game of catch me" : hiding.map { "hiding \($0.words)" }, own: ownThings())
+            + Self.linesNote(chosen: ScreenLook.chosen, allowed: ScreenLook.allowed)
+    }
+    // Whether it may hide by a line seen on the screen: chosen in Settings and allowed by macOS.
+    static func linesNote(chosen: Bool, allowed: Bool) -> String {
+        chosen && allowed ? "\nHiding by a line seen on the screen is allowed (move with line: true)." : "\nHiding by a line on the screen is off now (in Settings, or macOS's Screen Recording permission)."
+    }
+    var resultShownUntil: Date?
+    @Published var attachments: [String] = []   // full paths of dropped files, sent with the next request
+    @Published var typed = "" {                 // what is typed under them, or in the line the shortcut opens
+        didSet { if typing { awakeUntil = Date().addingTimeInterval(max(followUp, Self.typingTime)) } }
+    }
+    @Published var typing = false               // the typing line is open and has the keyboard
+    var quiet = false              // a typed conversation: no microphone and, unless chosen, no voice
+    static let typingTime = 120.0
+    var lastFiles: [String] = []
+    @Published var approvals: [Approval] = []
+    @Published var questions: [Questions] = []
+    @Published var engine = UserDefaults.standard.string(forKey: "engine") ?? "cloud"
+    @Published var modelName = ""
+    @Published var contextUse = ""        // how full the conversation's context is
+    @Published var summarised = ""        // when Claude Code last summarised older messages
+    @Published var startedFresh = ""
+    @Published var serverState = ""
+    @Published var loginNote = ""
+    var online = true { didSet { if online && !oldValue { onlineSince = Date() } } }
+    var onlineSince = Date.distantPast
+    var heldRequest: (text: String, until: Date, counted: Bool)?      // asked while offline, sent when the connection is back; counted: it went out once
+    var lastRequest = "", usedTool = false, ignoreDone = false, lastCanHold = true     // lastCanHold: whether it may wait for the connection
+    var turn = 0                       // the current request's number; the helper sends it back
+    var stagedTurn: Int?               // the request whose stage line began the scene now playing (Model+Performances)
+    static let stopPatience = 9.0                   // longer than the helper's own
+    let network = NWPathMonitor()
+    var testSend: (([String: Any]) -> Void)?   // tests receive bridge messages here; no helper starts
+    var warmed = 0                 // tests: how often the session was warmed (not passed to testSend)
+    var restartedForSetup = 0      // tests: how often a Setup change restarted the helper
+    // A hide waiting for the words said before it, and the moment after them (Model+HideSeek); waiting, a stop or a new
+    // move answers it at once. Each new one is counted, so the moment of an earlier one can't set this one off.
+    var afterWords: (() -> Void)? { didSet { afterWordsCount += 1 } }
+    var afterWordsCount = 0
+    var afterWordsPause = 2.0               // then the seeker's eyes are shut a moment before it sets off (the user's border)
+    // The seeker's eyes shut a moment after the words: then the waiting hide sets off, unless something answered it
+    // meanwhile or more words began.
+    func pauseAfterWords() {
+        let count = afterWordsCount
+        DispatchQueue.main.asyncAfter(deadline: .now() + afterWordsPause) { [weak self] in
+            guard let self, afterWordsCount == count, !speaking, let next = afterWords else { return }
+            afterWords = nil; next()
+        }
+    }
+    var speaking = false {
+        didSet {
+            guard speaking != oldValue else { return }
+            // Words cut off (a stop, an error) end that hide too: it never sets off (lookNumber moves on), and is told at once.
+            // Words said to their end: it sets off a moment later, the seeker's eyes shut (afterWordsPause).
+            if !speaking && speaker.hushed { partsWaiting = [] }      // cut off: the later parts go too
+            if !speaking, let next = afterWords {
+                if speaker.hushed { afterWords = nil; lookNumber += 1; next() } else { pauseAfterWords() }
+            }
+            if speaking || (speaker.hushed && holding) { ears.refresh() }
+            // Wait a moment after she stops, so the microphone doesn't catch her own last words; cut off by Fn held, her
+            // voice stops at once, and the microphone opens at once so the first words aren't lost.
+            else { Task { try? await Task.sleep(for: .milliseconds(600)); ears.refresh() } }
+        }
+    }
+    // Off by default: an open microphone drops Bluetooth headphones to call quality.
+    @Published var wakeEnabled = UserDefaults.standard.object(forKey: "wake") as? Bool ?? false
+    // When the microphone last couldn't be used. Listening waits, then tries again: the setting stays.
+    var micTrouble: Date?
+    static let micRetry = 30.0
+    var listening = false
+    var awake = false          // in a conversation: no wake phrase needed
+    var awakeUntil = Date.distantPast
+    // With "Always listen" off the microphone is open only from a call (Fn, a click, the call key) until the request
+    // is heard (`calledNow`), never for a follow-up after an answer; typing still works (an always-open
+    // microphone: a headset's microphone switches it to call quality). A call with nothing said waits this long.
+    static let callWait = 15.0
+    var followUp: TimeInterval { let s = UserDefaults.standard.double(forKey: "followUp"); return s > 0 ? s : 60 }
+    var testDeliver: ((String) -> Void)?  // tests receive requests here instead of the agent
+
+    // The short moments run on their own clocks.
+    static let celebrationTime = 2.2, arrivalTime = 1.5, goodbyeTime = 1.2
+    var turnStarted = Date.distantPast
+    var celebrateUntil = Date.distantPast
+    @Published var leftAt: Date?
+    var errandMood: Mood?           // an act where it happens (Errands.swift)
+    var walkDir = 1                 // which way it walks there: 1 right, -1 left (its running scene looks that way)
+    var lookingAs: [Mood] = []      // visible looks and listens under way (Look.swift), the latest last
+    var errandScene: (mood: Mood, since: Date)?     // the act's scene, from its start (again each time it plays again)
+    let whiteboard = Whiteboard()   // what it has drawn over the screen (Whiteboard.swift)
+    var drawMarks: ((_ new: [Int], _ scene: String, _ seconds: Double?, _ arrived: @escaping () -> Void) -> String)?      // the window walks it to the new marks, which begin once it is there
+    var wipeMarks: ((_ at: CGPoint, _ scene: String, _ seconds: Double?, _ arrived: @escaping () -> Void) -> String)?      // the same, to wipe its drawing off
+    var actAtSticker: ((_ id: String, _ scene: String, _ seconds: Double?) -> String)?  // the window walks it to a board tool's sticker
+    var drawingScreen: () -> NSRect? = { NSScreen.main?.frame }   // the display it stands on
+    var findOnScreen: ((String) async -> [FoundElement])?      // tests stand in for the accessibility search
+    var takeLook: (() async -> Look?)?          // tests stand in for the screen capture
+    var pendingLook: Look?          // taken for its approval card; sent only after the click, then dropped
+    var lookCalledOff = false       // Esc during the visible look before a picture
+    var escHeard: () -> Bool = { Model.underTest || AXIsProcessTrusted() }      // a key watch needs Accessibility access
+    static let lookSign = 0.5       // how long it visibly looks before the picture is taken
+    var lookShown: Look?            // the look under way, for its marks (its picture already dropped)
+    // The Mac's own sound: the last 30 seconds, kept in memory while "Hear what the Mac plays" is on.
+    let macSound = MacSound()
+    var takeSound: (() -> HeardSound)?           // tests stand in for the kept sound
+    var writeDown: ((Data) async -> [(start: Double, end: Double, text: String)]?)?      // and for Whisper
+    var pendingSound: (wav: Data, seconds: Double, at: Date)?      // taken when allowed; written down once, then dropped
+    var findScreens: () -> [NSRect] = { NSScreen.screens.map(\.frame) }
+    var dragging = false                        // the user is dragging the mascot
+    var onBoardTool: (() -> Void)?             // Claude used a board tool: the board is read again soon
+    @Published var screensAsleep = false
+    @Published var saving = false              // the battery saver is on (Power.swift)
+    var powerLooked = Date.distantPast
+    // macOS "Reduce motion": no idle antics and no movements it wasn't asked for.
+    var reduceMotion: () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    var releaseKeyboard: (() -> Void)?       // a card has been dealt with
+    let startedAt = Date()
+    // When it last arrived: at start, and after each switch of desktop, where macOS shows it only once
+    // the switch is over. It then plays its arrival instead of popping up.
+    lazy var arrivedAt = startedAt
+
+    var pastime: (name: String, began: Date, until: Date)?
+    var nextPastime = Date(), lastPastime: String?
+    // The scene passing the time goes round its body: which round it is in; when its exit
+    // began (a change came); what comes after it ("look": its look chose other scenes; "rest": its length is over, so its
+    // rest, then another). How long each goes on is its look's choice (driftLasts, minutes).
+    var pastimeRound = 0, pastimeExit: Date?, pastimeNext: String?
+    var driftNoted = ""      // the drift's last logged state, so a state is logged once when it begins
+    var lookNoted = "", soundNoted = false      // states as last logged, so each is logged once, when it begins
+
+    var showsCloud: Bool {
+        !approvals.isEmpty || !questions.isEmpty || needsSpeechModel || !text.isEmpty || !hours.isEmpty || card != nil || characterOffer != nil || !attachments.isEmpty || !notices.isEmpty || clip != nil || screenshot != nil || typing || (reportOpen && report != nil)
+    }
+
+    var holding = false, heldTurn = false
+    @Published var needsSpeechModel = false { didSet { if needsSpeechModel != oldValue { ears.refresh() } } }
+    @Published var downloading = false
+    let speaker = Speaker()
+    let macTools = MacTools()
+    // The microphone and what comes out of it: Ears.swift.
+    let ears = Ears()
+    var chimeWhenReady = false
+    var transcribing = false
+    // How much voice the ears need before a pause ends a request (read by the conversation's tests).
+    static let voiceNeeded = Ears.voiceNeeded
+    var secondOpinion: () -> Bool { get { ears.secondOpinion } set { ears.secondOpinion = newValue } }
+    var understand: (Data) async -> String? { get { ears.understand } set { ears.understand = newValue } }
+    var takeAudio: (Int) -> Data? { get { ears.takeAudio } set { ears.takeAudio = newValue } }
+    var voiceSince: (Int) -> (heard: Double, quiet: Double)? { get { ears.voiceSince } set { ears.voiceSince = newValue } }
+    var audioMark: (Double) -> Int { get { ears.audioMark } set { ears.audioMark = newValue } }
+    var onTurnEnd: (() -> Void)?
+    let bridge = NodeHelper(script: "bridge.mjs", dirKey: "CABridgeDir", dirVariable: "CA_BRIDGE_DIR", logName: "bridge.log")
+
+    init() {
+        speaker.onChange = { [unowned self] in
+            speaking = $0; if !$0 && !speaker.hushed { spokeAt = Date() }
+            if $0, let shown = expression { expression = (shown.face, max(shown.until, Date().addingTimeInterval(Expression.afterSaying))) }   // it stays while the line begins
+        }   // a hushed answer stays to be read
+        ears.owner = self
+        bridge.onMessage = { [unowned self] in receive($0) }
+        bridge.onExit = { [unowned self] in
+            drawingWaited = []      // a scene being drawn is lost with the helper: it isn't waited for
+            characterLost()
+            if let lost = build {        // the builder lived in the helper
+                take(build: ["event": "failed", "project": lost.project, "summary": "My helper stopped, so the task was cut off. What it had changed is still in its folder."])
+                approvals.removeAll { $0.builder }; questions.removeAll { $0.builder }
+            }
+            if busy { fail("My helper stopped. See \(Setup.log("bridge.log").path).") }
+        }
+    }
+
+    func send(_ message: [String: Any]) {
+        if let testSend { testSend(message) } else { bridge.send(message) }
+    }
+
+    func connect() throws {
+        guard testSend == nil, !bridge.running else { return }
+        try bridge.start()
+        send(["type": "engine", "engine": engine])
+        sendPersona()                                                         // its name, body and he or she, for the instructions
+        send(["type": "model", "model": UserDefaults.standard.string(forKey: "conversationModel") ?? "sonnet"])
+        send(["type": "advisor", "model": UserDefaults.standard.string(forKey: "conversationAdvisor") ?? "off"])
+        send(["type": "looks", "on": UserDefaults.standard.bool(forKey: "lookAtScreen")])
+        send(["type": "hears", "on": UserDefaults.standard.bool(forKey: "hearMac")])
+        sendJudge()
+        sendAllowance()
+    }
+    // The day's allowance for what it does by itself (Settings; bridge/allowance.mjs), and the quiet hours it is spread around.
+    static let dailyTokensDefault = 1_000_000
+    static let dailyTokensChoices = [250_000, 500_000, 1_000_000, 2_000_000, 4_000_000]
+    static var dailyTokens: Int { UserDefaults.standard.object(forKey: "dailyTokens") as? Int ?? dailyTokensDefault }
+    static func groupedTokens(_ n: Int) -> String { n.formatted(.number.grouping(.automatic).locale(Locale(identifier: "en_US"))) }
+    func sendAllowance() {
+        let q = Self.quietHours
+        send(["type": "allowance", "tokens": Self.dailyTokens, "quietFrom": q.from, "quietTo": q.to])
+    }
+    // The judge's switch, and its key only while it is on. In memory only, on the helper's side too.
+    func sendJudge() {
+        let on = UserDefaults.standard.bool(forKey: "judge")
+        send(["type": "judge", "on": on, "key": on ? judgeKey() : ""])
+    }
+
+    // Start the helper early; for the local engine this also loads the model.
+    // A test that starts the whole app connects it to nothing of the user's: no microphone, helper,
+    // files, calendar or settings-driven features.
+    static var underTest = false
+    var wentLive = false
+
+    func warmUp() {
+        Task {
+            while true {
+                try? await Task.sleep(for: .milliseconds(250))
+                tick()
+            }
+        }
+        guard !Self.underTest else { return }
+        // Settings merged the three character switches into one: the others follow it once.
+        let d = UserDefaults.standard
+        if !d.bool(forKey: "characterMerged") {
+            let on = d.object(forKey: "reactions") as? Bool ?? true
+            d.set(on, forKey: "weatherLooks"); d.set(true, forKey: "characterMerged")
+        }
+        CharacterText.moveOldSettings()                                   // names and voices now live in the character's text
+        restoreWear()                                                     // what it last chose to wear
+        wentLive = true
+        do { try connect() } catch { fail(error.localizedDescription) }
+        ears.goLive()
+        try? FileManager.default.removeItem(at: pictureFolder)      // a copied picture left from last time
+        speaker.warmUp()
+        sense = { SoundWatch.shared.apps() }; readMac = { MacReader.shared.read() }
+        filmCache = FilmCache(folder: Setup.userFolder.appending(path: "films", directoryHint: .isDirectory), shipped: FilmCache.inApp)
+        sketchbook = Sketchbook(folder: Setup.userFolder.appending(path: "sketchbook", directoryHint: .isDirectory))
+        newsDue = Date().addingTimeInterval(Self.newsAfter)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.welcomeIfNew() }
+        countdownFile = Setup.dataFolder.appending(path: "timers.json")
+        loadCountdowns()
+        usageLog = .standard
+        lookAtScreen = { await ScreenLook.pictures() }
+        macSound.set(on: UserDefaults.standard.bool(forKey: "hearMac"))
+        let listener = SoundListener()
+        soundKinds = { [macSound] playing in listener.listen(macSound.ring, playing: playing && macSound.on) }
+        watchFile = Setup.dataFolder.appending(path: "watches.json")
+        loadWatches()
+        followFile = Setup.dataFolder.appending(path: "follows.json"); factFile = Setup.dataFolder.appending(path: "facts.json")
+        loadFollows(); loadFacts(); loadRemarks()
+        wakeUpFile = Setup.dataFolder.appending(path: "wakeups.json")
+        loadWakeUps()
+        Place.asked = { [weak self] in self?.record(["event": "service", "service": $0]) }
+        seenFile = Setup.dataFolder.appending(path: "announced.json")
+        meetingActsFile = Setup.dataFolder.appending(path: "meeting-acts.json")
+        rhythmFile = Setup.dataFolder.appending(path: "rhythm.json")
+        companionEvents = { CompanionEvent.collect(from: CompanionSetup.eventsFolder) }
+        weatherNow = { [unowned self] in await weatherFacts($0) }
+        comingUp = { [unowned self] in await macTools.comingUp(from: $0, to: $1) }
+        calendarAhead = { [unowned self] in await macTools.calendarAhead(from: $0, to: $1) }
+        holidaysOn = { [unowned self] in macTools.holidays(on: $0, calendars: $1) }
+        birthdaysToday = { [unowned self] in macTools.birthdays(on: $0) }
+        remindersDue = { [unowned self] in await macTools.remindersDue(before: $0) }
+        forecastNow = { [unowned self] in await forecastToday($0) }
+        onThisDay = { [unowned self] in await onThisDayList($0) }
+        // Reliability: notice the network, and reopen the microphone after the Mac sleeps.
+        network.pathUpdateHandler = { [weak self] path in
+            let up = path.status == .satisfied
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.online = up } }
+        }
+        network.start(queue: DispatchQueue(label: "network"))
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.slept = true }
+        }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.micTrouble = nil; self?.ears.forgiveFailures(); self?.ears.reopen(); self?.wokeAt = Date() }
+        }
+        ears.refresh()
+    }
+
+
+    func shutDown() { bridge.stop(); speaker.shutDown(); ears.shutDown() }
+
+    // A choice in Settings → Setup changed: the board is read from its new place at once, and the helper starts
+    // again with it (a new conversation) once no turn and no builder task is under way: starting it again would cut
+    // them off. A change made meanwhile waits for that (`setupWaiting`).
+    var onSetupChanged: (() -> Void)?
+    var setupWaiting = false
+    func setupChanged() {
+        objectWillChange.send()
+        onSetupChanged?()
+        setupWaiting = true
+        applyWaitingSetup()
+    }
+    func applyWaitingSetup() {
+        guard setupWaiting, !busy, build == nil else { return }
+        setupWaiting = false
+        bridge.discard(); try? connect(); restartedForSetup += 1
+    }
+
+    // A first launch: nothing chosen yet. It says so once and opens Settings at Setup, the first choices; the defaults
+    // work meanwhile.
+    var openSettings: (() -> Void)?
+    func welcomeIfNew() {
+        guard !Self.underTest else { return }
+        Setup.ensureNotesFolder()
+        guard Setup.isNew else { return }
+        Setup.set("vault", Setup.string("vault"))            // the file now exists: asked once
+        Self.openAtSetup()
+        alert(Language.pick("Hello! I keep my notes in \(Setup.shorten(Setup.notesFolder)). You can choose another folder, or your Obsidian vault, in Settings.",
+                            "Привіт! Нотатки я зберігаю в \(Setup.shorten(Setup.notesFolder)). Іншу теку або сховище Obsidian можна вибрати в Налаштуваннях."))
+        openSettings?()
+    }
+
+    // Settings shown on its first tab with Setup open (SettingsView.swift keeps these two in its own storage).
+    static func openAtSetup(_ defaults: UserDefaults = .standard) {
+        defaults.set("settings", forKey: "settingsTab")
+        let open = Set((defaults.string(forKey: "settingsOpen") ?? "general").split(separator: ",").map(String.init)).union(["setup"])
+        defaults.set(open.sorted().joined(separator: ","), forKey: "settingsOpen")
+    }
+    // MARK: Performances. At most one every few minutes, never about anything private or serious.
+
+    var newsDue: Date?
+
+    // MARK: Clipboard, dropped files and screenshots. Nothing is sent before the user asks.
+
+    // A question about a piece of text, selected or shown from the clipboard.
+    // What "this" was taken from, said on screen so it's never a guess.
+    enum Source { case selection, clipboard }
+
+    // MARK: Notifications
+
+    // A timer that has gone off keeps chiming every few seconds until its card is clicked, it is
+    // called, or a minute has passed.
+    var ringing: (id: String, until: Date, last: Date)?
+    var rings = 0                  // tests: chimes after the first
+
+    // MARK: Catch me. For a child learning the touchpad; it starts only when asked.
+
+    var caughtOrder: [Int] = []
+
+    // MARK: Hide and seek. It starts only when asked, and anything that needs the user ends it.
+
+
+
+
+}

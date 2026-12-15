@@ -1,0 +1,100 @@
+{
+  "_": "Lists that the app, the helper and the instructions must all agree on. The helper reads them from here; the app's own types and the instruction files are checked against them by the tests (helper-features, app-features), so a word added in one place and not the others fails the check.",
+  "faces": {
+    "eyes": [
+      "open",
+      "closed",
+      "happy",
+      "wide",
+      "left",
+      "right",
+      "up",
+      "down",
+      "wink",
+      "sad",
+      "squint",
+      "cross"
+    ],
+    "mouths": [
+      "none",
+      "smile",
+      "open",
+      "frown",
+      "grin",
+      "o"
+    ],
+    "signs": [
+      "?",
+      "!",
+      "heart",
+      "drop",
+      "bulb",
+      "zzz",
+      "note",
+      "spark"
+    ]
+  },
+  "tags": [
+    "any",
+    "morning",
+    "day",
+    "evening",
+    "night",
+    "spring",
+    "summer",
+    "autumn",
+    "winter",
+    "hot",
+    "warm",
+    "cold",
+    "rain",
+    "snow",
+    "sunny"
+  ],
+  "colours": [
+    "yellow",
+    "pink",
+    "blue",
+    "green",
+    "orange",
+    "purple",
+    "grey"
+  ],
+  "controls": [
+    "volume_up",
+    "volume_down",
+    "volume_set",
+    "mute",
+    "unmute",
+    "play",
+    "pause",
+    "next",
+    "previous",
+    "dark_on",
+    "dark_off",
+    "dark_toggle"
+  ],
+  "firstFaces": {
+    "_": "The first face: the judge picks one from the user's words while the conversation thinks; its own stage line replaces it. Descriptions as measured in the mood set. face: the app's face words; empty shows none.",
+    "attentive": {
+      "face": "",
+      "about": "a plain request or question with no feeling in it: it simply listens"
+    },
+    "pleased": {
+      "face": "happy smile",
+      "about": "the user praises or thanks it, or shares good news: it is glad"
+    },
+    "concerned": {
+      "face": "sad",
+      "about": "the user is tired, ill, sad, worried or frustrated, or shares bad news: it is gentle and serious"
+    },
+    "amused": {
+      "face": "happy grin",
+      "about": "the user jokes, teases or is playful: it is amused"
+    },
+    "sorry": {
+      "face": "down frown",
+      "about": "the user says the assistant itself got something wrong or annoyed them: it is apologetic"
+    }
+  }
+}

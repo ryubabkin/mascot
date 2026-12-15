@@ -1,0 +1,181 @@
+// The drawing table for whoever makes a character, a scene or a thing to wear (the builder's skill, or a
+// person): it runs the scripts in the same shut-away player the app uses and writes pictures of what the
+// user will see, checks a whole character against what the app needs, and puts an approved one in place.
+//   node sketch.mjs look <folder> [scene ...]      pictures of those scenes (or of every one) into <folder>/look/
+//   node sketch.mjs page <folder>                  every scene as a looping GIF, and one page that shows them all, into <folder>/look/
+//   node sketch.mjs check <folder>                 is it a whole character: the report, as JSON
+//   node sketch.mjs install <folder>               check it, then copy it whole into the app's data folder
+//   node sketch.mjs export <id> <folder>           a character's folder, for sharing, as <folder>/<id>.buddy/
+// <folder> holds character.json ({"format": 1, "id": "<id>"}), character.js, character.md, scenes/<name>.js and, if
+// it has any, worn/<name>.js.
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, copyFileSync, rmSync, renameSync, lstatSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { bake, manualOf, required, manifest, limits, playerFor } from "./player.mjs";
+import { sheet, gif } from "./frames.mjs";
+import { userFolder } from "./config.mjs";
+
+const named = s => /^[a-zA-Z][a-zA-Z0-9-]{0,39}$/.test(s);
+const scripts = (folder, kind) => { try { return readdirSync(join(folder, kind)).filter(f => f.endsWith(".js") && named(f.slice(0, -3))).map(f => f.slice(0, -3)).sort(); } catch { return []; } };
+// Standing as it is, with nothing set: what a character looks like before any scene.
+const standing = `scene = { name: "standing", about: "stands as it is", when: "any", seconds: 2, draw(t, k, d, creature) { creature({}); } };`;
+
+// One character folder, looked at whole. Never throws: what is wrong is in the report.
+export async function inspect(folder, { pictures = null, only = null } = {}) {
+  const report = { ok: false, name: "", about: "", scenes: [], worn: [], missing: [], failed: {}, notes: [] };
+  let character;
+  try { character = readFileSync(join(folder, "character.js"), "utf8"); } catch { report.failed["character.js"] = "there is no character.js"; return report; }
+  try {
+    const m = await manualOf(character);
+    Object.assign(report, { name: m.name, about: m.about });
+    if (!m.name.trim()) report.failed["character.js"] = "character.name is empty";
+    else if (m.controls.trim().length < 80) report.failed["character.js"] = "character.controls must be its manual: every control with its range, and the points draw returns";
+  } catch (e) { report.failed["character.js"] = e.message; return report; }
+  const worn = scripts(folder, "worn"), all = scripts(folder, "scenes"), wanted = only?.length ? only : ["standing", ...all];
+  const shot = (name, film) => { if (pictures) { mkdirSync(pictures, { recursive: true }); writeFileSync(join(pictures, `${name}.png`), sheet(film).png); } };
+  for (const s of wanted) {
+    try {
+      const film = await bake({ character, scene: s === "standing" ? standing : readFileSync(join(folder, "scenes", `${s}.js`), "utf8"), given: { dir: 1 } });
+      if (s !== "standing") report.scenes.push(s);
+      shot(s, film);
+    } catch (e) { report.failed[`scenes/${s}.js`] = e.message; }
+  }
+  // Each thing to wear, on it as it stands: it must still draw, with the thing on.
+  for (const w of worn) {
+    try { shot(`worn-${w}`, await bake({ character, scene: standing, worn: [readFileSync(join(folder, "worn", `${w}.js`), "utf8")], given: { [w]: 1 } })); report.worn.push(w); }
+    catch (e) { report.failed[`worn/${w}.js`] = e.message; }
+  }
+  const needed = required();
+  report.missing = needed.map(r => r.name).filter(n => !all.includes(n));
+  // The expression of a reply is set from outside: every character must take the app's words for eyes and mouth without breaking.
+  for (const [eyes, mouth] of [["happy", "smile"], ["wide", "o"], ["sad", "frown"], ["wink", "grin"], ["cross", "open"]]) {
+    try { await bake({ character, scene: standing, given: { eyes, mouth } }); } catch (e) { report.failed["character.js"] = `with eyes "${eyes}" and mouth "${mouth}": ${e.message}`; break; }
+  }
+  if (!worn.includes("hat")) report.notes.push("no worn/hat.js: it will go without the winter cap");
+  report.ok = !only?.length && !report.missing.length && !Object.keys(report.failed).length;
+  return report;
+}
+
+// Every scene as a GIF that loops, and one page that shows them all, for the user to agree the scenes on: the ones
+// the app needs first, each with what it is for, then its own; then each thing to wear on it as it idles or talks.
+// Writes <folder>/look/<name>.gif and <folder>/look/scenes.html; what failed is in the report, as for look.
+export async function page(folder) {
+  const out = join(folder, "look"), report = { pictures: out, page: join(out, "scenes.html"), films: [], failed: {} };
+  let character;
+  try { character = readFileSync(join(folder, "character.js"), "utf8"); } catch { report.failed["character.js"] = "there is no character.js"; return report; }
+  mkdirSync(out, { recursive: true });
+  const needed = required(), all = scripts(folder, "scenes"), worn = scripts(folder, "worn");
+  const films = [...needed.filter(r => all.includes(r.name)).map(r => ({ name: r.name, scene: r.name, about: r.about, part: "Scenes the app needs" })),
+    ...all.filter(s => !needed.some(r => r.name === s)).map(s => ({ name: s, scene: s, about: "", part: "Its own scenes" })),
+    ...(all.includes("running") ? [{ name: "running-left", scene: "running", about: "running the other way", given: { dir: -1 }, part: "Scenes the app needs" }] : []),
+    ...worn.map(w => ({ name: `worn-${w}`, scene: all.includes(w === "umbrella" ? "talking" : "idle") ? (w === "umbrella" ? "talking" : "idle") : null, about: "", worn: [w], given: { [w]: 1, sign: "heart" }, part: "Things it wears" }))];
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  for (const f of films) {
+    try {
+      const film = await bake({ character, scene: f.scene ? readFileSync(join(folder, "scenes", `${f.scene}.js`), "utf8") : standing, worn: (f.worn ?? []).map(w => readFileSync(join(folder, "worn", `${w}.js`), "utf8")), given: { dir: 1, ...f.given } });
+      writeFileSync(join(out, `${f.name}.gif`), gif(film));
+      report.films.push(f.name); f.about ||= film.about || (f.worn ? `with ${f.worn[0]} on` : "");
+    } catch (e) { report.failed[f.name] = e.message; f.failed = e.message; }
+  }
+  let name = folder; try { name = (await manualOf(character)).name || folder; } catch { /* the report says why */ }
+  const parts = [...new Set(films.map(f => f.part))].map(part => `<h2>${esc(part)}</h2><div class="grid">${films.filter(f => f.part === part).map(f =>
+    `<figure>${f.failed ? `<div class="bad">${esc(f.failed)}</div>` : `<img src="${esc(f.name)}.gif" alt="${esc(f.name)}">`}<figcaption><b>${esc(f.name)}</b> ${esc(f.about)}</figcaption></figure>`).join("")}</div>`).join("");
+  writeFileSync(report.page, `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(name)}: every scene</title><style>
+body{font:14px -apple-system,sans-serif;margin:24px;background:#f6f5f2;color:#222}h1{font-size:20px}h2{font-size:16px;margin-top:28px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}figure{margin:0;background:#fff;border-radius:10px;padding:10px}
+img{width:100%;image-rendering:pixelated;border-radius:6px}figcaption{font-size:12px;color:#555;margin-top:6px}.bad{color:#b00;font-size:12px;padding:20px}
+</style></head><body><h1>${esc(name)}: every scene, playing</h1>
+<p>${films.length} films. Say which to change, and how.</p>${parts}</body></html>`);
+  return report;
+}
+
+// What a character folder may hold, and how much: anything else in it (pictures from look, notes) is not copied.
+const most = { scenes: 300, worn: 40, text: 16000 };
+const files = folder => {
+  const kept = [], plain = f => { const st = lstatSync(join(folder, f)); if (st.isSymbolicLink() || !st.isFile()) throw new Error(`${f} is not a plain file`); return st.size; };
+  if (plain("character.json") > 4000) throw new Error("character.json is too long"); kept.push("character.json");
+  if (plain("character.js") > limits.script) throw new Error("character.js is too long"); kept.push("character.js");
+  for (const f of ["character.md", "LICENSE", "LICENSE.md", "LICENSE.txt", "README.md"]) if (existsSync(join(folder, f)) || isLink(join(folder, f))) { if (plain(f) > most.text) throw new Error(`${f} is too long`); kept.push(f); }
+  for (const kind of ["scenes", "worn"]) {
+    if (!existsSync(join(folder, kind))) continue;
+    if (lstatSync(join(folder, kind)).isSymbolicLink()) throw new Error(`${kind} is a link`);
+    const names = scripts(folder, kind);
+    if (names.length > most[kind]) throw new Error(`more than ${most[kind]} ${kind}`);
+    for (const n of names) { if (plain(`${kind}/${n}.js`) > limits.script) throw new Error(`${kind}/${n}.js is too long`); kept.push(`${kind}/${n}.js`); }
+  }
+  return kept;
+};
+const isLink = f => { try { return lstatSync(f).isSymbolicLink(); } catch { return false; } };
+
+const plainText = (v, most) => (typeof v === "string" ? v.replace(/[^\p{L}\p{N} ,.'()-]/gu, "").trim().slice(0, most) : "");
+const placeable = (folder, player) => {
+  if (isLink(folder)) throw new Error("the folder is a link");
+  const m = manifest(folder);
+  if (!m) throw new Error('character.json is missing, or isn\'t {"format": 1, "id": "<lower-case letters, digits and hyphens, 2 to 30 long>"}');
+  if (player.characters().some(c => c.id === m.id && !c.own)) throw new Error(`"${m.id}" is already a character there: change the id in its character.json`);
+  files(folder);
+  return m;
+};
+
+// What the app shows before it installs a folder dropped on the mascot (the user's click puts it in place): who it
+// is, how much it has, whether it replaces one of the user's own, or what is wrong with it. Nothing is copied.
+export async function offer(folder, { player = playerFor(userFolder) } = {}) {
+  folder = resolve(folder);
+  try {
+    const m = placeable(folder, player), report = await inspect(folder), title = plainText(m.title, 30) || plainText(report.name, 30) || m.id;
+    const said = { id: m.id, title, titleUk: plainText(m.titleUk, 30) || title,
+      about: plainText(report.about, 200), scenes: report.scenes.length, worn: report.worn.length, replaces: player.characters().some(c => c.id === m.id && c.own) };
+    // Only names go to the card, never a script's own error text.
+    const broken = Object.keys(report.failed).slice(0, 3);
+    return report.ok ? { ok: true, ...said } : { ok: false, ...said, why: "it isn't a whole character yet" + (report.missing.length ? `: no ${report.missing.slice(0, 5).join(", ")}` : "") + (broken.length ? `; ${broken.join(", ")} failed` : "") };
+  } catch (e) { return { ok: false, why: String(e.message).slice(0, 200) }; }
+}
+
+// Puts a whole character in place: checked, then its folder copied whole into the app's data folder
+// (characters/<id>/), replacing one put there before. Its id is its manifest's (character.json); one that ships, or
+// that comes from the user's own folders, can't be replaced. Its scripts are someone else's code: they only ever run
+// in the shut-away player, and only plain files of the kinds above, within the sizes above, are copied.
+// "expect": the id the user was shown; a folder whose character.json now names another is refused.
+export async function install(folder, { into = join(userFolder, "characters"), player = playerFor(userFolder), expect = null } = {}) {
+  folder = resolve(folder);
+  const id = placeable(folder, player).id;
+  if (expect !== null && id !== expect) throw new Error("its character.json changed since it was looked at: drop it again");
+  // Copied first, then the copy is what is checked and put in place: the folder can't change between the two.
+  const fresh = join(into, `.${id}.${process.pid}.tmp`), there = join(into, id), old = join(into, `.${id}.${process.pid}.old`);
+  rmSync(fresh, { recursive: true, force: true });
+  for (const f of files(folder)) { mkdirSync(join(fresh, dirname(f)), { recursive: true }); copyFileSync(join(folder, f), join(fresh, f)); }
+  let report;
+  try {
+    files(fresh); if (manifest(fresh, id) === null) throw new Error("character.json changed while it was copied");
+    report = await inspect(fresh);
+    if (!report.ok) throw new Error("it isn't a whole character yet: " + JSON.stringify({ missing: report.missing, failed: report.failed }));
+  } catch (e) { rmSync(fresh, { recursive: true, force: true }); throw e; }
+  rmSync(old, { recursive: true, force: true });
+  if (existsSync(there)) renameSync(there, old);
+  renameSync(fresh, there); rmSync(old, { recursive: true, force: true });
+  return { id, name: report.name, scenes: report.scenes.length, worn: report.worn, into: there };
+}
+
+// A character's folder, as it is, into <out>/<id>.buddy/ for sharing: the user's own changes from Settings and
+// everything it learned stay out (they live elsewhere in the data folder).
+export function exportCharacter(id, out, { player = playerFor(userFolder) } = {}) {
+  const at = player.folder(id);
+  if (!at) throw new Error(`there is no character "${id}"`);
+  const to = join(out, `${id}.buddy`);
+  if (existsSync(to)) throw new Error(`${to} is there already`);
+  for (const f of files(at)) { mkdirSync(join(to, dirname(f)), { recursive: true }); copyFileSync(join(at, f), join(to, f)); }
+  return { id, to };
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const [job, folder, ...rest] = process.argv.slice(2);
+  try {
+    if (job === "export") { console.log(JSON.stringify(exportCharacter(folder, rest[0] ?? "."), null, 1)); process.exit(0); }
+    if (!folder || !existsSync(folder)) throw new Error("usage: node sketch.mjs look|page|check|install <folder> ... (or export <id> <folder>)");
+    if (job === "look") console.log(JSON.stringify({ ...await inspect(folder, { pictures: join(folder, "look"), only: rest }), pictures: join(folder, "look"), limits: { seconds: limits.seconds, shapesPerFrame: limits.perFrame } }, null, 1));
+    else if (job === "page") { const r = await page(folder); console.log(JSON.stringify(r, null, 1)); process.exit(Object.keys(r.failed).length ? 1 : 0); }
+    else if (job === "check") { const r = await inspect(folder); console.log(JSON.stringify(r, null, 1)); process.exit(r.ok ? 0 : 1); }
+    else if (job === "install") console.log(JSON.stringify(await install(folder), null, 1));
+    else throw new Error("usage: node sketch.mjs look|page|check|install <folder> ...");
+  } catch (e) { console.error(e.message); process.exit(1); }
+}

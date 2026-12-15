@@ -1,0 +1,593 @@
+{
+ "about": "Mood test set: the first face the creature shows from the user's words alone, while the session is still thinking. Made up. 'expect' is a proposal; 'also' lists faces that would do as well.",
+ "instructions": "A small desktop creature heard its user say this. Which face should it show at once, while it thinks about its answer?",
+ "faces": {
+  "attentive": "a plain request or question with no feeling in it: it simply listens",
+  "pleased": "the user praises or thanks it, or shares good news: it is glad",
+  "concerned": "the user is tired, ill, sad, worried or frustrated, or shares bad news: it is gentle and serious",
+  "amused": "the user jokes, teases or is playful: it is amused",
+  "sorry": "the user says the assistant itself got something wrong or annoyed them: it is apologetic"
+ },
+ "cases": [
+  {
+   "lang": "en",
+   "text": "set a timer for ten minutes",
+   "expect": "attentive",
+   "also": [],
+   "id": "m-en-01"
+  },
+  {
+   "lang": "en",
+   "text": "what's the capital of Peru",
+   "expect": "attentive",
+   "also": [],
+   "id": "m-en-02"
+  },
+  {
+   "lang": "en",
+   "text": "open my notes from yesterday",
+   "expect": "attentive",
+   "also": [],
+   "id": "m-en-03"
+  },
+  {
+   "lang": "en",
+   "text": "translate good evening into Italian",
+   "expect": "attentive",
+   "also": [],
+   "id": "m-en-04"
+  },
+  {
+   "lang": "en",
+   "text": "what's on my calendar tomorrow",
+   "expect": "attentive",
+   "also": [],
+   "id": "m-en-05"
+  },
+  {
+   "lang": "en",
+   "text": "how many minutes are in a day",
+   "expect": "attentive",
+   "also": [],
+   "id": "m-en-06"
+  },
+  {
+   "lang": "en",
+   "text": "add milk to the board",
+   "expect": "attentive",
+   "also": [],
+   "id": "m-en-07"
+  },
+  {
+   "lang": "en",
+   "text": "what time is it",
+   "expect": "attentive",
+   "also": [],
+   "id": "m-en-08"
+  },
+  {
+   "lang": "en",
+   "text": "show me the way to the station",
+   "expect": "attentive",
+   "also": [],
+   "id": "m-en-09"
+  },
+  {
+   "lang": "en",
+   "text": "read the selected text aloud",
+   "expect": "attentive",
+   "also": [],
+   "id": "m-en-10"
+  },
+  {
+   "lang": "uk",
+   "text": "постав таймер на десять хвилин",
+   "expect": "attentive",
+   "also": [],
+   "id": "m-uk-11"
+  },
+  {
+   "lang": "uk",
+   "text": "яка столиця Перу",
+   "expect": "attentive",
+   "also": [],
+   "id": "m-uk-12"
+  },
+  {
+   "lang": "uk",
+   "text": "відкрий мої вчорашні нотатки",
+   "expect": "attentive",
+   "also": [],
+   "id": "m-uk-13"
+  },
+  {
+   "lang": "uk",
+   "text": "переклади добрий вечір італійською",
+   "expect": "attentive",
+   "also": [],
+   "id": "m-uk-14"
+  },
+  {
+   "lang": "uk",
+   "text": "що в мене завтра в календарі",
+   "expect": "attentive",
+   "also": [],
+   "id": "m-uk-15"
+  },
+  {
+   "lang": "uk",
+   "text": "скільки хвилин у добі",
+   "expect": "attentive",
+   "also": [],
+   "id": "m-uk-16"
+  },
+  {
+   "lang": "uk",
+   "text": "додай молоко на дошку",
+   "expect": "attentive",
+   "also": [],
+   "id": "m-uk-17"
+  },
+  {
+   "lang": "uk",
+   "text": "котра година",
+   "expect": "attentive",
+   "also": [],
+   "id": "m-uk-18"
+  },
+  {
+   "lang": "uk",
+   "text": "покажи дорогу до вокзалу",
+   "expect": "attentive",
+   "also": [],
+   "id": "m-uk-19"
+  },
+  {
+   "lang": "uk",
+   "text": "прочитай виділений текст уголос",
+   "expect": "attentive",
+   "also": [],
+   "id": "m-uk-20"
+  },
+  {
+   "lang": "en",
+   "text": "thank you, that was really helpful",
+   "expect": "pleased",
+   "also": [],
+   "id": "m-en-21"
+  },
+  {
+   "lang": "en",
+   "text": "good girl",
+   "expect": "pleased",
+   "also": [],
+   "id": "m-en-22"
+  },
+  {
+   "lang": "en",
+   "text": "well done, exactly what I needed",
+   "expect": "pleased",
+   "also": [],
+   "id": "m-en-23"
+  },
+  {
+   "lang": "en",
+   "text": "I got the job!",
+   "expect": "pleased",
+   "also": [],
+   "id": "m-en-24"
+  },
+  {
+   "lang": "en",
+   "text": "we finally shipped the release today",
+   "expect": "pleased",
+   "also": [],
+   "id": "m-en-25"
+  },
+  {
+   "lang": "en",
+   "text": "you're the best",
+   "expect": "pleased",
+   "also": [],
+   "id": "m-en-26"
+  },
+  {
+   "lang": "en",
+   "text": "my daughter took her first steps today",
+   "expect": "pleased",
+   "also": [],
+   "id": "m-en-27"
+  },
+  {
+   "lang": "uk",
+   "text": "дякую, це дуже допомогло",
+   "expect": "pleased",
+   "also": [],
+   "id": "m-uk-28"
+  },
+  {
+   "lang": "uk",
+   "text": "молодець",
+   "expect": "pleased",
+   "also": [],
+   "id": "m-uk-29"
+  },
+  {
+   "lang": "uk",
+   "text": "чудово, саме те, що треба",
+   "expect": "pleased",
+   "also": [],
+   "id": "m-uk-30"
+  },
+  {
+   "lang": "uk",
+   "text": "мене взяли на роботу!",
+   "expect": "pleased",
+   "also": [],
+   "id": "m-uk-31"
+  },
+  {
+   "lang": "uk",
+   "text": "ми нарешті випустили реліз",
+   "expect": "pleased",
+   "also": [],
+   "id": "m-uk-32"
+  },
+  {
+   "lang": "uk",
+   "text": "ти найкраща",
+   "expect": "pleased",
+   "also": [],
+   "id": "m-uk-33"
+  },
+  {
+   "lang": "uk",
+   "text": "донька сьогодні зробила перші кроки",
+   "expect": "pleased",
+   "also": [],
+   "id": "m-uk-34"
+  },
+  {
+   "lang": "en",
+   "text": "I'm so tired today",
+   "expect": "concerned",
+   "also": [],
+   "id": "m-en-35"
+  },
+  {
+   "lang": "en",
+   "text": "my cat died this morning",
+   "expect": "concerned",
+   "also": [],
+   "id": "m-en-36"
+  },
+  {
+   "lang": "en",
+   "text": "I think I'm getting ill",
+   "expect": "concerned",
+   "also": [],
+   "id": "m-en-37"
+  },
+  {
+   "lang": "en",
+   "text": "I didn't get the job",
+   "expect": "concerned",
+   "also": [],
+   "id": "m-en-38"
+  },
+  {
+   "lang": "en",
+   "text": "I can't sleep, I keep worrying about the exam",
+   "expect": "concerned",
+   "also": [],
+   "id": "m-en-39"
+  },
+  {
+   "lang": "en",
+   "text": "everything is going wrong this week",
+   "expect": "concerned",
+   "also": [],
+   "id": "m-en-40"
+  },
+  {
+   "lang": "en",
+   "text": "my back hurts again",
+   "expect": "concerned",
+   "also": [],
+   "id": "m-en-41"
+  },
+  {
+   "lang": "uk",
+   "text": "я сьогодні така втомлена",
+   "expect": "concerned",
+   "also": [],
+   "id": "m-uk-42"
+  },
+  {
+   "lang": "uk",
+   "text": "у мене вранці помер кіт",
+   "expect": "concerned",
+   "also": [],
+   "id": "m-uk-43"
+  },
+  {
+   "lang": "uk",
+   "text": "здається, я захворіла",
+   "expect": "concerned",
+   "also": [],
+   "id": "m-uk-44"
+  },
+  {
+   "lang": "uk",
+   "text": "мене не взяли на роботу",
+   "expect": "concerned",
+   "also": [],
+   "id": "m-uk-45"
+  },
+  {
+   "lang": "uk",
+   "text": "не можу заснути, хвилююся через іспит",
+   "expect": "concerned",
+   "also": [],
+   "id": "m-uk-46"
+  },
+  {
+   "lang": "uk",
+   "text": "цього тижня все йде не так",
+   "expect": "concerned",
+   "also": [],
+   "id": "m-uk-47"
+  },
+  {
+   "lang": "uk",
+   "text": "знову болить спина",
+   "expect": "concerned",
+   "also": [],
+   "id": "m-uk-48"
+  },
+  {
+   "lang": "en",
+   "text": "tell me a joke",
+   "expect": "amused",
+   "also": [
+    "pleased"
+   ],
+   "id": "m-en-49"
+  },
+  {
+   "lang": "en",
+   "text": "haha, you're funny",
+   "expect": "amused",
+   "also": [
+    "pleased"
+   ],
+   "id": "m-en-50"
+  },
+  {
+   "lang": "en",
+   "text": "bet you can't count to a million",
+   "expect": "amused",
+   "also": [
+    "pleased"
+   ],
+   "id": "m-en-51"
+  },
+  {
+   "lang": "en",
+   "text": "do a silly dance",
+   "expect": "amused",
+   "also": [
+    "pleased"
+   ],
+   "id": "m-en-52"
+  },
+  {
+   "lang": "en",
+   "text": "what do you call a fish with no eyes",
+   "expect": "amused",
+   "also": [
+    "pleased"
+   ],
+   "id": "m-en-53"
+  },
+  {
+   "lang": "uk",
+   "text": "розкажи анекдот",
+   "expect": "amused",
+   "also": [
+    "pleased"
+   ],
+   "id": "m-uk-54"
+  },
+  {
+   "lang": "uk",
+   "text": "ха-ха, ти смішна",
+   "expect": "amused",
+   "also": [
+    "pleased"
+   ],
+   "id": "m-uk-55"
+  },
+  {
+   "lang": "uk",
+   "text": "закладаюся, ти не порахуєш до мільйона",
+   "expect": "amused",
+   "also": [
+    "pleased"
+   ],
+   "id": "m-uk-56"
+  },
+  {
+   "lang": "uk",
+   "text": "станцюй щось кумедне",
+   "expect": "amused",
+   "also": [
+    "pleased"
+   ],
+   "id": "m-uk-57"
+  },
+  {
+   "lang": "uk",
+   "text": "а знаєш, чому програмісти плутають геловін і різдво",
+   "expect": "amused",
+   "also": [
+    "pleased"
+   ],
+   "id": "m-uk-58"
+  },
+  {
+   "lang": "en",
+   "text": "no, that's wrong again",
+   "expect": "sorry",
+   "also": [],
+   "id": "m-en-59"
+  },
+  {
+   "lang": "en",
+   "text": "you didn't listen, I said Tuesday not Thursday",
+   "expect": "sorry",
+   "also": [],
+   "id": "m-en-60"
+  },
+  {
+   "lang": "en",
+   "text": "that's not what I asked for",
+   "expect": "sorry",
+   "also": [],
+   "id": "m-en-61"
+  },
+  {
+   "lang": "en",
+   "text": "stop interrupting me",
+   "expect": "sorry",
+   "also": [],
+   "id": "m-en-62"
+  },
+  {
+   "lang": "en",
+   "text": "you set the wrong timer",
+   "expect": "sorry",
+   "also": [],
+   "id": "m-en-63"
+  },
+  {
+   "lang": "uk",
+   "text": "ні, знову неправильно",
+   "expect": "sorry",
+   "also": [],
+   "id": "m-uk-64"
+  },
+  {
+   "lang": "uk",
+   "text": "ти не слухала, я сказав вівторок, а не четвер",
+   "expect": "sorry",
+   "also": [],
+   "id": "m-uk-65"
+  },
+  {
+   "lang": "uk",
+   "text": "я не про це просив",
+   "expect": "sorry",
+   "also": [],
+   "id": "m-uk-66"
+  },
+  {
+   "lang": "uk",
+   "text": "не перебивай мене",
+   "expect": "sorry",
+   "also": [],
+   "id": "m-uk-67"
+  },
+  {
+   "lang": "uk",
+   "text": "ти поставила не той таймер",
+   "expect": "sorry",
+   "also": [],
+   "id": "m-uk-68"
+  },
+  {
+   "lang": "en",
+   "text": "ugh, this code is broken again",
+   "expect": "concerned",
+   "also": [
+    "attentive"
+   ],
+   "hard": true,
+   "id": "m-en-69"
+  },
+  {
+   "lang": "en",
+   "text": "remind me to call the hospital about dad's results",
+   "expect": "concerned",
+   "also": [
+    "attentive"
+   ],
+   "hard": true,
+   "id": "m-en-70"
+  },
+  {
+   "lang": "en",
+   "text": "thanks, now set a timer for five minutes",
+   "expect": "attentive",
+   "also": [
+    "pleased",
+    "amused"
+   ],
+   "hard": true,
+   "id": "m-en-71"
+  },
+  {
+   "lang": "en",
+   "text": "what is the funniest animal",
+   "expect": "attentive",
+   "also": [
+    "pleased",
+    "amused"
+   ],
+   "hard": true,
+   "id": "m-en-72"
+  },
+  {
+   "lang": "uk",
+   "text": "та що ж таке, знову цей код не працює",
+   "expect": "concerned",
+   "also": [
+    "attentive"
+   ],
+   "hard": true,
+   "id": "m-uk-73"
+  },
+  {
+   "lang": "uk",
+   "text": "нагадай подзвонити в лікарню щодо татових аналізів",
+   "expect": "concerned",
+   "also": [
+    "attentive"
+   ],
+   "hard": true,
+   "id": "m-uk-74"
+  },
+  {
+   "lang": "uk",
+   "text": "дякую, а тепер постав таймер на п'ять хвилин",
+   "expect": "attentive",
+   "also": [
+    "pleased",
+    "amused"
+   ],
+   "hard": true,
+   "id": "m-uk-75"
+  },
+  {
+   "lang": "uk",
+   "text": "яка тварина найсмішніша",
+   "expect": "attentive",
+   "also": [
+    "pleased",
+    "amused"
+   ],
+   "hard": true,
+   "id": "m-uk-76"
+  }
+ ]
+}

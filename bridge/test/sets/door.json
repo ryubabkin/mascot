@@ -1,0 +1,96 @@
+{
+ "about": "The judge's group end to end (2026-12-08): each request in a fresh cloud conversation, once with the judge on (its group comes with the request, run through use_tool) and once with it off (the loading step, ToolSearch). Made up; the tools touch only the throwaway vault and the app's stand-in answers, and every card is declined. tool: the one expected (null: none of the grouped tools). Since 2026-12-09 the board, calendar, places and opening tools are always loaded (group null).",
+ "cases": [
+  {
+   "id": "d-en-01",
+   "lang": "en",
+   "text": "add a sticker: buy paint",
+   "tool": "board_add",
+   "group": null
+  },
+  {
+   "id": "d-en-02",
+   "lang": "en",
+   "text": "what's on my calendar tomorrow?",
+   "tool": "calendar_events",
+   "group": null
+  },
+  {
+   "id": "d-en-03",
+   "lang": "en",
+   "text": "remind me to call mum tomorrow at six",
+   "tool": "reminder_create",
+   "group": null
+  },
+  {
+   "id": "d-uk-04",
+   "lang": "uk",
+   "text": "що в мене на дошці?",
+   "tool": "board_list",
+   "group": null
+  },
+  {
+   "id": "d-en-05",
+   "lang": "en",
+   "text": "show me the Eiffel Tower on a map",
+   "tool": "open_map",
+   "group": null
+  },
+  {
+   "id": "d-en-06",
+   "lang": "en",
+   "text": "open the BBC news website",
+   "tool": "open_link",
+   "group": null
+  },
+  {
+   "id": "d-en-07",
+   "lang": "en",
+   "text": "what's new in your latest version?",
+   "tool": "whats_new",
+   "group": "mac"
+  },
+  {
+   "id": "d-en-08",
+   "lang": "en",
+   "text": "list all the scenes you can play",
+   "tool": "repertoire_list",
+   "group": "scenes"
+  },
+  {
+   "id": "d-en-09",
+   "lang": "en",
+   "text": "move the note Ideas into the Archive folder",
+   "tool": "move_note",
+   "group": "files"
+  },
+  {
+   "id": "d-en-10",
+   "lang": "en",
+   "text": "tell me when my download finishes",
+   "tool": "watch_start",
+   "group": "watching"
+  },
+  {
+   "id": "d-en-11",
+   "lang": "en",
+   "text": "draw a little diagram on my screen of how DNS works",
+   "tool": "draw_marks",
+   "group": null
+  },
+  {
+   "id": "d-en-12",
+   "lang": "en",
+   "text": "tell me a joke",
+   "tool": null,
+   "group": null
+  },
+  {
+   "id": "d-uk-13",
+   "lang": "uk",
+   "text": "хто такий Шевченко?",
+   "tool": null,
+   "group": null
+  }
+ ]
+}

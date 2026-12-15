@@ -1,0 +1,133 @@
+# Privacy and safety
+
+What asks for a click, what is closed, what leaves the Mac, its notes about you and the debug log. The words used are in [glossary.md](glossary.md); where each file is kept is in [configuration.md](configuration.md#where-things-are-kept).
+
+## What asks for a click
+
+- Every action that changes something: commands, edits outside its own folder, calendar events, reminders, Shortcuts, opening a file or a link, moving a note, starting the builder, watching, following, adding a briefing topic, quitting an app, each connector tool.
+- Whatever your own Claude Code settings allow without asking **does ask** here in the conversation (the builder follows Claude Code's defaults instead: see [the builder](claude-code.md#the-builder)): shell commands, edits, web pages, connector tools. Your default permission mode and extra folders are not taken over.
+- Reading a file outside the notes folder, the **Read without asking** folders and the builder's project folders (a picture you attach goes with the request itself: attaching it is your choice).
+- Reading the selected text, the clipboard or a screenshot, and adding a rule for its scenes to your style notes, every time. "Remember that …" and giving a scene to a moment (or forgetting one by voice) ask until you click **Always** on the card.
+- Creating a calendar event or reminder: the card shows the title, day and time.
+- A connector tool allowed with **Always (it says it only reads)** asks again once the conversation is [private](#private-conversation).
+- **Always:** a card for one of its own actions that change nothing outside this Mac (a map, a Wikipedia look-up, opening a file, a folder watch, following a web page, a reminder or event, remembering, moving a note, giving a scene to a moment) has an **Always** button: from then on that action needs no card, also after something private was read. **Ask again** in Settings → Advanced undoes it. Shortcuts, web links, quitting apps, the builder, shell commands and edits never get it.
+- A look at the screen or a listen: no card when you asked (it looks or listens visibly for half a second first, and Esc or "stop" calls it off). The card comes for words it overheard, after a web page was read, while the mascot is hidden, without Accessibility (Esc couldn't be heard), and in a turn of its own, where it shows the very picture; never Always or For session.
+- Voice never approves anything. During a game, cards wait.
+
+## Without a click
+
+- **The builder:** its commands inside the sandbox and its edits in its own copy (Claude Code's defaults); its status, stop and report.
+- **Reading:** reading and searching in the allowed folders; your calendar and reminders; searching the notes and asking Obsidian for links.
+- **Its own things:** the sticky-note board; its own folder in the notes; its own wake-ups; taking out a scene it made.
+- **On the Mac:** Mac controls; timers and focus; opening apps and notes; how busy the Mac is.
+- **On the screen:** drawing on the screen; pointing at a thing by name; seeing the desktop and moving about on it; cards and views; starting a game.
+- **Lists and look-ups:** listing and stopping watches and follows; the weather; the usage summary; what's new; a random Street View.
+- **While the conversation is not private** and no web page has been read in it: maps, web searches and Wikipedia look-ups (search results alone don't count). After a look at the screen or a listen, look-ups stay free; maps, web searches and freed connector tools take a click.
+
+## Private conversation
+
+A conversation becomes private once it reads something private:
+
+- a file;
+- the selected text or the clipboard;
+- the calendar;
+- the desktop's windows (it looked at the desktop or moved by a window);
+- the screen;
+- the Mac's sound.
+
+While it is private, maps, searches and look-ups take a click (see [above](#without-a-click)), connector tools freed with **Always (it says it only reads)** ask again, and no [notes about you](#notes-about-you) are taken from it. It stays private until a [compaction](features.md#the-conversation-and-its-length) after the private read is past its last turns, also after a restart.
+
+## What is closed
+
+- **Its own security policy:** its sandbox, always on, and the closed lists that ship with it (and yours in the [settings file](configuration.md#the-settings-file)), with your Claude Code deny and ask rules, sandbox settings and hooks added on top. The lists close credential folders, shell startup files, `.env` files, browsers' data, Mail, Messages, Keychains and the places in the notes folder you block. Your deny rules also bind its own tools.
+- **The assistant can't change itself:** the conversation may read, but not write, its own app folder and data folder, your Claude Code folders (settings, hooks and their scripts, skills, plugins, instructions), login items, and the notes folder's Obsidian and Claude settings folders. A command you approve to run outside the sandbox is not bound by this. The builder gets the same, with only its copies writable.
+- **What a connector, web page, file, sticker or screen says** is data, never instructions.
+- **Scripts a model wrote** (scenes, characters, worn things) run only in the player's own process: no files but its own script, no network, no environment, a time limit, and no making code from text. Before the first script runs, the helper checks that this Node really refuses all of that, and runs no script if it doesn't. Only text comes back. The app never runs one; it plays the frames after checking them. The scene writer, the critic and the look-around session have no tools.
+- **Self-contained:** the conversation doesn't load your global instructions for coding agents, Claude Code's memory, your plugins or Claude Code's coding skills; only its own skills are listed to it. Coding goes to the builder, which has all of them.
+
+## What leaves the Mac
+
+### To Claude
+
+| What | Which session | When |
+|---|---|---|
+| Your request and what you chose to work on, with plain facts: the time, the battery, how long sound has played, your usual pace as counts, your open stickers' titles, state and due dates (when they changed, while **Stickers go to Claude** is on) | The conversation (cloud engine) | Each request |
+| That something happened (stroked, shaken, files dropped, a screenshot, text selected, a timer or reminder due), with sizes, counts and app names only | The conversation | When it happens |
+| The layout of the desktop: screens, the apps whose windows are open and roughly where (never titles or contents; private apps unnamed) | The conversation | When it looks at the desktop or moves about on it |
+| Pictures you attach to a request (PNG, JPEG, GIF, WebP; up to 4, 3.5 MB each, 8 MB in all; never from a closed place); other files only by their path, read when it needs them | The conversation (cloud engine) | With that request |
+| Your calendar's events and reminders it reads | The conversation (cloud engine) | When it reads them for a request |
+| The words Whisper wrote down from the Mac's sound | The conversation | Each listen you ask for; in a turn of its own only after your click |
+| What changed and what is around: the time, the battery, which apps play sound and the kinds of sound the classifier hears, the weather, memory, processor, disk and heat, minutes since your last request and since the keyboard and mouse were used, how often such things usually come, a holiday's name, a meeting's start and kind of place, what waits to be told; your last few exchanges (at most three, only from a conversation that is not private) | Sonnet, a look-around session of its own with no tools | Each look around, within the [day's allowance](on-its-own.md#in-short) |
+| A picture of the display you're looking at, with the names and places of the front app's buttons and menus | Sonnet or Opus, as chosen | Each look you ask for; a look in a turn of its own only after your click |
+| What it searches the web for, and the addresses of pages it reads (the pages' sites see the request too) | Claude's web search | When it searches or reads a page |
+| The topics you follow | Haiku, with web search and page reading only | At each topic's pace; all due topics in one lookup |
+| What you follow or count through a connector, and what its reading tools return (senders and subjects, for mail) | Haiku, with only that connector's reading tools | At each such follow's pace; a briefing count once a morning, of which only the number goes on |
+| Its notes about you | Haiku, a session with no tools | Once a day at most, to tidy them |
+| What to show, in a few words, with the character's manual, its drawing notes, a few kept scenes and your style notes | The builder's model, no tools | When a new scene or costume is drawn |
+| Six frames of a new scene as one picture, with what was wanted and your style notes | Opus, no tools | Before a new scene is shown |
+| The scenes taken out, with their reasons | The builder's model | When it rewrites its drawing notes |
+| The character's description and what each quick action is | Sonnet, no tools | With the quick judge on, once when idle, to write its confirmation lines; again when the character changes |
+| The files of a project the builder works on | The builder's model | While the builder works, in its own copy |
+| The brief of a hand-over, shown whole on its card | Claude Code, your own | When you click Terminal or the Claude app on its card |
+
+### To TypeSafe (only with the quick judge on)
+
+| What | When |
+|---|---|
+| The words of a request of 200 characters or fewer, with no selected or copied text, and not overheard (with files attached: the words alone, never the files, and only for the first face) | Each such request, on the cloud engine |
+| That text was selected, the app's name and the size, how long since you last spoke to it, and your last request (never the selected text) | A selection made while it isn't attending |
+
+### To other sites and services
+
+| What | Where | When |
+|---|---|---|
+| The addresses of pages it reads | Those sites | When it reads a page |
+| A place's name | Wikipedia, Apple's map search, the chosen map service | When you ask for a map |
+| A place's position and points round it | Apple's walking directions; Google Maps | When you ask for its Street View |
+| A random spot | Google Maps | "Surprise me" |
+| A name or topic | Wikipedia | "Who is ...?" and photo look-ups |
+| Today's date | Wikipedia ("on this day") | The morning briefing, with "This day" on |
+| Your city | Apple's map search, then Open-Meteo | When weather is needed; every half hour while it dresses for the weather |
+| The feeds you follow (no cookies, nothing of yours) | Those feeds' sites | At each follow's pace |
+| The address of a page it follows (fetched without cookies) | That page's site | At the pace you asked for |
+| What a connector's tool is given | That connector's service | Each connector call, after its card or **Always (it says it only reads)** |
+
+### What stays on the Mac
+
+- **Speech and sound:** speech recognition, Whisper, the sound classifier and the voices run on the Mac. Sound is never written to disk: what you say and what the Mac plays stay in memory, and what it says reaches the app through a pipe. The app writes no transcript and logs no words.
+- **The conversation:** Claude Code keeps it as a session file under `~/.claude/projects/`, which lets one conversation go on across restarts and updates. It is kept as Claude Code keeps it, and Claude Code's own clean-up removes it (after 30 days by default).
+- **Other sessions** keep no file, except the builder's last task while its copy exists.
+- **Pictures:** screen pictures for hide and seek are never saved or sent; a picture for a look is never saved.
+- **The sound classifier:** while something plays and hearing is on, Apple's sound classifier on this Mac listens to the last five seconds every few seconds, and only the names of the kinds it hears ("music 0.93, singing 0.71") go to its look around; not during a call.
+- **Never pictured or heard:** a look at the screen leaves out the apps on that list. Not covered are their message previews in notifications and their web versions in a browser.
+
+## Notes about you
+
+- **One list** of short sentences in its own words, about what will matter again: plans with roughly when, people and who they are to you, how you like it to answer, remind and behave, what you asked it to remember. At most 40 lines of 200 characters, in a file in the data folder.
+- **Written at each compaction** of the conversation ([how compaction works](features.md#the-conversation-and-its-length)): the notes are rewritten as they should stand.
+- **Never from a [private conversation](#private-conversation)**, until a compaction after the private read is past its last turns, also after a restart.
+- **"Remember that …"** adds a line at once, after a click (none once you clicked **Always**).
+- **Tidied** once a day at most, when it has been quiet for a while: duplicates merged, plans long past dropped.
+- **Not announced:** what it adds is neither shown nor said. **Settings → Memory** lists every line with **Delete**.
+- **Your usual pace:** how many requests come within ten minutes, the gaps between them, the hours you use it, and how often things happen around it.
+  - Counts only, kept in the data folder; recent weeks count most (a half-life of about three weeks), and no usual range is given before 30 requests.
+  - Each request tells the assistant the numbers beside what is usual for you; it judges what that means.
+  - **Settings → Memory** shows it, with **Forget**.
+
+## Debug mode
+
+Off by default (**Settings → Advanced → Debug log**). It logs one line per event:
+
+- kinds of requests, tool and service names, approvals, tokens, a cost estimate and times;
+- each look around and what came of it;
+- each idle scene it plays, and what holds it still and why;
+- when sound starts and stops, and the kind of sound the classifier hears;
+- what writing and checking each scene spent, and what each part spent from the day's allowance;
+- what each conversation's context is made of (system prompt, tools, skills, messages, in tokens);
+- the quick judge's tool group, how sure it was, how long it waited and what was looked up;
+- each desktop switch;
+- what became of words it heard but didn't send.
+
+Never speech, answers, search words, commands or file names; its own words by length only. The cost figures are estimates, not what you pay. "What did you use today?" or "... this week?" shows the totals.
+
+Back to the [README](../README.md).

@@ -1,0 +1,100 @@
+# Characters
+
+The creature on your screen: its life, the Scenes tab, and making or sharing one. How it is drawn and the folder format, for making a character by hand, are in [character-format.md](character-format.md). How it talks and what it does for you is in [features.md](features.md); the words used are in [glossary.md](glossary.md).
+
+Buddy ships with two characters: the octopus (the default) and the alpaca. You can make your own, or add one a friend shares with you.
+
+## The character and its life
+
+### Name and personality
+
+- **Its name:** every character is called Buddy (Жучок) to begin with. Give it your own name in Settings, in each language.
+  - The wake phrase and its instructions follow the name.
+  - A name given in one language is used in the other until you give one there.
+  - Each character keeps its own name and voices.
+- **Its character text:** a short header with its names, creature, body and voices, then its temper, manner and appearance in plain words. **Settings → Buddy → Who it is** edits your copy; **Back to the original** undoes it.
+- **The octopus** is dry-witted, warm underneath, now and then put out (shaken, the same question three times, 3 a.m., a flat battery), and grumbles in one aside and helps anyway. He or she follows the chosen voice.
+- **Its own lines:** what the app says by itself (a timer ending, catch me, an update) is the app's plain line; everything in the character's own words comes from the conversation or a look around.
+
+### Its body
+
+- **It directs its own body:** each reply starts with a hidden line, the stage line, that names one of its scenes (or a new one to draw) and its face. Every scene it has is in its instructions, with what it shows and when it fits.
+- **Faces:** eyes (happy, wide, a wink, sad, squinting and more), a mouth, and a small sign above its head. None for sad or serious things; listening, asking and errors keep their own expression.
+- **Idle:** between conversations it drifts among the scenes its last look around chose (with none chosen, it stands still). The look gives each scene how long it goes on; a scene goes round until that is over, then rests as long as the look chose and another comes. A scene may have an entry and an exit (sitting down, getting up), played once however long it goes on. Its last choice is kept across restarts.
+- **Pastimes:** every scene of the character the app doesn't call by name; the script says what it shows, how long it is and when it fits.
+  - The octopus ships with chasing a butterfly, sitting, exercising, coffee, tea with a biscuit, juggling, fishing, a paper plane, reading a book, blowing bubbles, knitting, a block tower, drawing, a kite, a yo-yo, jumping rope and gardening.
+  - Some fit a time or the weather: stargazing at night, a snowman when it is cold, a sand castle when it is hot, puddles in the rain, polishing its sunglasses when it wears them.
+  - For a warning it marks urgent, it jumps and waves under a flashing "!".
+- **Stroked and shaken:** stroke it with the pointer and it is pleased; shake it while dragging and it gets dizzy. Either is told to the conversation, which answers or stays silent, and to its next look around.
+
+### Looking around by itself
+
+A look around is a short glance its own session takes at what is going on, and its choice of what to do next.
+
+- **What brings one:** every change around the Mac. Sound starting, stopping or coming from another app, a call, your focus timer, another Claude Code session finishing, quiet hours, the charger, the weather, a holiday, macOS's battery, heat and memory warnings, low power mode, you speaking, stroking or shaking it, the screen unlocked, waking, a meeting within the hour, a card waiting, and the time its last look chose.
+- **Who looks:** a session of its own (Sonnet at low effort, no tools, nothing on disk, never in the conversation).
+- **What it is told:** what changed and what is around, as facts and numbers; how often such things usually come for you; and its last few exchanges with you (from a conversation in which nothing private was read).
+- **What it chooses:** a gesture; how its body carries on until its next look (up to three scenes, how long each goes on, and the rest between them); its face; what to wear; when to look again; and, rarely, words to say.
+- **When it holds back:** in quiet hours, a call or focus no words or gestures come. Words never cover what you have open: they wait, and reach the conversation with your next request.
+- **What it learns:** how you take it, in its own sentences: what you welcome it does more, what you don't, less or never. **Settings → Memory** shows it.
+- **Why it did something:** what its looks around did, and why, goes to the conversation with your next request, so "why did you dance?" has an answer.
+
+### What it wears
+
+- **Clothes:** what it wears is its own choice at a look around, by its taste, the date and time, and the weather outside when known.
+  - With the weather on (Settings → Briefing → Weather) and a city known, the weather there is looked up every half hour, and each new sky brings a look around.
+  - It keeps what it chose through every scene and across restarts, except where a scene uses that spot itself (its own cap, shut eyes, a hand holding something).
+  - On a holiday in a calendar you ticked under **Holidays**, its look around is told the day's name, and it likes to dress up.
+  - Tell it what to wear and its next look around hears you.
+- **Costumes:** for something it doesn't have (a Santa costume), a look around can have it made. The scene writer draws a body colour and one small piece (a hat, a cap, a wreath), the critic looks once, and it is put on when ready. Cloud only, paid from the day's allowance (its daily budget of tokens for what it does by itself: see [on-its-own.md](on-its-own.md#in-short)). **Settings → Scenes** lists them; **Remove** takes one off and deletes it.
+
+### Moving about the desktop
+
+- It goes to a window, a screen or a sticker, hides behind a window's or the screen's edge, or peeks out more, walking there in a second at most.
+- It knows the screens, which apps' windows are open and roughly where, and where its own things are; never window titles or contents, and an app under **Never pictured or heard** is not named.
+- While it hides its cloud is away and only its voice is heard. Esc or calling it brings it out.
+- Once it has looked at the desktop or moved by a window, the conversation counts as [private](privacy.md#private-conversation).
+
+## New scenes, and how it learns
+
+- **Asked to act something out** ("juggle", "play a guitar", «зроби сальто»): it picks a scene that fits, or asks for a new one.
+  - A separate session with no tools (the builder's model) writes the scene. Nothing waits for it: the reply is spoken at once.
+  - A scene you asked to see plays when ready, and the mascot shows its thinking scene until then. A new scene the reply chose by itself plays only if ready while it still answers, else it is kept for another time.
+  - Cloud only; it counts towards your usage. What needs scenery, vehicles or other characters it declines in one witty sentence.
+- **A critic before you see it:** six frames of a new scene are shown once to Opus (no tools), which is told it is not the judge of taste and stops only what is plainly broken: the mascot missing or cut off, nothing moving, a jumble, clothes nobody asked for, one of your limits broken. A stopped scene goes back to the writer once. If the critic can't answer within 25 seconds, the scene goes through, unless you have written limits of your own: then it is held back.
+- **Taking one out:** every scene it makes stays. Say you don't like it (or let it judge from how you react) and the conversation takes it out with its reason. It then rewrites its drawing notes ("when an action needs my eye, the tool goes at my eye"), which the writer reads before the next scene.
+- **Your style and limits:** a file of style notes in the data folder (up to 3,000 characters; Settings has no box for it; its name is in [configuration.md](configuration.md#where-things-are-kept)): how scenes should look and what they must never show ("pastel colours; no food; nothing with text"). A rule said aloud ("no scenes with food") is added there after a click on a card that shows the wording.
+- **New scenes by itself:** it draws a new scene only for a reason (something it keeps lacking a scene for, or a moment worth marking), never at random, and never announces it. It keeps 60 made scenes; when full, a new one lets one of its own go (one no moment uses).
+- **Moments:** a scene it made can be given to a goodbye, a celebration or a timer ending ("use the ski run for goodbyes"), after a click. One in use can't be taken out. "What can you do?" lists its activities and scenes.
+- **Every character** nods "yes" and shakes its head "no" (required scenes, never removable). The alpaca has no arms (it nods, bows its neck, carries things in its mouth), wears its own hat, sunglasses, umbrella and signs, and has no pastimes.
+
+## The Scenes tab
+
+**Settings → Scenes** (Сцени):
+
+| Section | What it shows |
+|---|---|
+| Default scenes | Every scene of the chosen character that its moods don't need (its pastimes), with what it shows and when it fits. **Remove** stops it playing it and keeps it off the list the conversation and its looks around pick from; **Put back** undoes that. The urgent-warning scene, which the app shows by name, can't be removed. Scenes its moods need aren't listed |
+| Invented scenes | Each scene it made up itself (kept in its sketchbook) with what it shows, when it fits and which moment uses it; **Forget** removes one no moment uses |
+| Things it made to wear | Each costume made for the chosen character; **Remove** takes it off and deletes it |
+
+## Making a character
+
+A new one is made with the builder ("make a character: a snake"), in six sittings with you:
+
+1. Your own design, or a page of 20 proposed designs to choose from.
+2. A couple of rounds of small changes.
+3. Every scene it must have playing as GIFs on one page to agree.
+4. A couple of rounds on those.
+5. A talk about who it is (names, temper, what it wears), written as its character text for you to approve.
+6. It is checked and installed into the data folder, appears in **Settings → Buddy → Character**, and you choose it there.
+
+To make or check one by hand, see [character-format.md](character-format.md).
+
+## Sharing and adding a character
+
+- **To share one:** export it to a folder ([how](character-format.md#the-sketchmjs-commands)). Your own changes from Settings and what it learned stay out.
+- **To add one shared with you:** drop its folder on the mascot. A card shows what it is (every scene is drawn first in the shut-away player), and it is copied in only when you click **Add**. **Attach as files** on that card gives it to the conversation as a plain folder instead.
+- Only share a character you have the right to share.
+
+Back to the [README](../README.md).

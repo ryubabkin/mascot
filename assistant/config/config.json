@@ -1,0 +1,127 @@
+{
+  "readable": [
+    "~/Documents",
+    "~/Desktop",
+    "~/Downloads"
+  ],
+  "vault": "~/Buddy",
+  "blockedInVault": [],
+  "secretPaths": [
+    "~/.ssh",
+    "~/.gnupg",
+    "~/.aws",
+    "~/.azure",
+    "~/.kube",
+    "~/.docker",
+    "~/.config/gcloud",
+    "~/.config/gh",
+    "~/.netrc",
+    "~/.npmrc",
+    "~/.pypirc",
+    "~/.git-credentials",
+    "~/.zsh_history",
+    "~/.zsh_sessions",
+    "~/.bash_history",
+    "~/.claude/.credentials.json",
+    "~/.claude.json",
+    "~/.zshrc",
+    "~/.zprofile",
+    "~/.zshenv",
+    "~/Library/Containers",
+    "~/Library/Application Support/BraveSoftware",
+    "~/Library/Application Support/Microsoft Edge",
+    "~/Library/Application Support/Arc",
+    "~/Library/Application Support/Chromium",
+    "~/Library/Keychains",
+    "~/Library/Cookies",
+    "~/Library/Safari",
+    "~/Library/Application Support/Google/Chrome",
+    "~/Library/Application Support/Firefox",
+    "~/Library/Messages",
+    "~/Library/Mail"
+  ],
+  "secretPatterns": [
+    "~/**/.env",
+    "~/**/.env.*",
+    "~/**/.envrc"
+  ],
+  "plugins": [
+    "assistant/plugins/conversation"
+  ],
+  "vaultPlugins": [
+    "assistant/plugins/obsidian"
+  ],
+  "claude": "",
+  "assistantFolder": "Assistant",
+  "board": "Board.md",
+  "dailyFolder": "Notes",
+  "builder": {
+    "models": {
+      "sonnet": "claude-sonnet-5-5",
+      "opus": "claude-opus-5-5",
+      "fable": "claude-fable-5-2"
+    },
+    "maxTurns": 120,
+    "maxBudgetUsd": 5
+  },
+  "cloud": {
+    "configDir": "~/.claude",
+    "model": "claude-sonnet-5-5",
+    "effort": "low",
+    "models": {
+      "haiku": "claude-haiku-5-5",
+      "sonnet": "claude-sonnet-5-5",
+      "opus": "claude-opus-5-5"
+    }
+  },
+  "around": {
+    "_": "Its looks around by itself: a session of their own on the cloud. model: one of cloud.models; sessionTokens: past this size the next look starts a fresh session with a record of the recent looks. What they and the rest of its own work may spend in a day is the user's setting (bridge/allowance.mjs; macOS's warnings still bring a look past it).",
+    "model": "sonnet",
+    "effort": "low",
+    "sessionTokens": 12000
+  },
+  "local": null,
+  "surroundings": {
+    "_": "Which apps mean a call. browsers: their sound helpers; callers: apps that mean a call when they or a browser use the microphone (it goes quiet, and sound is not told during it). Each is the start of an app's bundle id.",
+    "browsers": [
+      "com.apple.WebKit",
+      "com.apple.Safari",
+      "com.google.Chrome",
+      "org.mozilla",
+      "com.microsoft.edgemac",
+      "com.brave.Browser",
+      "company.thebrowser",
+      "com.operasoftware",
+      "com.vivaldi"
+    ],
+    "callers": [
+      "us.zoom",
+      "com.microsoft.teams",
+      "com.apple.FaceTime",
+      "com.apple.avconferenced",
+      "com.tinyspeck.slackmacgap",
+      "com.hnc.Discord",
+      "net.whatsapp",
+      "ru.keepcoder.Telegram"
+    ]
+  },
+  "privateApps": [
+    "com.1password",
+    "com.agilebits",
+    "com.bitwarden",
+    "com.lastpass",
+    "com.dashlane",
+    "org.keepassxc",
+    "com.apple.keychainaccess",
+    "com.apple.Passwords",
+    "com.apple.MobileSMS",
+    "net.whatsapp",
+    "org.whispersystems.signal-desktop",
+    "ru.keepcoder.Telegram",
+    "com.tdesktop.Telegram",
+    "org.telegram.desktop",
+    "me.proton.pass",
+    "in.sinew.Enpass",
+    "com.markmcguill.strongbox"
+  ]
+}

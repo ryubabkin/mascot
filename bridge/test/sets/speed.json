@@ -1,0 +1,88 @@
+{
+ "about": "Speed of the judge's work (2026-12-08; reads and quick actions 2026-12-09), measured as the app works: before each request a new conversation is opened and warmed (as when the user calls, while they speak), then the request. Judge on and off are interleaved, each case three times. kind: everyday (always loaded), rare (a loading step without the judge), read (fetched before the request goes with the judge), quick (done by the app alone with the judge), none.",
+ "repeat": 3,
+ "warm_ms": 3000,
+ "cases": [
+  {
+   "id": "s-en-01",
+   "lang": "en",
+   "text": "add a sticker: buy paint",
+   "tool": "board_add",
+   "group": null,
+   "kind": "everyday"
+  },
+  {
+   "id": "s-en-02",
+   "lang": "en",
+   "text": "what's on my calendar tomorrow?",
+   "tool": "calendar_events",
+   "group": null,
+   "kind": "read"
+  },
+  {
+   "id": "s-en-03",
+   "lang": "en",
+   "text": "show me the Eiffel Tower on a map",
+   "tool": "open_map",
+   "group": null,
+   "kind": "everyday"
+  },
+  {
+   "id": "s-en-04",
+   "lang": "en",
+   "text": "tell me when my download finishes",
+   "tool": "watch_start",
+   "group": "watching",
+   "kind": "rare"
+  },
+  {
+   "id": "s-en-05",
+   "lang": "en",
+   "text": "what's new in your latest version?",
+   "tool": "whats_new",
+   "group": "mac",
+   "kind": "read"
+  },
+  {
+   "id": "s-en-06",
+   "lang": "en",
+   "text": "list all the scenes you can play",
+   "tool": "repertoire_list",
+   "group": "scenes",
+   "kind": "rare"
+  },
+  {
+   "id": "s-en-07",
+   "lang": "en",
+   "text": "tell me a joke",
+   "tool": null,
+   "group": null,
+   "kind": "none"
+  },
+  {
+   "id": "s-en-08",
+   "lang": "en",
+   "text": "what's on my board?",
+   "tool": "board_list",
+   "group": null,
+   "kind": "read"
+  },
+  {
+   "id": "s-en-09",
+   "lang": "en",
+   "text": "what reminders do I have?",
+   "tool": "reminders_list",
+   "group": null,
+   "kind": "read"
+  },
+  {
+   "id": "s-en-10",
+   "lang": "en",
+   "text": "turn the volume down",
+   "tool": "mac_control",
+   "group": null,
+   "kind": "quick",
+   "quick": "volume"
+  }
+ ]
+}

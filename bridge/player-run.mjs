@@ -1,0 +1,106 @@
+// Runs one scene script and prints what it drew, frame by frame. Started by player.mjs as a process of
+// its own with Node's permission system on: it can read this file and nothing else, has no network,
+// can't start processes or workers, and is killed if it takes too long. The scripts are written by a
+// model, so nothing they do is trusted: they get the language's own Math and the drawing calls, and what
+// comes out is text, checked again by the caller.
+import vm from "node:vm";
+
+let input = "";
+for await (const chunk of process.stdin) input += chunk;
+const { character, scene, worn = [], given = {}, fps = 15, most = 12, perFrame = 400, manual = false, describe = null, strict = false } = JSON.parse(input);
+
+// What each of many scenes says about itself (what it shows, when it fits, how long it is, the occasions it suits), without drawing
+// any of them: each in a world of its own, and only text comes back.
+if (describe) {
+  const said = {};
+  for (const [name, source] of Object.entries(describe).slice(0, 300)) {
+    try {
+      const own = vm.createContext(Object.create(null), { codeGeneration: { strings: false, wasm: false } });
+      vm.runInContext("var scene = null;", own);
+      vm.runInContext(String(source), own, { timeout: 300 });
+      const v = vm.runInContext('JSON.stringify([String(scene.about ?? ""), String(scene.when ?? ""), +scene.seconds, scene.loop === true, String(scene.occasions ?? "")])', own, { timeout: 100 });
+      if (typeof v === "string" && v.length < 2000) said[name] = JSON.parse(v);
+    } catch { /* a scene that can't be read says nothing */ }
+  }
+  process.stdout.write(JSON.stringify(said)); process.exit(0);
+}
+
+// A world of its own: no require, no process, no timers, and no making code from strings. Nothing of
+// this process is handed in, not even Math or the drawing calls: an object from outside carries the
+// outside's Function with it, and that makes code from a string here, where process is. So the drawing
+// calls are defined inside, from this text, and only numbers and text come back out.
+const box = vm.createContext(Object.create(null), { codeGeneration: { strings: false, wasm: false } });
+vm.runInContext(`"use strict";
+var character = null, scene = null, worn = null, worns = [], given = null, pose = null, strictWorn = false;
+const { d, __frame } = (() => {
+  const perFrame = ${Math.max(1, Math.min(2000, Math.round(+perFrame) || 400))};
+  const cmds = []; let shade = 1;
+  const num = v => (Number.isFinite(+v) ? +v : 0);
+  const add = c => { if (cmds.length < perFrame) cmds.push(c); };
+  const d = {
+    px: (x, y, w, h, c, a) => add(["r", num(x), num(y), num(w), num(h), String(c), a === undefined ? 1 : num(a)]),
+    box: (x, y, w, h, c, th = 0.25) => { for (const r of [[x, y, w, th], [x, y + h - th, w, th], [x, y, th, h], [x + w - th, y, th, h]]) add(["r", ...r.map(num), String(c), 1]); },
+    oval: (x, y, w, h, c, a) => add(["e", num(x), num(y), num(w), num(h), String(c), a === undefined ? 1 : num(a)]),
+    line: (pts, c, width = 0.25) => add(["l", Array.from(pts ?? []).slice(0, 40).map(p => [num(p?.[0]), num(p?.[1])]), String(c), num(width)]),
+    // How much of its shadow shows on the ground: 1 by default, less as it sinks into it.
+    shadow: k => { shade = Math.max(0, Math.min(1, num(k))); },
+    step: (t, perSecond) => Math.floor(num(t) * num(perSecond)),
+    between: (a, b, k) => num(a) + (num(b) - num(a)) * Math.max(0, Math.min(1, num(k))),
+  };
+  // One frame: what the scene drew at this moment, as text.
+  const frame = (t, k) => { cmds.length = 0; shade = 1; scene.draw(t, k, d, c => pose(t, c), given); return JSON.stringify([["s", shade], ...cmds]); };
+  return { d, __frame: frame };
+})();`, box);
+// Only text and numbers cross back: a value of another kind is the script's own object, and is not touched here.
+const text = (code, ms = 200) => { try { const v = vm.runInContext(code, box, { timeout: ms }); return typeof v === "string" ? v : ""; } catch { return ""; } };
+const words = code => text(`String(${code} ?? "")`);
+// Things worn first, each on its own (one that fails is left out), so none can replace the creature, which comes after.
+// strict: a thing worn being tried (a costume just written) fails the film instead, so the writer hears why.
+for (const w of worn.slice(0, 4)) { try { vm.runInContext("worn = null;\n" + String(w) + "\nif (worn) worns.push(worn);", box, { timeout: 1000 }); } catch (e) { if (strict) throw e; } }
+vm.runInContext(`strictWorn = ${strict === true}`, box);
+vm.runInContext(String(character), box, { timeout: 1000 });
+// The character's own manual, for whoever writes its scenes: text only.
+if (manual) { process.stdout.write(JSON.stringify({ name: words("character.name"), about: words("character.about"), controls: words("character.controls") })); process.exit(0); }
+vm.runInContext(String(scene), box, { timeout: 1000 });
+// What the app knows that a scene may use (which way it is running): plain numbers and short words, checked by the caller.
+vm.runInContext("given = " + JSON.stringify(given), box);
+// Things worn are drawn right after the creature, at the points it reports for that frame.
+// A thing worn may also set controls (an umbrella held up), and a reply's expression sets the eyes and the mouth.
+// Each thing worn goes on a spot of the body (its "on": head, eyes, hand), and a scene names the spots it uses itself
+// ("covers": its own cap, shut eyes, a hand holding a cup): a thing worn there is left off in that scene.
+vm.runInContext(`{
+  const covers = scene && Array.isArray(scene.covers) ? scene.covers.map(String) : [];
+  worns = worns.filter(w => !(w && typeof w.on === "string" && covers.includes(w.on)));
+  // One thing a spot: the last named wins (a costume's own hat over the woolly one).
+  worns = worns.filter((w, i) => !(w && typeof w.on === "string" && worns.slice(i + 1).some(o => o && o.on === w.on)));
+  // What is on the head first: it reports its own top (over), so what comes after (a sign, an umbrella) sits over it.
+  worns.sort((a, b) => (b && b.on === "head") - (a && a.on === "head"));
+}`, box, { timeout: 200 });
+vm.runInContext(`pose = (t, c) => {
+  c = Object.assign({}, c || {});
+  for (const w of worns) Object.assign(c, w.controls || {});
+  if (given.eyes) c.eyes = given.eyes;
+  if (given.mouth) c.mouth = given.mouth;
+  const p = Object.assign({}, character.draw(d, t, c));
+  // over: the top of whatever is on its head, where a sign floats and thinking dots rise; its head's top until a hat
+  // says otherwise. top stays the head itself, which glasses and a held umbrella go by.
+  if (p.top && Number.isFinite(+p.top.x) && Number.isFinite(+p.top.y)) p.over = { x: +p.top.x, y: +p.top.y };
+  // A thing worn may return points of its own ({ over } at the top of a hat): the things after it and the scene get those.
+  for (const w of worns) {
+    try {
+      const more = w.draw(d, t, p, c, given);
+      if (more && typeof more === "object") for (const [name, at] of Object.entries(more)) if (p[name] && at && Number.isFinite(+at.x) && Number.isFinite(+at.y)) p[name] = { x: +at.x, y: +at.y };
+    } catch (e) { if (strictWorn) throw e; /* else left off this frame */ }
+  }
+  return p;
+}`, box);
+const length = Number(text("String(+scene.seconds)")), seconds = Math.max(1, Math.min(most, Number.isFinite(length) ? length : 0)), frames = [];
+for (let i = 0; i < Math.round(seconds * fps); i++) {
+  const t = i / fps, frame = vm.runInContext(`__frame(${t}, ${t / seconds})`, box, { timeout: 200 });
+  if (typeof frame !== "string") throw new Error("a frame is not text");
+  frames.push(frame);
+}
+// Stages: seconds of entry at the start and of exit at the end; what is between is the body that goes round.
+const stage = part => +text(`String(+(scene.stages && scene.stages.${part}) || 0)`) || 0;
+const head = JSON.stringify({ fps, seconds, loop: text("String(scene.loop === true)") === "true", enter: stage("enter"), exit: stage("exit"), name: words("scene.name"), about: words("scene.about"), when: words("scene.when"), occasions: words("scene.occasions") });
+process.stdout.write(head.slice(0, -1) + ',"frames":[' + frames.join(",") + "]}");

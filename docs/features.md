@@ -1,0 +1,140 @@
+# Features
+
+How to talk to Buddy and what you can ask of it. What it does by itself is in [on-its-own.md](on-its-own.md); what it does with Claude Code is in [claude-code.md](claude-code.md); the sticker board and your notes are in [board-and-notes.md](board-and-notes.md). What asks for a click is in [privacy.md](privacy.md); every setting named here is in [configuration.md](configuration.md); the words used are in [glossary.md](glossary.md).
+
+## How to interact
+
+| To | Do |
+|---|---|
+| Talk to it | Hold the call key (Fn, the Globe key, by default) for a moment, speak, let go: it is sent at once. Or double-click the mascot and speak |
+| Call it by name | Say "Hey Buddy" (in Ukrainian «Жучку» or «Привіт, Жучку»), with **Always listen** on (off by default). The name follows the one you give it in Settings |
+| Type to it | Call key + Space. Enter sends, Esc closes. (With a call key other than Fn, Space may also reach the app in front) |
+| Stop it | Click the mascot, press Esc, or say "stop" («стоп») on its own. Holding the call key while it works stops it at once and listens while the key is down |
+| Hush a long answer | Click the mascot: the speech stops, the text stays to be read |
+| Move it | Drag it; it stays where you leave it, also after a restart. Or ask ("go to the other screen", "come over to Safari") |
+| Give it files | Drop files or folders on the mascot or its cloud, then say or type what to do. A character's folder is offered as a character instead ([characters.md](characters.md#sharing-and-adding-a-character)) |
+| Approve an action | Click the button on its card. Voice never approves |
+| Stroke or shake it | Move the pointer over it to stroke it; shake it while dragging. Both tell it how you take it |
+| Open Settings | Right-click the mascot |
+
+### What to expect when you talk
+
+- **A spoken request ends** after a 1.2-second pause, or when you let go of the call key. The words show as you speak. The Claude session opens as soon as you call, while you are still speaking.
+- **Answers are short:** a sentence or two, the answer first. Lists, schedules and numbers come as a card; a well-known person, place or thing may come with its Wikipedia photo. Ask "tell me more" for detail.
+- **Spoken requests get spoken replies.** Typed ones get text only, unless **Speak also when I typed the request** is on. A sentence in the other language is read by that language's voice.
+- **Once an answer has been said aloud, its words leave the cloud.** A typed conversation, a card, a list, words with a link under them, and anything waiting for a click stay.
+- **Words before a tool are spoken when the tool starts** ("Let me look that up"), not saved up for the end.
+- **A reply can come in parts:** each part is shown and said after the previous one ends. Speaking to it stops the rest.
+- **Before a click is needed,** it says in one short sentence exactly what it is about to do, so the card makes sense. Things that need no click it just does.
+- **A slow answer** (over 20 seconds) stays on screen with a chime until you've seen it, unless the reply itself marked it as not worth waiting for.
+- **While it works** for you (a request, a scene you asked for, Whisper writing down your words), its thinking scene plays, whatever tool it uses.
+- **Words not meant for it** (you talking to someone else, the television) get silence; it keeps listening. Whether a conversation is over is its own judgement; ending, it plays its goodbye.
+- **A card left waiting** (an approval, a question, an offer):
+  - It is mentioned once, at the moment its look around judges best.
+  - Two minutes later it is settled the safe way: the action isn't done, the question stays unanswered, the offer is "not now".
+  - If no look around chose to mention it, the app reminds you after half an hour at the Mac.
+- **After an update** it says its new version; "what's new?" lists the changes.
+- **If the cloud can't be reached,** it says so and holds the request for two minutes, sending it if the connection comes back. A request with a file is not sent later: ask again once online. The local model is used only when you choose it.
+
+### The conversation and its length
+
+- **One conversation lives on,** as in Claude Code: a break, a restart of the app or an update doesn't end it. It ends only when you click **Start a new conversation**, switch engine, or it can't be taken up again (its saved session is gone): then a new one starts and the next request says once that it lost the thread.
+- **Compaction:** Claude Code compacts the conversation by itself once its history passes 50,000 tokens (you can change the figure in the [settings file](configuration.md#the-settings-file)).
+  - Its subjects are kept by name and their particulars dropped (addresses, codes, prices, exact times); its last turns are kept word for word.
+  - Its [notes about you](privacy.md#notes-about-you) are written at each compaction, never from a [private conversation](privacy.md#private-conversation).
+  - A conversation stays private until a compaction after the private read is past its last turns.
+- With **Always listen** on, after an answer to a spoken request it keeps listening for a while (a minute by default; **Keep listening after a request**), so you can go on without calling it again. After hold-to-talk it doesn't: hold the key again.
+- With **Always listen** off, the microphone opens only when you call it (the call key, a click), never for a follow-up, which keeps Bluetooth headphones out of call quality: type a follow-up or call again.
+- With the language set to Ukrainian and **Always listen** on, an English listener runs alongside just for "Hey Buddy", because the Ukrainian recogniser drops the name.
+- If the microphone can't be used (unplugged, taken by another app), it tries again every 30 seconds, and at once when you call it or the Mac wakes. An error is shown only if you had called it.
+
+### During calls and screen sharing
+
+- **In a call** (a calling app, or a browser using the microphone): no speech, chimes or sounds, no listening for "Hey Buddy", and alerts show as silent cards. Calling it by hand still works, and its answers then show without being spoken. It doesn't move by itself, but a scene you asked for still plays ("jump on one leg").
+- **Sharing or recording the screen:** after three seconds the mascot and the stickers hide, and nothing it would say or do by itself comes until the sharing ends. With **Appear if urgent** on, an urgent thing shows under a "!", not spoken, until a click. Call it (wake phrase, call key, typing) and it shows until the conversation is over. **Hide while the screen is shared** switches this off.
+- **Reduce motion** (macOS): it doesn't move about by itself: no scenes or gestures you didn't ask for, no running to where it acts.
+
+### Moving between desktops and screens
+
+When you switch desktops, the mascot comes along: it walks in from the side of the desktop it left and stays just inside the edge. When that can't be told, while a scene plays, or with Reduce motion on, it plays its arrival where it stands. With two screens it follows only its own screen's desktop. When its display is unplugged, it comes onto the nearest screen, clear of the Dock and menu bar; stickers left on a missing display show on the screen at hand.
+
+## Everything goes to Claude, with two shortcuts
+
+Every request goes to the conversation, which uses its tools. Two things skip it:
+
+- **Stop:** "stop" or «стоп» by itself ends listening at once, like Esc, and stops a request at work.
+- **Notes:** "Note: call the plumber" or «Нотатка: ...» (perhaps after its name) goes straight to today's daily note, offline too. Text that looks like a password is refused. "Take a note" in other words goes to Claude.
+
+## Requests and tools
+
+Which of these take a click, and when, is in [privacy.md](privacy.md#what-asks-for-a-click).
+
+| Area | What you can ask |
+|---|---|
+| Timers | "Set a pasta timer for 10 minutes", add time, cancel, list. A countdown shows above the mascot; at the end a sound, speech and a card, the chime repeating every few seconds for up to a minute until you click or call it. Timers survive a restart |
+| Focus | "Let's focus": a work session followed by a short break. The mascot stays quiet with the minutes left; reminders, screenshot offers and slow-answer sounds wait for the break; meetings and approvals don't |
+| Mac controls | Volume, mute, play, pause, next, previous, dark mode |
+| Calendar and reminders | "What's on tomorrow?", "remind me to call the bank on Friday at 10", "add a meeting". Creating shows a card with the title, day and time. Nobody is invited |
+| Weather | Now, the coming hours (an hourly chart) and each day up to a week ahead, for the city it knows from its notes (it asks once if it doesn't). A village with its region ("Hallstatt, Upper Austria") is found by Apple's map search. Beyond a week it searches the web |
+| Who or what is … | A Wikipedia summary and photo, shown at once |
+| Web | Search for anything current (rates, news, prices), with dates checked; read a page |
+| Opening things | Apps, links, files, notes, Shortcuts |
+| Files | Find files with Spotlight; read in the allowed folders |
+| Saving | "Save this as a note": a document in its own folder; "remember that …" goes to its notes about you |
+| Shortcuts | List and run your Shortcuts |
+| Cards and pictures | Agendas, lists, tables, bar and line charts, small custom drawings in its cloud |
+| Links | A button under the answer with the site's name for the page the answer is about (news you follow, a search result). Nothing opens until you click |
+| Usage | "What did you use today?" or "... this week?" (needs the [debug log](privacy.md#debug-mode)) |
+| What's new | "What's new?", "what version are you?" |
+
+Asked for something it can't do, it offers the [builder](claude-code.md#the-builder).
+
+## Why is my Mac slow?
+
+Ask in any wording ("my laptop is slow, why?", "is anything heavy we could close?"). Claude reads the battery, memory, swap, disk, heat, graphics and the heaviest apps (about two seconds, no admin rights) and names the plain cause. The heaviest apps come as a table: processor, memory, energy impact or graphics, with an app's helpers counted as the app and a lock on what can't be quit.
+
+It can quit an app or stop a background process you agree to: a card shows what is quit and its memory, and you click **Allow**. An app is asked to quit as with Cmd-Q, so it can ask to save; a force quit is a separate card that warns unsaved work is lost. Parts of macOS, other users' processes and the assistant itself can't be quit.
+
+## Maps and Street View
+
+- **Map:** Google Maps in the browser by default (it has Street View), or Apple Maps (Settings → Features → Maps). After a look-up that finds a place, the cloud shows a **Show on map** button.
+- **Street View:** asked in any wording ("street view of Tower Bridge", or in Ukrainian «закинемо людинку», "let's drop the little man in", for the last place shown), or a random spot ("surprise me").
+  - It looks for the nearest view out of sight, preferring Google's own photos over someone's photosphere, and opens only that view, turned toward the place.
+  - If there is none, the map of the place opens.
+- **One tab:** with Chrome as the default browser, the same tab is reused. macOS asks once to let the app control Chrome. If refused, each map opens a new tab.
+- **What is sent:** see [privacy.md](privacy.md#what-leaves-the-mac).
+
+## Text, files and pictures
+
+- **"This":** what "this" means is the conversation's judgement.
+  - Calling it shows what is selected in the app in front (with Accessibility allowed). The conversation is told only that text is selected, in which app and how long; it reads the text with a tool, after a click.
+  - A request typed or said while the selection or copied text is shown, or a button on that card, sends the text itself; above the answer it then says what it took ("Using the selected text (120 characters)").
+  - With the quick judge on, a selection made while it isn't attending may wake it.
+- **Clipboard:** the clipboard card's buttons translate, make politer, fix the grammar, summarise or explain what was copied, and a rewrite replaces the clipboard. Asked in words ("translate what I copied"), Claude reads it after a click and gives the new text. Copies marked private by password managers are left alone; texts over 20,000 characters are refused.
+- **Dropped files** get buttons: summarise, translate, explain, save a note. The conversation is told that files were dropped (how many and of which kinds, never what is in them).
+- **Screenshots** (off by default): after ⌘⇧4 it shows the new picture and the conversation is told one was taken; it looks only when you ask or click.
+- **Looking at the screen:** "look at my diagram", "what's wrong here?", "what is this?". Needs Screen Recording.
+  - When you ask, it looks about for half a second (Esc or "stop" calls it off) and takes a picture of the display you're looking at.
+  - A stronger model (Sonnet, or Opus in Settings) answers and marks it up: corrections in red, what's right in green, placed on the app's own buttons and lines where it can. The marks move with the window and go when it closes or changes.
+  - The picture is kept in memory only, never saved or logged.
+- **Hearing what the Mac plays** (off; Settings → Features): "what did he just say?", "what song is this?". It listens visibly for half a second (Esc calls it off), then Whisper on this Mac writes down the last 30 seconds and only the words go to the conversation. Songs are named from their words only. Needs Whisper.
+- **Pointing:** "where is the export button?", "help me find the Mail icon", «де …»: it finds the thing by name in the app in front (window, toolbar, menu bar) and in the Dock, circles it and runs over. It reads only the names and places of controls, never typed or document text, and opens nothing. Needs Accessibility.
+- **Drawing on the screen:** to explain, or when you ask for a picture, it draws on the screen.
+  - Lines, arrows, circles, boxes, crosses, underlines, short labels and free-hand paths, red unless it chooses a colour, dashed when it is unsure. The mascot runs there first and draws.
+  - The marks stay until you ask it to clean up ("clear that", «прибери»), press Esc, or another app comes to the front; cleaning up, it goes there and wipes them off.
+  - While marks show, "clean up" means them, not the stickers.
+
+## Battery saver
+
+On battery below 50%, or in macOS Low Power Mode, the keys and the pointer are looked at half as often. Everything still works. **Settings → Advanced → Health** shows whether it is on.
+
+## Games
+
+- **Hide and seek:** "let's play hide and seek", «давай пограємо в хованки».
+  - What it says, where it hides and when it gives a hint are its own choice each round.
+  - It tells you to close your eyes, sets off two seconds after its words end, and hides behind a window's or the screen's edge with only a little of it showing; click that part to find it. Moving or closing its window gives it away. Esc or calling it brings it out.
+  - With **Hide and seek: also behind lines on the screen** on, it can also hide by a long straight line it sees, such as a horizon in the desktop picture.
+- **Catch me:** "let's play catch me", «спіймай мене». A simple game for anyone learning the touchpad: it runs over the screen, faster with every catch. A nearly invisible layer takes every click, so a miss opens nothing. Esc or holding the call key ends it; it ends by itself after two minutes.
+- **Cards during a game wait.** It says it has something for an adult to answer, and shows them once the game is over, with **Allow** off for a moment so the next click can't approve anything by accident. After a game it stays where it was caught or found.
+
+Back to the [README](../README.md).
