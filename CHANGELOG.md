@@ -8,6 +8,8 @@ tagged `v<version>`.
 ## Unreleased
 
 - Music it first took for speech now reaches it: a change in what the sound its last look was made in sounds like always brings a fresh look, as the sound's stop does.
+- Music that starts while it ignores sound now reaches it too. Each look chooses how long a new sound must play before it wakes it (10 seconds unless it says otherwise): short clips end before that, music that goes on gets a fresh look. Ignoring sound now covers only the sound it has already heard.
+- A fresh look session is no longer shown which scenes its earlier looks chose or what they ignored: given those, it chose the same again, so one scene filled most evenings and sound was ignored before any played.
 
 ## 1.6.1 — 2026-12-15
 

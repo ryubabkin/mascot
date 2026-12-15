@@ -65,7 +65,9 @@ export function createAround({ query, options, system, parts = () => ({}), scene
     };
   }
 
-  // A fresh session is told what came before: a record of the recent looks, and what it wrote it had learned.
+  // A fresh session is told what came before: a record of the recent looks, and what it wrote it had learned. The record
+  // leaves out what its body did (then=) and what it skipped: given them, a fresh session chose them again (one scene
+  // filled most evenings, sound was skipped before any played); the time in each scene today is in its state instead.
   function before(s) {
     const learned = s.learned = readLookNotes(folder);
     return (record.length ? `(Your earlier looks, as a record: ${record.join("; ")}.)\n` : "")
@@ -106,8 +108,8 @@ export function createAround({ query, options, system, parts = () => ({}), scene
     dropped = out; return a;
   }
   const remembered = (m, a) => `${m.change.slice(0, 5)} ${m.kinds.join(", ")}: you ${[a.urgent ? "marked it urgent" : "", a.scene ? `played ${a.scene}` : "", a.words ? (a.shown ? "showed words, not spoken (told once seen)" : "spoke") : "",
-    a.then ? `then="${a.then.map(n => a.lasts?.[n] ? `${n} ${a.lasts[n]}` : n).join(", ")}"${a.rest !== undefined ? ` rest=${a.rest}` : ""}` : "kept your then", a.look === null ? "no time to look again" : `look=${a.look}`,
-    a.skip ? `skip="${a.skip.join(", ")}"` : "", a.meeting !== undefined ? `meeting=${a.meeting}` : "", a.remind ? "remind=yes" : "", a.tell ? `told #${a.tell}` : "", a.pace ? `pace=${a.pace}` : "", a.wear ? `wear="${a.wear.join(", ")}"` : "", a.wearNew ? `asked for a new thing to wear: ${a.wearNew}` : ""].filter(Boolean).join(", ")}`;
+    a.look === null ? "no time to look again" : `look=${a.look}`,
+    a.meeting !== undefined ? `meeting=${a.meeting}` : "", a.remind ? "remind=yes" : "", a.tell ? `told #${a.tell}` : "", a.pace ? `pace=${a.pace}` : "", a.wear ? `wear="${a.wear.join(", ")}"` : "", a.wearNew ? `asked for a new thing to wear: ${a.wearNew}` : ""].filter(Boolean).join(", ")}`;
 
   // A look that could not be had (past the cap, or failed) is not lost: what changed goes with the next one.
   async function run(m) {

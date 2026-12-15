@@ -545,10 +545,37 @@ import EventKit
                         let last = dTold.last?["change"] as? String ?? ""
                         check("around: the stop of the sound its look was made in wakes it whatever it skipped; other sound changes wait",
                               joinWaited && dTold.count == 3 && last.contains("sound output stopped after running for") && last.contains("sound output now comes from Music and Safari"))
-                        d.applyLook(["type": "looked", "id": d.aroundId, "skip": ["sound"], "look": 60], now: dAt)
+                        d.applyLook(["type": "looked", "id": d.aroundId, "skip": ["sound"], "look": 60, "hear": 60], now: dAt)
                         dSounding = [music]; for _ in 0..<6 { dTick() }; let startWaited = dTold.count == 3
                         dSounding = []; dTick(); dTick(25)
-                        check("around: a sound that began after its look, skipped, stops without waking it", startWaited && dTold.count == 3)
+                        check("around: a sound that began after its look and ended before its hear= stops without waking it", startWaited && dTold.count == 3)
+                        // In silence, skipping sound: a new sound that plays past hear= wakes it all the same, told what it sounds like.
+                        d.applyLook(["type": "looked", "id": d.aroundId, "then": ["knitting"], "skip": ["sound"], "look": 60, "hear": 30], now: dAt)
+                        dSounding = [music]; for _ in 0..<8 { dTick() }; let notYet = dTold.count == 3
+                        for _ in 0..<3 { dTick() }
+                        check("around: a new sound wakes it once it has played the seconds its hear= chose, whatever it skipped, and not before",
+                              notYet && dTold.count == 4 && (dTold.last?["change"] as? String ?? "").hasSuffix("sound output started, from Music"))
+                        check("around: its state shows the set its then= keeps", (dTold.last?["state"] as? String ?? "").contains("your then: knitting"))
+                        d.applyLook(["type": "looked", "id": d.aroundId, "skip": ["sound"], "look": 60], now: dAt)
+                        dSounding = []; dTick(); dTick(25); let stopped = dTold.count == 5
+                        d.applyLook(["type": "looked", "id": d.aroundId, "skip": ["sound"], "look": 60], now: dAt)
+                        dSounding = [music]; for _ in 0..<12 { dTick() }
+                        check("around: with no hear= a skip of sound holds a new sound too", stopped && dTold.count == 5)
+                        // Songs with a short gap between them: hear= counts from the music's start, over the gap.
+                        dSounding = []; dTick(); dTick(25)
+                        d.applyLook(["type": "looked", "id": d.aroundId, "skip": ["sound"], "look": 60, "hear": 40], now: dAt)
+                        let before = dTold.count
+                        dSounding = [music]; for _ in 0..<8 { dTick() }; dSounding = []; dTick(5); dSounding = [music]; for _ in 0..<3 { dTick() }
+                        let early = dTold.count == before
+                        for _ in 0..<2 { dTick() }
+                        check("around: hear= counts from the music's start, over a short gap between songs", early && dTold.count == before + 1
+                              && (dTold.last?["change"] as? String ?? "").hasSuffix("sound output started, from Music"))
+                        // A failed look keeps nothing of the last one's hear=: what it chose was for that look.
+                        dSounding = []; dTick(); dTick(25)
+                        d.applyLook(["type": "looked", "id": d.aroundId, "skip": ["sound"], "look": 0.1, "hear": 3600], now: dAt)
+                        let kept = d.lookHearAfter == 3600, sent = dTold.count
+                        for _ in 0..<3 { dTick() }
+                        check("around: the next look being sent forgets the last one's hear=", kept && dTold.count == sent + 1 && d.lookHearAfter == nil)
                     }
                     // A look made in a sound's first seconds, before its start is told, was made in that sound too.
                     do {
@@ -558,11 +585,26 @@ import EventKit
                         @MainActor func eTick(_ seconds: Double = 3) { eAt = eAt.addingTimeInterval(seconds); e.notice(now: eAt) }
                         eTick(); e.applyLook(["type": "looked", "id": e.aroundId, "skip": ["sound"], "look": 0.1], now: eAt)
                         eSounding = [music]; eTick(); eTick(); let early = eTold.count == 2 && (eTold.last?["kinds"] as? [String]) == ["own"]
-                        e.applyLook(["type": "looked", "id": e.aroundId, "scene": "dancing", "skip": ["sound"], "look": 60], now: eAt)
+                        e.applyLook(["type": "looked", "id": e.aroundId, "scene": "dancing", "skip": ["sound"], "look": 60, "hear": 600], now: eAt)
                         for _ in 0..<6 { eTick() }; let startWaited = eTold.count == 2
                         eSounding = []; eTick(); eTick(25)
+                        let startNotTold = !eTold.contains { ($0["change"] as? String ?? "").contains("sound output started") }
+                        check("around: a sound a look's state already showed is not told again as started", startNotTold)
                         check("around: a look made in a sound's first seconds, before its start was told, is woken by its stop too",
                               early && startWaited && eTold.count == 3 && (eTold.last?["change"] as? String ?? "").contains("sound output stopped"))
+                    }
+                    // A look sent while a sound plays that was not told yet sees it in its state: past hear=, it is not told as new.
+                    do {
+                        let h = Model(); h.testDeliver = { _ in }; var hTold: [[String: Any]] = [], hSounding: [Sound.App] = [], hAt = at
+                        h.testSend = { if $0["type"] as? String == "around" { hTold.append($0) } }
+                        h.sense = { hSounding }; h.readMac = { state }; h.sinceInput = { 125 }
+                        @MainActor func hTick(_ seconds: Double = 3) { hAt = hAt.addingTimeInterval(seconds); h.notice(now: hAt) }
+                        hTick(); h.applyLook(["type": "looked", "id": h.aroundId, "skip": ["sound"], "look": 0.1, "hear": 600], now: hAt)
+                        hSounding = [music]; hTick(); hTick(); hTick()
+                        let sentInSound = hTold.count == 2 && (hTold.last?["state"] as? String ?? "").contains("output from Music")
+                        h.applyLook(["type": "looked", "id": h.aroundId, "skip": ["sound"], "look": 60, "hear": 20], now: hAt)
+                        for _ in 0..<15 { hTick() }
+                        check("around: a sound a look's state showed, past the next hear=, is not told again as started", sentInSound && hTold.count == 2)
                     }
                     // How long each scene has played today: counted while it plays, not over a sleep, new each day.
                     do {

@@ -988,6 +988,9 @@ rmSync(dir, { recursive: true, force: true });
   check("look: skip names kinds of change, plain and once each; none is none",
     JSON.stringify(splitLook('<stage silent="yes" look="40" skip="Sound, charger,sound, 12, low power mode"/>').skip) === '["sound","charger","low power mode"]'
     && splitLook('<stage silent="yes" skip=""/>').skip === undefined && splitLook('<stage silent="yes"/>').skip === undefined);
+  check("look: hear= is how many seconds a new sound must play before it wakes it; none, a word or a negative is no choice",
+    splitLook('<stage silent="yes" hear="45"/>').hear === 45 && splitLook('<stage silent="yes" hear="0"/>').hear === 0 && splitLook('<stage silent="yes" hear="soon"/>').hear === undefined
+    && splitLook('<stage silent="yes" hear="-5"/>').hear === undefined && splitLook('<stage silent="yes"/>').hear === undefined && splitLook('<stage silent="yes" hear="1e9"/>').hear === 3600);
   const folder = mkdtempSync(join(tmpdir(), "ca-around-"));
   let opened = 0; const prompts = [], systems = [];
   let reply = () => '<stage silent="yes" then="sleeping" look="30"/>', tokens = 3000, cached = 0, hold = null;
@@ -1034,8 +1037,9 @@ rmSync(dir, { recursive: true, force: true });
   check("look: what it learned is kept, never sent to the app; its why is sent", !answers.some(x => "learned" in x) && answers.length === 2 && answers.every(x => x.why === "music playing"), answers);
   check("look: what it learned is kept, a sentence a line", readFileSync(join(folder, "looks.md"), "utf8") === "The user likes music.\nA shake means: less, for now.\n" && readLookNotes(folder) === "The user likes music. A shake means: less, for now.");
   await around.look(look(3, ["shook"], "14:08 the user shook you"));
+  check("look: the record a fresh session is told leaves out what its body did and what it skipped (it chose them again)", !/then=|skip=/.test(prompts[2].text.split(".)")[0]), prompts[2]);
   check("look: past its size the next look starts a fresh session, told a record of the looks and what it learned", opened === 2 && prompts[2].session === 2
-    && prompts[2].text.startsWith('(Your earlier looks, as a record: 14:02 sound: you then="dancing", look=5, told #4, pace=20; 14:07 own: you then="dancing", look=5, told #4, pace=20.)')
+    && prompts[2].text.startsWith('(Your earlier looks, as a record: 14:02 sound: you look=5, told #4, pace=20; 14:07 own: you look=5, told #4, pace=20.)')
     && prompts[2].text.includes("(What you wrote you have learned about how this user takes you: The user likes music. A shake means: less, for now.)"), prompts[2]);
   writeFileSync(join(folder, "looks.md"), "A shake means: less, for now.\n");
   await around.look(look(4, ["own"], "14:40 the time you chose to look again"));

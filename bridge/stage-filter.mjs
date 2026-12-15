@@ -36,7 +36,8 @@ export function parseStage(attributes) {
 // (wear="" for none); none said keeps what it has. wear="new" with wearwhat="…" asks for a thing to wear it does not
 // have yet: wearNew, its few words; the rest of wear= is worn meanwhile, or, with nothing else, what it has.
 // tell: the number of a thing that waited to be told (app/Conversation/Queue.swift) that its words tell. pace: how
-// often, in minutes, it speaks up when something waits.
+// often, in minutes, it speaks up when something waits. hear: how many seconds a sound it has not heard yet must
+// play before it is told and wakes it, whatever it skipped.
 // A scene, face and new scene may come with silent="yes" here: silent only means no words.
 const long = (a, k, most) => new RegExp(`\\b${k}="([^"]*)"`).exec(a)?.[1]?.slice(0, most);
 export function parseLook(attributes) {
@@ -59,6 +60,7 @@ export function parseLook(attributes) {
   const wearWhat = wearNames.includes("new") ? plain((attr(attributes, "wearwhat") ?? "").replace(/[():"]/g, " "), 120) : "";
   const wear = wearText === undefined ? undefined : [...new Set(wearNames.filter(w => w !== "new" && /^[a-z][a-z0-9-]{0,39}$/.test(w)))].slice(0, 3);
   const wearKept = wear && wearNames.length && !wear.length ? undefined : wear;
+  const hearText = long(attributes, "hear", 20), hear = hearText === undefined || !hearText.trim() ? NaN : Number(hearText.trim());      // seconds a new sound must play before it wakes it
   const paceText = long(attributes, "pace", 20), pace = paceText === undefined || !paceText.trim() ? NaN : Number(paceText.trim());      // how often it speaks up, in minutes
   const tellText = long(attributes, "tell", 20), tell = /^\s*#?(\d{1,9})\s*$/.exec(tellText ?? "")?.[1];      // what waited that its words tell
   const skip = [...new Set((long(attributes, "skip", 200) ?? "").split(",").map(k => k.toLowerCase().replace(/[^a-z ]/g, " ").replace(/\s+/g, " ").trim()).filter(Boolean))].slice(0, 10);
@@ -67,7 +69,7 @@ export function parseLook(attributes) {
   return { silent: attr(attributes, "silent") === "yes", scene, face: faceOf(attributes), ...(scene === "new" ? { what: plain(attr(attributes, "what"), 120) } : {}),
     ...(retire ? { retire } : {}), ...(then ? { then } : {}), ...(then && Object.keys(lasts).length ? { lasts } : {}), ...(Number.isFinite(rest) && rest >= 0 ? { rest } : {}), look: Number.isFinite(minutes) && minutes >= 0 ? minutes : null,
     ...(attr(attributes, "urgent") === "yes" ? { urgent: true } : {}), ...(attr(attributes, "voice") === "no" ? { shown: true } : {}), ...(learnedText !== undefined ? { learned: plain(learnedText, 2000) } : {}),      // read whole here; the stated border is lookNotesMost (around.mjs), which tells the look when it is over
-    ...(why ? { why } : {}), ...(skip.length ? { skip } : {}), ...(Number.isFinite(meeting) && meeting >= 0 ? { meeting } : {}), ...(attr(attributes, "remind") === "yes" ? { remind: true } : {}), ...(tell ? { tell: Number(tell) } : {}), ...(Number.isFinite(pace) && pace > 0 ? { pace: Math.min(pace, 24 * 60) } : {}), ...(wearKept ? { wear: wearKept } : {}), ...(wearWhat ? { wearNew: wearWhat } : {}) };
+    ...(why ? { why } : {}), ...(skip.length ? { skip } : {}), ...(Number.isFinite(hear) && hear >= 0 ? { hear: Math.min(hear, 3600) } : {}), ...(Number.isFinite(meeting) && meeting >= 0 ? { meeting } : {}), ...(attr(attributes, "remind") === "yes" ? { remind: true } : {}), ...(tell ? { tell: Number(tell) } : {}), ...(Number.isFinite(pace) && pace > 0 ? { pace: Math.min(pace, 24 * 60) } : {}), ...(wearKept ? { wear: wearKept } : {}), ...(wearWhat ? { wearNew: wearWhat } : {}) };
 }
 // The answer split into its line and the words after it; null when it does not begin with the line.
 export function splitLook(text) {

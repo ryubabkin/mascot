@@ -267,6 +267,7 @@ import ServiceManagement
         let kept = Model.underTest ? nil : UserDefaults.standard.dictionary(forKey: "scenesToday")
         return (kept?["day"] as? String ?? "", kept?["seconds"] as? [String: Double] ?? [:])
     }()
+    var lookHearAfter: Double?      // the last look's hear=, in seconds; nil: none given
     var aroundSeen: AroundMarks?, aroundId = 0, soundTold: [String] = [], lookHeardSound = false, soundSteadyFrom: Date?, wokeAt: Date?, lastWatch: Date?
     var lookSkips: Set<String> = []      // kinds of change its last look chose not to be woken by, until its next look
     var aroundPending: [AroundChange] = [], aroundCall: Bool?, aroundQuiet: Bool?, aroundFocus: String?, companionFacts: [String] = [], companionHeld: [Notice] = [], stickerDueUnstarted: [String] = [], wishNew: String?, spokeSinceLook = false, cameBackAt: Date?, nextLook: Date?, aroundPossible: Bool?, slept = false, callBegan: Date?, touches: [String] = []

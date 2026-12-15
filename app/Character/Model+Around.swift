@@ -172,6 +172,10 @@ import Foundation
         }
         lookAgain(inMinutes: (m["look"] as? NSNumber)?.doubleValue, now: now)
         lookSkips = Set((m["skip"] as? [String] ?? []).map { $0.lowercased() }).intersection(Self.changeKinds).subtracting(Self.unskippable)
+        // hear=: how long a sound it has not heard yet must play before it is told, and wakes it whatever it skipped
+        // (so a skip of sound declines the clips, not the music). Counted from the sound's start, over pauses between songs.
+        // With no hear=, a skip of sound holds a new sound too, as it always did.
+        if let hear = (m["hear"] as? NSNumber)?.doubleValue, hear.isFinite { lookHearAfter = min(max(hear, Self.soundSteady), 3600) } else { lookHearAfter = nil }
         if let face = m["face"] as? String, !face.isEmpty, !busy, eventTurn == nil { show(face: face, now: now) }      // a reply under way keeps its own
         let scene = (m["scene"] as? String ?? "").lowercased(), what = m["what"] as? String ?? "", retire = m["retire"] as? String
         var playedGesture: String?
@@ -353,9 +357,12 @@ import Foundation
         if (soundSince != nil) != soundNoted { soundNoted = soundSince != nil; record(["event": "sense", "kind": soundNoted ? "sound on" : "sound off", "apps": soundApps.count, "why": inCallNow ? "in a call: not told" : ""]) }
         if !inCallNow {
             if let steady = soundSteadyFrom, steady != .distantFuture, now.timeIntervalSince(steady) >= Self.soundSteady,
+               !soundTold.isEmpty || lookHearAfter == nil || now.timeIntervalSince(soundSince ?? now) >= lookHearAfter ?? 0,
                soundTold != soundApps, now.timeIntervalSince(soundAppsSeen.since) >= Self.soundSteady || soundTold.isEmpty {
                 let from = soundApps.joined(separator: " and ")
-                changes.append(soundTold.isEmpty ? .init("sound", "sound output started, from \(from)\(like)") : .init("sound", "sound output now comes from \(from)\(like)"))
+                var change = soundTold.isEmpty ? AroundChange("sound", "sound output started, from \(from)\(like)") : AroundChange("sound", "sound output now comes from \(from)\(like)")
+                change.wakes = soundTold.isEmpty && lookHearAfter != nil      // a sound it has not heard yet, past the time its look chose
+                changes.append(change)
                 record(["event": "sense", "kind": soundTold.isEmpty ? "sound started" : "sound from other apps", "apps": soundApps.count, "detail": top])
                 soundTold = soundApps; soundKindTold = soundLike.prefix(3).map(\.name)
             } else if !soundTold.isEmpty, !top.isEmpty, soundKindTold.first != top, now.timeIntervalSince(soundKindSeen.since) >= Self.soundSteady {
@@ -433,7 +440,7 @@ import Foundation
         // A wake is kept for then (after sleep the network often comes back a few seconds after the first sense).
         if !possible {
             lookNote("looks off", why: engine != "cloud" ? "local engine" : !online ? "offline" : "helper not running")
-            drift = nil; lookAnswer = nil; lookSkips = []      // with no mind to choose, the body rests
+            drift = nil; lookAnswer = nil; lookSkips = []; lookHearAfter = nil      // with no mind to choose, the body rests
             aroundPending = (aroundPending + stamped(changes, now)).filter { $0.kind == "woke" }.suffix(1)
             if let next = nextLook, now >= next { nextLook = nil }
             return
@@ -488,8 +495,10 @@ import Foundation
             return
         }
         lookNoted = ""
-        let told = aroundPending; aroundPending = []; lookSkips = []
+        let told = aroundPending; aroundPending = []; lookSkips = []; lookHearAfter = nil
         lookHeardSound = soundSince != nil && !inCallNow      // this look is made while sound plays (its state says so)
+        // A sound its state shows is heard: its start, told later, would be nothing new.
+        if lookHeardSound, soundTold.isEmpty { soundTold = soundApps; soundKindTold = soundLike.prefix(3).map(\.name) }
         aroundId += 1
         var kinds: [String] = []
         for c in told where !kinds.contains(c.kind) { kinds.append(c.kind) }
@@ -544,6 +553,8 @@ import Foundation
         s.append(("your scenes", scenesText(now: now)))
         let mood = mood(at: now)
         s.append(("your body", mood == .pastime ? "passing the time: \(pastime?.name ?? "idle")\(pastime.map { p in ", \(Self.minutesSaid(max(0, now.timeIntervalSince(p.began)) / 60)) so far\(driftLasts[p.name].map { " of \(Self.minutesSaid($0))" } ?? ", no length")\(pastimeExit != nil ? ", ending" : "")" } ?? "")" : "\(mood)"))
+        // The set its then= keeps (a fresh session's record no longer names it).
+        if let set = drift { s.append(("your then", set.isEmpty ? "rest" : set.map { n in driftLasts[n].map { "\(n) \(Self.minutesSaid($0))" } ?? n }.joined(separator: ", ") + (driftRest > 0 ? ", rest \(Int(driftRest)) s between" : ""))) }
         let when = DateFormatter(); when.locale = Locale(identifier: "en_US_POSIX"); when.dateFormat = "EEE d MMM HH:mm"
         s.append(("wearing", outfit.things.isEmpty ? "nothing" : outfit.things.map { t in t + (wornSince[t].map { " (since \(when.string(from: $0)))" } ?? "") }.joined(separator: ", ")))
         if let off = tookOff, Calendar.current.isDate(off.at, inSameDayAs: now) {
