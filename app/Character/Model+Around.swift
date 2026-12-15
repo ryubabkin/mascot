@@ -360,7 +360,9 @@ import Foundation
                 soundTold = soundApps; soundKindTold = soundLike.prefix(3).map(\.name)
             } else if !soundTold.isEmpty, !top.isEmpty, soundKindTold.first != top, now.timeIntervalSince(soundKindSeen.since) >= Self.soundSteady {
                 // What it sounds like changed (a song ended and someone talks), or was not known when it started.
-                changes.append(.init("sound", "the sound from \(soundApps.joined(separator: " and ")) now sounds like \(SoundKind.words(soundLike))"))
+                // Like its stop, a change in what the sound its last look was made in is like wakes it: that look chose for the old sound.
+                var kind = AroundChange("sound", "the sound from \(soundApps.joined(separator: " and ")) now sounds like \(SoundKind.words(soundLike))"); kind.wakes = lookHeardSound
+                changes.append(kind)
                 record(["event": "sense", "kind": "sound kind", "detail": top])
                 soundKindTold = soundLike.prefix(3).map(\.name)
             } else if soundSince == nil, !soundTold.isEmpty || lookHeardSound {

@@ -7,6 +7,8 @@ tagged `v<version>`.
 
 ## Unreleased
 
+- Music it first took for speech now reaches it: a change in what the sound its last look was made in sounds like always brings a fresh look, as the sound's stop does.
+
 ## 1.6.1 — 2026-12-15
 
 - A scene chosen while sound played (dancing to music) no longer goes on after the sound stops: the stop now always brings a fresh look, even when that look chose to skip other sound changes.
