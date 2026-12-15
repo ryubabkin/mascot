@@ -142,5 +142,6 @@ struct AroundMarks: Equatable {
 struct AroundChange: Equatable {
     var kind: String, text: String
     var counted = false      // already counted for the user's rhythm, while it waited for a look
+    var wakes = false        // wakes a look whatever the last one chose to skip
     init(_ kind: String, _ text: String) { self.kind = kind; self.text = text }
 }

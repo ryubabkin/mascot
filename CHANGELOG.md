@@ -7,6 +7,12 @@ tagged `v<version>`.
 
 ## Unreleased
 
+## 1.6.1 — 2026-12-15
+
+- A scene chosen while sound played (dancing to music) no longer goes on after the sound stops: the stop now always brings a fresh look, even when that look chose to skip other sound changes.
+- It no longer knits most of the time: the look's instructions gave "knitting" as their example of what to choose, and the model copied it. The example now names no scene.
+- The principles explain what "the assistant can't change itself" means.
+
 ## 1.6.0 — 2026-12-15
 
 - First public release.

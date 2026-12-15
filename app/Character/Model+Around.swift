@@ -362,8 +362,11 @@ import Foundation
                 changes.append(.init("sound", "the sound from \(soundApps.joined(separator: " and ")) now sounds like \(SoundKind.words(soundLike))"))
                 record(["event": "sense", "kind": "sound kind", "detail": top])
                 soundKindTold = soundLike.prefix(3).map(\.name)
-            } else if soundSince == nil, !soundTold.isEmpty {
-                soundTold = []; soundKindTold = []; changes.append(.init("sound", "sound output stopped after running for \(soundEnded?.minutes ?? 0) min"))
+            } else if soundSince == nil, !soundTold.isEmpty || lookHeardSound {
+                // A stop of the sound its last look was made in always wakes it, whatever that look skipped: what it chose
+                // to do (a dance to the music) must not outlive what it chose it for.
+                var stop = AroundChange("sound", "sound output stopped after running for \(soundEnded?.minutes ?? 0) min"); stop.wakes = lookHeardSound; lookHeardSound = false
+                soundTold = []; soundKindTold = []; changes.append(stop)
                 record(["event": "sense", "kind": "sound stopped", "minutes": soundEnded?.minutes ?? 0])
             }
         }
@@ -472,7 +475,7 @@ import Foundation
         guard !aroundPending.isEmpty, !lookWaits else { return }
         // What its last look chose not to be woken by waits for its next look: the time it chose, or a change it didn't
         // skip. Each kind is still counted for the user's rhythm as it happens, and the oldest go past a border of 40.
-        if aroundPending.allSatisfy({ lookSkips.contains($0.kind) }) {
+        if aroundPending.allSatisfy({ lookSkips.contains($0.kind) && !$0.wakes }) {
             rhythm.roll(now)
             for k in Set(aroundPending.filter { !$0.counted }.map(\.kind)) { rhythm.happened(k, at: now) }
             if aroundPending.contains(where: { !$0.counted }) { rhythmChanged() }
@@ -483,6 +486,7 @@ import Foundation
         }
         lookNoted = ""
         let told = aroundPending; aroundPending = []; lookSkips = []
+        lookHeardSound = soundSince != nil && !inCallNow      // this look is made while sound plays (its state says so)
         aroundId += 1
         var kinds: [String] = []
         for c in told where !kinds.contains(c.kind) { kinds.append(c.kind) }
@@ -496,7 +500,7 @@ import Foundation
         send(["type": "around", "id": aroundId, "kinds": kinds, "change": told.map(\.text).joined(separator: "; "),
               "state": aroundText(now: now) + (often.isEmpty ? "" : "; how often these come: \(often)"), "language": Language.code])
     }
-    private func stamped(_ changes: [AroundChange], _ now: Date) -> [AroundChange] { changes.map { AroundChange($0.kind, "\(Self.hourMinute.string(from: now)) \($0.text)") } }
+    private func stamped(_ changes: [AroundChange], _ now: Date) -> [AroundChange] { changes.map { var c = $0; c.text = "\(Self.hourMinute.string(from: now)) \($0.text)"; return c } }
     static let hourMinute: DateFormatter = { let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "HH:mm"; return f }()
 
     static func minutes(_ seconds: TimeInterval) -> String {

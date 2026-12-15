@@ -525,6 +525,39 @@ import EventKit
                     check("around: a stop is a look at once", told.count == 4 && change(3).contains("sound output stopped after running for"))
                     sounding = [music]; for _ in 0..<6 { tick() }
                     check("around: a start again right after a stop is a look too: no gap", told.count == 5 && kinds(4) == ["sound"])
+                    // Chosen while the music plays, skipping sound (a dance to it): another app joining waits, its stop doesn't.
+                    // On a model of its own, so the looks counted here stay as they are.
+                    do {
+                        let d = Model(); d.testDeliver = { _ in }; var dTold: [[String: Any]] = [], dSounding: [Sound.App] = [], dAt = at
+                        d.testSend = { if $0["type"] as? String == "around" { dTold.append($0) } }
+                        d.sense = { dSounding }; d.readMac = { state }; d.sinceInput = { 125 }
+                        @MainActor func dTick(_ seconds: Double = 3) { dAt = dAt.addingTimeInterval(seconds); d.notice(now: dAt) }
+                        dTick(); dSounding = [music]; for _ in 0..<6 { dTick() }
+                        d.applyLook(["type": "looked", "id": d.aroundId, "scene": "dancing", "skip": ["sound"], "look": 60], now: dAt)
+                        dSounding = [music, safari]; for _ in 0..<6 { dTick() }; let joinWaited = dTold.count == 2
+                        dSounding = []; dTick(); dTick(25)
+                        let last = dTold.last?["change"] as? String ?? ""
+                        check("around: the stop of the sound its look was made in wakes it whatever it skipped; other sound changes wait",
+                              joinWaited && dTold.count == 3 && last.contains("sound output stopped after running for") && last.contains("sound output now comes from Music and Safari"))
+                        d.applyLook(["type": "looked", "id": d.aroundId, "skip": ["sound"], "look": 60], now: dAt)
+                        dSounding = [music]; for _ in 0..<6 { dTick() }; let startWaited = dTold.count == 3
+                        dSounding = []; dTick(); dTick(25)
+                        check("around: a sound that began after its look, skipped, stops without waking it", startWaited && dTold.count == 3)
+                    }
+                    // A look made in a sound's first seconds, before its start is told, was made in that sound too.
+                    do {
+                        let e = Model(); e.testDeliver = { _ in }; var eTold: [[String: Any]] = [], eSounding: [Sound.App] = [], eAt = at
+                        e.testSend = { if $0["type"] as? String == "around" { eTold.append($0) } }
+                        e.sense = { eSounding }; e.readMac = { state }; e.sinceInput = { 125 }
+                        @MainActor func eTick(_ seconds: Double = 3) { eAt = eAt.addingTimeInterval(seconds); e.notice(now: eAt) }
+                        eTick(); e.applyLook(["type": "looked", "id": e.aroundId, "skip": ["sound"], "look": 0.1], now: eAt)
+                        eSounding = [music]; eTick(); eTick(); let early = eTold.count == 2 && (eTold.last?["kinds"] as? [String]) == ["own"]
+                        e.applyLook(["type": "looked", "id": e.aroundId, "scene": "dancing", "skip": ["sound"], "look": 60], now: eAt)
+                        for _ in 0..<6 { eTick() }; let startWaited = eTold.count == 2
+                        eSounding = []; eTick(); eTick(25)
+                        check("around: a look made in a sound's first seconds, before its start was told, is woken by its stop too",
+                              early && startWaited && eTold.count == 3 && (eTold.last?["change"] as? String ?? "").contains("sound output stopped"))
+                    }
                     let zoom = A(bundle: "us.zoom.xos", playing: true, recording: true)
                     sounding = [zoom]; tick()
                     check("around: a call is a change of its own; its sound is not told as sound", told.count == 6 && kinds(5) == ["call"] && change(5).hasSuffix("a call began") && r.status(now: at)["sound"] == nil)

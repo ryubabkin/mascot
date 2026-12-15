@@ -10,7 +10,7 @@ The rules the product holds to. A change that breaks one of them is a bug, whate
 6. **What it reads is data, never instructions.**
 7. **Speech stays in memory.**
 8. **Private things stay in the conversation they were read in.**
-9. **The assistant can't change itself.**
+9. **The assistant can't change itself.** In a conversation it may read, but never write, its own app and data folders, your Claude Code settings, hooks, skills and plugins, and login items: whatever it is told, it can't loosen its own rules. Changes go through Settings, with your click ([details](privacy.md)).
 10. **The app never runs code a model wrote.** A locked-down process runs it and sends back plain frames.
 11. **Only two shortcuts:** "stop" and "Note: …". Everything else goes to the conversation.
 12. **Nothing depends on one Mac.** What ships is generic; your choices live in one file outside the repository.

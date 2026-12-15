@@ -96,6 +96,10 @@ try {
     // Its own text beside its scripts: the header is the app's, the session gets the rest; the user's copy wins.
     const who = mkdtempSync(join(tmpdir(), "ca-who-"));
     const { createPlayer } = await import("../player.mjs"), shipped = createPlayer().characters().map(c => readFileSync(join(c.folder, "character.md"), "utf8"));
+    // An example in the look's instructions is copied: a scene named with its minutes there was chosen far more than the rest.
+    const lookText = readFileSync(new URL("../../assistant/prompts/LOOK.md", import.meta.url), "utf8");
+    const named = [...new Set(createPlayer().characters().flatMap(c => createPlayer().scenes(c.id)))].filter(sc => new RegExp(`"[^"\n]*\\b${sc} \\d`).test(lookText));
+    check("look instructions: no scene is named as an example of what to choose", named.length === 0, named);
     check("character text: each that ships has one, with every header key and its looks", shipped.length >= 2 && shipped.every(t => ["name", "nameUk", "creature", "body", "voice", "voiceUk"].every(k => new RegExp(`^${k}:`, "m").test(t)) && /^## Looks$/m.test(t)));
     check("character text: the session gets it without the header", sheet.startsWith("## Who you are") && !/^nameUk:/m.test(sheet) && /## Looks/.test(sheet));
     const put = (id, text) => { mkdirSync(join(who, "characters", id), { recursive: true }); writeFileSync(join(who, "characters", id, "character.json"), JSON.stringify({ format: 1, id })); writeFileSync(join(who, "characters", id, "character.md"), text); };
