@@ -1,0 +1,143 @@
+import Foundation
+
+// Self-tests (boredom: how tired its body is of each scene, Boredom.swift). Started by --selftest-boredom.
+@MainActor extension SelfTests {
+    static func boredom(_ args: [String]) {
+        if args.count == 2, args[1] == "--selftest-boredom" {
+            Task { @MainActor in
+                UserDefaults.standard.setVolatileDomain(["speak": false, "wake": false], forName: UserDefaults.argumentDomain)
+                var wrong = 0
+                func check(_ what: String, _ ok: Bool) { print(ok ? "  ok   " : "  FAIL ", what); if !ok { wrong += 1 } }
+                func near(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 1e-9 }
+                let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+                var history = ActivityHistory()
+                history.chose(["kite", "coffee"], now: t0)
+                history.chose(["coffee", "kite"], now: t0 + 10)
+                history.started("kite", now: t0)
+                history.played("kite", seconds: 40, now: t0 + 40)
+                history.played("kite", seconds: 30, now: t0 + 70)
+                history.ended("kite", reason: "interrupted", now: t0 + 70)
+                let recent = history.summary(for: ["kite", "coffee"], now: t0 + 80) ?? ""
+                check("an event burst counts choices separately from actual play",
+                      recent.contains("2 times over less than a minute") && recent.contains("kite 1 min") && recent.contains("kite interrupted"))
+                check("recent activity expires during sleep", history.summary(for: ["coffee", "kite"], now: t0 + 7300) == nil)
+                history.chose([], now: t0 + 90)
+                check("chosen rest ends a streak", history.summary(for: [], now: t0 + 91)?.contains("same set") == false)
+                let packed = Model.packedState([("today", String(repeating: "🐙", count: 1999)), ("focus", "робота"), ("recent activity", recent), ("recovery", "kite")])
+                check("long state keeps whole feedback fields and constraints under the helper cap",
+                      packed.utf16.count <= 4000 && packed.contains(recent) && packed.contains("робота") && packed.contains("omitted fields: 1"))
+                // The formula.
+                var b = Boredom()
+                b.pass("kite", seconds: 0, tied: false, now: t0); b.pass("kite", seconds: 600, tied: false, now: t0 + 600)
+                check("it grows 1.5% a minute while a scene plays", near(b.level("kite", now: t0 + 600), 0.15))
+                b.pass("kite", seconds: 600, tied: true, now: t0 + 1200)
+                check("while a fact it is tied to holds, four times slower", near(b.level("kite", now: t0 + 1200), 0.1875))
+                b.pass("coffee", seconds: 60, tied: false, now: t0 + 1260)
+                let stop = t0 + 1260
+                check("once it stops it fades as B0 · (1 − (t / recover)²), and is gone after recover",
+                      near(b.level("kite", now: stop), 0.1875) && near(b.level("kite", now: stop + 180 * 60), 0.140625) && b.level("kite", now: stop + 360 * 60) == 0)
+                check("the scene that took over grows from where it was", near(b.level("coffee", now: stop), 0.015))
+                b.pass("coffee", seconds: 1e6, tied: false, now: stop + 1e6)
+                check("it is never more than 1, and a scene gone back to nothing is forgotten", b.level("coffee", now: stop + 1e6) == 1 && b.scenes["kite"] == nil)
+                b.pass("kite", seconds: 0, tied: false, now: stop + 1e6)
+                check("a scene played again after it was forgotten begins fresh", b.level("kite", now: stop + 1e6) == 0 && b.text(now: stop + 1e6) == "coffee 100%")
+                var kept = Boredom(); kept.pass("kite", seconds: 0, tied: false, now: t0); kept.played("paper boat", seconds: 120, now: t0)
+                check("a scene it drew tires by each time it plays, and the scene playing goes on", near(kept.level("paper boat", now: t0), 0.03) && kept.playing == "kite" && kept.scenes["paper boat"]?.stopped == t0)
+                // The user's touches and the daily tuning.
+                var d = Boredom(); d.newDay("2027-01-01")
+                d.began(bored: true, now: t0)
+                let afterBored = d.touched("shook", scene: "kite", ran: 1, now: t0 + 60)
+                d.began(bored: false, now: t0 + 600)
+                let afterRound = d.touched("shook", scene: "kite", ran: 1, now: t0 + 660)
+                let long = d.touched("shook", scene: "kite", ran: 75, now: t0 + 5000)
+                _ = d.touched("shook", scene: "kite", ran: 90, now: t0 + 6000)
+                let plain = d.touched("shook", scene: "tea", ran: 10, now: t0 + 7000), stroke = d.touched("stroked", scene: "dancing", ran: 5, now: t0 + 8000)
+                check("a shake says what it came after: a change boredom made, a scene just begun otherwise, a long run",
+                      afterBored.contains("tired of the scene before") && afterRound == " just after your body began kite" && long.contains("75 min in a row") && plain == " while you played tea" && stroke == " while you played dancing")
+                check("only a shake about the scene itself counts against it; a stroke for it", d.shakes == .init(long: 2, afterBored: 1, afterRound: 1) && d.touches == ["tea": -1, "dancing": 1]
+                      && d.touchesText() == "dancing +1.0, tea -1.0")
+                d.newDay("2027-01-01")
+                check("the same day again changes nothing", d.grow == Boredom.startGrow && d.shakes.long == 2)
+                d.newDay("2027-01-02")
+                check("once a day: more shakes in long runs make it tire sooner and rest longer; touches fade; the day's shakes are cleared",
+                      near(d.grow, 0.01575) && near(d.recover, 378) && near(d.touches["tea"] ?? 0, -0.95) && d.shakes == .init())
+                var e = Boredom(); e.grow = 0.029; e.recover = 700; e.newDay("a"); e.shakes.long = 5; e.newDay("b")
+                var f = Boredom(); f.recover = 130; f.newDay("a"); f.shakes.afterBored = 3; f.newDay("b")
+                check("within its borders, at most 15% a day", e.grow == 0.03 && e.recover == 720 && near(f.grow, 0.01275) && f.recover == 120)
+                var g = Boredom(); g.newDay("a"); g.shakes.afterRound = 4; g.newDay("b")
+                check("shakes after its set went round leave the formula alone (they are its looks' to weigh)", g.grow == Boredom.startGrow && g.recover == Boredom.startRecover)
+                var tired = Boredom()
+                tired.scenes["kite"] = .init(level: 1, stopped: t0)
+                check("recovery reflects the actual threshold", tired.unavailable(["kite"], now: t0)?.contains("114 min") == true
+                      && tired.unavailable(["kite"], now: t0 + 114 * 60) == nil)
+                // Kept on disk for each character.
+                Model.boredomOnDisk = true
+                var k = Boredom(); k.pass("kite", seconds: 0, tied: false, now: t0); k.pass("kite", seconds: 300, tied: false, now: t0); k.grow = 0.02; k.save("test-boredom", now: t0)
+                let back = Boredom.load("test-boredom", now: t0.addingTimeInterval(7200))
+                check("kept across a restart, for each character; what played until then has rested since it was kept",
+                      back.history.summary(for: nil, now: t0)?.contains("kite 5 min") == true && back.grow == 0.02 && back.playing == nil && back.scenes["kite"]?.stopped == t0 && near(back.level("kite", now: t0.addingTimeInterval(180 * 60)), 0.05625)
+                      && Boredom.load("test-other").scenes.isEmpty)
+                try? FileManager.default.removeItem(at: Boredom.file("test-boredom"))
+                Model.boredomOnDisk = false
+                // The body: a scene tired out hands over at the end of its round; a set tired out asks for a look, once.
+                giveTestPastimes()
+                var sent: [[String: Any]] = []
+                let m = Model(); m.testSend = { sent.append($0) }; m.reduceMotion = { false }
+                let t = m.startedAt.addingTimeInterval(60)
+                m.applyLook(["id": m.aroundId, "kinds": ["own"], "then": ["kite", "coffee"], "rest": 30, "while": ["kite": "sound", "coffee": "music"]], now: t)
+                check("while=: only facts the app senses, for scenes of its set", m.driftWhile == ["kite": "sound"] && m.lookDone.last?.contains("kite (tied to sound)") == true)
+                m.lastPastime = "coffee"; m.nextPastime = t; m.passTime(now: t)
+                let first = m.pastime?.name ?? ""
+                m.syncBoredom(); m.boredom.pass(first, seconds: 0, tied: false, now: t); m.boredom.scenes[first]?.level = 1
+                var at = m.pastime!.until.addingTimeInterval(0.01); m.passTime(now: at)
+                let other = first == "kite" ? "coffee" : "kite"
+                check("a scene tired out stops at the end of its round and the next of its set follows at once, with no rest",
+                      m.pastime?.name == other && m.pastime?.began == at && m.boredom.changedBored)
+                m.boredom.pass(other, seconds: 0, tied: false, now: at); m.boredom.scenes[other]?.level = 1
+                at = m.pastime!.until.addingTimeInterval(0.01); m.passTime(now: at)
+                let rests = m.pastime == nil && m.boredAsked
+                m.watchAround(now: at.addingTimeInterval(1))
+                let look = sent.last { $0["type"] as? String == "around" }
+                check("its whole set tired out: its body rests and a look comes, which no skip holds",
+                      rests && (look?["kinds"] as? [String])?.contains("bored") == true && Model.unskippable.contains("bored"))
+                sent = []; m.passTime(now: at.addingTimeInterval(70)); m.passTime(now: at.addingTimeInterval(140)); m.watchAround(now: at.addingTimeInterval(141))
+                check("asked once for the set: no look again until a look chooses", !sent.contains { ($0["kinds"] as? [String])?.contains("bored") == true })
+                m.applyLook(["id": m.aroundId, "kinds": ["bored"], "then": ["kite", "coffee"], "rest": 30, "while": ["kite": "sound"]], now: at.addingTimeInterval(142))
+                sent = []; m.passTime(now: at.addingTimeInterval(210)); m.watchAround(now: at.addingTimeInterval(211))
+                check("the same set chosen again, still tired out: no new bored look", !m.boredAsked && !sent.contains { ($0["kinds"] as? [String])?.contains("bored") == true })
+                m.applyLook(["id": m.aroundId, "then": ["coffee", "kite"], "while": ["kite": "sound"]], now: at + 212)
+                m.passTime(now: at + 280)
+                let repeated = m.aroundText(now: at + 280)
+                check("reordering exhausted scenes keeps the single bored wake and tells the next look why",
+                      !m.boredAsked && repeated.contains("same set chosen 3 times") && repeated.contains("too tired to start again"))
+                let state = m.aroundState(now: at.addingTimeInterval(141))
+                check("its looks see each tired scene, the rate, and the set with its ties",
+                      ["coffee 100%", "kite 100%"].allSatisfy { state.first { $0.key == "boredom" }?.value.contains($0) == true } && state.first { $0.key == "boredom" }?.value.contains("grows 1.5% a minute") == true
+                      && state.first { $0.key == "your then" }?.value.contains("kite while sound") == true)
+                // A shake while a scene played says what it came after; a stroke counts for the scene.
+                m.applyLook(["id": m.aroundId, "kinds": ["bored"], "then": ["snowman"], "rest": 0], now: at.addingTimeInterval(150))
+                m.nextPastime = at.addingTimeInterval(150); m.passTime(now: at.addingTimeInterval(150))
+                let began = m.pastime?.began ?? at
+                m.chase = nil; m.hiding = nil; m.leftAt = nil
+                m.boredom.pass("snowman", seconds: 3960, tied: false, now: began.addingTimeInterval(4000))      // played 66 min, as sensed
+                m.shaken(now: began.addingTimeInterval(4000))
+                m.watchAround(now: began.addingTimeInterval(4001 + Model.dizzyTime))
+                let shook = (m.aroundPending.map(\.text) + sent.compactMap { $0["change"] as? String }).joined(separator: "; ")      // sent, or waiting for a look
+                check("a shake is told with the scene and how long it had played", shook.contains("the user shook you while you played snowman, 66 min in a row") && m.boredom.shakes.long == 1)
+                // A new scene drawn by its looks: at most once a week.
+                let n = Model(); n.testSend = { _ in }; n.reduceMotion = { false }
+                let later = n.startedAt.addingTimeInterval(60)
+                n.syncBoredom(); n.boredom.lastDrawn = later.addingTimeInterval(-3600)
+                n.applyLook(["id": n.aroundId, "kinds": ["own"], "scene": "new", "what": "a paper boat"], now: later)
+                let refused = n.sceneRefused
+                n.boredom.lastDrawn = later.addingTimeInterval(-8 * 24 * 3600)
+                n.applyLook(["id": n.aroundId, "kinds": ["own"], "scene": "new", "what": "a paper boat"], now: later.addingTimeInterval(1))
+                check("its looks draw a new scene at most once a week, and the state says when the next may be",
+                      refused?.contains("at most once a week") == true && n.boredom.lastDrawn == later.addingTimeInterval(1)
+                      && n.scenesText(now: later.addingTimeInterval(2)).contains("your looks may draw a new one again in 167 h"))
+                print("failures:", wrong); exit(wrong == 0 ? 0 : 1)
+            }
+            RunLoop.main.run()
+        }
+    }
+}

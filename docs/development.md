@@ -36,7 +36,7 @@ Apple's on-device recogniser shows words as you speak and notices the wake phras
 
 Every side session runs with no session file and takes its options from `quietOptions` in `bridge/quiet.mjs`. The conversation's session file is Claude Code's own and is removed by Claude Code's clean-up (`cleanupPeriodDays`). The builder's last task keeps its session file while its copy exists, so it can be continued; it is removed once the copy is gone (the next time the builder looks) or when the next task starts.
 
-Compaction: on the cloud engine Claude Code compacts the conversation once its history passes `compactAt` (50,000 tokens), set as a share of Claude Code's smallest window (100,000). `assistant/prompts/COMPACT.md` is given by a PreCompact hook, and the summary's `NOTES:` block becomes `notes.md`.
+Compaction: on the cloud engine Claude Code compacts the conversation once its history passes `compactAt` (70,000 tokens), set as a share of its window less the room it keeps for its own output (about 20,000). `assistant/prompts/COMPACT.md` is given by a PreCompact hook, and the summary's `NOTES:` block becomes `notes.md`.
 
 ### Tools
 

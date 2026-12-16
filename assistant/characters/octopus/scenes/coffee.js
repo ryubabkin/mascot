@@ -4,7 +4,7 @@ scene = {
   loop: false,
   about: "Octopus drinks coffee: cup with steam at its side, then lifted to the belly for a sip with eyes shut, alternating every 1.6 s.",
   covers: ["hand"],
-  occasions: "morning; a break; the user is having coffee or tea; a slow start",
+  occasions: "morning; the first hour at the Mac; back from a break",
   draw(t, k, d, creature, given) {
     const sip = Math.floor(t / 1.6) % 2 === 1;
     if (sip) {

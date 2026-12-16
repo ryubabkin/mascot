@@ -10,7 +10,7 @@ import { findProgram, loadConfig } from "../config.mjs";
 let failures = 0;
 const check = (name, pass, extra = {}) => { if (!pass) failures++; console.log(JSON.stringify({ test: name, pass: Boolean(pass), ...extra })); };
 const player = createPlayer();
-const good = `scene = { name: "tail wave", about: "waves an arm", when: "any", seconds: 2, draw(t, k, d, creature) { creature({ rightArm: d.step(t, 4) % 2 ? 0.5 : 1.5 }); } };`;
+const good = `scene = { name: "tail wave", about: "waves an arm", occasions: "a greeting", when: "any", seconds: 2, draw(t, k, d, creature) { creature({ rightArm: d.step(t, 4) % 2 ? 0.5 : 1.5 }); } };`;
 const broken = `scene = { name: "oops", about: "fails", when: "any", seconds: 2, draw(t, k, d, creature) { nothing.here(); } };`;
 
 // A model that says the next line of its list to each message, and remembers what it was told.
@@ -52,6 +52,9 @@ check("reply: a script, or nothing; a pick is no longer read", readReply("none")
   check("writer: it has no tools, settings or memory, and uses the builder's model", systems[0].tools.length === 0 && systems[0].settingSources.length === 0 && systems[0].persistSession === false && systems[0].model === "s"); writer.close(); }
 { const { writer, told } = writerWith([broken, good]); const r = await writer.write(ask);
   check("writer: a script that fails is sent back once to be mended", r.script === good && r.film && told.length === 2 && /failed/.test(told[1])); writer.close(); }
+{ const bare = good.replace('occasions: "a greeting", ', ""), mute = good.replace('about: "waves an arm", ', "");
+  for (const [what, first] of [["occasions", bare], ["about", mute]]) { const { writer, told } = writerWith([first, good]); const r = await writer.write(ask);
+    check(`writer: a scene with no ${what} is sent back once to be mended`, r.script === good && told.length === 2 && new RegExp(what).test(told[1]), { told: told.slice(1) }); writer.close(); } }
 { const { writer } = writerWith([broken, broken]); const r = await writer.write(ask);
   check("writer: a script that still fails gives nothing", r.none === true && !r.film); writer.close(); }
 { const { writer } = writerWith([`scene = { name: "x", seconds: 2, draw() { while (true) {} } };`, "none"]); const r = await writer.write(ask);

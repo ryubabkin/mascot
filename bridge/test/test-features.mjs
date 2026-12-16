@@ -1,6 +1,7 @@
 // The companion's installer and hook, and the connector rules. Works only on files it makes in a
 // temporary folder; the real settings are never touched. Usage (from bridge/): node test/test-features.mjs
 import "./isolate.mjs";
+import { listen } from "./loopback.mjs";
 import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -305,32 +306,34 @@ try {
     seen.push({ auth: q.headers.authorization, body: JSON.parse(b) }); const { status, body, ms = 0 } = reply(JSON.parse(b));
     const { raw, stall = 0 } = reply(JSON.parse(b));
     setTimeout(() => { r.writeHead(status, { "Content-Type": "application/json" }); if (stall) { r.write("{\"answers\":"); setTimeout(() => r.end(JSON.stringify(body) + "}"), stall); } else r.end(raw ?? JSON.stringify(body)); }, ms); }); });
-  await new Promise(go => server.listen(0, "127.0.0.1", go));
-  const url = `http://127.0.0.1:${server.address().port}/v1/systemone`, jev = createJev({ url, timeoutMs: 300 });
-  const questions = { tool: { type: "choice", instructions: "Which?", criteria: { volume: "louder or quieter", none: "anything else" } }, yes: { type: "noul", instructions: "Is it a request?" } };
-  const good = { answers: { tool: { type: "choice", choice: "volume", confidence: 0.9, probabilities: { volume: 0.95, none: 0.05 } }, yes: { type: "noul", noul: 0.97 } }, usage: { input_tokens: 40 } };
-  check("judge: off or without a key it asks nothing", await jev.ask({ request: "louder" }, questions) === null && (jev.set({ on: true }), await jev.ask({ request: "louder" }, questions)) === null && seen.length === 0 && !jev.ready);
-  jev.set({ key: " k-123 " }); reply = () => ({ status: 200, body: good });
-  const got = await jev.ask({ request: "louder" }, questions);
-  check("judge: one call with every question; the key only in the header", got?.tool.choice === "volume" && got.yes.noul === 0.97 && seen.length === 1 && seen[0].auth === "Bearer k-123"
-    && Object.keys(seen[0].body.questions).join() === "tool,yes" && seen[0].body.model === "jev-latest" && !JSON.stringify(seen[0].body).includes("k-123") && top(got.tool).choice === "volume" && top(got.tool).p === 0.95, { got, seen });
-  const wrong = [
-    () => ({ status: 401, body: { detail: "no" } }), () => ({ status: 200, body: { answers: { tool: good.answers.tool } } }),
-    () => ({ status: 200, body: { answers: { ...good.answers, tool: { ...good.answers.tool, choice: "shutdown" } } } }),
-    () => ({ status: 200, body: { answers: { ...good.answers, yes: { type: "choice", choice: "x", probabilities: {} } } } }),
-    () => ({ status: 200, body: { answers: { ...good.answers, tool: { ...good.answers.tool, probabilities: { constructor: 0.99 } } } } }),
-    () => ({ status: 200, raw: "not json at all" }), () => ({ status: 200, body: good, ms: 600 }), () => ({ status: 200, body: good.answers, stall: 600 })];
-  const outcomes = []; for (const w of wrong) { reply = w; const t = Date.now(); outcomes.push([await jev.ask({ request: "louder" }, questions), Date.now() - t, jev.failing]); }
-  const kept = outcomes.map(([a]) => a === null ? null : Object.keys(a).join());
-  check("judge: an error, a bad body, late headers and a stalled body mean no answer, within its time, and the judge is failing", [0, 5, 6, 7].every(i => kept[i] === null && outcomes[i][2]) && outcomes.slice(-2).every(([, ms]) => ms < 580), outcomes.map(o => o[1]));
-  check("judge: a missing or foreign answer drops that answer only; the others are kept, and the judge isn't failing", JSON.stringify(kept.slice(1, 5)) === JSON.stringify(["tool", "yes", "tool", "yes"]) && outcomes.slice(1, 5).every(o => !o[2]), kept);
-  reply = () => ({ status: 200, body: good }); await jev.ask({ request: "louder" }, questions);
-  check("judge: a good reply ends the failing", !jev.failing);
-  check("judge: a state longer than a short text is not sent", await jev.ask({ request: "x".repeat(2000) }, questions) === null && seen.length === 2 + wrong.length);
-  check("judge: a question of an unknown kind is not sent", await jev.ask({}, { b: { type: "box" } }) === null && seen.length === 2 + wrong.length);
-  jev.set({ on: false }); reply = () => ({ status: 200, body: good });
-  check("judge: switched off, it stops asking", await jev.ask({ request: "louder" }, questions) === null && seen.length === 2 + wrong.length);
-  server.close(); }
+  if (await listen(server, check)) {
+    const url = `http://127.0.0.1:${server.address().port}/v1/systemone`, jev = createJev({ url, timeoutMs: 300 });
+    const questions = { tool: { type: "choice", instructions: "Which?", criteria: { volume: "louder or quieter", none: "anything else" } }, yes: { type: "noul", instructions: "Is it a request?" } };
+    const good = { answers: { tool: { type: "choice", choice: "volume", confidence: 0.9, probabilities: { volume: 0.95, none: 0.05 } }, yes: { type: "noul", noul: 0.97 } }, usage: { input_tokens: 40 } };
+    check("judge: off or without a key it asks nothing", await jev.ask({ request: "louder" }, questions) === null && (jev.set({ on: true }), await jev.ask({ request: "louder" }, questions)) === null && seen.length === 0 && !jev.ready);
+    jev.set({ key: " k-123 " }); reply = () => ({ status: 200, body: good });
+    const got = await jev.ask({ request: "louder" }, questions);
+    check("judge: one call with every question; the key only in the header", got?.tool.choice === "volume" && got.yes.noul === 0.97 && seen.length === 1 && seen[0].auth === "Bearer k-123"
+      && Object.keys(seen[0].body.questions).join() === "tool,yes" && seen[0].body.model === "jev-latest" && !JSON.stringify(seen[0].body).includes("k-123") && top(got.tool).choice === "volume" && top(got.tool).p === 0.95, { got, seen });
+    const wrong = [
+      () => ({ status: 401, body: { detail: "no" } }), () => ({ status: 200, body: { answers: { tool: good.answers.tool } } }),
+      () => ({ status: 200, body: { answers: { ...good.answers, tool: { ...good.answers.tool, choice: "shutdown" } } } }),
+      () => ({ status: 200, body: { answers: { ...good.answers, yes: { type: "choice", choice: "x", probabilities: {} } } } }),
+      () => ({ status: 200, body: { answers: { ...good.answers, tool: { ...good.answers.tool, probabilities: { constructor: 0.99 } } } } }),
+      () => ({ status: 200, raw: "not json at all" }), () => ({ status: 200, body: good, ms: 600 }), () => ({ status: 200, body: good.answers, stall: 600 })];
+    const outcomes = []; for (const w of wrong) { reply = w; const t = Date.now(); outcomes.push([await jev.ask({ request: "louder" }, questions), Date.now() - t, jev.failing]); }
+    const kept = outcomes.map(([a]) => a === null ? null : Object.keys(a).join());
+    check("judge: an error, a bad body, late headers and a stalled body mean no answer, within its time, and the judge is failing", [0, 5, 6, 7].every(i => kept[i] === null && outcomes[i][2]) && outcomes.slice(-2).every(([, ms]) => ms < 580), outcomes.map(o => o[1]));
+    check("judge: a missing or foreign answer drops that answer only; the others are kept, and the judge isn't failing", JSON.stringify(kept.slice(1, 5)) === JSON.stringify(["tool", "yes", "tool", "yes"]) && outcomes.slice(1, 5).every(o => !o[2]), kept);
+    reply = () => ({ status: 200, body: good }); await jev.ask({ request: "louder" }, questions);
+    check("judge: a good reply ends the failing", !jev.failing);
+    check("judge: a state longer than a short text is not sent", await jev.ask({ request: "x".repeat(2000) }, questions) === null && seen.length === 2 + wrong.length);
+    check("judge: a question of an unknown kind is not sent", await jev.ask({}, { b: { type: "box" } }) === null && seen.length === 2 + wrong.length);
+    jev.set({ on: false }); reply = () => ({ status: 200, body: good });
+    check("judge: switched off, it stops asking", await jev.ask({ request: "louder" }, questions) === null && seen.length === 2 + wrong.length);
+    server.close();
+  }
+}
 // The quick lane's questions and what the answers come to, with no call.
 { const { quickQuestions, quickDecision } = await import("../jev.mjs"), { quickLane, preApproved } = await import("../mac-tools.mjs");
   const choice = probabilities => ({ type: "choice", probabilities }), q = quickQuestions(quickLane);

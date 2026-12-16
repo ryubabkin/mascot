@@ -48,7 +48,43 @@ import Foundation
     }
 
     // The user stroking or shaking it: told at its next look, once a kind each time.
-    func touched(_ kind: String) { if !touches.contains(kind) { touches.append(kind) } }
+    func touched(_ kind: String, scene: (name: String, began: Date)? = nil, now: Date = Date()) {
+        if !touches.contains(kind) { touches.append(kind) }
+        guard let scene else { return }
+        syncBoredom(); touchWhy[kind] = boredom.touched(kind, scene: scene.name, ran: boredom.playing == scene.name ? boredom.ran / 60 : 0, now: now); saveBoredom(now: now, at: true)
+    }
+    // The boredom of the character it is now, loaded once it is chosen, saved now and then and at each change of scene.
+    // In a self-test it is on disk only for a test that asks (boredomOnDisk), so tests don't tire each other's scenes.
+    static var boredomOnDisk = !Model.underTest
+    func syncBoredom() {
+        let id = CharacterPack.chosen.id
+        guard boredomFor != id else { return }
+        if !boredomFor.isEmpty, Self.boredomOnDisk { boredom.save(boredomFor) }
+        boredom = Self.boredomOnDisk ? Boredom.load(id) : Boredom(); boredomFor = id
+        boredAsked = false; boredLooked = false; handingOver = false      // the other character's set is not this one's
+    }
+    func saveBoredom(now: Date, at once: Bool = false) {
+        guard Self.boredomOnDisk, once || now.timeIntervalSince(boredomSaved) >= 60 else { return }
+        boredom.save(boredomFor, now: now); boredomSaved = now
+    }
+    // At each sense: the scene playing grows tired, slower while a fact its look tied it to holds; one stopped rests.
+    func senseBoredom(since last: Date?, now: Date) {
+        syncBoredom(); boredom.newDay(BoardMemory.dayKey(now))
+        let name = pastime?.name, was = boredom.playing
+        let gap = last.map { now.timeIntervalSince($0) } ?? 0
+        boredom.pass(name, seconds: gap > 0 && gap <= Self.sleptAfter ? gap : 0, tied: name.map(tieHolds) ?? false, now: now)
+        saveBoredom(now: now, at: was != boredom.playing)
+    }
+    // Whether the fact a scene is tied to holds now (ties in assistant/config/lists.json).
+    func tieHolds(_ scene: String) -> Bool {
+        switch driftWhile[scene] {
+        case "sound": return soundSince != nil && !inCallNow
+        case "away": return !userPresent()
+        case "quiet hours": let q = Self.quietHours; return Self.inQuietHours(Date(), from: q.from, to: q.to)
+        case "focus": return focus.map { !$0.onBreak } ?? false
+        default: return false
+        }
+    }
 
     // A look's answer, applied only if it answers the latest look. While the user is in the middle of
     // something with it, the answer waits; applied later, its moment has passed: its gesture is dropped and its words
@@ -63,7 +99,7 @@ import Foundation
     static var lookCount: URL { Setup.userFolder.appending(path: "looks-today.json") }
     static func freshLimits() { try? FileManager.default.removeItem(at: lookCount) }
     func keepBody() {
-        var kept: [String: Any] = ["character": CharacterPack.chosen.id, "then": drift ?? [], "lasts": driftLasts, "rest": driftRest, "wear": outfit.things]
+        var kept: [String: Any] = ["character": CharacterPack.chosen.id, "then": drift ?? [], "lasts": driftLasts, "while": driftWhile, "rest": driftRest, "wear": outfit.things]
         kept["wornSince"] = wornSince.mapValues { $0.timeIntervalSince1970 }
         if let off = tookOff { kept["tookOff"] = ["things": off.things, "at": off.at.timeIntervalSince1970, "afterShake": off.afterShake] }
         guard let data = try? JSONSerialization.data(withJSONObject: kept) else { return }
@@ -80,6 +116,14 @@ import Foundation
         guard drift == nil, let then = keptBody?["then"] as? [String] else { return }
         drift = then; driftRest = (keptBody?["rest"] as? NSNumber)?.doubleValue ?? 0
         driftLasts = Self.lasts(keptBody?["lasts"], of: then)
+        driftWhile = Self.ties(keptBody?["while"], of: then)
+    }
+    // The facts scenes of its set are tied to: only for scenes of the set, and facts the app senses.
+    static func ties(_ any: Any?, of then: [String]) -> [String: String] {
+        let known = Setup.lists["ties"] as? [String] ?? []
+        return (any as? [String: Any] ?? [:]).reduce(into: [:]) { out, t in
+            if then.contains(t.key.lowercased()), let fact = t.value as? String, known.contains(fact) { out[t.key.lowercased()] = fact }
+        }
     }
     // How long each scene goes on, in minutes, as its look chose: only for scenes of its set, above 0.
     static func lasts(_ any: Any?, of then: [String]) -> [String: Double] {
@@ -114,14 +158,17 @@ import Foundation
         let why = (m["why"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines), because = why.isEmpty ? "" : "(why: \(why)) "
         if let n = m["dropped"] as? Int, n > 0 { did.append("named \(n == 1 ? "a scene or a thing to wear" : "\(n) scenes or things to wear") you do not have, which were left out") }
         if let then = (m["then"] as? [String])?.map({ $0.lowercased() }) {
-            let rest = (m["rest"] as? NSNumber)?.doubleValue ?? 0, changed = then != drift
+            let rest = (m["rest"] as? NSNumber)?.doubleValue ?? 0, changed = drift.map { Set($0) != Set(then) } ?? true
+            syncBoredom()
+            boredom.history.chose(then, now: now)
             let newRest = rest.isFinite && rest >= 0 ? rest : 0      // none chosen: one after another, nothing added by code
-            let lasts = Self.lasts(m["lasts"], of: then)
-            if changed || newRest != driftRest || lasts != driftLasts {
-                let named = then.map { n in lasts[n].map { "\(n) for \(Self.minutesSaid($0))" } ?? n }
+            let lasts = Self.lasts(m["lasts"], of: then), ties = Self.ties(m["while"], of: then)
+            if changed || newRest != driftRest || lasts != driftLasts || ties != driftWhile {
+                let named = then.map { n in (lasts[n].map { "\(n) for \(Self.minutesSaid($0))" } ?? n) + (ties[n].map { " (tied to \($0))" } ?? "") }
                 did.append(then.isEmpty ? "chose to rest" : "chose to carry on with \(named.joined(separator: ", "))\(newRest > 0 ? ", resting \(Int(newRest.rounded())) s between" : "")")
             }
-            drift = then; driftRest = newRest; driftLasts = lasts; keepBody()
+            drift = then; driftRest = newRest; driftLasts = lasts; driftWhile = ties; keepBody()
+            if changed { boredLooked = false }      // a new set: tired out in its turn, it asks again
             if changed {                                            // a new set takes over; the same set keeps its pace
                 // The scene playing, if not in the new set, ends at the end of its round (its exit, if it has one): a motion is never cut.
                 // What comes next is then the new set, at once.
@@ -191,14 +238,17 @@ import Foundation
         let mayGesture = urgentNow ? mayPerform && !reduceMotion() : !waited && mayMove && unaskedHold(now: now, moving: true) == nil
         // A new scene is drawn only at a look with nothing to say 
         // a remark goes with a scene it has, or none, so nothing waits. A full sketchbook needs one named to let go.
+        syncBoredom()
+        let drawnAgo = boredom.lastDrawn.map { now.timeIntervalSince($0) } ?? .infinity
         let notNew = gesture != "new" ? nil : spoken ? "a new scene is drawn only at a look with no words: with words, name one you have"
+: drawnAgo < Boredom.drawEvery ? "your looks draw a new scene at most once a week"
             : book.full && !(retire.map(book.mayRetire) ?? false) ? "your scenes are full (\(Sketchbook.most)): name one of your own made scenes that no moment uses, with retire=" : nil
         if gesture == "new" { sceneRefused = notNew }      // its next looks are told; the conversation isn't, as it can't act on it
-        if let notNew { record(["event": "look applied", "kind": "no gesture", "scene": "new", "why": spoken ? "with words" : "full"]) }
+        if let notNew { record(["event": "look applied", "kind": "no gesture", "scene": "new", "why": spoken ? "with words" : drawnAgo < Boredom.drawEvery ? "weekly" : "full"]) }
         // A new scene asked for while another plays is drawn now and kept for later, not thrown away:
         // within the same borders as any gesture by itself, one such drawing at a time.
         else if gesture == "new", playing, !what.isEmpty, mayGesture, !setAside.keys.contains(where: drawingUnasked.contains) {
-            askPerformer(what, asked: true, unasked: true, retire: book.full ? retire : nil, aside: true, now: now)
+            askPerformer(what, asked: true, unasked: true, retire: book.full ? retire : nil, aside: true, now: now); boredom.lastDrawn = now; saveBoredom(now: now, at: true)
             did.append("began drawing a new scene, kept for later as another scene is playing: \(what)")
             record(["event": "look applied", "kind": "drawing aside", "scene": "new"])
         }
@@ -206,6 +256,7 @@ import Foundation
             let why = playing ? "a scene playing" : mayGesture ? nil : waited ? "it waited for the user" : urgentNow ? (whyStill ?? "reduce motion") : whyStill ?? unaskedHold(now: now, moving: true) ?? "may not move"
             if why == nil, act(gesture, what: what, unasked: true, retire: book.full ? retire : nil, now: now) {
                 if gesture == "new", !urgentNow { mayGoUnasked(moving: true, now: now) }
+                if gesture == "new" { boredom.lastDrawn = now; saveBoredom(now: now, at: true) }
                 did.append(gesture == "new" ? "began drawing a new scene: \(what)" : "played your scene \"\(gesture)\"")
                 if gesture != "new" { playedGesture = gesture }
                 record(["event": "look applied", "kind": "gesture", "scene": logName(gesture)])
@@ -257,9 +308,9 @@ import Foundation
     static let warningKinds: Set<String> = ["battery warning", "heat", "memory"]      // macOS's own warnings (8.6)
     // What always wakes it, whatever its last look chose to skip: macOS's warnings (as past the day's tokens), its own
     // chosen time, and looks becoming possible.
-    static let unskippable: Set<String> = warningKinds.union(["own", "start", "meeting", "card", "wish", "not started"])
+    static let unskippable: Set<String> = warningKinds.union(["own", "start", "meeting", "card", "wish", "not started", "bored"])
     // Every kind of change a look is told (AroundMarks adds the Mac's own): a skip names only these.
-    static let changeKinds: Set<String> = warningKinds.union(["woke", "sound", "call", "quiet hours", "charger", "low power mode", "spoke", "back", "stroked", "shook", "start", "own", "meeting", "card", "weather", "holiday", "news", "pace", "focus", "claude code", "wish", "not started"])
+    static let changeKinds: Set<String> = warningKinds.union(["woke", "sound", "call", "quiet hours", "charger", "low power mode", "spoke", "back", "stroked", "shook", "start", "own", "meeting", "card", "weather", "holiday", "news", "pace", "focus", "claude code", "wish", "not started", "bored"])
     // Urgent words appear over what was shown, but never over a request being answered or a card waiting for a click.
     // Its urgent words come as a card of their own, as a reminder does: nothing the user has open is covered, and the
     // card comes at the first quiet moment (notify), under the "!" and not spoken within the user's borders.
@@ -341,6 +392,7 @@ import Foundation
             if slept { slept = false; changes.append(.init("woke", "the Mac woke from sleep")) }
         }
         countScene(since: lastWatch, now: now)
+        senseBoredom(since: lastWatch, now: now)
         lastWatch = now
         // Sound: started once its output has run soundSteady seconds without a pause; stopped once it has been quiet
         // soundQuietAfter (hearSound); another app taking over is a change too. In a call sound is not told.
@@ -425,8 +477,9 @@ import Foundation
         aroundSeen = marks
         if spokeSinceLook { spokeSinceLook = false; changes.append(.init("spoke", "the user spoke with you")); reacted("spoke", now: now) }
         if cameBackAt != nil { cameBackAt = nil; changes.append(.init("back", "the user unlocked the Mac")) }
-        for t in touches { changes.append(.init(t, t == "stroked" ? "the user stroked you" : "the user shook you")); reacted(t, now: now) }      // plain facts: the look judges what they meant
-        touches = []
+        for t in touches { changes.append(.init(t, (t == "stroked" ? "the user stroked you" : "the user shook you") + (touchWhy[t] ?? ""))); reacted(t, now: now) }      // plain facts: the look judges what they meant
+        touches = []; touchWhy = [:]
+        if boredAsked { boredAsked = false; changes.append(.init("bored", "no scene of your then= is rested enough to play: your body rests until you choose again")) }
         // Looks become possible (the start, back online, back on the cloud engine): that is a look too. While they
         // are not, what changes is only state, and an own look that comes due is gone.
         let possible = !lookImpossible
@@ -509,8 +562,10 @@ import Foundation
         for k in counting { rhythm.happened(k, at: now) }; rhythmChanged()
         meetingAsked = nextMeeting(now: now).map(Notices.noticeId) ?? ""
         if waitingFacts(now: now).prefix(Fact.shown).contains(where: \.stranger) { strangerLooks = Array((strangerLooks + [aroundId]).suffix(8)) }
+        var fields = aroundState(now: now)
+        if !often.isEmpty { fields.append(("how often these come", often)) }
         send(["type": "around", "id": aroundId, "kinds": kinds, "change": told.map(\.text).joined(separator: "; "),
-              "state": aroundText(now: now) + (often.isEmpty ? "" : "; how often these come: \(often)"), "language": Language.code])
+              "state": Self.packedState(fields), "language": Language.code])
     }
     private func stamped(_ changes: [AroundChange], _ now: Date) -> [AroundChange] { changes.map { var c = $0; c.text = "\(Self.hourMinute.string(from: now)) \($0.text)"; return c } }
     static let hourMinute: DateFormatter = { let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "HH:mm"; return f }()
@@ -550,11 +605,16 @@ import Foundation
         }
         if let waiting = waitingText(now: now) { s.append(("waiting to be told", waiting)) }
         s.append(("speaking up", paceText(now: now)))
+        syncBoredom()
+        if let recent = boredom.history.summary(for: drift, now: now) { s.append(("recent activity", recent)) }
+        if let blocked = boredom.unavailable(drift ?? [], now: now) { s.append(("recovery", blocked)) }
         s.append(("your scenes", scenesText(now: now)))
         let mood = mood(at: now)
         s.append(("your body", mood == .pastime ? "passing the time: \(pastime?.name ?? "idle")\(pastime.map { p in ", \(Self.minutesSaid(max(0, now.timeIntervalSince(p.began)) / 60)) so far\(driftLasts[p.name].map { " of \(Self.minutesSaid($0))" } ?? ", no length")\(pastimeExit != nil ? ", ending" : "")" } ?? "")" : "\(mood)"))
         // The set its then= keeps (a fresh session's record no longer names it).
-        if let set = drift { s.append(("your then", set.isEmpty ? "rest" : set.map { n in driftLasts[n].map { "\(n) \(Self.minutesSaid($0))" } ?? n }.joined(separator: ", ") + (driftRest > 0 ? ", rest \(Int(driftRest)) s between" : ""))) }
+        if let set = drift { s.append(("your then", set.isEmpty ? "rest" : set.map { n in (driftLasts[n].map { "\(n) \(Self.minutesSaid($0))" } ?? n) + (driftWhile[n].map { " while \($0)" } ?? "") }.joined(separator: ", ") + (driftRest > 0 ? ", rest \(Int(driftRest)) s between" : ""))) }
+        s.append(("boredom", (boredom.text(now: now) ?? "no scene above 10%") + "; it grows \(String(format: "%.1f", boredom.grow * 100))% a minute while a scene plays, and is gone \(Self.minutes(boredom.recover * 60)) after it stops; a scene at 100% stops, and plays again once below \(Int(Boredom.fresh * 100))%"))
+        if let touched = boredom.touchesText() { s.append(("the user's touches by scene", touched + " (strokes count up, shakes down, fading day by day)")) }
         let when = DateFormatter(); when.locale = Locale(identifier: "en_US_POSIX"); when.dateFormat = "EEE d MMM HH:mm"
         s.append(("wearing", outfit.things.isEmpty ? "nothing" : outfit.things.map { t in t + (wornSince[t].map { " (since \(when.string(from: $0)))" } ?? "") }.joined(separator: ", ")))
         if let off = tookOff, Calendar.current.isDate(off.at, inSameDayAs: now) {
@@ -574,7 +634,9 @@ import Foundation
         // How often each made scene has played, most first: facts for what to do more or less, or let go.
         let plays = book.kept.sorted { $0.shown > $1.shown }.map { "\($0.name) \($0.shown)" }.joined(separator: ", ")
         // A fact the looks kept misreading: drawing is not moving, and nothing the user does stops it.
-        return "\(book.made) of \(Sketchbook.most) made\(book.full ? " (full)" : ""); drew \(today) new by itself today; a new one is drawn in the background, unseen until it plays, and kept whatever the user does meanwhile"
+        syncBoredom()
+        let nextDraw = boredom.lastDrawn.map { $0.addingTimeInterval(Boredom.drawEvery).timeIntervalSince(now) } ?? 0
+        return "\(book.made) of \(Sketchbook.most) made\(book.full ? " (full)" : ""); drew \(today) new by itself today; \(nextDraw > 0 ? "your looks may draw a new one again in \(Self.minutes(nextDraw))" : "your looks may draw a new one now (at most one a week)"); a new one is drawn in the background, unseen until it plays, and kept whatever the user does meanwhile"
             + (plays.isEmpty ? "" : "; times each made scene has played: \(plays)")
             + (cost > 0 ? "; the last one drawn cost \(cost) tokens" : "") + (sceneRefused.map { "; your last new scene was not begun: \($0)" } ?? "") + (letGoRefused.map { "; \($0)" } ?? "")
     }
@@ -596,5 +658,22 @@ import Foundation
         let played = sceneDay.seconds.filter { $0.value >= 60 }.sorted { $0.value > $1.value }
         return played.isEmpty ? nil : played.map { "\($0.key) \(Self.minutes($0.value))" }.joined(separator: ", ")
     }
-    func aroundText(now: Date) -> String { aroundState(now: now).map { "\($0.key): \($0.value)" }.joined(separator: "; ") }
+    // Node caps state at 4,000 UTF-16 units. Keep whole fields, in their original order,
+    // reserving space for current constraints and feedback before long descriptions.
+    static func packedState(_ fields: [(key: String, value: String)]) -> String {
+        let lines = fields.map { "\($0.key): \($0.value)" }
+        let full = lines.joined(separator: "; ")
+        guard full.utf16.count > 4000 else { return full }
+        let priority = ["time", "battery", "sound", "focus", "morning briefing", "card waiting", "next meeting",
+                        "your body", "your then", "recovery", "recent activity", "boredom", "the user's touches by scene",
+                        "speaking up", "waiting to be told"]
+        let first = priority.compactMap { key in fields.firstIndex { $0.key == key } }
+        var keep = Set<Int>(), left = 4000 - "omitted fields: \(lines.count)".utf16.count
+        for i in first + lines.indices.filter({ !first.contains($0) }) {
+            let cost = lines[i].utf16.count + 2
+            if cost <= left { keep.insert(i); left -= cost }
+        }
+        return (lines.indices.filter(keep.contains).map { lines[$0] } + ["omitted fields: \(lines.count - keep.count)"]).joined(separator: "; ")
+    }
+    func aroundText(now: Date) -> String { Self.packedState(aroundState(now: now)) }
 }

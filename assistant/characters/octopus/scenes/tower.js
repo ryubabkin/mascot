@@ -4,7 +4,7 @@ scene = {
   loop: false,
   about: "Stacks coloured blocks beside itself, wobbling and then toppling near the end.",
   covers: ["hand"],
-  occasions: "plans that are getting shaky; a near miss; something that fell apart",
+  occasions: "something that failed or broke; repeated tries at something; a near miss",
   draw(t, k, d, creature, given) {
     const past = Math.min(1, Math.max(0, k));
     creature({

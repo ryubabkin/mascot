@@ -48,6 +48,10 @@ import AVFoundation
     private var listener = Listener()
     private(set) var allowed = false    // set once the app is up; tests never open the microphone
     private(set) var isOpen = false
+    #if SELFTEST
+    // Simulate the listener opening without replacing speech delivery with testDeliver.
+    func openForTest() { precondition(!allowed); isOpen = true }
+    #endif
     private var reopenWanted = false, working = false, workingSince = Date.distantPast, turn = 0
     private var openedAt = Date.distantPast, session = 0, revivals = 0, failures = 0
 

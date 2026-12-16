@@ -96,9 +96,16 @@ extension Model {
             return
         }
         if name == "selected_text" {
-            let found = busy && UserDefaults.standard.bool(forKey: "selectedText") && selectionAllowed() ? reportedSelection().map { String($0.prefix(Clip.limit)) } : nil
-            if found != nil { privateTalk = true }     // what was read is the user's: the free tools ask again
-            send(["type": "app_result", "id": id, "ok": found != nil, "text": found ?? (UserDefaults.standard.bool(forKey: "selectedText") ? "Nothing is selected, or it can't be read." : "Reading the selection is switched off in Settings.")])
+            let result: (ok: Bool, text: String)
+            if !busy { result = (false, "The request has ended.") }
+            else if !UserDefaults.standard.bool(forKey: "selectedText") { result = (false, "Reading the selection is disabled.") }
+            else if !selectionAllowed() { result = (false, "Allow Buddy in System Settings > Privacy & Security > Accessibility, then select the text again.") }
+            else if let why = selectionBlocked() { result = (false, why) }
+            else if let found = reportedSelection() {
+                if found.count > Clip.limit { result = (false, "Select a shorter passage (up to \(Clip.limit) characters).") }
+                else { privateTalk = true; result = (true, found) }
+            } else { result = (false, "The app did not report selected text. Ask the user to select it again or paste the passage.") }
+            send(["type": "app_result", "id": id, "ok": result.ok, "text": result.text])
             return
         }
         if name == "screenshot" {

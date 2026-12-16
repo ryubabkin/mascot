@@ -2,7 +2,7 @@
 // notices you: wide eyes and a small "!" above its head. It rears up on its neck with a smile and waves
 // its tail tip beside its head in a steady rhythm. At the end it fans its frilled hood with happy eyes, and
 // a few sparkles twinkle around it.
-scene = { seconds: 7, about: "peeks shyly, notices you, then rears up and waves its tail hello",
+scene = { seconds: 7, about: "peeks shyly, notices you, then rears up and waves its tail hello", occasions: "the user arriving or coming back; the first minutes of the day",
   draw(t, k, d, creature) {
     const shy = k < 0.22, noticed = k >= 0.22 && k < 0.34, wave = k >= 0.34 && k < 0.82, proud = k >= 0.82;
     const flick = d.step(t, 3) % 2 === 0;

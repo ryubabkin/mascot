@@ -39,7 +39,7 @@ How to talk to Buddy and what you can ask of it. What it does by itself is in [o
 ### The conversation and its length
 
 - **One conversation lives on,** as in Claude Code: a break, a restart of the app or an update doesn't end it. It ends only when you click **Start a new conversation**, switch engine, or it can't be taken up again (its saved session is gone): then a new one starts and the next request says once that it lost the thread.
-- **Compaction:** Claude Code compacts the conversation by itself once its history passes 50,000 tokens (you can change the figure in the [settings file](configuration.md#the-settings-file)).
+- **Compaction:** Claude Code compacts the conversation by itself once its history passes 70,000 tokens (you can change the figure in the [settings file](configuration.md#the-settings-file)).
   - Its subjects are kept by name and their particulars dropped (addresses, codes, prices, exact times); its last turns are kept word for word.
   - Its [notes about you](privacy.md#notes-about-you) are written at each compaction, never from a [private conversation](privacy.md#private-conversation).
   - A conversation stays private until a compaction after the private read is past its last turns.
@@ -107,7 +107,9 @@ It can quit an app or stop a background process you agree to: a card shows what 
 ## Text, files and pictures
 
 - **"This":** what "this" means is the conversation's judgement.
-  - Calling it shows what is selected in the app in front (with Accessibility allowed). The conversation is told only that text is selected, in which app and how long; it reads the text with a tool, after a click.
+  - To translate a passage, select it in the foreground app, hold **Fn** and check for **Selected text** above the buttons. Say “Translate this into Ukrainian” and release Fn. The preview keeps the passage you selected even if the original app loses focus.
+  - If no preview appears, check **System Settings → Privacy & Security → Accessibility → Buddy**. Some apps do not expose their selection. Copy the passage yourself and ask Buddy to translate what you copied, or paste it into the typing line. Buddy never presses Copy on your behalf. The limit is 20,000 characters.
+  - When the selection is available but no preview was shown, the conversation can ask to read it with a tool. That requires a click.
   - A request typed or said while the selection or copied text is shown, or a button on that card, sends the text itself; above the answer it then says what it took ("Using the selected text (120 characters)").
   - With the quick judge on, a selection made while it isn't attending may wake it.
 - **Clipboard:** the clipboard card's buttons translate, make politer, fix the grammar, summarise or explain what was copied, and a rewrite replaces the clipboard. Asked in words ("translate what I copied"), Claude reads it after a click and gives the new text. Copies marked private by password managers are left alone; texts over 20,000 characters are refused.

@@ -4,7 +4,7 @@ scene = {
   loop: false,
   about: "Blows bubbles from a wand in its right hand; they drift up and pop.",
   covers: ["hand"],
-  occasions: "a light, playful moment; something small went well; waiting a little",
+  occasions: "a small task just done; a short break; a light midday moment",
   draw(t, k, d, creature, given) {
     const frame = "#332926";
     const blue = "#9eccff";

@@ -1,7 +1,7 @@
 // Sprig juggles three balls with no hands: it bats them between its nose and its raised tail tip.
 // The head bobs and the tail flicks in turn, and the balls fly a high arc one way and a low arc back.
 // At the end it tosses them all sky-high. They fall back one by one and stack on its head, and it fans its hood in triumph.
-scene = { seconds: 8, about: "juggles three balls between nose and tail, then they land stacked on its head",
+scene = { seconds: 8, about: "juggles three balls between nose and tail, then they land stacked on its head", occasions: "several Claude Code sessions or tasks at once; a busy, crowded day",
   draw(t, k, d, creature) {
     const juggling = k < 0.78;
     const beat = d.step(t, 2.4) % 2 === 0;

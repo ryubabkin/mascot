@@ -4,7 +4,7 @@ scene = {
   loop: false,
   about: "Holds a paper plane, throws it in a loop overhead and watches it fly off.",
   covers: ["hand"],
-  occasions: "sending something off; a trip or travel; letting go of a worry",
+  occasions: "something just sent off or finished; a trip ahead",
   draw(t, k, d, creature, given) {
     const between = (a, b, q) => a + (b - a) * Math.min(1, Math.max(0, q));
     const plane = (q) => {

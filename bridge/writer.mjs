@@ -138,7 +138,10 @@ export function createWriter({ query, claude, cleanEnv = () => ({ ...process.env
       for (let tries = 0; ; tries++) {
         let why, blocked = false;
         try {
-          const film = await player.filmOf(m.character, got.script, m.given, m.worn), seen = await look(m, film, wearing);
+          const film = await player.filmOf(m.character, got.script, m.given, m.worn);
+          // A scene goes into its book with what it shows and the moments it suits, or the looks can't choose it fairly.
+          if (!film.about || !film.occasions) throw new Error("the scene needs about (one line: what it shows) and occasions (one line: the moments it suits)");
+          const seen = await look(m, film, wearing);
           looked += seen.ms; cost.critic += seen.tokens ?? 0;
           // Not looked at, and the user has limits: there is nothing to mend, it just isn't shown this time.
           if (seen.unseen) return { none: true, why: "the critic could not be asked, and the user's limits need its look", blocked: true, looked };

@@ -1,7 +1,7 @@
 // Has a cup of tea. Sprig lifts a steaming cup on the hooked tip of its tail and leans in for a sip, but the tea is
 // too hot: wide eyes, tongue out, a "!". It waits, squinting at the steam, then sips in a steady rhythm, eyes
 // shut. At the end the cup is drained and it fans its hood in a happy little glow.
-scene = { seconds: 9, about: "has a cup of tea: too hot at first, then sips it happily",
+scene = { seconds: 9, about: "has a cup of tea: too hot at first, then sips it happily", occasions: "mid-afternoon; a short break; a small slip or funny surprise",
   draw(t, k, d, creature) {
     const lift = k < 0.12, firstSip = k >= 0.12 && k < 0.22, hot = k >= 0.22 && k < 0.4, wait = k >= 0.4 && k < 0.6;
     const sipping = k >= 0.6 && k < 0.88, done = k >= 0.88;

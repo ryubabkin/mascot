@@ -7,7 +7,7 @@ scene = {
   stages: { enter: 0.81, exit: 0.74 },
   about: "Sits and gazes at twinkling stars; a shooting star streaks past and it points up at it.",
   covers: ["hand"],
-  occasions: "night; wonder, wishes, space; a quiet goodnight",
+  occasions: "a clear night; late evening near the day's end; talk of space",
   draw(t, k, d, creature, given) {
     const p = k;
     const sit = !(p < 0.08 || p > 0.92);

@@ -5,7 +5,7 @@ scene = {
   loop: false,
   about: "Takes off its sunglasses, breathes on them, wipes them with a cloth, and puts them back on.",
   covers: ["eyes", "hand"],
-  occasions: "looking sharp; a closer look at something; a sunny day",
+  occasions: "a sunny, bright day; getting ready before a meeting",
   draw(t, k, d, creature, given) {
     const p = k;
     const on = p < 0.15 || p > 0.85;

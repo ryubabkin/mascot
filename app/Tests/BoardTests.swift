@@ -20,7 +20,8 @@ import EventKit
                 let sheet = HStack(spacing: 0) { ForEach(cards) { StickyNote(card: $0, today: "2026-12-02") } }.padding().background(Color(red: 0.25, green: 0.35, blue: 0.5))
                 let r = ImageRenderer(content: sheet); r.scale = 2
                 guard let cg = r.cgImage, let png = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:]) else { print("failures: 1"); exit(1) }
-                try? png.write(to: URL(fileURLWithPath: args[2]))
+                do { try png.write(to: URL(fileURLWithPath: args[2])) }
+                catch { print("FAIL board image write", error); exit(1) }
                 print("failures: 0"); exit(0)
             }
             RunLoop.main.run()

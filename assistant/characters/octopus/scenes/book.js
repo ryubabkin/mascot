@@ -6,7 +6,7 @@ scene = {
   stages: { enter: 0.74, exit: 0.67 },
   about: "Sits and reads an open book on its lap, turning a page now and then and peeking over the top.",
   covers: ["hand"],
-  occasions: "a quiet moment; talk about a book or a story; the user is reading too",
+  occasions: "a quiet evening; grey or rainy weather; the user reading for a while",
   draw(t, k, d, creature, given) {
     const a = t, p = k;
     const low = p < 0.08 || p > 0.92;

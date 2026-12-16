@@ -161,14 +161,15 @@ extension Model {
             return
         }
         partsWaiting.removeFirst(); text = first
-        speaker.feed(first); if !partsWaiting.isEmpty || !busy { speaker.flush() }      // whole unless it is still coming
+        speaker.newPart(); speaker.feed(first); if !partsWaiting.isEmpty || !busy { speaker.flush() }      // whole unless it is still coming
     }
     // Once it has said its answer aloud, the words leave the cloud. What wasn't
-    // spoken stays: a typed conversation, a card or list, a silent result, an alert, anything waiting for a click.
+    // spoken stays: a typed conversation, a card or list, a silent result, an alert, anything waiting for a click, and
+    // an answer too long to say whole ("the rest is on screen"), for the user to read the rest.
     static let afterSpeaking = 1.5
     func dropSpokenAnswer() {
         // Words with a link under them (show_link, or news its look told) stay for the click.
-        guard !busy, !speaking, !text.isEmpty, link == nil, !speaker.muted, !silentTurn, !unread, !urgent, card == nil, hours.isEmpty, approvals.isEmpty, questions.isEmpty, notices.isEmpty,
+        guard !busy, !speaking, !text.isEmpty, link == nil, !speaker.muted, !speaker.cutShort, !silentTurn, !unread, !urgent, card == nil, hours.isEmpty, approvals.isEmpty, questions.isEmpty, notices.isEmpty,
               !typing, clip == nil, screenshot == nil, attachments.isEmpty, hiding == nil, chase == nil, !failed else { return }
         text = ""; link = nil; resultShownUntil = nil
     }
@@ -326,7 +327,13 @@ extension Model {
         s.merge(recentFacts(now: now)) { a, _ in a }
         if !keptSeen.isEmpty { s["kept answers seen"] = "the last were seen after " + keptSeen.map { Self.minutes(Double($0)) }.joined(separator: ", ") }
         // What "this" may mean: only that there is something, never what it says.
-        if UserDefaults.standard.bool(forKey: "selectedText") && selectionAllowed(), let n = reportedSelection()?.count, n > 0 { s["selection"] = "text is selected in another app, \(n) characters; selected_text reads it" }
+        if UserDefaults.standard.bool(forKey: "selectedText") {
+            if !selectionAllowed() {
+                s["selection access"] = "Unavailable. For selected text ask the user to allow Buddy in macOS Privacy and Security, Accessibility."
+            } else if let n = reportedSelection()?.count, n > 0 {
+                s["selection"] = "text is selected in another app, \(n) characters; selected_text reads it"
+            }
+        }
         if let shot = screenshot ?? (now < recentShotUntil ? recentShot : nil), !shot.isEmpty { s["screenshot"] = "the user took one \(max(1, Int(now.timeIntervalSince(shotSeen)))) s ago; the screenshot tool gives its path" }
         if let focus { s["focus"] = (focus.onBreak ? "on a break, " : "session running, ") + "\(focus.left(now)) min left" }
         if let build { s["builder"] = "working on a task, \(build.minutes(now)) min so far" }

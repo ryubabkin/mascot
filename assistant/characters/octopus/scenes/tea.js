@@ -4,7 +4,7 @@ scene = {
   loop: false,
   about: "Dunks a biscuit in a cup of tea, the biscuit breaks, and the octopus gasps with a startled '!'.",
   covers: ["hand"],
-  occasions: "a cup of tea; a small mishap; a funny surprise",
+  occasions: "mid-afternoon; a short break; a small slip or funny surprise",
   draw(t, k, d, creature, given) {
     const p = Math.min(1, Math.max(0, k));
     const startled = p > 0.62 && p < 0.8;

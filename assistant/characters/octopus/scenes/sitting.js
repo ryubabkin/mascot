@@ -5,7 +5,7 @@ scene = {
   // It sits down in its first 0.74 s and gets up in its last 0.67 s: between them the body goes round while it stays.
   stages: { enter: 0.74, exit: 0.67 },
   about: "The octopus sits down, kicks its legs in turns, then gets up again.",
-  occasions: "a pause; waiting with the user; nothing much going on",
+  occasions: "the neutral choice when resting; a pause; the user away a short while",
   draw(t, k, d, creature, given) {
     const transition = k < 0.08 || k > 0.92;
     creature({

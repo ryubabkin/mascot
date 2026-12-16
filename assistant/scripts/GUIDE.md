@@ -8,7 +8,7 @@ Reply in exactly one of these ways, with no other text:
 
 ## The script
 scene = { name: "one to three plain words", about: "one line: what it does", occasions: "one line: the moments it suits", when: "any", seconds: 4 to 10, draw(t, k, d, creature, given) { ... } }
-- occasions: free words for the moments the assistant could choose it for, such as "good news; a job finished" or "a rainy evening; waiting".
+- occasions: free words for the moments the assistant could choose it for, such as "good news; a job finished" or "a rainy evening; waiting". Name moments it can tell (the time, the weather, a sound, what the user is doing), as wide as they truly are: never "any quiet moment".
 - when: "any", or one or two of: morning day evening night spring summer autumn winter hot warm cold rain snow sunny, if it clearly belongs to a time or weather.
 - stages: only for a scene that gets into a pose at its start and out of it at its end (sits down, then stands up): `stages: { enter: 0.7, exit: 0.7 }`, the seconds of each. Between them is the body, which goes round for as long as the creature keeps doing it, so its first and last frames should join. Without stages the whole scene is the body.
 - covers: only for a scene that uses a spot of the body itself: ["head"] when it draws something on or over its head (a crown, a cap of its own), ["eyes"] when its eyes are the point (shut, spinning, glasses of its own), ["hand"] when its right hand holds or does something (a cup, a pencil, a wave). What it wears there is left off in this scene, so it never wears two hats.

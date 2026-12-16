@@ -1,5 +1,6 @@
 {
   "_": "Lists that the app, the helper and the instructions must all agree on. The helper reads them from here; the app's own types and the instruction files are checked against them by the tests (helper-features, app-features), so a word added in one place and not the others fails the check.",
+  "ties": ["sound", "away", "quiet hours", "focus"],
   "faces": {
     "eyes": [
       "open",

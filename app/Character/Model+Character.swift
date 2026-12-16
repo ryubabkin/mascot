@@ -69,8 +69,8 @@ import ServiceManagement
         if mood == .appearing { return now.timeIntervalSince(arrivedAt) }
         return now.timeIntervalSince(leftAt ?? startedAt)
     }
-    func petted(now: Date = Date()) { guard chase == nil, hiding == nil, leftAt == nil else { return }; pastime = nil; pettedUntil = now.addingTimeInterval(Self.pettedTime); touched("stroked"); notice("stroked", "The user stroked you{after}.", now: now) }
-    func shaken(now: Date = Date()) { guard chase == nil, hiding == nil, leftAt == nil else { return }; pastime = nil; pettedUntil = .distantPast; dizzyUntil = now.addingTimeInterval(Self.dizzyTime); touched("shook"); notice("shaken", "The user shook you{after}.", now: now) }
+    func petted(now: Date = Date()) { guard chase == nil, hiding == nil, leftAt == nil else { return }; let was = pastime.map { ($0.name, $0.began) }; pastime = nil; pettedUntil = now.addingTimeInterval(Self.pettedTime); touched("stroked", scene: was, now: now); notice("stroked", "The user stroked you{after}.", now: now) }
+    func shaken(now: Date = Date()) { guard chase == nil, hiding == nil, leftAt == nil else { return }; let was = pastime.map { ($0.name, $0.began) }; pastime = nil; pettedUntil = .distantPast; dizzyUntil = now.addingTimeInterval(Self.dizzyTime); touched("shook", scene: was, now: now); notice("shaken", "The user shook you{after}.", now: now) }
     // Called a few times a second: now and then looks at the Mac, and asks the weather.
     func notice(now: Date) {
         // Every few seconds, and at once when macOS says the sound changed (a call beginning, music starting).
@@ -107,12 +107,12 @@ import ServiceManagement
             : build != nil ? "builder at work" : inCallNow ? "a call" : presenting || sharedHolds ? (presenting ? "presenting" : "screen shared")
             : sceneWaiting.values.contains { now.timeIntervalSince($0.at) <= Stage.filmLate } ? "a film on its way"      // a kept scene's film on its way
             : !(base == .idle || (base == .pastime && pastime != nil)) ? "mood \(base.rawValue)" : nil
-        if let held { driftNote("held", why: held); if pastime != nil { endPastime() }; nextPastime = now.addingTimeInterval(driftRest); return }
+        if let held { driftNote("held", why: held); if let active = pastime { boredom.history.ended(active.name, reason: "interrupted", now: now); endPastime() }; nextPastime = now.addingTimeInterval(driftRest); return }
         if driftNoted.hasPrefix("held") { driftNote("free", why: "nothing holds it") }
         // The scene passing the time goes round its body; at the end of each round it goes on while its look's length for it
         // lasts (none given: until the next look), then its rest and another of the set. A change plays its exit first, so a
         // motion is never cut.
-        var ended: String?, chosen: String?
+        var ended: String?, chosen: String?, bored = false
         if var current = pastime {
             let stages = pastimeStages(current.name)
             // Its rounds counted from when it began, so they keep in step with its picture also once its film has come.
@@ -122,8 +122,13 @@ import ServiceManagement
             }
             guard now >= current.until else { return }
             if pastimeExit == nil {
-                let lasts = driftLasts[current.name].map { current.until.timeIntervalSince(current.began) < $0 * 60 } ?? true
-                let next = pastimeNext ?? (lasts ? current.name : "rest")
+                // A scene tired out (Boredom.swift) stops at the end of its round and hands over at once to a scene of the set
+                // not tired out; with none left, its body rests and a look is asked for ("bored").
+                syncBoredom()
+                let tired = boredom.level(current.name, now: now) >= 1
+                let lasts = !tired && (driftLasts[current.name].map { current.until.timeIntervalSince(current.began) < $0 * 60 } ?? true)
+                let next = pastimeNext ?? (tired ? "look" : lasts ? current.name : "rest")
+                if tired, pastimeNext == nil { handingOver = true; record(["event": "drift", "kind": "tired", "scene": current.name, "round": pastimeRound]) }
                 if next == current.name, drift?.contains(current.name) == true {
                     var until = current.until
                     repeat { until = until.addingTimeInterval(stages.body); pastimeRound += 1 } while until <= now
@@ -139,7 +144,9 @@ import ServiceManagement
                 }
             }
             // Its last round, or its exit, is over: the set a look chose instead comes at once; after its length, its rest.
-            let next = pastimeNext; endPastime(); ended = current.name
+            let next = pastimeNext; bored = handingOver
+            boredom.history.ended(current.name, reason: bored ? "tired" : next == "look" ? "plan changed" : "finished", now: now)
+            endPastime(); ended = current.name
             if let next, next != current.name, next != "rest", drift?.contains(next) == true, CharacterPack.chosen.said[next] != nil { chosen = next }
             else { nextPastime = next == "look" ? now : now.addingTimeInterval(driftRest) }
         }
@@ -149,18 +156,28 @@ import ServiceManagement
         if let chosen { name = chosen } else {
             guard now >= nextPastime else { return }
             // In a focus timer a scene it drew itself waits (a drawn film is a performance, held there); its own scenes play.
+            syncBoredom()
             let playable = holdingAlerts ? set.filter { book.named($0) == nil } : set
-            let choices = playable.count > 1 ? playable.filter { $0 != (ended ?? lastPastime) } : playable
+            let fresh = playable.filter { boredom.level($0, now: now) < Boredom.fresh }
+            if fresh.isEmpty, !playable.isEmpty {
+                driftNote("rests", why: "its set is tired out")
+                if !boredLooked { boredLooked = true; boredAsked = true }      // once for this set: its look chooses again
+                nextPastime = now.addingTimeInterval(60); return
+            }
+            boredLooked = false      // something of the set rested again: tired out again, it asks again
+            let choices = fresh.count > 1 ? fresh.filter { $0 != (ended ?? lastPastime) } : fresh
             guard let picked = choices.randomElement() else { return }
             name = picked
         }
-        lastPastime = name
+        lastPastime = name      // remember the pick even if unavailable, but only count actual starts below
         if let kept = book.named(name) {                                  // a scene it made up and kept
             guard preference("performances", true) else { driftNote("skips", why: "performances off"); nextPastime = now.addingTimeInterval(driftRest); return }
+            beganPastime(name, bored: bored, now: now)
             driftNoted = ""; record(["event": "drift", "kind": "plays", "scene": "kept", "rest": driftRest])
-            play(kept, asked: false, now: now)
+            play(kept, asked: false, now: now); boredom.played(name, seconds: pastimeStages(name).body, now: now)
             nextPastime = now.addingTimeInterval(driftRest)      // counted again from when its film has played
         } else if CharacterPack.chosen.said[name] != nil {                // a pastime, or a mood of its own such as dancing or idle
+            beganPastime(name, bored: bored, now: now)
             let stages = pastimeStages(name)
             driftNoted = ""; record(["event": "drift", "kind": "plays", "scene": name, "rest": driftRest])
             pastime = (name, now, now.addingTimeInterval(stages.enter + stages.body)); pastimeRound = 1; pastimeExit = nil; pastimeNext = nil
@@ -169,7 +186,11 @@ import ServiceManagement
             nextPastime = now.addingTimeInterval(driftRest)
         }
     }
-    func endPastime() { pastime = nil; pastimeExit = nil; pastimeNext = nil; pastimeRound = 0 }
+    private func beganPastime(_ name: String, bored: Bool, now: Date) {
+        boredom.began(bored: bored, now: now)
+        boredom.history.started(name, now: now)
+    }
+    func endPastime() { pastime = nil; pastimeExit = nil; pastimeNext = nil; pastimeRound = 0; handingOver = false }
     // Its entry, the body that goes round and its exit, from its film as last drawn; before that comes, its script's length
     // as the body.
     func pastimeStages(_ name: String) -> (enter: Double, body: Double, exit: Double) {

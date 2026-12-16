@@ -136,6 +136,12 @@ check("player: a scene is at most twelve seconds", capped.seconds === limits.sec
   const bad = await inspect(whole);
   check("sketch: a scene that fails is named with the reason", bad.ok === false && /failed/.test(bad.failed["scenes/broken.js"] ?? ""), bad.failed);
   writeFileSync(join(whole, "scenes", "broken.js"), calm);
+  const noOcc = await inspect(whole);
+  writeFileSync(join(whole, "scenes", "broken.js"), calm.replace('about: "stands", ', 'occasions: "a test", '));
+  const noAbout = await inspect(whole);
+  check("sketch: a scene of its own needs what it shows and the moments it suits; the app's moods need no occasions",
+    /occasions/.test(noOcc.failed["scenes/broken.js"] ?? "") && /about/.test(noAbout.failed["scenes/broken.js"] ?? "") && Object.keys(noOcc.failed).length === 1 && Object.keys(noAbout.failed).length === 1, { noOcc: noOcc.failed, noAbout: noAbout.failed });
+  writeFileSync(join(whole, "scenes", "broken.js"), calm.replace('when: "any"', 'occasions: "a test", when: "any"'));
   const as = id => writeFileSync(join(whole, "character.json"), JSON.stringify({ format: 1, id }));
   as("octopus"); const shippedId = await fails(install(whole, { into })); as("../x"); const oddId = await fails(install(whole, { into })); as("sprig");
   symlinkSync(join(whole, "character.js"), join(whole, "scenes", "linked.js")); const linked = await fails(install(whole, { into })); rmSync(join(whole, "scenes", "linked.js"));

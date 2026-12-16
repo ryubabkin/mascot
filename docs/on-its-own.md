@@ -18,6 +18,12 @@ Two limits hold all of it:
 - **Nothing unasked in quiet hours, a call, focus or while the screen is shared.** What it held back is mentioned with your next request. Timers and alarms you set still ring, and with **Appear if urgent** on, what you asked to be told still shows under a "!". The code calls this border "the gate".
 - **The day's allowance:** a budget of tokens a day for what it does by itself (1,000,000 by default; in Settings, under Behaviour). It is released hour by hour outside quiet hours, so the morning can't use up the evening. What you ask for is never counted.
 
+## Repeated activities
+
+Buddy chooses its own activities. Each look can see the last five starts, approximate play time for the four most played activities in the past two hours, and how often it chose the same set over what span. A quick burst of looks can repeat a choice without adding play time. These facts stay with each character’s fatigue record and help it decide whether to continue, change activities or rest.
+
+A tired activity finishes its round. If the whole set is too tired, Buddy asks once for a new choice. It can also wait. The next look sees which scenes need more rest and an estimate in minutes. Reordering the same scenes does not trigger another request. There is no rotation schedule.
+
 ## Alerts
 
 - **Meetings:** when a meeting is an hour away or less, its look around chooses when to say it (0 to 60 minutes before the start), learned from how soon you clicked the last ones; 5 minutes before when no look around can be had. The app says it with its title.

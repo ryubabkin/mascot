@@ -7,6 +7,23 @@ tagged `v<version>`.
 
 ## Unreleased
 
+- Reading the selection never freezes Buddy behind a hung app: each Accessibility call waits half a second at most, and none follows one that went unanswered. While another app has secure keyboard entry on, it says so instead of "the app did not report selected text".
+- Translating with Fn now also works with editors that give Buddy a selected range and can return the text for that range. Buddy drops stale selections, reports missing Accessibility access and asks for a shorter passage instead of silently cutting off a long selection.
+
+- Buddy can see how often it has chosen the same activities, how long it has actually played them recently and how long tired scenes need to rest. Reordering the same tired set no longer wakes it again.
+- An invalid list of activities keeps the current plan. An empty list still means rest.
+- A stuck look times out after 30 seconds so newer changes can be considered. A look checks for edits to learned preferences before saving its answer.
+
+- The morning briefing is said whole: the spoken length is counted for each part, not across the briefing, so a later topic is no longer cut to "the rest is on screen". The briefing skill tells it each part's border.
+- An answer too long to say whole stays on screen to be read, instead of leaving 1.5 seconds after the voice stops.
+- Faster answers: Claude Code compacted the conversation before almost every request (about 10 seconds each), because the compaction point, set as a share of its window, fell below what a compaction leaves. It now compacts at 70,000 tokens as meant.
+- It tires of a scene: boredom grows while a scene plays and fades over hours once it stops, and each look sees how tired it is of each. A scene tired out stops at the end of its round and the next of its set follows at once; when the whole set is tired out, a fresh look chooses. Kept across restarts, for each character.
+- A look can tie a scene to something the app senses (dancing while sound plays, sleeping while you are away): it tires four times slower while that holds.
+- It learns from your strokes and shakes: each is told with the scene that played and what it came after, counted by scene and fading day by day; once a day, how fast it tires and how long it takes to recover are tuned from what your shakes came after, within limits.
+- Its looks draw a new scene at most once a week.
+- A look session now holds 64,000 tokens before it starts afresh (was 12,000, about one look).
+- Every scene says when it suits, in plain, fair words: the descriptions of the shipped characters were reviewed so that no scene is favoured by broad wording. A new scene without what it shows and when it suits is sent back to be mended, and a character with one doesn't pass its check.
+- A dance ends sooner when the music stops: sound counts as stopped after 10 seconds of quiet, not 20. A longer gap between songs ends the dance; the next song brings a fresh look.
 - Music it first took for speech now reaches it: a change in what the sound its last look was made in sounds like always brings a fresh look, as the sound's stop does.
 - Music that starts while it ignores sound now reaches it too. Each look chooses how long a new sound must play before it wakes it (10 seconds unless it says otherwise): short clips end before that, music that goes on gets a fresh look. Ignoring sound now covers only the sound it has already heard.
 - A fresh look session is no longer shown which scenes its earlier looks chose or what they ignored: given those, it chose the same again, so one scene filled most evenings and sound was ignored before any played.

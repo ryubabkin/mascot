@@ -5,7 +5,7 @@ scene = {
   loop: false,
   about: "Builds a snowman beside it while snow falls, wearing a winter cap.",
   covers: ["head", "hand"],
-  occasions: "winter, snow, cold weather; the holidays",
+  occasions: "snow falling or lying outside; a frosty day; the winter holidays",
   draw(t, k, d, creature, given) {
     const frame = "#332927";
     const snow = "#ffffff";

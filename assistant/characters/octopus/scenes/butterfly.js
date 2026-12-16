@@ -3,7 +3,7 @@ scene = {
   seconds: 10,
   loop: false,
   about: "A butterfly flutters overhead, rests on the head, then flies away; the octopus watches it.",
-  occasions: "spring or a sunny day; a gentle, dreamy moment; something lovely happened",
+  occasions: "spring or summer; a sunny, mild day; a still daytime pause",
   draw(t, k, d, creature, given) {
     const flutter = (a) => {
       const kk = a / 10;

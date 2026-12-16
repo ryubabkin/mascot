@@ -4,7 +4,7 @@ scene = {
   loop: false,
   about: "Digs a small plot with a trowel, drops a seed, and watches a sprout grow into a flower.",
   covers: ["hand"],
-  occasions: "something new beginning; growth or patience; spring",
+  occasions: "spring; a mild morning; a new project or a first day",
   draw(t, k, d, creature, given) {
     const p = k;
     const dig = Math.floor(t * 4) % 2 === 0 ? 0.6 : 0;

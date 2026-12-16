@@ -916,6 +916,7 @@ import EventKit
                     r.applyLook(["type": "looked", "id": id, "scene": "kite", "words": "Late again."], now: night)
                     check("look answer: in quiet hours no words and no gesture", r.askedMood == nil && r.text.isEmpty && r.heldUnasked.last?.contains("held for quiet hours") == true
                           && r.heldUnasked.last?.contains("Late again.") == true && r.lookDone.count == 1)
+                    let weekly = Boredom.drawEvery; Boredom.drawEvery = 0      // these test drawing itself, many in a day; the weekly border has its own test
                     r.applyLook(["type": "looked", "id": id, "scene": "new"], now: day); r.applyLook(["type": "looked", "id": id, "scene": "nothing-it-has"], now: day)
                     r.applyLook(["type": "looked", "id": id, "scene": "new", "what": "spins an umbrella"], now: day)
                     check("look answer: a new scene it starts drawing by itself is marked unasked, to be paid from the day's allowance",
@@ -1000,6 +1001,7 @@ import EventKit
                     r.applyLook(["type": "looked", "id": id], now: day)
                     check("scenes: a look may let one of its own go without drawing another, as the user's taking it out does; one it can't is told once",
                           letGo && refusedTold && !r.scenesText(now: day).contains("can't be let go"))
+                    Boredom.drawEvery = weekly
                     r.lookDone = []; r.sceneRefused = nil; r.letGoRefused = nil
                     r.lookDone = []; r.testSend = teller
                     // Marked urgent at a look macOS's warning brought: it appears in quiet hours too, shown, not spoken.
@@ -1751,7 +1753,7 @@ import EventKit
                 o.drift = ["petted"]; let named = idle(o, from: 360, minutes: 3)
                 check("a mood it names plays as the scene of that name, for its length", !named.isEmpty && named.allSatisfy { $0.0 == "petted" && (3.9...4.2).contains($0.2 - $0.1) })
                 o.drift = ["gone"]; let gone = idle(o, from: 540, minutes: 2)
-                check("a name it no longer has is a rest", o.lastPastime == "gone" && !gone.contains { $0.0 == "gone" } && o.nextPastime > o.startedAt.addingTimeInterval(600))
+                check("a name it no longer has is a rest", o.lastPastime == "gone" && o.boredom.history.summary(for: o.drift, now: o.startedAt + 660)?.contains("gone") != true && !gone.contains { $0.0 == "gone" } && o.nextPastime > o.startedAt.addingTimeInterval(600))
                 o.drift = ["kite", "coffee"]; o.driftRest = 0; let busy = idle(o, from: 660, minutes: 1)
                 check("with no rest the scenes follow one another with no gap", busy.count >= 5 && zip(busy, busy.dropFirst()).allSatisfy { $1.1 == $0.2 && $0.0 != $1.0 })
                 // One scene and no rest: nothing to decide, so it goes round without a break, whether its film loops or not.

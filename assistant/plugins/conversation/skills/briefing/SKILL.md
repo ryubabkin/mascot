@@ -9,7 +9,7 @@ Once a day, after the user's first words to you that day (whatever the hour), yo
 
 ## In parts, a topic each
 
-Tell it as a few short spoken messages, one topic each, with `<next/>` on its own line between them: the app shows and says each once the one before is said, and anything the user says stops the rest. A usual order, yours to change:
+Tell it as a few short spoken messages, one topic each, with `<next/>` on its own line between them: the app shows and says each once the one before is said, and anything the user says stops the rest. Each part is said up to about 400 characters; past that the rest is only shown, so a topic that needs more goes in two parts. A usual order, yours to change:
 
 1. Good morning (once: not again after your answer to their words), the date, and one observance worth a smile or a thought (an international day rather than a saint's day or another country's holiday, unless that one is interesting).
 2. One event from that date, with how long ago it was.

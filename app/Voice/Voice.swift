@@ -12,6 +12,9 @@ struct SpeechFilter {
     let budget = 420
 
     mutating func reset() { pending = ""; inCode = false; spoken = 0; cut = false }
+    // A reply in parts (the morning briefing, a topic each): the length is counted for each part, never across them.
+    mutating func newPart() { spoken = 0; cut = false }
+    var cutShort: Bool { cut }      // some of it went unsaid: the rest is only on screen
 
     mutating func feed(_ delta: String) -> [String] {
         pending += delta
@@ -411,6 +414,8 @@ struct SpeechFilter {
     }
 
     func newReply() { stop(); filter.reset(); lastPiece = 0 }
+    func newPart() { filter.newPart() }
+    var cutShort: Bool { filter.cutShort }
     func feed(_ delta: String) { for s in filter.feed(delta) { say(s) } }
     func flush() { for s in filter.flush() { say(s) } }
     var heldWords: String { filter.held }

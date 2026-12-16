@@ -1,120 +1,53 @@
 # Buddy
 
-Buddy is a desktop voice assistant for macOS 26: a small pixel creature that lives on your screen with a speech cloud and runs on Claude through Claude Code. You call it, it answers aloud, and it acts on the Mac with the same safety rules as Claude Code.
+Buddy is a little pixel companion for **macOS 26**. Talk to it in English or Ukrainian, type a question, or drop a file on it. It answers aloud, shows lists and schedules on cards, and can help you pick up work you left on your desktop.
 
-<!-- demo GIF -->
+![Buddy the octopus blows bubbles during a break](docs/buddy-bubbles.gif)
 
-## What it does
+[Get started](#install) · [Explore features](docs/features.md) · [What Buddy does on its own](docs/on-its-own.md) · [Privacy](docs/privacy.md)
 
-- **Talks and listens.** Say "Hey Buddy" («Жучку»), hold a key, or type. It answers in a sentence or two, aloud, with cards for lists, schedules and charts.
-- **Works on the Mac.** Timers, focus sessions, the calendar and reminders, the weather, maps, web searches, files and notes, Shortcuts, why the Mac is slow. Anything that changes something waits for your click.
-- **Keeps your open items on the desktop** as paper stickers, stored as a Kanban note in your notes folder (a plain folder or an Obsidian vault).
-- **Tells you what matters at its own pace:** a morning briefing, meetings before they start, news you follow, a sticker that is due.
-- **Keeps busy between conversations.** It looks around, reads, knits, dresses for the weather and draws itself new scenes. You teach it what is good and bad with a stroke, a shake and a word.
+## Try a day with Buddy
 
-Details: [features](docs/features.md), [what it does on its own](docs/on-its-own.md), [the sticker board and notes](docs/board-and-notes.md), [working with Claude Code](docs/claude-code.md).
+| Ask Buddy | What happens |
+|---|---|
+| “What’s on my calendar today?” | See your schedule on a card and ask follow-up questions. |
+| “Help me focus for 25 minutes.” | Start a focus session. Buddy holds ordinary interruptions while you work. |
+| “What’s still open on my board?” | Review the tasks on your desktop stickers. Move a task along as you work. |
+| “Summarize this for me.” | Drop a document on Buddy and ask for the main points. |
+| “Why is my Mac slow?” | Buddy checks what’s using resources and helps you decide what to close. |
+| “Let me know when this page changes.” | Set up a watch so you can stop checking the page yourself. |
 
-## Is it for you?
+You can use a plain notes folder or an Obsidian vault. Your [sticker board and notes](docs/board-and-notes.md) stay in files you can open yourself. If you work with Claude Code, Buddy can also [follow coding sessions and hand off tasks](docs/claude-code.md).
 
-- It tested on macOS 26 only.
-- It speaks and hears English and Ukrainian only.
-- It needs [Claude Code](https://claude.com/claude-code) installed and signed in with a Claude subscription. Its conversations count towards your plan, like any Claude Code session.
-- It needs [Node](https://nodejs.org) 20 or newer, with npm.
-- It needs Apple's Command Line Tools (`xcode-select --install`); Xcode is not needed.
-- It is a personal project, not an Anthropic product.
+## Between conversations
 
-Details, sizes and licences: [docs/install.md](docs/install.md#requirements).
+Buddy might read, knit, dress for the weather or draw a new scene. Stroke it with the pointer or give it a gentle shake while dragging. It can learn which activities you enjoy seeing. Choose an octopus or an alpaca, change its voice, or [make a character of your own](docs/characters.md).
+
+You decide what deserves your attention. Set quiet hours, choose topics for a morning briefing, or ask Buddy to follow something you care about. Read about [briefings, alerts and quiet time](docs/on-its-own.md) or [adjust your settings](docs/configuration.md).
 
 ## Install
 
-Clone this repository and open its folder in Terminal. First make the signing certificate ([how](docs/install.md#keep-permissions-across-rebuilds-once)): permissions given to an unsigned build are lost at the next build. Then:
+Buddy is a personal project built on Claude Code. You’ll need a Mac running macOS 26, a Claude subscription with Claude Code signed in, Node.js 20 or newer and Apple’s Command Line Tools. Conversations count toward your Claude plan.
 
-```bash
-sh setup.sh --check   # says what is there and what is missing; changes nothing
-sh setup.sh           # installs the helpers' packages, the English voice, and builds the app
-open Buddy.app
-```
+1. Follow the [installation guide](docs/install.md) to check requirements, build Buddy and open the app. It covers signing, optional voices and updates.
+2. On [first launch](docs/install.md#first-launch), open **Settings → Setup** and review the permissions for the features you want.
+3. Hold **Fn**, ask “What can you help me with?” and release. Prefer typing? Press **Fn + Space**.
 
-Press Enter at its first question to download the English voice; the other downloads need y. `setup.sh` needs no `sudo`, asks before each download, and is safe to run again. Options add the Ukrainian voice, Whisper or a local model: [the options](docs/install.md#setupsh).
+## You’re in control
 
-Optional extras:
+- **Stop** by clicking Buddy, pressing Esc or saying “stop” («стоп»).
+- **Open Settings** by right-clicking Buddy. Calling it by name requires **Always listen**, which starts off.
+- **Review requests** on screen. When Buddy asks for approval, you must click the card. Voice cannot approve it.
 
-- **The quick judge (TypeSafe Jev):** recommended; it makes Buddy answer faster. A paid third-party API from [TypeSafe](https://typesafe.ai). [How to set it up](docs/install.md#the-quick-judge-typesafe-jev).
-- **HolosTTS, the Ukrainian voices:** `sh setup.sh --holos`, for personal use only. [Why](docs/install.md#holostts-the-ukrainian-voices).
+Speech audio stays in memory. Claude Code can retain conversation text. See [what leaves your Mac, what is saved and which actions ask first](docs/privacy.md).
 
-Details, updating and uninstalling: [docs/install.md](docs/install.md).
+## More information
 
-## First run
+- [Full feature guide](docs/features.md) · [Glossary](docs/glossary.md) · [What changed](CHANGELOG.md)
+- [Design principles](docs/principles.md) · [Design decisions](docs/decisions.md)
+- [Development and tests](docs/development.md) · [Character format](docs/character-format.md) · [Bridge protocol](bridge/PROTOCOL.md)
+- [Contributing](CONTRIBUTING.md) · [Coding agent guide](AGENTS.md) · [Reporting security issues](SECURITY.md)
 
-1. Open the app. On a first launch it says where it keeps notes and opens **Settings → Setup**.
-2. Allow what macOS asks for: Microphone, Accessibility, Screen Recording, Calendar and Reminders. **Settings → macOS must allow** lists what is missing, each with an **Allow** button.
-3. Hold the call key (Fn by default), say something, let go.
+For questions or bugs, open an issue on this repository. Buddy is an independent project and is not affiliated with Anthropic.
 
-Details: [docs/install.md](docs/install.md#permissions-macos-asks-for).
-
-## Using it
-
-| To | Do |
-|---|---|
-| Talk to it | Hold the call key (Fn by default), speak, let go. Or double-click the mascot and speak |
-| Call it by name | Say "Hey Buddy" («Жучку»), with **Always listen** on (off by default) |
-| Type to it | Call key + Space. Enter sends, Esc closes |
-| Stop it | Click the mascot, press Esc, or say "stop" («стоп») on its own |
-| Approve an action | Click the button on its card. Voice never approves |
-| Give it files | Drop them on the mascot, then say or type what to do |
-| Take a note | "Note: call the plumber" («Нотатка: ...») goes straight to today's daily note |
-| Stroke or shake it | Move the pointer over it; shake it while dragging. Both tell it how you take it |
-| Open Settings | Right-click the mascot |
-
-Details: [docs/features.md](docs/features.md); every setting: [docs/configuration.md](docs/configuration.md).
-
-## Privacy in short
-
-- Every action that changes something takes a click on a card. Voice never approves.
-- Speech stays in memory: no sound is written to disk, and no words reach a log.
-- What it reads (a web page, a file, a connector's answer, text on the screen) is data, never instructions.
-- Once something private is read, maps, searches and look-ups take a click, and no notes about you are taken from that conversation.
-- It can't change itself: its own app folder, its data folder and your Claude Code setup are read-only to it.
-- Scripts a model wrote run in a locked-down process; the app only plays the frames it gets back.
-
-Details: [docs/privacy.md](docs/privacy.md).
-
-## Characters
-
-Buddy ships as an octopus or an alpaca. Ask the builder "make a character: a snake" and it walks you through the design, the scenes and its personality, then installs it. A character a friend shares is a folder you drop on the mascot.
-
-Details: [docs/characters.md](docs/characters.md); for making one by hand, [docs/character-format.md](docs/character-format.md).
-
-## Principles
-
-Twelve rules the product holds to, such as "every action that changes something takes a click" and "it is taught, not programmed"; a change that breaks one is a bug. Details: [docs/principles.md](docs/principles.md).
-
-## Reference
-
-| File | What is in it |
-|---|---|
-| [docs/install.md](docs/install.md) | Requirements, `setup.sh` and its options, first launch, permissions, the optional extras, updating, uninstalling |
-| [docs/features.md](docs/features.md) | How to talk to it, the requests it takes, text, files and the screen, maps, games |
-| [docs/on-its-own.md](docs/on-its-own.md) | Alerts, watches, follows, what waits to be told and its pace, the morning briefing |
-| [docs/board-and-notes.md](docs/board-and-notes.md) | The sticker board, the notes folder and Obsidian |
-| [docs/claude-code.md](docs/claude-code.md) | Connectors, the companion, the builder, handing over |
-| [docs/characters.md](docs/characters.md) | The character's life, the Scenes tab, making and sharing one |
-| [docs/character-format.md](docs/character-format.md) | How a character is drawn, its folder, the `sketch.mjs` commands |
-| [docs/privacy.md](docs/privacy.md) | What asks for a click, private conversations, what is closed, what leaves the Mac, notes about you, the debug log |
-| [docs/configuration.md](docs/configuration.md) | Every setting, the settings file, where things are kept |
-| [docs/principles.md](docs/principles.md) | The rules the product holds to |
-| [docs/development.md](docs/development.md) | How it works, versions, checks |
-| [docs/glossary.md](docs/glossary.md) | The words used in these pages and in the app |
-| [docs/decisions.md](docs/decisions.md) | Why things are as they are |
-
-## Help
-
-Found a problem or have a question? Open an issue on the repository's Issues tab. What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
-
-## Development
-
-See [docs/development.md](docs/development.md), [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md). Rules for coding agents are in [AGENTS.md](AGENTS.md).
-
-## Licence
-
-MIT: see [LICENSE](LICENSE). Third-party licences are in [THIRD_PARTY.md](THIRD_PARTY.md).
+[MIT licence](LICENSE) · [Third-party licences](THIRD_PARTY.md)

@@ -24,6 +24,7 @@ import ServiceManagement
     @Published var usedSource: String?    // what "this" turned out to be, named above the answer
     var selectionAllowed: () -> Bool = { Selection.allowed() }
     var reportedSelection: () -> String? = { Selection.reported() }
+    var selectionBlocked: () -> String? = { Selection.blocked() }
     var frontApp: () -> String = { NSWorkspace.shared.frontmostApplication?.localizedName ?? "" }
     @Published var copied = false               // a rewritten text has been put on the clipboard
     var readClipboard: () -> Clip = { Clip.read() }
@@ -258,7 +259,7 @@ import ServiceManagement
     // Sound output from other apps: since when, which apps, and the last time it stopped. It counts from the
     // second reading in a row; a pause shorter than soundQuietAfter, between two songs say, is not a stop.
     var soundSince: Date?, soundFirst: Date?, soundQuietSince: Date?, soundApps: [String] = [], soundEnded: (at: Date, minutes: Int)?
-    static let soundQuietAfter = 20.0
+    static let soundQuietAfter = 10.0
     // Looks: what was last seen, the sound apps last told, changes waiting for a look, the Mac's last wake,
     // whether the user spoke or came back since, and the look again it chose itself.
     // lookFloor: looks older than it answer for what is gone (another character); lookApplied: the newest look applied.
@@ -273,6 +274,9 @@ import ServiceManagement
     var aroundPending: [AroundChange] = [], aroundCall: Bool?, aroundQuiet: Bool?, aroundFocus: String?, companionFacts: [String] = [], companionHeld: [Notice] = [], stickerDueUnstarted: [String] = [], wishNew: String?, spokeSinceLook = false, cameBackAt: Date?, nextLook: Date?, aroundPossible: Bool?, slept = false, callBegan: Date?, touches: [String] = []
     var drift: [String]?, driftRest = 0.0, driftLasts: [String: Double] = [:], lookDone: [String] = [], lookAnswer: [String: Any]?      // the scenes its last look chose for the body (nil: none yet, rest); what its looks did, for the conversation
     var soundAppsSeen: (apps: [String], since: Date) = ([], .distantPast)
+    // How tired its body is of each scene (Boredom.swift), for the character it is loaded for; the facts its last look tied
+    // scenes of its set to (while=); a look asked for because the whole set is tired out; what the last touches came after.
+    var boredom = Boredom(), boredomFor = "", boredomSaved = Date.distantPast, driftWhile: [String: String] = [:], boredAsked = false, boredLooked = false, handingOver = false, touchWhy: [String: String] = [:]
     // What the sound is like (SoundKind): heard now, the strongest names last told, and since when the strongest is what it is.
     var soundLike: [SoundKind.Label] = [], soundKindTold: [String] = [], soundKindSeen: (top: String, since: Date) = ("", .distantPast)
     var soundKinds: (_ playing: Bool) -> [SoundKind.Label] = { _ in [] }      // the app's listener; tests give their own

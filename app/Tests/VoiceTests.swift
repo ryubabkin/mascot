@@ -65,9 +65,14 @@ import EventKit
         if args.count == 2, args[1] == "--selftest-voice" {
             Task { @MainActor in
                 let s = Speaker(); s.volume = 0
+                var wrong = 0, spoken: [String] = []
+                func check(_ name: String, _ ok: Bool) {
+                    print(ok ? "PASS" : "FAIL", name)
+                    if !ok { wrong += 1 }
+                }
                 var log: [String] = [], states: [Bool] = [], started = Date()
                 s.onSpoken = { engine, text in
-                    log.append(engine)
+                    log.append(engine); spoken.append(text)
                     print(String(format: "  %5.1f s  %@  (%d chars) %@", Date().timeIntervalSince(started), engine, text.count, String(text.prefix(50))))
                 }
                 s.onChange = { states.append($0) }
@@ -79,19 +84,24 @@ import EventKit
                 s.say("First sentence."); s.say("Here is the second one."); s.say("And the third.")
                 await wait(40)
                 print("  speaking states:", states, "| engines:", log)
+                check("sentences start in order and finish", spoken == ["First sentence.", "Here is the second one.", "And the third."] && states.last == false)
                 let sizes = Speaker.pieces(String(repeating: "this clause goes on, ", count: 30)).map(\.count)
                 print("long sentence pieces:", sizes)
+                check("long speech is split into bounded pieces", sizes.count > 1 && sizes.allSatisfy { (1...400).contains($0) })
                 print("stop after the first sentence:"); log = []; states = []; started = Date()
                 for i in 1...4 { s.say("This is sentence number \(i), long enough to still be playing.") }
                 while log.isEmpty && Date().timeIntervalSince(started) < 20 { try? await Task.sleep(for: .milliseconds(100)) }
+                let beforeStop = log.count
                 s.stop(); try? await Task.sleep(for: .seconds(4))
                 print("  sentences started:", log.count, "| speaking now:", states.last ?? false)
+                check("stop prevents further starts", beforeStop > 0 && log.count == beforeStop && states.last == false)
                 print("works after stop:"); log = []; states = []; started = Date()
                 s.say("Back again."); await wait(30)
                 print("  engines:", log)
+                check("speaking resumes after stop", log.count == 1 && spoken.last == "Back again." && states.last == false)
                 s.shutDown()
                 try? await Task.sleep(for: .seconds(1))
-                exit(0)
+                print("failures:", wrong); exit(wrong == 0 ? 0 : 1)
             }
             RunLoop.main.run()
         }
@@ -335,6 +345,7 @@ import EventKit
                         }
                         try? await Task.sleep(for: .milliseconds(20))
                     }
+                    check("speech starts and finishes within a minute", !starts.isEmpty && !speaking)
                     print(String(format: "  %3d chars: sound after %.2f s | %d pieces | gaps between them: %@", text.count,
                         starts.first?.at.timeIntervalSince(began) ?? -1, starts.count, gaps.map { String(format: "%.2f", $0) }.joined(separator: " ") as NSString))
                 }

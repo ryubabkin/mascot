@@ -4,7 +4,7 @@ scene = {
   loop: false,
   about: "It fishes at the water on its right, a fish bites and the bobber jiggles, then it hauls up a catch.",
   covers: ["hand"],
-  occasions: "patience; waiting for something; a catch at last, good news after a wait",
+  occasions: "a long wait for something to finish; a slow, uneventful stretch; a long-awaited result",
   draw(t, k, d, creature, given) {
     const p = k;
     const pulled = p > 0.78;

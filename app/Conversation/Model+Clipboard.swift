@@ -90,8 +90,14 @@ import ServiceManagement
     }
     // When called, show what is selected, so it's clear what "this" will mean. Nothing is sent.
     func showSelection() {
-        guard UserDefaults.standard.bool(forKey: "selectedText"), selectionAllowed(), !busy, attachments.isEmpty,
-              let found = reportedSelection(), found.count <= Clip.limit else { return }
+        guard !busy else { return }
+        // A new call must never reuse a previous selection when the current read fails.
+        if clipSelected { clip = nil; clipSelected = false }
+        guard attachments.isEmpty, UserDefaults.standard.bool(forKey: "selectedText") else { return }
+        guard selectionAllowed() else { record(["event": "selection", "outcome": "no accessibility"]); return }
+        guard let found = reportedSelection() else { record(["event": "selection", "outcome": "unavailable"]); return }
+        guard found.count <= Clip.limit else { record(["event": "selection", "outcome": "too long"]); return }
+        record(["event": "selection", "outcome": "preview"])
         clip = found; clipSelected = true; screenshot = nil
         clearAnswer()
     }
@@ -106,7 +112,8 @@ import ServiceManagement
         defer { if busy { usedSource = Self.describe(source, characters: found.count) } }
         if found.count > Clip.limit { clipboardProblem(Language.pick("That's too long for me (over 20,000 characters).", "Це задовгий текст (понад 20 000 символів).")); return }
         awake = true; awakeUntil = Date().addingTimeInterval(followUp)
-        deliverRequest(question + "\nAnswer in the reply language named below unless asked otherwise.\n" + TextAction.dataBlock(found), canHold: false)
+        let instruction = "Use the supplied text for this request. For translation, give the complete translation, preserving line breaks. Use the requested target language. If none is specified, translate Ukrainian into English and other languages into Ukrainian. For other tasks answer in the reply language unless asked otherwise."
+        deliverRequest(question + "\n" + instruction + "\n" + TextAction.dataBlock(found), canHold: false)
     }
     func send(_ action: TextAction, target: String?, on found: String) {
         let change = clipboardCount()

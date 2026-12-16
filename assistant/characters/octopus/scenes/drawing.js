@@ -6,7 +6,7 @@ scene = {
   loop: false,
   about: "Draws a heart on a sheet with a pencil, then holds the picture up.",
   covers: ["hand"],
-  occasions: "something made with care; affection or thanks; a creative idea",
+  occasions: "the user drawing or designing; after thanks or a stroke; a free weekend hour",
   draw(t, k, d, creature, given) {
     const p = k;
     const up = p > 0.75;

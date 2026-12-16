@@ -7,7 +7,7 @@ What asks for a click, what is closed, what leaves the Mac, its notes about you 
 - Every action that changes something: commands, edits outside its own folder, calendar events, reminders, Shortcuts, opening a file or a link, moving a note, starting the builder, watching, following, adding a briefing topic, quitting an app, each connector tool.
 - Whatever your own Claude Code settings allow without asking **does ask** here in the conversation (the builder follows Claude Code's defaults instead: see [the builder](claude-code.md#the-builder)): shell commands, edits, web pages, connector tools. Your default permission mode and extra folders are not taken over.
 - Reading a file outside the notes folder, the **Read without asking** folders and the builder's project folders (a picture you attach goes with the request itself: attaching it is your choice).
-- Reading the selected text, the clipboard or a screenshot, and adding a rule for its scenes to your style notes, every time. "Remember that …" and giving a scene to a moment (or forgetting one by voice) ask until you click **Always** on the card.
+- Using a tool to read the selected text, the clipboard or a screenshot, and adding a rule for its scenes to your style notes, every time. "Remember that …" and giving a scene to a moment (or forgetting one by voice) ask until you click **Always** on the card.
 - Creating a calendar event or reminder: the card shows the title, day and time.
 - A connector tool allowed with **Always (it says it only reads)** asks again once the conversation is [private](#private-conversation).
 - **Always:** a card for one of its own actions that change nothing outside this Mac (a map, a Wikipedia look-up, opening a file, a folder watch, following a web page, a reminder or event, remembering, moving a note, giving a scene to a moment) has an **Always** button: from then on that action needs no card, also after something private was read. **Ask again** in Settings → Advanced undoes it. Shortcuts, web links, quitting apps, the builder, shell commands and edits never get it.
@@ -15,6 +15,8 @@ What asks for a click, what is closed, what leaves the Mac, its notes about you 
 - Voice never approves anything. During a game, cards wait.
 
 ## Without a click
+
+- **Text you submit with a preview.** If you give a direct spoken or typed instruction while the selected or copied text is shown, the displayed passage goes with your request. Overheard speech does not include it. Closing the preview removes it from the request.
 
 - **The builder:** its commands inside the sandbox and its edits in its own copy (Claude Code's defaults); its status, stop and report.
 - **Reading:** reading and searching in the allowed folders; your calendar and reminders; searching the notes and asking Obsidian for links.

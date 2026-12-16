@@ -519,9 +519,11 @@ export function createBridge(deliver, overrides = {}) {
     if (isDefault) delete settings.hooks;   // already loaded with the profile: don't run them twice
     // Claude Code compacts the conversation by itself, as if its context window were small:
     // at compactAt tokens on the cloud, where every request and tool step re-reads the history. Its
-    // window can't be set below 100,000, so the point is a share of it. The summary follows COMPACT.md, which a
+    // window can't be set below 100,000, so the point is a share of it: a share of the window less the room Claude Code
+  // keeps for its own output (about 20,000), so that it compacts at compactAt itself, not well below it. Below what a
+  // compaction leaves (the prompt and tools, ~31,000, with the summary and last turns), it would compact before every request. The summary follows COMPACT.md, which a
     // PreCompact hook gives it (the hook's output is the compaction's instructions), and ends with the notes.
-    const env = engine === "cloud" ? { ...engineEnv, CLAUDE_CODE_AUTO_COMPACT_WINDOW: String(compactWindow), CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: String(Math.round(compactAt * 100 / compactWindow)) } : engineEnv;
+    const env = engine === "cloud" ? { ...engineEnv, CLAUDE_CODE_AUTO_COMPACT_WINDOW: String(compactWindow), CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: String(Math.round(compactAt * 100 / (compactWindow - 20000))) } : engineEnv;
     settings.hooks = { ...(settings.hooks ?? {}), PreCompact: [...(settings.hooks?.PreCompact ?? []), { hooks: [compactHook()] }] };
     Object.assign(settings, lean());
     const advisor = sessionAdvisor();
@@ -623,7 +625,13 @@ export function createBridge(deliver, overrides = {}) {
         const building = folders !== (this.lastFolders ?? "") ? (folders ? ` Builder folders now: ${folders}.` : " No builder folders now.") : "";
         this.lastFolders = folders;
         const heard = overheard === true ? " Heard while you were still listening after your last answer; nobody called you by name." : "";
-        const said = `${text}\n\n(Local time: ${now}. Reply in ${language === "uk" ? "Ukrainian" : "English"}.${heard}${still}${outfit}${building})`;
+        // Selection can change without changing its length. Repeat the source hint even
+        // when status deltas omit it. Never copy selected content into this hint.
+        const selection = overheard || note || text.includes("The text below was selected or copied by the user.") ? ""
+          : given.some(([key]) => key === "selection") ? " For a request about selected text, use selected_text with selection before looking at the screen. If unreadable, ask for the passage."
+          : given.some(([key]) => key === "selection access") ? " If asked about a selection, explain that Buddy needs macOS Accessibility access or ask the user to paste the text."
+          : "";
+        const said = `${text}\n\n(Local time: ${now}. Reply in ${language === "uk" ? "Ukrainian" : "English"}.${heard}${still}${outfit}${selection}${building})`;
         this.send(images.length ? [{ type: "text", text: said }, ...images] : said);
       },
       send(content) {
@@ -771,7 +779,7 @@ export function createBridge(deliver, overrides = {}) {
   const notesHome = overrides.userFolder ?? userFolder;      // tests give a folder of their own
   // Where Claude Code compacts (see start), and how many of the last turns a compaction keeps word for word: the
   // last one, and one more to be safe.
-  const compactAt = config.cloud?.compactAt ?? 50000, compactWindow = Math.max(100000, compactAt * 2), keptTurns = 2;
+  const compactAt = config.cloud?.compactAt ?? 70000, compactWindow = Math.max(100000, compactAt * 2), keptTurns = 2;
   // What a session's rules come from (the user's deny rules, closed places, readable folders): once its process no
   // longer closed when quiet, a change there is taken up after a quiet while, in a new session that goes on with the
   // conversation (resumed).

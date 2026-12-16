@@ -31,11 +31,14 @@ export async function inspect(folder, { pictures = null, only = null } = {}) {
     if (!m.name.trim()) report.failed["character.js"] = "character.name is empty";
     else if (m.controls.trim().length < 80) report.failed["character.js"] = "character.controls must be its manual: every control with its range, and the points draw returns";
   } catch (e) { report.failed["character.js"] = e.message; return report; }
-  const worn = scripts(folder, "worn"), all = scripts(folder, "scenes"), wanted = only?.length ? only : ["standing", ...all];
+  const worn = scripts(folder, "worn"), all = scripts(folder, "scenes"), wanted = only?.length ? only : ["standing", ...all], moods = required().map(r => r.name);
   const shot = (name, film) => { if (pictures) { mkdirSync(pictures, { recursive: true }); writeFileSync(join(pictures, `${name}.png`), sheet(film).png); } };
   for (const s of wanted) {
     try {
       const film = await bake({ character, scene: s === "standing" ? standing : readFileSync(join(folder, "scenes", `${s}.js`), "utf8"), given: { dir: 1 } });
+      // Each scene says what it shows, and a scene of its own the moments it suits (the app's moods have theirs in required.json).
+      if (s !== "standing" && !film.about) throw new Error("scene.about is empty: one line, what it shows");
+      if (s !== "standing" && !film.occasions && !moods.includes(s)) throw new Error("scene.occasions is empty: one line, the moments it suits");
       if (s !== "standing") report.scenes.push(s);
       shot(s, film);
     } catch (e) { report.failed[`scenes/${s}.js`] = e.message; }

@@ -67,7 +67,7 @@
   "cloud": {
     "configDir": "~/.claude",
     "model": "claude-sonnet-5-5",
-    "effort": "low",
+    "effort": "low", "compactAt": 70000,
     "models": {
       "haiku": "claude-haiku-5-5",
       "sonnet": "claude-sonnet-5-5",
@@ -78,7 +78,7 @@
     "_": "Its looks around by itself: a session of their own on the cloud. model: one of cloud.models; sessionTokens: past this size the next look starts a fresh session with a record of the recent looks. What they and the rest of its own work may spend in a day is the user's setting (bridge/allowance.mjs; macOS's warnings still bring a look past it).",
     "model": "sonnet",
     "effort": "low",
-    "sessionTokens": 12000
+    "sessionTokens": 64000
   },
   "local": null,
   "surroundings": {

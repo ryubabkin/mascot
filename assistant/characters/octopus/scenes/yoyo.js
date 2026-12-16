@@ -4,7 +4,7 @@ scene = {
   loop: false,
   about: "It plays with a yo-yo on the right: the red yo-yo runs down and up its string while the eyes follow it and the arm flicks at the top.",
   covers: ["hand"],
-  occasions: "idle fun; ups and downs; waiting",
+  occasions: "waiting a little for something to finish; a short lull between tasks",
   draw(t, k, d, creature, given) {
     const a = t;
     const flick = (a % 1.4) < 0.15;

@@ -4,7 +4,7 @@ scene = {
   when: "rain",
   loop: false,
   about: "Jumping in a puddle: a splash on each landing, with rain falling.",
-  occasions: "rain; a cheerful mood in bad weather",
+  occasions: "rain falling or just stopped; a wet day",
   draw(t, k, d, creature, given) {
     const kk = (t % 0.9) / 0.9;
     creature({

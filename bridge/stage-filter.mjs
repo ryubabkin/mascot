@@ -3,6 +3,9 @@
 // words were not meant for it. One is taken at the start of each block of text until words have been said,
 // so a reply that begins with a tool may still give it; later ones are dropped. A missing or broken line
 // passes the words through. After a silent one, nothing more of the reply is passed on.
+import { readFileSync } from "node:fs";
+// The facts the app senses that a look may tie a scene of its then= to (while=), as the app names them.
+const ties = JSON.parse(readFileSync(new URL("../assistant/config/lists.json", import.meta.url), "utf8")).ties;
 const open = "<stage";
 const begins = s => s.length <= open.length ? open.startsWith(s) : s.startsWith(open) && /[\s/>]/.test(s[open.length]);
 // Attributes may hold ">" inside quotes; the line ends at the first ">" outside them.
@@ -37,7 +40,8 @@ export function parseStage(attributes) {
 // have yet: wearNew, its few words; the rest of wear= is worn meanwhile, or, with nothing else, what it has.
 // tell: the number of a thing that waited to be told (app/Conversation/Queue.swift) that its words tell. pace: how
 // often, in minutes, it speaks up when something waits. hear: how many seconds a sound it has not heard yet must
-// play before it is told and wakes it, whatever it skipped.
+// play before it is told and wakes it, whatever it skipped. while: scenes of then= tied to a fact the app senses
+// ("dancing sound"), each with its fact: such a scene tires slower while the fact holds (app/Character/Boredom.swift).
 // A scene, face and new scene may come with silent="yes" here: silent only means no words.
 const long = (a, k, most) => new RegExp(`\\b${k}="([^"]*)"`).exec(a)?.[1]?.slice(0, most);
 export function parseLook(attributes) {
@@ -48,9 +52,15 @@ export function parseLook(attributes) {
     const m = /^(.*?)[\s:(]+(\d+(?:\.\d+)?)\s*(?:m|mins?|minutes?)?\.?\s*\)?$/i.exec(t.trim()), name = sceneOf(`scene="${m ? m[1] : t.split(":")[0]}"`), minutes = m ? Number(m[2]) : NaN;
     return { name, minutes };
   }).filter(r => r.name && r.name !== "new");
-  const then = thenText === undefined ? undefined : [...new Set(runs.map(r => r.name))].slice(0, 3);
+  // Only an explicitly empty value means rest. An unusable nonempty list leaves the current plan alone.
+  const then = thenText === undefined || (thenText.trim() && !runs.length) ? undefined : [...new Set(runs.map(r => r.name))].slice(0, 3);
   const lasts = {};
   for (const r of runs) if (then?.includes(r.name) && !(r.name in lasts) && Number.isFinite(r.minutes) && r.minutes > 0) lasts[r.name] = Math.min(r.minutes, 1440);
+  const tied = {};
+  for (const t of (long(attributes, "while", 200) ?? "").split(",")) {
+    const m = new RegExp(`^(.*?)\\s+(${ties.join("|")})$`, "i").exec(t.trim()), name = m ? sceneOf(`scene="${m[1]}"`) : "";
+    if (name && then?.includes(name) && !(name in tied)) tied[name] = m[2].toLowerCase();
+  }
   const minutes = lookText === undefined || !lookText.trim() ? NaN : Number(lookText.trim());
   const rest = restText === undefined || !restText.trim() ? NaN : Number(restText.trim());      // seconds at rest between its then= scenes
   const meetingText = long(attributes, "meeting", 20), meeting = meetingText === undefined || !meetingText.trim() ? NaN : Number(meetingText.trim());
@@ -67,7 +77,7 @@ export function parseLook(attributes) {
   // retire: one of its own scenes to let go: with scene="new" when the sketchbook is full, or on its own.
   const retire = nameOf(attr(attributes, "retire")).replace(/^.*[0-9].*$|^(\S+ ){4,}.*$/, "");      // as the app names its scenes: no digits, at most four words
   return { silent: attr(attributes, "silent") === "yes", scene, face: faceOf(attributes), ...(scene === "new" ? { what: plain(attr(attributes, "what"), 120) } : {}),
-    ...(retire ? { retire } : {}), ...(then ? { then } : {}), ...(then && Object.keys(lasts).length ? { lasts } : {}), ...(Number.isFinite(rest) && rest >= 0 ? { rest } : {}), look: Number.isFinite(minutes) && minutes >= 0 ? minutes : null,
+    ...(retire ? { retire } : {}), ...(then ? { then } : {}), ...(then && Object.keys(lasts).length ? { lasts } : {}), ...(Object.keys(tied).length ? { while: tied } : {}), ...(Number.isFinite(rest) && rest >= 0 ? { rest } : {}), look: Number.isFinite(minutes) && minutes >= 0 ? minutes : null,
     ...(attr(attributes, "urgent") === "yes" ? { urgent: true } : {}), ...(attr(attributes, "voice") === "no" ? { shown: true } : {}), ...(learnedText !== undefined ? { learned: plain(learnedText, 2000) } : {}),      // read whole here; the stated border is lookNotesMost (around.mjs), which tells the look when it is over
     ...(why ? { why } : {}), ...(skip.length ? { skip } : {}), ...(Number.isFinite(hear) && hear >= 0 ? { hear: Math.min(hear, 3600) } : {}), ...(Number.isFinite(meeting) && meeting >= 0 ? { meeting } : {}), ...(attr(attributes, "remind") === "yes" ? { remind: true } : {}), ...(tell ? { tell: Number(tell) } : {}), ...(Number.isFinite(pace) && pace > 0 ? { pace: Math.min(pace, 24 * 60) } : {}), ...(wearKept ? { wear: wearKept } : {}), ...(wearWhat ? { wearNew: wearWhat } : {}) };
 }

@@ -79,6 +79,10 @@ const grade = {
     const ok = { form: Boolean(tag), silent: silent === c.silent,
       tool: c.silent || (c.tool === null ? r.used.every(u => (c.tool_also ?? []).some(n => uses([u], n))) : uses(r.used, c.tool) || (c.tool_also ?? []).some(n => uses(r.used, n))),
       end: c.silent || (tag?.end === true) === c.end, scene: c.silent || c.scene === "any" || sceneOk(c.scene, (tag?.scene || "none").toLowerCase()), quiet: !c.silent || words === "" };
+    if (c.translation) {
+      const lines = words.toLowerCase().split(/\r?\n/).map(line => line.trim().replace(/[.!]$/, "")).filter(Boolean);
+      ok.translation = lines.length === c.translation.length && lines.every((line, i) => line === c.translation[i]);
+    }
     return ok;
   },
   // rhythm: the pace told as numbers; usual, it goes unmentioned; the same request again, it shows it knows.

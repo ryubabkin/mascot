@@ -1,6 +1,7 @@
 // Restarts and the local server. Usage (from bridge/): node test/test-reliability.mjs [offline|cloud]
 // The local server is a stand-in: this test never starts or stops the real one.
 import "./isolate.mjs";
+import { listen } from "./loopback.mjs";
 import { createServer } from "node:http";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -18,25 +19,28 @@ const flag = join(dir, "running"), log = join(dir, "calls"), ctl = join(dir, "se
 writeFileSync(ctl, `#!/bin/sh\necho "$1" >> "${log}"\n[ "$1" = start ] && touch "${flag}"\n[ "$1" = stop ] && rm -f "${flag}"\nexit 0\n`);
 chmodSync(ctl, 0o755);
 const server = createServer((q, r) => { r.statusCode = existsSync(flag) ? 200 : 503; r.end("{}"); });
-await new Promise(r => server.listen(0, "127.0.0.1", r));
-const fake = { localUrl: `http://127.0.0.1:${server.address().port}`, serverctl: ctl };
-const calls = () => existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [];
+if (await listen(server, check)) {
+  const fake = { localUrl: `http://127.0.0.1:${server.address().port}`, serverctl: ctl };
+  const calls = () => existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [];
 
-let seen = [];
-let bridge = createBridge(m => seen.push(m), fake);
-await bridge({ type: "engine", engine: "local" }); await wait(1500);
-check("local chosen with the server down: it is started", calls().join() === "start" && seen.some(m => m.type === "server" && m.state === "ready"));
-await bridge({ type: "engine", engine: "cloud" }); await wait(500);
-check("back to cloud: the server this app started is stopped", calls().join() === "start,stop" && !existsSync(flag));
-writeFileSync(flag, ""); rmSync(log);
-bridge = createBridge(m => seen.push(m), fake);
-await bridge({ type: "engine", engine: "local" }); await wait(800);
-await bridge({ type: "engine", engine: "cloud" }); await wait(500);
-check("a server that was already running is left alone", calls().length === 0 && existsSync(flag));
-rmSync(flag); writeFileSync(ctl, "#!/bin/sh\nexit 1\n");
-seen = []; bridge = createBridge(m => seen.push(m), fake);
-await bridge({ type: "engine", engine: "local" }); await bridge({ type: "user", text: "hello" }); await wait(500);
-check("a server that won't start: the reason once, the request answered, nothing sent to a model", seen.filter(m => m.type === "error" && m.aside).length === 1 && seen.filter(m => m.type === "error" && !m.aside).length === 1 && !seen.some(m => m.type === "ready"));
+  let seen = [];
+  let bridge = createBridge(m => seen.push(m), fake);
+  await bridge({ type: "engine", engine: "local" }); await wait(1500);
+  check("local chosen with the server down: it is started", calls().join() === "start" && seen.some(m => m.type === "server" && m.state === "ready"));
+  await bridge({ type: "engine", engine: "cloud" }); await wait(500);
+  check("back to cloud: the server this app started is stopped", calls().join() === "start,stop" && !existsSync(flag));
+  writeFileSync(flag, ""); rmSync(log);
+  bridge = createBridge(m => seen.push(m), fake);
+  await bridge({ type: "engine", engine: "local" }); await wait(800);
+  await bridge({ type: "engine", engine: "cloud" }); await wait(500);
+  check("a server that was already running is left alone", calls().length === 0 && existsSync(flag));
+  rmSync(flag); writeFileSync(ctl, "#!/bin/sh\nexit 1\n");
+  seen = []; bridge = createBridge(m => seen.push(m), fake);
+  await bridge({ type: "engine", engine: "local" }); await bridge({ type: "user", text: "hello" }); await wait(500);
+  check("a server that won't start: the reason once, the request answered, nothing sent to a model", seen.filter(m => m.type === "error" && m.aside).length === 1 && seen.filter(m => m.type === "error" && !m.aside).length === 1 && !seen.some(m => m.type === "ready"));
+
+  server.close();
+}
 
 if (mode === "cloud") {
   const stateFile = join(dir, "state.json");
@@ -66,6 +70,6 @@ if (mode === "cloud") {
   check("a lost saved conversation says once that the thread is lost and doesn't block later requests", broken.events.filter(e => e.type === "fresh").length === 1 && !next.events.some(e => e.type === "fresh") && /ok/i.test(next.reply),
     { first: broken.events.find(e => e.type === "error" || e.type === "done")?.message?.slice(0, 90), second: next.reply.slice(0, 40) });
 }
-server.close(); rmSync(dir, { recursive: true, force: true });
+rmSync(dir, { recursive: true, force: true });
 console.log(JSON.stringify({ failures }));
 setTimeout(() => process.exit(failures ? 1 : 0), 300);

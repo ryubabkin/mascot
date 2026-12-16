@@ -6,7 +6,7 @@ scene = {
   stages: { enter: 0.74, exit: 0.67 },
   about: "Sits and knits: needles click, a scarf grows row by row, ball of yarn beside it, eyes close for a calm stitch.",
   covers: ["hand"],
-  occasions: "calm, cosy evenings; slow patient work; a long task coming along",
+  occasions: "cold weather indoors; a slow evening; a long task of the user's coming along",
   draw(t, k, d, creature, given) {
     const p = Math.min(1, Math.max(0, k));
     const edge = p < 0.08 || p > 0.92;

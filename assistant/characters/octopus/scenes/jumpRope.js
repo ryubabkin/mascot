@@ -5,7 +5,7 @@ scene = {
   loop: false,
   about: "The octopus jumps rope: a hop every 0.6 s with a purple rope turning over its head, in front and under its feet.",
   covers: ["hand"],
-  occasions: "energy; a burst of fun; getting moving",
+  occasions: "back from a break; fast, lively music; a quick burst between tasks",
   draw(t, k, d, creature, given) {
     const beat = 0.6;
     const kk = (t % beat) / beat;

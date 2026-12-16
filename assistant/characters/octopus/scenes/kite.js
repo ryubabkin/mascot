@@ -4,7 +4,7 @@ scene = {
   loop: false,
   about: "It flies a red kite on a string from its raised right hand, watching it bob in the wind.",
   covers: ["hand"],
-  occasions: "a windy or free day; plans and hopes; the weekend",
+  occasions: "a windy day; a dry weekend or day off, in daylight",
   draw(t, k, d, creature, given) {
     creature({
       rightArm: 0.8 + Math.sin(t * 2) * 0.3,

@@ -5,7 +5,7 @@ The words used in these pages and in the app. Words used only in the code are in
 | Term | What it means |
 |---|---|
 | Conversation | The Claude Code session you talk to, with its tools. One conversation lives on, as in Claude Code: no break ends it, and a restart or an update goes on with it. It ends only when you start a new one, switch engine, or it can't be taken up again. See [features.md](features.md#the-conversation-and-its-length) |
-| Compaction | Claude Code shortening the conversation's history once it passes 50,000 tokens. See [features.md](features.md#the-conversation-and-its-length) |
+| Compaction | Claude Code shortening the conversation's history once it passes 70,000 tokens. See [features.md](features.md#the-conversation-and-its-length) |
 | Engine | What runs the conversation: cloud Claude (Haiku, Sonnet or Opus) through your signed-in Claude Code, or a local model you set up |
 | Stage line | A hidden first line of every reply: the scene to play, the face, whether the conversation is over, and whether a slow answer stays on screen. The model writes it; the app plays it |
 | Scene | A short animation of the character, drawn from a script: a mood, a pastime, an act (writing a sticker) or one it made up |
