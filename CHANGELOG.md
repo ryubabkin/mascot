@@ -7,6 +7,8 @@ tagged `v<version>`.
 
 ## Unreleased
 
+## 1.6.3 — 2026-12-17
+
 - Drawings on the screen are drawn by Buddy: the ink grows under its pencil, stroke by stroke. An interrupted drawing waits, and Buddy finishes it when it can move again.
 - Gestures and faces can come with the words they belong to, starting as those words are spoken.
 - The first words are heard sooner when a reply has several parts: each piece of audio reaches the app before the next one is made.
