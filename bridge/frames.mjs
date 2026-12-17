@@ -25,6 +25,13 @@ export function sheet(film, { count = 6, across = 3, scale = 8 } = {}) {
   return { width, height, frames: n, png: png(width, height, rgb) };
 }
 
+// One frame alone as a PNG of the whole room, a unit "scale" pixels, on a light background (tools/demo-gifs.py).
+export function framePng(frame, { scale = 6, background = 0xee } = {}) {
+  const width = (room.x1 - room.x0) * scale, height = (room.y1 - room.y0) * scale, rgb = Buffer.alloc(width * height * 3, background);
+  paint(frame, rgb, width, 0, 0, scale, false);
+  return png(width, height, rgb);
+}
+
 // One frame painted into a picture at (ox, oy), a unit of the grid "scale" pixels: the shadow the app draws under
 // the creature, then every shape. "edge" draws a thin line along its top and left, to tell frames apart in a sheet.
 function paint(frame, rgb, width, ox, oy, scale, edge) {

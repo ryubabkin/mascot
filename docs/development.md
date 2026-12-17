@@ -121,4 +121,6 @@ The [glossary](glossary.md) has the words users meet. These are for people chang
 | Player, film | The locked-down process that runs a script, and the frames it sends back for the app to play |
 | Tool groups | Rarely used tools kept out of each request until a request needs them (see [Tools](#tools)) |
 
+The two demo GIFs on the README (`docs/demo-octopus.gif`, `docs/demo-alpaca.gif`) are made from the characters' own scenes with `python3 tools/demo-gifs.py` (needs Pillow; the cards and screen marks are drawn in the app's style, the Saturn photo is `tools/demo-saturn.png`; the window it hides behind is drawn too): run it again after a scene changes.
+
 Back to the [README](../README.md).

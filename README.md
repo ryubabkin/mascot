@@ -4,6 +4,11 @@ Buddy is a little pixel companion for **macOS 26**. Talk to it in English or Ukr
 
 ![Buddy the octopus blows bubbles during a break](docs/buddy-bubbles.gif)
 
+<p>
+  <img src="docs/demo-octopus.gif" width="400" alt="The octopus says Hi, I'm Buddy, is asked how many tasks there are today, answers with a list of three, dances, looks Saturn up and shows its photo, then goes to the screen and draws an XOR gate line by line with its pencil, then plays hide and seek behind a window until a click finds it">
+  <img src="docs/demo-alpaca.gif" width="400" alt="The alpaca says Hi, I'm Buddy, is asked how many tasks there are today, answers with a list of three, dances, looks Saturn up and shows its photo, then goes to the screen and draws an XOR gate line by line with its pencil, then plays hide and seek behind a window until a click finds it">
+</p>
+
 [Get started](#install) · [Explore features](docs/features.md) · [What Buddy does on its own](docs/on-its-own.md) · [Privacy](docs/privacy.md)
 
 ## Try a day with Buddy

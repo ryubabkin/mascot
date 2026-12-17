@@ -11,6 +11,7 @@ Buddy's own code, its instructions and the characters that ship with it (the oct
 | HolosTTS's runtime, ported | `tts/holos/holos.mjs` | HolosTTS, Serhiy Stetskovych | MIT, `tts/holos/LICENSE-holos` |
 | Ukrainian phonemes | `tts/holos/ipa-uk.mjs` | ipa-uk, lang-uk | MIT, `tts/holos/LICENSE-ipa-uk` |
 | Ukrainian stress | `tts/holos/stress-uk.mjs` | ukrainian-word-stress, lang-uk; ukrainian-accentor, Yehor Smoliakov and Bohdan Mykhailenko | MIT, `tts/holos/LICENSE-ukrainian-word-stress`, `tts/holos/LICENSE-ukrainian-accentor` |
+| Saturn photo in the README's demo GIFs | `tools/demo-saturn.png` | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Saturn_global_view_from_Cassini,_rings_open_Better_Colour.png): NASA / JPL-Caltech / SSI, colour composite by Gordan Ugarkovic | Public domain |
 
 ## Installed by npm
 
