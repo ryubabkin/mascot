@@ -7,7 +7,12 @@ import Foundation
     func loadFollows() {
         guard let followFile else { return }
         // Pages moved from earlier watches may go past the limit once (adding one still can't): room for them all.
-        follows = Array((Store.load([Follow].self, from: followFile) ?? []).prefix(Follow.most + Watch.most))
+        // Feeds are never cut.
+        var others = 0
+        follows = (Store.load([Follow].self, from: followFile) ?? []).filter { follow in
+            guard follow.kind != .feed else { return true }
+            others += 1; return others <= Follow.most + Watch.most
+        }
         let pages = Self.pageFolder(followFile)
         for i in follows.indices where follows[i].kind == .page {
             if let data = try? Data(contentsOf: pages.appending(path: "\(follows[i].id.uuidString).txt")) { follows[i].baseline = String(decoding: data, as: UTF8.self) }
@@ -42,7 +47,7 @@ import Foundation
     func giveDefaultTopics() {
         guard !UserDefaults.standard.bool(forKey: "defaultTopicsGiven") else { return }
         UserDefaults.standard.set(true, forKey: "defaultTopicsGiven")
-        for t in Follow.defaultTopics where follows.count < Follow.most && follows.filter({ $0.kind == .search }).count < Follow.searchTopics
+        for t in Follow.defaultTopics where Follow.capped(follows) < Follow.most && follows.filter({ $0.kind == .search }).count < Follow.searchTopics
             && !follows.contains(where: { ($0.kind == .search && $0.source == t.topic) || $0.name.lowercased() == t.name.lowercased() }) {
             follows.append(Follow(name: t.name, kind: .search, source: t.topic, hours: Follow.usualSearchHours))
         }
@@ -76,7 +81,7 @@ import Foundation
         for line in lines {
             let topic = String(line.dropFirst("follows:".count).trimmingCharacters(in: .whitespaces).prefix(160))
             let known = follows.contains { $0.kind == .search && $0.source == topic }
-            let room = follows.count < Follow.most && follows.filter({ $0.kind == .search }).count < Follow.searchTopics
+            let room = Follow.capped(follows) < Follow.most && follows.filter({ $0.kind == .search }).count < Follow.searchTopics
             if !topic.isEmpty, !known, room { follows.append(Follow(name: Follow.cleanName(topic), kind: .search, source: topic, hours: Follow.usualSearchHours)) }
             if topic.isEmpty || known || room { Notes.delete(line, in: notes) }
         }
@@ -90,7 +95,8 @@ import Foundation
         let string = { (key: String) in (args[key] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
         let name = Follow.cleanName(string("name")), topic = string("search"), address = string("url")
         guard !name.isEmpty else { return (false, "Give it a short name: what it follows.") }
-        guard follows.count < Follow.most else { return (false, "\(Follow.most) things are followed already: stop one first.") }
+        let asksFeed = string("page").isEmpty && string("connector").isEmpty && !address.isEmpty     // a feed: no limit
+        guard asksFeed || Follow.capped(follows) < Follow.most else { return (false, "\(Follow.most) pages, topics and connector follows already: stop one first. Feeds have no limit.") }
         guard !follows.contains(where: { $0.name.lowercased() == name.lowercased() }) else { return (false, "Something called \(name) is followed already.") }
         // A page itself, for a change or for words: fetched by the app, told as an event naming the page.
         let watchFor = string("page")
@@ -138,7 +144,7 @@ import Foundation
             feed = found; page = url.absoluteString; entries = read
         }
         guard still() else { return (false, "That request is over.") }
-        guard follows.count < Follow.most, !follows.contains(where: { $0.source == feed.absoluteString }) else { return (false, "That feed is followed already.") }
+        guard !follows.contains(where: { $0.source == feed.absoluteString }) else { return (false, "That feed is followed already.") }
         let hours = max(1, min(168, (args["hours"] as? NSNumber)?.intValue ?? Follow.usualFeedHours))
         var made = Follow(name: name, kind: .feed, source: feed.absoluteString, page: page, hours: hours)
         let ids = (entries ?? []).map(\.id)

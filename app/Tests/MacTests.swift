@@ -576,6 +576,24 @@ import EventKit
                 check("debug: the file is the user's only", (try? FileManager.default.attributesOfItem(atPath: log.file.path)[.posixPermissions] as? Int) == 0o600)
                 check("debug: even a stray field can't get in", UsageLog.clean(["event": "x", "text": "hello", "path": "/a", "tool": "a/b<c>", "ms": "12"]).keys.sorted() == ["event", "tool"])
                 do {
+                    // The user's decision: 90 days of raw lines, older days summarised a line a day (numbers only), then removed.
+                    let agedFile = folder.appending(path: "aged.jsonl"), aged = UsageLog(file: agedFile), day = 86_400.0
+                    try? FileManager.default.removeItem(at: agedFile); try? FileManager.default.removeItem(at: aged.daysFile)
+                    aged.add(["event": "done", "ok": true, "first_ms": 900, "ms": 2000, "input": 10, "output": 5], now: t - 100 * day)
+                    aged.add(["event": "done", "ok": false, "first_ms": 1500, "ms": 4000, "input": 20], now: t - 100 * day + 60)
+                    aged.add(["event": "tool", "tool": "WebSearch"], now: t - 95 * day)
+                    aged.add(["event": "done", "ok": true, "ms": 100], now: t - 10 * day)
+                    aged.add(["event": "request"], now: t)
+                    let summaries = ((try? String(contentsOf: aged.daysFile, encoding: .utf8)) ?? "").split(separator: "\n")
+                        .compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+                    let first = summaries.first, rawLeft = aged.entries(onTheDayOf: t, days: 400)
+                    check("debug: days older than 90 are summarised a line a day and removed; newer days stay as they were",
+                          summaries.count == 2 && rawLeft.count == 2 && first?["requests"] as? Int == 2 && first?["failed"] as? Int == 1
+                          && (first?["tokens"] as? [String: Any])?["input"] as? Int == 30 && (first?["reply_ms"] as? [String: Any])?["slowest"] as? Int == 4000
+                          && (summaries.last?["tools"] as? [String: Any])?["WebSearch"] as? Int == 1
+                          && (try? FileManager.default.attributesOfItem(atPath: aged.daysFile.path)[.posixPermissions] as? Int) == 0o600)
+                }
+                do {
                     let timing = Model()
                     timing.testSend = { _ in }
                     let events = UsageLog(file: folder.appending(path: "timings.jsonl"))
@@ -1224,7 +1242,7 @@ import EventKit
                 var w2 = w1; w2.id = UUID(); w2.condition = .disappears
                 try? JSONEncoder().encode([w1, w2]).write(to: fullList)
                 let fm = Model(); fm.watchFile = fullList; fm.followFile = folder.appending(path: "full-follows.json")
-                fm.follows = (0..<Follow.most).map { Follow(name: "f\($0)", kind: .feed, source: "https://example.com/f\($0)") }; fm.followsChanged()
+                fm.follows = (0..<Follow.most).map { Follow(name: "f\($0)", kind: .search, source: "topic \($0)") }; fm.followsChanged()
                 fm.loadWatches(now: pt); fm.loadFollows()
                 let fm2 = Model(); fm2.followFile = fm.followFile; fm2.loadFollows()
                 check("page: page watches move even past the limit, two conditions on one page both, and stay after a relaunch",
@@ -1251,11 +1269,11 @@ import EventKit
                 p.fetchPage = { _ in throw URLError(.notConnectedToInternet) }
                 for _ in 0..<Follow.pageGiveUpAfter { await look(61) }
                 check("page: a page that can't be reached five times is given up, and said so", p.follows.isEmpty && p.waitingNotices.contains { $0.title.contains("couldn't be reached") })
-                p.follows = (0..<Follow.most).map { Follow(name: "f\($0)", kind: .feed, source: "https://example.com/f\($0)") }
+                p.follows = (0..<Follow.most).map { Follow(name: "f\($0)", kind: .search, source: "topic \($0)") }
                 p.busy = true; let pagesFull = await p.addFollow(["name": "One more", "url": "https://example.com/more", "page": "changes"]); p.busy = false
                 p.follows = []; p.followsChanged()
                 let localPage = await p.addFollow(["name": "Home", "url": "https://192.168.1.1/", "page": "changes"])
-                check("page: pages share the follows' limit of 20; a page on the home network is refused", !pagesFull.0 && pagesFull.1.contains("20") && !localPage.0 && localPage.1.contains("public https") && p.follows.isEmpty)
+                check("page: pages share the limit of the follows that aren't feeds; a page on the home network is refused", !pagesFull.0 && pagesFull.1.contains("\(Follow.most)") && !localPage.0 && localPage.1.contains("public https") && p.follows.isEmpty)
                 p.busy = true; p.receive(["type": "app_tool", "id": 11, "name": "watch", "args": ["action": "page", "url": "https://example.com/a"]]); p.busy = false
                 check("watch: a page can't be watched any more: it is followed", p.watches.isEmpty && pageTold.contains { $0["type"] as? String == "app_result" && $0["ok"] as? Bool == false })
 
@@ -1310,6 +1328,16 @@ import EventKit
                 check("follows: the same page twice, a non-https address, a page with no feed, and a request stopped during the fetch add nothing", !twice.0 && !plain.0 && !noFeed.0 && !stoppedMeanwhile.0 && fo.follows.count == 1)
                 for i in 1...Follow.searchTopics { _ = await fo.addFollow(["name": "Topic \(i)", "search": "news of thing \(i)"]) }
                 let sixth = await fo.addFollow(["name": "Topic one more", "search": "news of one more thing"])
+                // Feeds have no limit (the user's decision, 1.6.4): past every other follows' limit, a feed is still added, and kept after a relaunch.
+                let feedsBefore = fo.follows
+                fo.follows += (0..<(Follow.most + 5)).map { Follow(name: "feed \($0)", kind: .feed, source: "https://example.com/many\($0).xml") }
+                fo.follows += (0..<Follow.most).map { Follow(name: "page \($0)", kind: .page, source: "https://example.com/p\($0)") }
+                served["https://example.com/feed3.xml"] = rss
+                let pastLimit = await fo.addFollow(["name": "One more feed", "url": "https://example.com/feed3.xml"])
+                fo.followsChanged(); let feedsReread = Model(); feedsReread.followFile = fo.followFile; feedsReread.loadFollows()
+                check("follows: feeds have no limit, and none is cut on a relaunch",
+                      pastLimit.0 && feedsReread.follows.filter { $0.kind == .feed }.count == Follow.most + 5 + 2)
+                fo.follows = feedsBefore; fo.followsChanged()
                 check("follows: topics are kept as searches, at most \(Follow.searchTopics)", fo.follows.filter { $0.kind == .search }.count == Follow.searchTopics && !sixth.0)
                 fo.busy = false
                 let savedFollows = (try? JSONSerialization.jsonObject(with: Data(contentsOf: fo.followFile!))) as? [[String: Any]] ?? []

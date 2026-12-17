@@ -7,6 +7,10 @@ tagged `v<version>`.
 
 ## Unreleased
 
+- The debug log keeps 90 days. Each older day is summarised into one line of numbers in `Buddy-usage-days.jsonl`, so trends stay; before, the log dropped its older half at 5 MB.
+
+- Feeds (a YouTube channel, a blog) have no limit: they cost no tokens. Other follows share a limit of 200 instead of 20.
+
 ## 1.6.3 — 2026-12-17
 
 - Drawings on the screen are drawn by Buddy: the ink grows under its pencil, stroke by stroke. An interrupted drawing waits, and Buddy finishes it when it can move again.

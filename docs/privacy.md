@@ -134,4 +134,6 @@ Off by default (**Settings → Advanced → Debug log**). It logs one line per e
 
 Never speech, answers, search words, commands or file names; its own words by length only. The cost figures are estimates, not what you pay. "What did you use today?" or "... this week?" shows the totals.
 
+The log keeps 90 days of these lines. Each older day becomes one line of numbers in `Buddy-usage-days.jsonl` (counts of each event, requests and failures, tokens, typical and slowest times, tools, services and approvals by name), and its lines are then removed. If the log passes 40 MB first, its oldest days are summarised the same way.
+
 Back to the [README](../README.md).

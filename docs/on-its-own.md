@@ -42,7 +42,7 @@ A tired activity finishes its round. If the whole set is too tired, Buddy asks o
 
 ## Follows
 
-Ask it to follow something; a card shows the address (or the connector and what to watch for). Each follow stays until you stop it, in **Settings → Follows** or by asking, except a page, which ends at its date. Up to 20 follows, pages included.
+Ask it to follow something; a card shows the address (or the connector and what to watch for). Each follow stays until you stop it, in **Settings → Follows** or by asking, except a page, which ends at its date. Feeds have no limit: stop a noisy one by asking or in Settings. Pages, topics and follows through a connector share a limit of 200 (topics and connectors also have their own, below).
 
 | Kind | How it is checked | Pace |
 |---|---|---|

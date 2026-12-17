@@ -189,7 +189,8 @@ The data folder is `~/Library/Application Support/Buddy/`. Unless a path is give
 | The companion's events | `companion/` |
 | The board, daily notes, documents | In the notes folder: `Board.md`, daily notes in Obsidian's daily-notes folder (else `Notes/`), and its own folder `Assistant/` with `Documents/` |
 | Logs (no speech or answers) | `~/Library/Logs/Buddy-ears.log`, `Buddy-bridge.log`, `Buddy-speech.log` (each line timed; a large one moves to `.1`) |
-| Debug log (under 5 MB) | `~/Library/Logs/Buddy-usage.jsonl` |
+| Debug log (90 days, under 40 MB) | `~/Library/Logs/Buddy-usage.jsonl` |
+| Debug log, one line a day for older days | `~/Library/Logs/Buddy-usage-days.jsonl` |
 | Which app was in front when text was selected (debug mode only, never the text) | `~/Library/Logs/Buddy-selection.log` |
 | The TypeSafe key | Your Keychain |
 | The conversation | Claude Code's session file under `~/.claude/projects/`, kept as Claude Code keeps it (its own clean-up removes it after `cleanupPeriodDays`, 30 days by default) |

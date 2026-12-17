@@ -29,7 +29,9 @@ struct Follow: Codable, Identifiable, Equatable {
 
     // A feed is fetched by code, which costs no tokens: hourly unless asked otherwise (feeds added by older versions keep their 6 h).
     static let usualFeedHours = 1
-    static let most = 20, usualHours = 6, longestName = 60, seenKept = 300, titleLongest = 120, newsKept = 10, linkLongest = 200
+    // Feeds have no limit: they cost no tokens, and a noisy one is stopped by the user. The other kinds share `most`
+    // (topics and connectors have smaller limits of their own, since they spend tokens).
+    static let most = 200, usualHours = 6, longestName = 60, seenKept = 300, titleLongest = 120, newsKept = 10, linkLongest = 200
     static let searchTopics = 10     // topics kept, room for the user's own beside the ones given at the start
     static let searchBatch = 5       // looked up in one background session (bridge/follow.mjs), and followed through one connector
     // Given once, to a new user and an existing one alike, so there is news from the first day:
@@ -48,6 +50,7 @@ struct Follow: Codable, Identifiable, Equatable {
 
     // A page: an hour unless asked, 15 minutes at the most often; a week unless asked, 30 days at the longest.
     static let usualPageMinutes = 60, fewestPageMinutes = 15, usualPageDays = 7, longestPageDays = 30, pageGiveUpAfter = 5
+    static func capped(_ list: [Follow]) -> Int { list.filter { $0.kind != .feed }.count }
     var pageMinutes: Int { max(Self.fewestPageMinutes, minutes ?? Self.usualPageMinutes) }
     func has(_ text: String) -> Bool { text.range(of: words ?? "", options: [.caseInsensitive, .diacriticInsensitive]) != nil }
     var pageTitle: String {

@@ -8,7 +8,12 @@ import Foundation
 
 struct UsageLog: Sendable {
     var file: URL
-    var limit = 5_000_000
+    var limit = 40_000_000
+    // Raw lines are kept this many days. Older days, and the oldest whole days when the file passes `limit`, are
+    // summarised one line a day into `daysFile` (counts, tokens, typical times) and then removed: the user's decision,
+    // so trends stay without the log growing forever.
+    var keepDays = 90
+    var daysFile: URL { file.deletingLastPathComponent().appending(path: file.deletingPathExtension().lastPathComponent + "-days.jsonl") }
 
     static var standard: UsageLog {
         UsageLog(file: Setup.log("usage.jsonl"))
@@ -37,17 +42,96 @@ struct UsageLog: Sendable {
         line["time"] = ISO8601DateFormatter().string(from: now)
         guard var data = try? JSONSerialization.data(withJSONObject: line, options: [.sortedKeys]) else { return }
         data.append(10)
-        let size = (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int) ?? 0
-        if size > limit, let old = try? Data(contentsOf: file) {      // full: keep the newer half
-            let half = old.suffix(limit / 2)
-            let from = half.firstIndex(of: 10).map { half.index(after: $0) } ?? half.startIndex
-            try? Data(half[from...]).write(to: file)
-        }
+        retireIfDue(now: now)
         if let handle = try? FileHandle(forWritingTo: file) { _ = try? handle.seekToEnd(); try? handle.write(contentsOf: data); try? handle.close() }
         else {
             try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             FileManager.default.createFile(atPath: file.path, contents: data, attributes: [.posixPermissions: 0o600])
         }
+    }
+
+    // Cheap on every line: only the size and the first line's time are read; the whole file only when something is due.
+    func retireIfDue(now: Date = Date(), calendar: Calendar = .current) {
+        let size = (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int) ?? 0
+        guard size > 0 else { return }
+        var due = size > limit
+        if !due, let handle = try? FileHandle(forReadingFrom: file) {
+            let head = (try? handle.read(upToCount: 1000)) ?? Data(); try? handle.close()
+            let first = head.split(separator: 10, maxSplits: 1, omittingEmptySubsequences: true).first.map { Data($0) } ?? Data()
+            if let entry = try? JSONSerialization.jsonObject(with: first) as? [String: Any],
+               let time = (entry["time"] as? String).flatMap(ISO8601DateFormatter().date(from:)) {
+                due = time < Self.cutoff(now: now, keepDays: keepDays, calendar: calendar)
+            } else { due = !first.isEmpty }       // an unreadable first line: tidy it away
+        }
+        if due { retire(now: now, calendar: calendar) }
+    }
+
+    static func cutoff(now: Date, keepDays: Int, calendar: Calendar) -> Date {
+        calendar.date(byAdding: .day, value: -(keepDays - 1), to: calendar.startOfDay(for: now)) ?? now
+    }
+
+    // Summarise and remove the days that are due; today is never summarised (it isn't over).
+    func retire(now: Date = Date(), calendar: Calendar = .current) {
+        guard let data = try? Data(contentsOf: file) else { return }
+        let reader = ISO8601DateFormatter(), day = DateFormatter()
+        day.calendar = calendar; day.timeZone = calendar.timeZone; day.locale = Locale(identifier: "en_US_POSIX"); day.dateFormat = "yyyy-MM-dd"
+        let today = day.string(from: now), cutoff = Self.cutoff(now: now, keepDays: keepDays, calendar: calendar)
+        var days: [(name: String, old: Bool, lines: [Data], entries: [[String: Any]])] = []
+        for raw in data.split(separator: 10) {
+            let line = Data(raw)
+            guard let entry = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
+                  let time = (entry["time"] as? String).flatMap(reader.date(from:)) else { continue }
+            let name = day.string(from: time)
+            if days.last?.name == name { days[days.count - 1].lines.append(line); days[days.count - 1].entries.append(entry) }
+            else { days.append((name, time < cutoff, [line], [entry])) }
+        }
+        var bytes = days.reduce(0) { $0 + $1.lines.reduce(0) { $0 + $1.count + 1 } }
+        var retired: [[String: Any]] = [], kept: [Data] = []
+        for d in days {
+            let tooBig = bytes > limit / 2 && d.name != today
+            if (d.old || tooBig) && d.name != today {
+                retired.append(Self.daySummary(d.name, d.entries))
+                bytes -= d.lines.reduce(0) { $0 + $1.count + 1 }
+            } else { kept += d.lines }
+        }
+        // Only today left and still too big: its newer half stays, as before.
+        if bytes > limit { kept = Array(kept.suffix(max(1, kept.count / 2))) }
+        if !retired.isEmpty {
+            var out = Data()
+            for summary in retired { if var line = try? JSONSerialization.data(withJSONObject: summary, options: [.sortedKeys]) { line.append(10); out += line } }
+            if let handle = try? FileHandle(forWritingTo: daysFile) { _ = try? handle.seekToEnd(); try? handle.write(contentsOf: out); try? handle.close() }
+            else { FileManager.default.createFile(atPath: daysFile.path, contents: out, attributes: [.posixPermissions: 0o600]) }
+        }
+        var rest = Data(); for line in kept { rest += line; rest.append(10) }
+        try? rest.write(to: file, options: .atomic)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+    }
+
+    // One day in one line, numbers only: how many of each event, requests and how they went, tokens, typical and
+    // slowest times, tools and services by name, approvals, compactions.
+    static func daySummary(_ date: String, _ entries: [[String: Any]]) -> [String: Any] {
+        func of(_ event: String) -> [[String: Any]] { entries.filter { $0["event"] as? String == event } }
+        func sum(_ key: String, _ list: [[String: Any]]) -> Int { Int(list.reduce(0) { $0 + (($1[key] as? NSNumber)?.doubleValue ?? 0) }) }
+        func times(_ key: String, _ list: [[String: Any]]) -> [String: Int]? {
+            let all = list.compactMap { ($0[key] as? NSNumber)?.doubleValue }.filter { $0 > 0 }.sorted()
+            return all.isEmpty ? nil : ["median": Int(all[all.count / 2]), "slowest": Int(all.last!)]
+        }
+        func counted(_ list: [[String: Any]], _ key: String) -> [String: Int] {
+            var n: [String: Int] = [:]; for e in list { if let k = e[key] as? String { n[k, default: 0] += 1 } }; return n
+        }
+        let done = of("done"), approvals = of("approval"), compacted = of("compacted")
+        var line: [String: Any] = ["date": date, "events": counted(entries, "event"),
+                                   "requests": done.count, "failed": done.filter { ($0["ok"] as? NSNumber)?.boolValue == false }.count,
+                                   "tokens": ["input": sum("input", done), "cached": sum("cached", done), "output": sum("output", done),
+                                              "own": sum("tokens", of("look")) + sum("tokens", of("spent"))]]
+        if let t = times("first_ms", done) { line["first_ms"] = t }
+        if let t = times("ms", done) { line["reply_ms"] = t }
+        if let t = times("ms", of("whisper")) { line["whisper_ms"] = t }
+        if let t = times("compact_ms", compacted) { line["compact_ms"] = t }
+        if !of("tool").isEmpty { line["tools"] = counted(of("tool"), "tool") }
+        if !of("service").isEmpty { line["services"] = counted(of("service"), "service") }
+        if !approvals.isEmpty { line["approvals"] = ["allowed": approvals.filter { ($0["allowed"] as? NSNumber)?.boolValue == true }.count, "asked": approvals.count] }
+        return line
     }
 
     // Today's entries, or those of the last `days` days, today included.
