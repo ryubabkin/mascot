@@ -57,7 +57,7 @@ extension SettingsView {
         case "meetings": Language.pick("How many are left today, and when the first starts", "Скільки ще сьогодні, і коли перша")
         case "reminders": Language.pick("Due today or overdue (a count)", "На сьогодні чи прострочені (кількість)")
         case "birthdays": Language.pick("From the Birthdays calendar (a count)", "З календаря «Дні народження» (кількість)")
-        case "weather": Language.pick("Today's forecast for the city it last looked up; the city goes to Open-Meteo. Also the weather it dresses for", "Прогноз на сьогодні для міста, яке він шукав останнім; місто йде до Open-Meteo. Також погода, за якою він вдягається")
+        case "weather": Language.pick("Today's forecast for the city it last looked up; the city goes to Open-Meteo. Also enables weather-aware scenes", "Прогноз на сьогодні для міста, яке він шукав останнім; місто йде до Open-Meteo. Також вмикає сценки за погодою")
         default: ""
         }
     }

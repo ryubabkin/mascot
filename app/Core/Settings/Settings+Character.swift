@@ -20,6 +20,10 @@ extension SettingsView {
             Toggle(Language.pick("Understand English and Ukrainian (Whisper)", "Розуміти англійську й українську (Whisper)"), isOn: $whisper).disabled(!Whisper.installed)
                 .help(Whisper.installed ? tip("Runs on this Mac. Off: only the reply language is heard.", "Працює на цьому Mac. Вимкнено: чує лише мову відповідей.")
                                         : tip("Whisper isn't installed (see docs/install.md): only the reply language is heard.", "Whisper не встановлено (див. docs/install.md): чує лише мову відповідей."))
+            Toggle(Language.pick("Start Whisper during pauses (experimental)", "Запускати Whisper під час пауз (експериментально)"), isOn: $earlyWhisper)
+                .disabled(!whisper || !Whisper.installed)
+                .help(tip("Starts once during a long request. If you continue, Buddy may transcribe twice. Off while holding the call key or saving battery.",
+                          "Один ранній запуск під час довгого запиту. Якщо ви продовжите, Buddy може розпізнати запит двічі. Не працює під час утримання клавіші виклику або економії заряду."))
         }
         Group { subhead(Language.pick("Speaking", "Мовлення"))
             Toggle(Language.pick("Speak also when I typed the request", "Говорити й тоді, коли запит написано"), isOn: $speakTyped)
@@ -152,9 +156,15 @@ extension SettingsView {
                 Toggle(Language.pick("Appear if urgent", "З'являтися, якщо терміново"), isOn: $urgentAppear)
                     .help(tip("In quiet hours, a call or focus, what you asked to be told (a reminder, a meeting, a wake-up, a page it watches) and a warning from macOS it finds urgent still appear: shown under a big \"!\", not spoken. One click closes it. A timer rings as always. Off: wake-ups, pages and its warnings wait until you next speak to it; reminders and meetings come as before.",
                               "У тихі години, під час дзвінка чи фокусу те, про що ви просили сказати (нагадування, зустріч, пробудження, сторінка, яку він стежить), і попередження macOS, яке він вважає терміновим, усе одно з'являються: під великим «!», без голосу. Один клік закриває. Таймер дзвонить як завжди. Вимкнено: пробудження, сторінки та його попередження чекають, доки ви знову звернетеся; нагадування й зустрічі приходять як раніше."))
+                Toggle(Language.pick("Hide Buddy while screen sharing", "Ховати Buddy під час показу екрана"), isOn: $model.hideBuddyWhileSharing)
+                    .disabled(!ScreenWatch.available)
                 Text(Language.pick(
-                    ScreenWatch.available ? "Buddy hides its overlays on all displays during detected screen sharing or recording." : "This macOS setup cannot detect screen sharing or recording.",
-                    ScreenWatch.available ? "Під час показу або запису екрана Buddy ховає свої накладки на всіх дисплеях." : "Ця конфігурація macOS не може виявити показ або запис екрана."
+                    !ScreenWatch.available ? "This macOS setup cannot detect screen sharing or recording." :
+                        model.hideBuddyWhileSharing ? "Hides Buddy on all displays during detected screen sharing or recording." :
+                        "Viewers can see what you type, replies and approval requests during sharing or recording. Stickers, drawings and alerts stay hidden.",
+                    !ScreenWatch.available ? "Ця система macOS не може виявити показ або запис екрана." :
+                        model.hideBuddyWhileSharing ? "Під час виявленого показу або запису екрана Buddy ховається на всіх дисплеях." :
+                        "Під час показу або запису екрана глядачі бачать ваш текст, відповіді й запити на дозвіл. Наліпки, малюнки та сповіщення залишаються прихованими."
                 )).foregroundStyle(.secondary)
             }
         }

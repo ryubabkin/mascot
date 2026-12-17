@@ -81,7 +81,7 @@ Your Claude Code rules are not a setting: when `~/.claude/settings.json` exists,
 | Speaks up when something waits (about every 15 min) | Its own pace, shown, never set here: more often when you answer or stroke it, less when you shake it or let it be, more often when much waits. **Reset** starts again from 15 minutes |
 | Tokens a day for what it does by itself (1,000,000) | 250,000, 500,000, 1,000,000, 2,000,000 or 4,000,000. Its looks around, the news it looks up for your follows, checks and counts through your connectors, and the scenes and costumes it draws by itself. Spread evenly over the hours outside quiet hours, one hour's share at a time, so the morning can't use up the evening; a lookup or a count may use what is left of the whole day. A re-read from the cache counts a tenth. Starting the app begins the count afresh. What you ask for is never counted |
 | Appear if urgent (on) | In quiet hours, a call or focus, what you asked to be told (a reminder, a meeting, a wake-up, a page it watches) and a macOS warning it finds urgent still appear, under a big "!", not spoken; one click closes it. A timer rings as always. Off: wake-ups, pages and its warnings wait until you next speak to it; reminders and meetings come in the usual way |
-| Screen sharing and recording | Buddy hides overlays on all displays while it detects capture. On macOS setups where capture detection is unavailable, Settings explains the limitation. |
+| Hide Buddy while screen sharing | On by default for all displays during detected sharing or recording. Turn off to show Buddy and its conversation, including typed input and approvals. Stickers, drawings and alerts stay hidden. Disabled when macOS cannot detect capture. |
 
 **Always on, with no switch:** acting things out with its body; meetings and reminders said when due, with their titles; a slow answer kept until seen when it judges so; a card waiting mentioned once; the selected text when you say "this" (with Accessibility); a look at the screen when you ask (with Screen Recording); stickers on the desktop; your Claude Code rules on top of its own.
 
@@ -116,7 +116,7 @@ Your Claude Code rules are not a setting: when `~/.claude/settings.json` exists,
 | Setting | What it does |
 |---|---|
 | When my day starts (on) | The [morning briefing](on-its-own.md#morning-briefing), after your first words to Buddy each day |
-| Topics, in order | This day, Stickers, Meetings, Reminders, Birthdays, Weather, then your own; each with a switch. Drag a topic by its handle onto another to move it earlier or later. Your own topics have **Remove**; add them by asking. Weather (off) is the same switch as the weather it dresses for: the city goes to Open-Meteo |
+| Topics, in order | This day, Stickers, Meetings, Reminders, Birthdays, Weather, then your own; each with a switch. Drag a topic by its handle onto another to move it earlier or later. Your own topics have **Remove**; add them by asking. Weather (off) also enables weather updates for scenes and sends the city to Open-Meteo |
 
 ### Scenes tab (Сцени)
 

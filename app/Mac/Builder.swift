@@ -36,7 +36,8 @@ enum BuilderFolders {
     }
 }
 
-struct Build: Equatable {
+struct Build: Equatable, Identifiable {
+    var id = ""
     var project: String
     var model: String
     var since: Date
@@ -45,6 +46,8 @@ struct Build: Equatable {
 }
 
 struct BuildReport: Equatable {
+    var taskId: String
+    var completed = Date()
     var ok: Bool
     var project: String
     var folder: String          // where the changed files are
@@ -57,6 +60,7 @@ struct BuildReport: Equatable {
     var cost: Double
 
     init(_ m: [String: Any]) {
+        taskId = m["taskId"] as? String ?? ""
         ok = m["event"] as? String == "done"
         project = m["project"] as? String ?? ""; folder = m["folder"] as? String ?? ""; branch = m["branch"] as? String ?? ""
         summary = m["summary"] as? String ?? ""; files = m["files"] as? [String] ?? []; more = m["more"] as? Int ?? 0

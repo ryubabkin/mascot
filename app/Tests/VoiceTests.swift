@@ -60,6 +60,52 @@ import EventKit
         }
     }
 
+    static func playbackPosition(_ args: [String]) {
+        guard args.count == 2, args[1] == "--selftest-playback" else { return }
+        var wrong = 0
+        func check(_ what: String, _ ok: Bool) {
+            print(ok ? "PASS" : "FAIL", what)
+            if !ok { wrong += 1 }
+        }
+        let now = Date()
+        var p = PlaybackPosition()
+        p.begin(); p.stop()
+        check("nothing queued counts as playback", p.take() == nil)
+        p.begin(); p.started("Done."); p.finished("Done."); p.endInput(playing: false); p.stop()
+        check("natural completion leaves no interruption", p.take() == nil)
+        p.begin(); p.started("First."); p.finished("First."); p.stop(now: now)
+        check("between phrases only the completed one is reported", p.take(now: now) == ["completed": "First."])
+        p.begin(); p.started("не закінчив"); p.stop(now: now)
+        check("old positions expire", p.take(now: now + 90) == nil)
+        let long = String(repeating: "слово ", count: 100)
+        p.begin(); p.started(long); p.finished(long); p.started(long); p.stop()
+        let limited = p.take()
+        check("both excerpts are bounded", limited?["completed"]?.count == 120 && limited?["partial"]?.count == 180)
+        let m = Model()
+        var requests: [[String: Any]] = []
+        m.testSend = { if $0["type"] as? String == "user" { requests.append($0) } }
+        m.deliverRequest("Tell me", canHold: true)
+        m.speaker.playback.started("First."); m.speaker.playback.finished("First.")
+        m.speaker.playback.started("А далі"); m.stop(now: true); m.hush()
+        m.deliverRequest("Поясни це", canHold: true)
+        check("Fn interruption survives repeated stop and preserves the actual request",
+              requests.last?["text"] as? String == "Поясни це" &&
+              requests.last?["playback"] as? [String: String] == ["completed": "First.", "partial": "А далі"])
+        m.finish(); m.deliverRequest("Another question", canHold: true)
+        check("position is sent only once", requests.last?["playback"] == nil)
+        m.speaker.playback.started("Secret"); m.privateTalk = true; m.stop(now: true)
+        m.deliverRequest("Continue", canHold: true)
+        check("private material cannot enter a follow-up", requests.last?["playback"] == nil)
+        m.finish(); m.newChat()
+        m.deliverRequest("A fresh answer", canHold: true); m.speaker.playback.started("Old")
+        m.newChat(); m.deliverRequest("Continue", canHold: true)
+        check("new chat clears playback", requests.last?["playback"] == nil)
+        m.speaker.playback.started("Old"); m.stop(now: true); m.overheardNext = true
+        m.deliverRequest("Background words", canHold: true)
+        check("overheard speech gets no position", requests.last?["playback"] == nil)
+        exit(wrong == 0 ? 0 : 1)
+    }
+
     // "--selftest-voice" drives the speaker silently: order, long sentences, stop and the Apple fallback.
     static func voice(_ args: [String]) {
         if args.count == 2, args[1] == "--selftest-voice" {
@@ -82,6 +128,7 @@ import EventKit
                 }
                 print("three sentences:"); started = Date(); s.warmUp()
                 var cues = 0
+                s.playback.begin()
                 s.feed("First sentence.")
                 s.cueNextPhrase { cues += 1 }
                 s.feed("Here is the second one. And the third.")
@@ -92,17 +139,21 @@ import EventKit
                 print("  speaking states:", states, "| engines:", log)
                 check("audio starts for every sentence in order", spoken == ["First sentence.", "Here is the second one.", "And the third."])
                 check("the queue reports playback finished", states.last == false)
+                s.stop()
+                check("completion follows the last real audio callback", s.playback.take() == ["completed": "And the third."])
                 let sizes = Speaker.pieces(String(repeating: "this clause goes on, ", count: 30)).map(\.count)
                 print("long sentence pieces:", sizes)
                 check("long speech is split into bounded pieces", sizes.count > 1 && sizes.allSatisfy { (1...400).contains($0) })
                 print("stop after the first sentence:"); log = []; states = []; started = Date()
-                for i in 1...4 { s.say("This is sentence number \(i), long enough to still be playing.") }
+                s.playback.begin()
+                for i in 1...4 { s.feed("This is sentence number \(i), long enough to still be playing. "); s.flush() }
                 while log.isEmpty && Date().timeIntervalSince(started) < 20 { try? await Task.sleep(for: .milliseconds(100)) }
                 s.cueNextPhrase { cues += 1 }
                 s.feed("This gesture should be cancelled.")
                 s.flush()
                 let beforeStop = log.count
                 s.stop(); try? await Task.sleep(for: .seconds(4))
+                check("stop remembers the audible piece alone", s.playback.take()?["partial"] == spoken.last && beforeStop == 1)
                 print("  sentences started:", log.count, "| speaking now:", states.last ?? false)
                 check("stop prevents further starts and gestures", cues == 1 && beforeStop > 0 && log.count == beforeStop && states.last == false)
                 print("works after stop:"); log = []; states = []; started = Date()
@@ -182,6 +233,10 @@ import EventKit
                 s.newReply(); let longStart = Date(); s.say(longText)
                 while speaking && Date().timeIntervalSince(longStart) < 40 { try? await Task.sleep(for: .milliseconds(100)) }
                 print(String(format: "  long sentence: sound after %.2f s, %d pieces", heardAt.first?.timeIntervalSince(longStart) ?? -1, spoken.count))
+                if expected != "apple" {
+                    let intact = await compareOpening(s, head: "Ми вже закінчили першу частину — ", tail: "залишилася ще одна важлива перевірка.")
+                    check("Ukrainian streaming keeps both pieces intact", intact)
+                }
                 // A reply that goes Ukrainian, English, Ukrainian: the model voice never starts while Apple's still speaks.
                 var overlapped = false, engines: [String] = []
                 s.onSpoken = { engine, _ in engines.append(engine) }
@@ -216,6 +271,70 @@ import EventKit
             }
             RunLoop.main.run()
         }
+    }
+
+    static func incrementalHearing(_ args: [String]) {
+        guard args.count == 2, args[1] == "--selftest-incremental" else { return }
+        Task { @MainActor in
+            var failures = 0
+            func check(_ label: String, _ ok: Bool) {
+                print(ok ? "PASS" : "FAIL", label)
+                if !ok { failures += 1 }
+            }
+            let prefix = [Int16](repeating: 800, count: 6 * AudioMemory.rate) + [Int16](repeating: 0, count: 9600)
+            let end = [Int16](repeating: 0, count: 9600)
+            let first = AudioMemory.wav(prefix), final = AudioMemory.wav(prefix + end)
+            let corrected = AudioMemory.wav(prefix + [1000] + end)
+            check("rolling buffer replacement invalidates even equal durations",
+                  !AudioMemory.onlySilenceAdded(to: first, final: AudioMemory.wav([-1] + Array(prefix.dropFirst()) + end)))
+            check("too long a tail cannot be assumed silent", !AudioMemory.onlySilenceAdded(to: first, final: AudioMemory.wav(prefix + end + end)))
+            check("new sound invalidates without Apple text", !AudioMemory.onlySilenceAdded(to: first, final: corrected))
+            for mode in ["normal", "late sound", "correction", "stop", "cancel final", "short", "holding", "saving", "off", "noise", "retry", "disabled midway"] {
+                let m = Model()
+                var sent: [String] = [], attempts = 0, enabled = mode != "off"
+                var data = mode == "noise" ? AudioMemory.wav(prefix + [1000]) : first
+                var quiet = 0.65
+                let now = Date(), t = now + (mode == "short" ? 2.0 : 7.0)
+                m.testDeliver = { sent.append($0) }
+                m.ears.earlyEnabled = { enabled }; m.secondOpinion = { true }
+                m.voiceSince = { _ in (3, quiet) }; m.takeAudio = { _ in data }
+                m.understand = { audio in
+                    attempts += 1
+                    if mode == "retry" && attempts == 1 { return nil }
+                    if mode == "cancel final" { try? await Task.sleep(for: .milliseconds(90)) }
+                    return audio == first ? "book at five" : "натомість о сьомій"
+                }
+                m.summon(now: now); m.holding = mode == "holding"; m.saving = mode == "saving"
+                m.take("book", now: now); m.take("book at five", now: t - 0.65)
+                m.ears.listen(now: t, pretending: true)
+                m.ears.listen(now: t + 0.05, pretending: true)
+                try? await Task.sleep(for: .milliseconds(20))
+                let expected = !["short", "holding", "saving", "off", "noise"].contains(mode)
+                check(mode + " never submits a provisional request", sent.isEmpty && attempts == (expected ? 1 : 0) && m.ears.capturing && !m.transcribing)
+                if mode == "stop" {
+                    m.sleep()
+                    m.summon(now: t + 1); m.take("try again", now: t + 1)
+                }
+                if mode == "correction" { m.take("натомість о сьомій", now: t + 0.3) }
+                if mode == "disabled midway" { enabled = false }
+                data = mode == "late sound" ? corrected : final
+                quiet = 1.4
+                m.holding = false
+                m.ears.listen(now: t + 2.5, pretending: true)
+                if mode == "cancel final" {
+                    m.sleep()
+                    try? await Task.sleep(for: .milliseconds(130))
+                    check("cancel during recognition drops late completion", sent.isEmpty && !m.transcribing && attempts == 1)
+                } else {
+                    try? await Task.sleep(for: .milliseconds(35))
+                    let hit = mode == "normal"
+                    check(mode + " delivers the confirmed request exactly once",
+                          sent == [hit ? "book at five" : "натомість о сьомій"] && attempts == (expected && !hit ? 2 : 1))
+                }
+            }
+            exit(failures == 0 ? 0 : 1)
+        }
+        RunLoop.main.run()
     }
 
     // "--selftest-hearing": when Whisper is asked, and what happens when it can't help. No microphone.
@@ -288,6 +407,125 @@ import EventKit
         }
     }
 
+    // Synthetic speech goes straight from the existing local voice helper to
+    // Whisper. No microphone, real commands, transcripts or audio files.
+    private static func compareWhisper(_ whisper: Whisper) async -> Bool {
+        let voice = NodeHelper(script: "speak.mjs", dirKey: "CATTSDir", dirVariable: "CA_TTS_DIR", logName: "speech.log")
+        defer { voice.stop() }
+        do { try voice.start() } catch { return false }
+        var id = 0
+        @MainActor func samples(_ line: String, uk: Bool) async -> [Int16]? {
+            id += 1
+            var wav: Data?, done = false
+            voice.onMessage = { message in
+                guard message["id"] as? Int == id else { return }
+                done = true
+                if let encoded = message["audio"] as? String { wav = Data(base64Encoded: encoded) }
+            }
+            voice.send(["id": id, "text": line, "engine": uk ? "supertonic" : "kokoro",
+                        "voice": uk ? "F2" : "af_heart", "speed": 1])
+            let limit = Date() + 45
+            while !done && voice.running && Date() < limit { try? await Task.sleep(for: .milliseconds(20)) }
+            voice.onMessage = nil
+            guard let wav, wav.count > 48 else { return nil }
+            // The helper produces a 44-byte header followed by mono 16-bit PCM.
+            return wav.withUnsafeBytes { raw -> [Int16]? in
+                let rate = Int(raw.loadUnaligned(fromByteOffset: 24, as: UInt32.self))
+                guard rate >= AudioMemory.rate else { return nil }
+                let count = (raw.count - 44) / 2
+                var out: [Int16] = []
+                for i in 0..<(count * AudioMemory.rate / rate) {
+                    let pos = i * rate, j = pos / AudioMemory.rate, fraction = pos % AudioMemory.rate
+                    let a = Int(raw.loadUnaligned(fromByteOffset: 44 + 2 * j, as: Int16.self))
+                    let b = Int(raw.loadUnaligned(fromByteOffset: 44 + 2 * min(count - 1, j + 1), as: Int16.self))
+                    out.append(Int16(a + (b - a) * fraction / AudioMemory.rate))
+                }
+                return out
+            }
+        }
+        func tokens(_ text: String) -> [String] {
+            text.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
+        }
+        func distance(_ a: [String], _ b: [String]) -> Int {
+            var row = Array(0...b.count)
+            for (i, word) in a.enumerated() {
+                var next = [i + 1]
+                for (j, other) in b.enumerated() {
+                    next.append(min(row[j] + (word == other ? 0 : 1), row[j + 1] + 1, next[j] + 1))
+                }
+                row = next
+            }
+            return row[b.count]
+        }
+        let cases = [
+            ("en", "Please read the next sentence.", ""),
+            ("en", "I need a short summary of the meeting with Maria in London last Friday. Include the names of the two people who will review the report before we send it.", ""),
+            ("en", "Tell me how long it takes to travel from London to Oxford on a Friday afternoon if we leave the office at five.", "Actually, make that seven and start in Cambridge."),
+            ("uk", "Прочитай наступне речення.", ""),
+            ("uk", "Підготуй короткий підсумок зустрічі з Оленою у Львові минулої п’ятниці. Додай імена двох людей, які перевірять звіт перед відправленням.", ""),
+            ("uk", "Підкажи, скільки часу потрібно на дорогу від Києва до Львова, якщо ми виїдемо у п’ятницю о п’ятій годині.", "Ні, краще о сьомій, і виїжджаємо з Вінниці.")
+        ]
+        var ok = true
+        for (language, initial, correction) in cases {
+            guard var audio = await samples(initial, uk: language == "uk") else { return false }
+            let quiet = [Int16](repeating: 0, count: AudioMemory.rate * 6 / 10)
+            audio += quiet
+            let preview = AudioMemory.wav(audio)
+            if !correction.isEmpty {
+                guard let extra = await samples(correction, uk: language == "uk") else { return false }
+                audio += extra + quiet
+            }
+            let full = AudioMemory.wav(audio + quiet)
+            let start = ProcessInfo.processInfo.systemUptime
+            guard let original = await whisper.transcribe(full) else { return false }
+            let baseline = ProcessInfo.processInfo.systemUptime - start
+            // Exercise the real endpoint and cancellation logic with a simulated
+            // microphone. The normal conversation and every tool are disconnected.
+            let m = Model(), began = Date(), resume = !correction.isEmpty
+            let seconds = Double(preview.count - 44) / (2 * Double(AudioMemory.rate))
+            var captured = preview, quietFor = 0.6, calls = 0, delivered: [String] = []
+            var usedFallback = false
+            m.testSend = { _ in }; m.testDeliver = { delivered.append($0) }
+            m.secondOpinion = { true }; m.ears.earlyEnabled = { true }
+            m.takeAudio = { _ in captured }
+            m.voiceSince = { _ in (seconds - 0.6, quietFor) }
+            m.understand = { data in
+                calls += 1
+                let decoded = await whisper.transcribe(data)
+                if decoded == nil && !Task.isCancelled { usedFallback = true }
+                return decoded
+            }
+            m.summon(now: began); m.take("start", now: began)
+            m.take(initial, now: began + seconds - 0.65)
+            m.ears.listen(now: began + seconds, pretending: true)
+            let expected = seconds >= 6
+            try? await Task.sleep(for: .milliseconds(resume ? 200 : 600))
+            guard calls == (expected ? 1 : 0), delivered.isEmpty else { return false }
+            if resume {
+                m.take(initial + " " + correction, now: began + seconds + 0.2)
+                try? await Task.sleep(for: .seconds(1.2))
+            }
+            captured = full; quietFor = 1.25
+            let endpoint = ProcessInfo.processInfo.systemUptime
+            m.ears.listen(now: began + seconds + (resume ? 1.5 : 0.6), pretending: true)
+            while m.transcribing && ProcessInfo.processInfo.systemUptime - endpoint < 30 {
+                try? await Task.sleep(for: .milliseconds(5))
+            }
+            let final = ProcessInfo.processInfo.systemUptime - endpoint
+            guard delivered.count == 1, let answer = delivered.first, !usedFallback,
+                  calls == (resume && expected ? 2 : 1) else { return false }
+            let reference = tokens(initial + " " + correction), before = tokens(original), after = tokens(answer)
+            let delta = distance(before, after)
+            let correct = correction.isEmpty || after.suffix(3) == before.suffix(3)
+            if !correct { ok = false }
+            print(String(format: "%@ %.1fs correction=%d baseline=%.0fms endpointWait=%.0fms calls=%d words=%d errors=%d/%d changed=%d",
+                  language, Double(audio.count) / Double(AudioMemory.rate), resume ? 1 : 0, baseline * 1000,
+                  final * 1000, calls, reference.count, distance(reference, before), distance(reference, after), delta))
+            fflush(stdout)
+        }
+        return ok
+    }
+
     // "--selftest-whisper <audio dir>": the real Whisper on recorded lines, and that it stops.
     static func whisper(_ args: [String]) {
         if args.count == 3, args[1] == "--selftest-whisper" {
@@ -296,6 +534,11 @@ import EventKit
                 var began = Date()
                 guard await whisper.ready() else { print("FAILED: not ready"); exit(1) }
                 print(String(format: "ready in %.1f s", Date().timeIntervalSince(began)))
+                if args[2] == "--synthetic" {
+                    let ok = await compareWhisper(whisper)
+                    whisper.stop()
+                    exit(ok ? 0 : 1)
+                }
                 for file in args[2].split(separator: ",").map(String.init) {
                     began = Date()
                     let words = await whisper.transcribe((try? Data(contentsOf: URL(fileURLWithPath: file))) ?? Data())
@@ -310,6 +553,78 @@ import EventKit
             }
             RunLoop.main.run()
         }
+    }
+
+    static func streamedOpening(_ args: [String]) {
+        guard args.count == 2, args[1] == "--selftest-opening" else { return }
+        var failures = 0
+        func check(_ label: String, _ ok: Bool) {
+            print(ok ? "PASS" : "FAIL", label)
+            if !ok { failures += 1 }
+        }
+        for (start, rest) in [
+            ("Yes, the first tests passed,", "and the second set is running."),
+            ("I moved the meeting to Friday", "because the room was booked."),
+            ("We have finished the first stage —", "the next one starts tomorrow."),
+            ("Так, зустріч перенесли на п’ятницю,", "а час залишився без змін."),
+            ("Перевірка всіх файлів уже завершилася", "але я ще чекаю на відповідь."),
+            ("Ми вже закінчили першу частину —", "залишилася ще одна.")
+        ] {
+            let text = start + " " + rest
+            for width in [1, 3, 7] {
+                var filter = SpeechFilter(), words: [String] = []
+                var tail = text[...]
+                while !tail.isEmpty {
+                    words += filter.feed(String(tail.prefix(width)))
+                    tail = tail.dropFirst(width)
+                }
+                check("early opening at stride \(width) for \(start)", words == [start] && filter.held == rest)
+                words += filter.flush()
+                check("all words once", words.joined(separator: " ") == text)
+            }
+        }
+        for text in ["Yes, ", "Так, ", "The total is 1,234.56 at 10:30 ", "The rate in м. Київ is 2,75 ",
+                     "Hong Kong and American ", "The forecast looks so much better ",
+                     "We should check [the project, ", "We should check (the project, ",
+                     "Here is the new project https://example.org/a, ", "The next stop is Dr. Smith ",
+                     "We finished this part because", "  ```swift\nlet text = something, "] {
+            var filter = SpeechFilter()
+            check("hold incomplete or unsafe phrase", filter.feed(text).isEmpty)
+        }
+        var filter = SpeechFilter()
+        check("full sentence already available", filter.feed("I moved the meeting to Friday because the room was booked. ") ==
+              ["I moved the meeting to Friday because the room was booked."])
+        filter.reset()
+        check("early opening uses the same budget", filter.feed("Yes, the first tests passed, ").count == 1 &&
+              (filter.feed(String(repeating: "word ", count: 90)) + filter.flush()).count == 1 && filter.cutShort)
+        filter.reset()
+        check("stop releases no old words", filter.flush().isEmpty && !filter.cutShort)
+        exit(failures == 0 ? 0 : 1)
+    }
+
+    // Reproduce a one-second wait for the end of one sentence. In these two
+    // fixtures the previous filter waited for flush. Both paths use real muted
+    // synthesis, reporting the first playback callback, not enqueue time.
+    static func compareOpening(_ s: Speaker, head: String, tail: String) async -> Bool {
+        let oldSpoken = s.onSpoken, oldChange = s.onChange
+        defer { s.onSpoken = oldSpoken; s.onChange = oldChange; s.onPhase = nil }
+        var valid = true
+        for early in [false, true] {
+            s.newReply()
+            var words: [String] = [], started: Date?, busy = false
+            s.onChange = { busy = $0 }
+            s.onSpoken = { _, text in words.append(text) }
+            s.onPhase = { if $0 == "playback" { started = Date() } }
+            let began = Date()
+            if early { s.feed(head) }
+            try? await Task.sleep(for: .seconds(1))
+            if early { s.feed(tail); s.flush() } else { s.say(head + tail) }
+            while busy && Date().timeIntervalSince(began) < 25 { try? await Task.sleep(for: .milliseconds(20)) }
+            let delay = started?.timeIntervalSince(began) ?? -1
+            print(String(format: "  opening %@ %.3f s, %d pieces", early ? "stream" : "wait", delay, words.count))
+            valid = valid && !busy && delay >= 0 && words.joined(separator: " ") == head + tail && words.count == 2
+        }
+        return valid
     }
 
     // "--selftest-speech-delay": how long until sound, and any gaps between pieces (volume 0, real helper).
@@ -347,6 +662,8 @@ import EventKit
                 let deadline = Date().addingTimeInterval(30)
                 while speaking && Date() < deadline { try? await Task.sleep(for: .milliseconds(20)) }
                 check("warm-up finished before timing", !speaking && !starts.isEmpty)
+                let intact = await compareOpening(s, head: "I moved the meeting to Friday because ", tail: "the room was booked for Thursday.")
+                check("English streaming keeps both pieces intact", intact)
                 var baseline: Double?
                 for text in replies {
                     starts = []

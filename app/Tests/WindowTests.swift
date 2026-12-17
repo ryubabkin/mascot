@@ -252,9 +252,18 @@ import EventKit
                 }
                 await pause()
                 check("at first the window leaves the keyboard alone", !delegate.panel.isKeyWindow)
-                m.presenting = true; delegate.panel.orderOut(nil); delegate.followToDesktop()
+                delegate.watchSharingVisibility()
+                defer { UserDefaults.standard.removeObject(forKey: "hideBuddyWhileSharing") }
+                m.presenting = true; delegate.followToDesktop()
                 check("while the screen is shared, going to another desktop doesn't bring it back", !delegate.panel.isVisible)
-                m.presenting = false; delegate.panel.orderFrontRegardless(); delegate.panel.alphaValue = 1
+                m.hideBuddyWhileSharing = false
+                check("switching off during a share brings Buddy back", delegate.panel.isVisible)
+                delegate.followToDesktop()
+                check("a demo follows desktop changes", delegate.panel.isVisible)
+                m.hideBuddyWhileSharing = true
+                check("switching privacy back on hides Buddy immediately", !delegate.panel.isVisible)
+                m.presenting = false; delegate.panel.alphaValue = 1
+                check("capture ending restores Buddy", delegate.panel.isVisible)
                 // After a desktop switch it walks in from beyond the edge on the side of the desktop it left, and stays just inside.
                 m.reduceMotion = { false }; delegate.makeErrands()
                 // A walk that sets off is answered nil, as a walk; only with no walker at all is it "not up yet".
@@ -484,18 +493,20 @@ import EventKit
                     tracing.filmFresh.insert(penKey)
                     var location = CGPoint(x: -4880, y: 1570)
                     var samples = 0, worst = 0.0, animated = true
-                    let runner = Errands(model: tracing, anchor: { location }, move: { point in
-                        location = point
+                    let runner = Errands(model: tracing, anchor: { location }, move: { location = $0 })
+                    let contact = traceBoard.$marks.sink { current in
+                        let point = location
                         guard tracing.errandMood == .penning else { return }
                         let tip = CGPoint(x: 78.075, y: 68.925)
-                        for drawn in traceBoard.marks {
+                        for drawn in current {
                             guard let progress = drawn.progress, progress > 0, progress < 1 else { continue }
                             animated = animated && traceBoard.growing
                             let ink = drawn.mark.contact(in: display.size, progress: progress)
                             worst = max(worst, hypot(point.x + tip.x - display.minX - ink.x, point.y + tip.y - display.maxY + ink.y))
                             samples += 1
                         }
-                    })
+                    }
+                    defer { contact.cancel() }
                     tracing.drawMarks = { runner.draw($0, scene: $1, seconds: $2, begin: $3) }
                     tracing.drawOnScreen([line, ellipse], on: display, act: ("none", 0))
                     let started = !runner.idle
@@ -592,7 +603,7 @@ import EventKit
 
                 let t = Date()
                 // Focus changes are covered without a window server in --selftest-drawings.
-                m.whiteboard.tick(now: t.addingTimeInterval(3600), front: nil)
+                m.whiteboard.checkWindow()
                 let kept = !m.whiteboard.isEmpty && (m.status(now: t)["drawing"] ?? "").contains("clear_marks")
                 // The user's rule: it wipes its drawing off with its own hands. The marks stay until it is there,
                 // then fade, and are gone once faded.

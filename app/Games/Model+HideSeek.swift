@@ -214,26 +214,28 @@ import AppKit
         let number = lookNumber, screens = screenAreas()
         Task {
             var found: [Spot] = []
-            if let first = await lookAtScreen() {
+            if number == lookNumber, ScreenLook.chosen, let first = await lookAtScreen() {
                 try? await Task.sleep(for: .milliseconds(500))
-                if let second = await lookAtScreen() {
+                if number == lookNumber, ScreenLook.chosen, let second = await lookAtScreen() {
                     found = await Task.detached { ScreenEdges.steady(first: first, second: second, screens: screens) }.value
                 }
             }
-            guard number == lookNumber else { then(nil); return }
+            guard number == lookNumber, ScreenLook.chosen else { then(nil); return }
             record(["event": "local", "kind": found.isEmpty ? "no lines found" : "lines found"])
             then(found)
         }
     }
     // Now and then: is the line still there? Gone twice running means it was scrolled or moved away.
     func checkLine(_ spot: Spot, now: Date, after: Double) {
+        guard ScreenLook.chosen else { comeOut("Screen line hiding was switched off."); return }
         guard !checkingLine, now.timeIntervalSince(lineChecked) >= Self.lineEvery else { return }
         checkingLine = true; lineChecked = now
         let number = lookNumber
         Task {
+            guard number == lookNumber, ScreenLook.chosen, peek?.spot == spot else { checkingLine = false; return }
             let pictures = await lookAtScreen()
             checkingLine = false
-            guard number == lookNumber, hiding?.hiddenAt != nil, peek?.spot == spot, let pictures, let there = ScreenEdges.check(spot, in: pictures) else { return }
+            guard ScreenLook.chosen, number == lookNumber, hiding?.hiddenAt != nil, peek?.spot == spot, let pictures, let there = ScreenEdges.check(spot, in: pictures) else { return }
             lineMisses = there ? 0 : lineMisses + 1
             if lineMisses >= 2, let h = hiding { comeOut("Your hiding place gave you away: the line you hid by is gone from the screen, \(Errands.secondsWords(after)) after you hid (\(h.words)). You are in view there now.") }
         }

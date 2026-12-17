@@ -6,7 +6,7 @@ What Buddy does and says without being asked: alerts, watches, follows, the news
 
 Between conversations it:
 
-- takes a look around now and then (see [characters.md](characters.md#looking-around-by-itself)), drifts among its pastimes and dresses for the weather and holidays;
+- takes a look around now and then (see [characters.md](characters.md#looking-around-by-itself)), drifts among its pastimes and may dress for holidays in your selected calendars;
 - tells you news and your own things at its own pace. A small thing may only be shown in its cloud, not spoken: it stays until you click Buddy or talk to it, and counts as told only then;
 - mentions a meeting before it starts;
 - gives the morning briefing after your first words of the day;
@@ -64,6 +64,7 @@ One queue in the data folder holds news and your own things, in this order:
 | 3 | A feed's news | Two days |
 | 4 | A topic's news; every other sticker, with its numbers only (state, dates, how long untouched, importance), once a day and again when it changes | Three days; a day |
 
+- A look sees up to five waiting items. When newer feed entries or repeated due stickers would crowd out the oldest waiting feed entry, Buddy shows that entry in place of one of them. The queue keeps its original order. Music can be a good time for a brief mention. Buddy decides whether to speak.
 - A sticker resolved, put off or moved on, or an event gone, waits no more. A quiet day and **Stickers go to Claude** off hold the stickers.
 - **The weather:** with it on, its looks around also get the next hours' forecast, and a change in what is coming is told as it comes, for it to judge whether it is worth a word. While you are away at night (quiet hours, or midnight to 05:00 when none are set), a new sky or forecast wakes no look around; the next one sees it.
 - **Its pace:** how often it speaks up when something waits.
@@ -73,7 +74,8 @@ One queue in the data folder holds news and your own things, in this order:
   - While a sticker due today or overdue is not started, a look around comes at least once an hour, however slow the pace; that too can be changed in words.
   - Settings shows the pace, with **Reset**.
 - Whether now is a good moment, which one to tell and in what words is its judgement at a look around. A told item's link shows as a button under the words, and those words stay after being spoken until you click or something else comes.
-- "What else is on your list?", "any news?" or "what was that news?" goes down all that waits, then what was told lately. News told this way waits no more; stickers and tasks stay.
+- "What else is on your list?", "any news?" or "what was that news?" goes down all that waits, then what was told lately. Looking at the list leaves it intact. A successful reply can mark the specific items it covered. If it omits an item number, that item stays in the queue and Buddy might mention it again.
+- After Buddy tells you about a due sticker or task, it leaves the queue for an hour. Buddy can choose a shorter wait down to five minutes when urgency rises. A changed due sticker can come back immediately. A resolved sticker drops out. Returning reminders follow unheard items. The wait sets eligibility and never forces speech.
 
 ## Morning briefing
 
@@ -100,7 +102,7 @@ What you asked comes first, as a message of its own. Anything you say stops the 
 | Meetings | How many are left today, and when the first starts |
 | Reminders | Due today or overdue (a count) |
 | Birthdays | From the Birthdays calendar (a count, never names) |
-| Weather | Today's lowest and highest temperature, and when rain or snow comes, for the city it last looked up. Its switch is also the weather it dresses for |
+| Weather | Today's lowest and highest temperature, and when rain or snow comes, for the city it last looked up. The same switch enables weather updates for scenes |
 | Your own topics | Up to 8: see below |
 
 **Your own topics:**

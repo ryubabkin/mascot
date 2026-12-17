@@ -12,10 +12,10 @@ import ServiceManagement
     }
     // The borders that stop a movement, whoever chose it: "Reduce motion", a call, focus or held alerts. When and
     // whether to move is the conversation's choice (its stage line); these only stop it.
-    var mayMove: Bool { movesForUser && !inCallNow }
+    var mayMove: Bool { movesForUser && !inCallNow && !holdingAlerts }
     // In a reply to the user's own request a call is no border: they are talking to it, and asked (otherwise
     // "jump on one leg" during a call showed nothing). What it does by itself still keeps still in a call.
-    var movesForUser: Bool { mayPerform && !reduceMotion() && !holdingAlerts }
+    var movesForUser: Bool { mayPerform && !reduceMotion() && !focusing && !buddyHidden }
     // A new scene, written for this reply (scene="new").
     // aside: drawn to keep, not to play now (a look's new scene while another plays): what plays now is left alone.
     func askPerformer(_ movement: String, asked: Bool, unasked: Bool = false, waits: Bool = false, retire: String? = nil, aside: Bool = false, now: Date = Date()) {
@@ -43,6 +43,36 @@ import ServiceManagement
                 "why": (m["scene"] as? String ?? "").isEmpty || (byUser && movesForUser) ? "" : whyStill ?? ""])
         // Not for it: nothing is shown or said, and attending ends when it would have before these words.
         if m["silent"] as? Bool == true { silentReply = true; activity = ""; text = ""; speaker.stop(); awakeUntil = min(awakeUntil, untilBeforeHeard); return }
+        if let alternative = m["nonverbal"] as? String, !alternative.isEmpty {
+            guard !silentTurn, eventTurn != turn else { return }
+            activity = ""
+            endsConversation = m["end"] as? Bool == true
+            let scene = (m["scene"] as? String ?? "").lowercased()
+            let face = Expression(m["face"] as? String ?? "")
+            // An answer has to show immediately. Do not commission art, change
+            // clothes or start an asynchronous sketchbook review for it.
+            guard (byUser ? movesForUser : mayMove && mayGoUnasked(moving: true, now: now)),
+                  errandMood == nil, !dragging, !listening, !transcribing,
+                  scene.isEmpty ? face != nil : playable.contains(where: { $0.name.lowercased() == scene }) else {
+                text = String(alternative.prefix(80))
+                return
+            }
+            if scene.isEmpty {
+                // Keep the expression visible when the microphone returns to passive listening.
+                askedMood = (.idle, "idle", now, now.addingTimeInterval(Expression.unsaid))
+            } else {
+                _ = act(scene, what: "", unasked: !byUser, now: now)
+            }
+            expression = face.map { ($0, now.addingTimeInterval(Expression.unsaid)) }
+            cuedGesture = face == nil ? nil : now
+            nonverbal = (now, expression?.until)
+            stagedTurn = turn
+            return
+        }
+        if byUser, !silentTurn, let quote = m["wearrequest"] as? String,
+           !quote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, lastRequest.contains(quote) {
+            changeWear(m, requested: true, now: now)
+        }
         if m["end"] as? Bool == true { endsConversation = true }
         if let keep = m["keep"] as? Bool { keepMarked = keep }
         show(face: m["face"] as? String ?? "", now: now)
@@ -191,9 +221,9 @@ import ServiceManagement
 
     // A scene from the sketchbook: its film is made again, with what it wears now, and it plays when that comes.
     @discardableResult func play(_ sketch: Sketch, asked: Bool, now: Date) -> Int {
-        filmId += 1; sceneWaiting[filmId] = (sketch, now, asked)
+        filmId += 1; sceneWaiting[filmId] = (sketch, now, asked, CharacterPack.chosen.id, outfit.things)
         let given: [String: Any] = [:], worn = outfit.things
-        send(["type": "scene_film", "id": filmId, "character": CharacterPack.chosen.id, "script": sketch.script, "given": given, "worn": worn])
+        send(["type": "scene_film", "id": filmId, "character": CharacterPack.chosen.id, "script": sketch.script, "given": given, "worn": worn, "unasked": !asked])
         return filmId
     }
     // The frame of a written scene that is showing on the stage now.
@@ -282,11 +312,11 @@ import ServiceManagement
         if !filmFresh.contains(key) { askFilm(key, scene: scene, given: given, worn: worn, now: now) }
         if films[key] == nil, !filmLooked.contains(key) { filmLooked.insert(key); if let old = filmCache.read(key) { remember(old, as: key) } }
         if preparing != nil { return nil }
-        // While a film with what it wears now is on its way, the same scene as it had it shows (an outfit just changed).
+        // A cached fallback must not bring back clothing that has come off.
         let base = "\(pack.id)/\(scene)"
-        // Nothing of this scene yet: the plain one from last time, or the one the app ships with. With some other dressing
-        // of it there, that one shows (it keeps what it wears), never the plain one over it.
-        let previous = filmOrder.last { $0.hasPrefix(base + " ") && !$0.contains("=") }
+        let previous = films[key] == nil && !worn.isEmpty ? filmOrder.last { candidate in
+            candidate.hasPrefix(base + " ") && candidate.dropFirst(base.count + 1).split(separator: " ").allSatisfy { worn.contains(String($0)) }
+        } : nil
         let dressing = previous.flatMap { films[$0] }
         if films[key] == nil, dressing == nil, films[base] == nil, !filmLooked.contains(base) { filmLooked.insert(base); if let old = filmCache.read(base) { remember(old, as: base) } }
         guard let film = films[key] ?? dressing ?? films[base] else { return nil }
@@ -305,6 +335,7 @@ import ServiceManagement
     func filmArrived(id: Int, ok: Bool, film raw: Any?) {
         if let waiting = sceneWaiting.removeValue(forKey: id) {       // a kept scene's film: it plays now, if it is still wanted
             let now = Date()
+            guard waiting.character == CharacterPack.chosen.id, waiting.worn == outfit.things else { return }
             // One that cannot be drawn leaves the drift, as a name it no longer has does, and is not asked for again and again.
             guard ok, let film = Film(raw) else {
                 if forUser?.film == id { madeTold("could not render " + waiting.sketch.name, now: now) }
@@ -405,7 +436,15 @@ import ServiceManagement
         let seconds = (args["seconds"] as? NSNumber)?.doubleValue
         return (String(scene.prefix(30)), seconds.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil })
     }
+    func endNonverbal() {
+        guard let reply = nonverbal else { return }
+        if askedMood?.began == reply.began { askedMood = nil }
+        if expression?.until == reply.faceUntil { expression = nil }
+        if cuedGesture == reply.began { cuedGesture = nil }
+        nonverbal = nil
+    }
     func dropPerformance() {
+        endNonverbal()
         if let a = awaiting { setAside[a.id] = a.asked }      // what is being written is kept when it comes, not played
         awaiting = nil; performance = nil; askedMood = nil
         sceneWaiting.removeAll(); sceneLater = nil

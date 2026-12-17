@@ -28,6 +28,7 @@ struct SettingsView: View {
     @AppStorage("followUp") var followUp = 60
     @AppStorage("speakTyped") var speakTyped = false
     @AppStorage("whisper") var whisper = true
+    @AppStorage("earlyWhisper") var earlyWhisper = false
     @AppStorage("character") var characterPack = CharacterPack.defaultId
     @AppStorage("screenshotOffers") var screenshotOffers = false
     @AppStorage("hearMac") var hearMac = false

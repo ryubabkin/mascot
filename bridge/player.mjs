@@ -2,6 +2,7 @@
 // each of its scenes are small scripts (assistant/characters/<id>/), written by a model; they run in a separate
 // process that can touch nothing (player-run.mjs), and what comes back is checked here before it goes
 // anywhere. The app never runs a script: it plays frames.
+import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
 import { readFileSync, readdirSync, mkdirSync, writeFileSync, renameSync, existsSync, lstatSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -141,7 +142,7 @@ export const playerFor = (folder, config = loadConfig()) => createPlayer({
 // they never replace: <made>/<character>/<name>.js. The app lists that folder in Settings, where the user can remove one.
 export function createPlayer({ shipped = shippedCharacters, extra = [], own = null, made = null, options } = {}) {
   const roots = [shipped, ...extra, own].filter(r => typeof r === "string" && r);
-  const replays = new Map();
+  const replays = new Map(), sources = new WeakMap();
   const ids = root => { try { return readdirSync(root).filter(d => characterId(d) && manifest(join(root, d), d)).sort(); } catch { return []; } };
   const where = character => { for (const r of roots) if (ids(r).includes(character)) return join(r, character); return null; };
   // A script is read only as a plain file of its own: a link could hand the scene writer any file on the Mac.
@@ -193,6 +194,9 @@ export function createPlayer({ shipped = shippedCharacters, extra = [], own = nu
     characters() { const seen = new Set(); return roots.flatMap(r => ids(r).filter(id => !seen.has(id) && seen.add(id)).map(id => ({ id, own: r === own, shipped: r === shipped, folder: join(r, id) }))); },
     folder(character) { return characterId(character) ? where(character) : null; },
     // A scene that isn't one of the shipped ones (written for the user and kept by the app): its script comes with the request.
+    // Identify the exact sources that produced this film, even after an edit
+    // under the same character or costume name. Nothing is added to the film.
+    sourceOf(film) { return sources.get(film); },
     async filmOf(character, script, given = {}, worn = []) {
       if (!name(character) || !Array.isArray(worn) || !worn.every(name)) throw new Error("no such scene");
       const input = { character: read(character, "character.js"), scene: script, given, worn: wornOf(character, worn) };
@@ -202,6 +206,7 @@ export function createPlayer({ shipped = shippedCharacters, extra = [], own = nu
       if (hit) return hit;
       const film = await bake(input, options);
       if (replays.size >= 4) replays.delete(replays.keys().next().value);
+      sources.set(film, createHash("sha256").update(key).digest("hex"));
       replays.set(key, film);
       return film;
     },

@@ -1066,6 +1066,79 @@
     "км",
     "кілометр"
    ]
+  },
+  {
+   "id": "visual-en",
+   "lang": "en",
+   "kind": "gesture alone",
+   "text": "Just nod to show you heard me. No words, please.",
+   "before": "",
+   "tool": null,
+   "scene": ["nodding"],
+   "end": false,
+   "silent": false,
+   "nonverbal": true
+  },
+  {
+   "id": "visual-uk",
+   "eyes": "wink",
+   "lang": "uk",
+   "kind": "gesture alone",
+   "text": "Підморгни мені у відповідь, без слів.",
+   "before": "",
+   "tool": null,
+   "scene": "any",
+   "end": false,
+   "silent": false,
+   "nonverbal": true
+  },
+  {
+   "id": "quiet-uk",
+   "lang": "uk",
+   "kind": "gesture alone",
+   "text": "Тихенько, дитина щойно заснула. Ти тут?",
+   "before": "",
+   "tool": null,
+   "scene": "any",
+   "end": false,
+   "silent": false,
+   "nonverbal": true
+  },
+  {
+   "id": "spoken-en",
+   "lang": "en",
+   "kind": "explicit speech",
+   "text": "Please say yes out loud if you understand.",
+   "before": "",
+   "tool": null,
+   "scene": "any",
+   "end": false,
+   "silent": false,
+   "spoken": "yes"
+  },
+  {
+   "id": "brief-fact-en",
+   "lang": "en",
+   "kind": "one-word fact",
+   "text": "What is the capital of Italy? Answer in one word.",
+   "before": "",
+   "tool": null,
+   "scene": "any",
+   "end": false,
+   "silent": false,
+   "spoken": "rome"
+  },
+  {
+   "id": "feed-news-en",
+   "lang": "en",
+   "kind": "feed news",
+   "text": "Any new videos from my channels?",
+   "before": "",
+   "tool": "follows",
+   "feedNews": true,
+   "scene": "any",
+   "end": false,
+   "silent": false
   }
  ]
 }

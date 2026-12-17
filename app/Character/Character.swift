@@ -109,7 +109,7 @@ struct Outfit: Equatable {
     var things: [String] = []
 }
 
-// The weather where the user is, when it is known: facts for the looks, which choose what it wears.
+// The weather where the user is, when it is known: facts for scenes and expressions.
 struct Weather: Equatable {
     var temperature: Double, sky: String, daytime: Bool
     var ahead = ""      // the sky's changes in the next hours ("rain from 15:00"), for its looks to judge; "" when none

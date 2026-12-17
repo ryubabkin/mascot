@@ -39,6 +39,12 @@ import AppKit
 
     // The acts for the errand; the last plays the act's scene (the writing). How long the writing shows is `writing`.
     func acts(scene: String, seconds: Double?, writing: Double) -> [Errands.Act] {
+        // Use the same screen snapshot as the board. A note on a disconnected
+        // display, or one entirely behind system UI, has no reachable grip.
+        for note in [change.from, change.to].compactMap({ $0 }) {
+            let visible = screen(note).intersection(note)
+            guard visible.width >= 1, visible.height >= 1 else { return [] }
+        }
         let pickUp: () -> Void = { [weak self] in self?.lift() }
         let follow: (NSPoint, Int) -> Void = { [weak self] at, dir in self?.follow(at, dir) }
         // No scene there ("none"): it still stands while it writes, so the note is written by it, not by itself.
@@ -46,17 +52,17 @@ import AppKit
         switch kind {
         case .added:
             // It appears in its hands, blank.
-            return [.init(at: Errands.beside(change.to!), scene: scene, seconds: seconds, carrying: follow,
+            return [.init(at: Errands.beside(change.to!, on: screen(change.to!)), scene: scene, seconds: seconds, carrying: follow,
                           arrived: { [weak self] in self?.putDown(writing: writing) }, linger: Self.lift + writes)]
         case .changed:
-            return [.init(at: Errands.beside(change.to!), scene: scene, seconds: seconds, arrived: { [weak self] in self?.write(for: writing) }, linger: writes)]
+            return [.init(at: Errands.beside(change.to!, on: screen(change.to!)), scene: scene, seconds: seconds, arrived: { [weak self] in self?.write(for: writing) }, linger: writes)]
         case .moved:
-            return [.init(at: Errands.beside(change.from!), scene: "", seconds: 0, arrived: pickUp, linger: Self.lift),
-                    .init(at: Errands.beside(change.to!), scene: scene, seconds: seconds, carrying: follow,
+            return [.init(at: Errands.beside(change.from!, on: screen(change.from!)), scene: "", seconds: 0, arrived: pickUp, linger: Self.lift),
+                    .init(at: Errands.beside(change.to!, on: screen(change.to!)), scene: scene, seconds: seconds, carrying: follow,
                           arrived: { [weak self] in self?.putDown(writing: writing) }, linger: Self.lift + writes)]
         case .removed:
             let from = change.from!
-            return [.init(at: Errands.beside(from), scene: "", seconds: 0, arrived: pickUp, linger: Self.lift),
+            return [.init(at: Errands.beside(from, on: screen(from)), scene: "", seconds: 0, arrived: pickUp, linger: Self.lift),
                     .init(at: Self.away(from: from, on: screen(from)), scene: "", seconds: 0,
                           carrying: { [weak self] at, dir in self?.follow(at, dir, fading: true) }, arrived: { [weak self] in self?.finish() })]
         }
@@ -137,9 +143,8 @@ import AppKit
             }
         }
     }
-    // The errand is over (done, cut short, replaced): writing under way finishes by itself, the time it takes even when
-    // no scene plays; anything else ends now.
-    func ended() { if reveal == nil { finish() } }
+    // Release the real note on interruption. No reveal timer outlives the grip.
+    func ended() { finish() }
     // However it ends: the note as the board has it now, where the board has it (a removed one gone).
     func finish() {
         guard !done else { return }

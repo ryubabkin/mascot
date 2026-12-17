@@ -135,6 +135,7 @@ struct Cloud: View {
 
     private func reportCard(_ report: BuildReport) -> some View {
         VStack(alignment: .leading, spacing: 8) {
+            if !report.taskId.isEmpty { Text(verbatim: "\(report.project) · #\(report.taskId)").font(.caption.bold()) }
             Label(report.ok ? Language.pick("Builder: ready", "Будівельник: готово") : Language.pick("Builder: not finished", "Будівельник: не завершено"),
                   systemImage: report.ok ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
                 .font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(.orange)
@@ -305,6 +306,7 @@ struct ApprovalCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
+            if approval.builder && !approval.taskId.isEmpty { Text(verbatim: "\(approval.project) · #\(approval.taskId)").font(.caption.bold()) }
             Text((approval.builder ? Language.pick("The builder wants to use ", "Будівельник хоче скористатися: ") : approval.subagent ? Language.pick("A subagent wants to use ", "Субагент хоче скористатися: ") : Language.pick("May I use ", "Можна скористатися: ")) + approval.tool + "?")
                 .font(.system(size: 13, weight: .semibold, design: .rounded))
             if let preview = approval.preview {      // a look: exactly the picture that would be sent
@@ -378,6 +380,7 @@ struct QuestionCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
+            if questions.builder && !questions.taskId.isEmpty { Text(verbatim: "\(questions.project) · #\(questions.taskId)").font(.caption.bold()) }
             if questions.builder { Label(Language.pick("The builder asks", "Будівельник питає"), systemImage: "hammer.fill").font(.system(size: 11, weight: .semibold)).foregroundStyle(.orange) }
             Fitting(limit: 250, follow: false) {
                 VStack(alignment: .leading, spacing: 10) {

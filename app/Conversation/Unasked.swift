@@ -57,7 +57,7 @@ import os
     static let heldUnaskedKept = 6
 
     // The watcher only reports whether capture is active. Without display identity
-    // every overlay must stay hidden. Debounce restoration, never the initial hide.
+    // the same visibility policy applies to all displays. Debounce restoration, never the initial hide.
     static let sharingRecovery = 2.0
     func watchSharing(now: Date) {
         let watched = screenShared()

@@ -178,10 +178,88 @@ export function eraseSession(projects, id) {
 const sessionKept = (projects, id) => { try { return readdirSync(projects).some(f => existsSync(join(projects, f, `${id}.jsonl`))); } catch { return false; } };
 
 // setup() gives what every session of the engine starts with: {env, claude, settings}.
-// The last task's session is kept while its copy exists, so the task can be gone on with ("also add
+// Each worker's last session is kept while its copy exists, so the task can be gone on with ("also add
 // tests"); it goes when its copy is gone or the next task starts.
 // keptFile remembers which one across restarts: its id and copy, never what was said.
-export function createBuilder({ query, send, setup, models, limits, closed, copies, nextId, keptFile = null, sessions = null }) {
+// Each worker owns its SDK session, approval map and worktree. Reserve the
+// project before asynchronous setup, including the time spent creating a copy.
+export function createBuilder(options) {
+  const roots = [options.copies, options.copies + "-parallel"];
+  const slots = roots.map((root, index) => {
+    const slot = { current: null };
+    slot.worker = createWorker({
+      ...options, copies: root,
+      keptFile: index && options.keptFile ? options.keptFile + ".parallel" : options.keptFile,
+      setup: (copy, model) => options.setup(copy, model, root, roots[1 - index]),
+      send(message) {
+        const task = slot.current;
+        if (!task) return;
+        if (message.event === "started") task.copy = message.copy;
+        if (["done", "failed", "stopped"].includes(message.event)) slot.current = null;
+        options.send({ ...message, taskId: task.id, project: basename(task.folder) });
+      },
+    });
+    return slot;
+  });
+  const active = () => slots.filter(s => s.current);
+  const remembered = () => slots.filter(s => s.worker.lastTask());
+  const match = folder => slots.find(s => s.worker.lastFolder() === folder);
+  const overlap = (a, b) => within(a, b) || within(b, a);
+  return {
+    busy: () => active().length > 0,
+    tasks: () => active().map(({ current }) => ({ id: current.id, project: basename(current.folder) })),
+    lastTask(project, folders) {
+      if (project && folders) {
+        try { return match(pickProject(project, folders))?.worker.lastTask() ?? null; } catch { return null; }
+      }
+      const kept = remembered();
+      return kept.length === 1 ? kept[0].worker.lastTask() : null;
+    },
+    resumable: () => remembered().map(s => s.worker.lastTask()),
+    async start(args, folders) {
+      let selected;
+      if (args.follow_up) {
+        const kept = remembered();
+        if (kept.length > 1 && !args.project) throw new Error("Name the project to continue one of the two tasks.");
+        selected = args.project && kept.length > 1 ? match(pickProject(args.project, folders)) : kept[0];
+        if (!selected) throw new Error("The builder has no earlier task in a separate copy to go on with: start a new task.");
+      }
+      const folder = selected?.worker.lastFolder() ?? projectFolder(pickProject(args.project, folders), options.closed());
+      if (selected && !folders.includes(folder)) throw new Error("That project is no longer one of the builder's folders.");
+      const common = await git(["rev-parse", "--path-format=absolute", "--git-common-dir"], folder).then(p => realpathSync(p)).catch(() => null);
+      const committed = common && await git(["rev-parse", "--verify", "HEAD"], folder).catch(() => null);
+      if (selected && selected.worker.lastFolder() !== folder) throw new Error("The earlier task changed. Check the folders again.");
+      const running = active();
+      if (running.some(s => overlap(folder, s.current.folder) || (common && common === s.current.common)))
+        throw new Error("Overlapping projects run one at a time. Wait for the other task to finish.");
+      if (running.length >= 2) throw new Error("Two tasks are already running.");
+      if (running.length && options.constrained?.()) throw new Error("The Mac is under pressure. Wait for the current task to finish.");
+      if (running.length && (!committed || running.some(s => !s.current.committed || s.current.copy === false)))
+        throw new Error("Parallel tasks need separate Git copies. Run this task on its own.");
+      const slot = selected ?? match(folder) ?? slots.find(s => !s.current);
+      if (slot.current) throw new Error("This project runs one task at a time.");
+      const task = { id: randomUUID().slice(0, 8), folder, common, committed };
+      slot.current = task;
+      try {
+        const result = await slot.worker.start(args, folders, () => slot.current === task &&
+          (active().length === 1 || !options.constrained?.()), () => active().length === 1);
+        return { ...result, taskId: task.id };
+      } catch (error) {
+        if (slot.current === task) slot.current = null;
+        throw error;
+      }
+    },
+    stop(id) {
+      const running = active();
+      const slot = id == null ? (running.length === 1 ? running[0] : null) : running.find(s => s.current.id === id);
+      return slot?.worker.stop() ?? false;
+    },
+    stopAll() { for (const slot of active()) slot.worker.stop(); },
+    reply(m) { return slots.some(s => (!m.taskId || s.current?.id === m.taskId) && s.worker.reply(m)); },
+  };
+}
+
+function createWorker({ query, send, setup, models, limits, closed, copies, nextId, keptFile = null, sessions = null }) {
   let job = null;
   const projectsDir = () => typeof sessions === "function" ? sessions() : sessions ?? join(setup(null).env.CLAUDE_CONFIG_DIR ?? join(home, ".claude"), "projects");
   // The kept file is read back with care: only a copy under the builder's own folder of copies is taken.
@@ -231,7 +309,7 @@ export function createBuilder({ query, send, setup, models, limits, closed, copi
     const id = nextId();
     const finish = reply => { if (pending.delete(id)) done(reply); };
     pending.set(id, finish);
-    signal?.addEventListener("abort", () => { send({ type: "cancel", id }); finish({ allow: false }); });
+    signal?.addEventListener("abort", () => { if (!pending.has(id)) return; send({ type: "cancel", id }); finish({ allow: false }); });
     send({ ...message, id, builder: true });
   });
   const withdraw = () => { for (const [id, finish] of [...pending]) { send({ type: "cancel", id }); finish({ allow: false }); } };
@@ -241,16 +319,17 @@ export function createBuilder({ query, send, setup, models, limits, closed, copi
     if (job !== mine) return { behavior: "deny", message: "The task was stopped." };
     if (name === "AskUserQuestion") {
       const reply = await ask({ type: "question", questions: input.questions }, signal);
-      return reply.answers ? { behavior: "allow", updatedInput: { ...input, answers: reply.answers } } : { behavior: "deny", message: "The user did not answer." };
+      return job === mine && reply.answers ? { behavior: "allow", updatedInput: { ...input, answers: reply.answers } } : { behavior: "deny", message: "The user did not answer." };
     }
     if (freeEdit(name, input, mine.copy)) return { behavior: "allow", updatedInput: input };
     const unsandboxed = input.dangerouslyDisableSandbox === true;
     // Outside the sandbox each run asks again: the files it runs may have changed meanwhile.
     const forSession = unsandboxed ? [] : suggestions.filter(s => s.type === "addRules" && s.behavior === "allow").map(s => ({ ...s, destination: "session" }));
     const changes = name === "Bash" && mine.copy ? changesNote(await changedFiles(mine.copy).catch(() => null)) : "";
+    if (job !== mine) return { behavior: "deny", message: "The task was stopped." };
     const reply = await ask({ type: "permission", tool: name, detail: detailOf(name, input) + changes, subagent: Boolean(agentID), unsandboxed,
       sessionRule: forSession.flatMap(s => s.rules.map(r => r.ruleContent ? `${r.toolName}(${r.ruleContent})` : r.toolName)).join(", ") }, signal);
-    return reply.allow ? { behavior: "allow", updatedInput: input, ...(reply.session && forSession.length ? { updatedPermissions: forSession } : {}) }
+    return job === mine && reply.allow ? { behavior: "allow", updatedInput: input, ...(reply.session && forSession.length ? { updatedPermissions: forSession } : {}) }
       : { behavior: "deny", message: "The user declined this action. Do not retry or work around it." };
   };
 
@@ -291,6 +370,7 @@ export function createBuilder({ query, send, setup, models, limits, closed, copi
     if (job !== mine) return;
     let files = null;
     if (mine.copy) files = await changedFiles(mine.copy).catch(() => null);
+    if (job !== mine) return;
     job = null; withdraw(); q.close?.(); keep(mine);
     const ok = result.subtype === "success" && !result.is_error;
     const limit = { error_max_turns: "It reached its limit of steps.", error_max_budget_usd: "It reached its spending limit." }[result.subtype];
@@ -326,9 +406,10 @@ export function createBuilder({ query, send, setup, models, limits, closed, copi
   return {
     busy: () => job !== null,
     // The project of the task a follow-up would go on with, or null.
+    lastFolder: () => { sweep(); return last?.folder; },
     lastTask: () => { sweep(); return last ? basename(last.folder) : null; },
     // Resolves once the work has begun; the rest is reported as it happens.
-    async start({ task, project, model = "sonnet", follow_up: followUp = false }, folders) {
+    async start({ task, project, model = "sonnet", follow_up: followUp = false }, folders, canStart, allowDirect) {
       if (job) throw new Error("The builder is already working on a task: one at a time.");
       const text = String(task ?? "").trim();
       if (!text || text.length > 4000) throw new Error("Describe the task in a few sentences.");
@@ -340,6 +421,7 @@ export function createBuilder({ query, send, setup, models, limits, closed, copi
         const risky = await runsByItself(was.copy.cwd);
         if (risky) throw new Error(`The builder doesn't go on in ${basename(was.folder)}: in its copy ${risky}, which would run outside the sandbox without a click.`);
         if (job) throw new Error("The builder is already working on a task: one at a time.");
+        if (!canStart()) throw new Error("Wait for the other task to finish.");
         return begin(job = { folder: was.folder, model, copy: was.copy, q: null, resume: was.id, sessionId: was.id }, text);
       }
       const folder = projectFolder(pickProject(project, folders), closed());
@@ -351,12 +433,20 @@ export function createBuilder({ query, send, setup, models, limits, closed, copi
         // To the second for reading, plus a few random letters so two tasks never share a name.
         const stamp = new Date().toISOString().replace(/\D/g, "").slice(0, 14) + "-" + Math.random().toString(36).slice(2, 6);
         mine.copy = await makeCopy(folder, copies, `${basename(folder).toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 30) || "project"}-${stamp}`);
-      } catch (e) { job = null; throw new Error(`I couldn't make a separate copy to work in: ${e.stderr?.trim() || e.message}`); }
+      } catch (e) { if (job === mine) job = null; throw new Error(`I couldn't make a separate copy to work in: ${e.stderr?.trim() || e.message}`); }
+      if (job !== mine) throw new Error("The task was stopped.");
+      if (!canStart() || (!mine.copy && !allowDirect())) {
+        job = null;
+        if (mine.copy) await removeCopy(mine.copy);
+        throw new Error("Wait for the other task to finish before starting this one.");
+      }
       // The copy is what Claude Code reads: checked again there.
       const riskyCopy = mine.copy && await runsByItself(mine.copy.cwd);
-      if (riskyCopy) {
+      if (job !== mine) throw new Error("The task was stopped.");
+      if (riskyCopy || !canStart()) {
         await removeCopy(mine.copy).catch(() => {});
-        job = null;
+        if (job === mine) job = null;
+        if (!riskyCopy) throw new Error("Wait for the other task to finish.");
         throw new Error(`The builder doesn't work in ${basename(folder)}: in its last commit ${riskyCopy}, which would run outside the sandbox without a click.`);
       }
       if (job !== mine) throw new Error("The task was stopped.");

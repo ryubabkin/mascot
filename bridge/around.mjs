@@ -15,6 +15,18 @@ import { join } from "node:path";
 import { splitLook } from "./stage-filter.mjs";
 import { createAllowance } from "./allowance.mjs";
 
+// SDK errors can include the prompt. Only this fixed label leaves the helper.
+function lookFailure(message) {
+  if (/\b429\b|rate[_ -]?limit|usage limit|hit your limit|too many requests/i.test(message)) return "rate limit";
+  if (/\b529\b|overload/i.test(message)) return "overloaded";
+  if (/\b(401|403)\b|authenticat|unauthorized|not logged in|sign[ -]?in|invalid api key/i.test(message)) return "auth";
+  if (/timed?[_ -]?out|ETIMEDOUT/i.test(message)) return "timeout";
+  if (/network|ECONN|ENOTFOUND|EAI_AGAIN|fetch failed|connection error|socket hang up/i.test(message)) return "network";
+  if (/session ended|claude code process exited/i.test(message)) return "session ended";
+  if (message === "no stage line") return "no stage line";
+  return "other";
+}
+
 export const warnings = new Set(["battery warning", "heat", "memory"]);
 const grouped = n => String(Math.max(0, Math.round(n))).replace(/\B(?=(\d{3})+$)/g, ",");
 const oneLine = (s, most) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, most);
@@ -75,7 +87,7 @@ export function createAround({ query, options, system, parts = () => ({}), scene
         for (;;) {
           const { value: m, done } = await it.next();
           if (closed || done) throw new Error("the look session ended");
-          if (m.type === "result") return { ok: m.subtype === "success" && !m.is_error, text: m.result ?? "", usage: m.usage, error: m.is_error ? String(m.result ?? m.errors?.join("; ") ?? m.subtype) : "" };
+          if (m.type === "result") return { ok: m.subtype === "success" && !m.is_error, text: m.result ?? "", usage: m.usage, error: m.is_error || m.subtype !== "success" ? m.result || m.errors?.join("; ") || m.subtype : "" };
         }
       },
       close() { if (closed) return; closed = true; cancel?.(); wake?.(); try { q.close?.()?.catch?.(() => {}); } catch { /* gone */ } },
@@ -170,7 +182,9 @@ export function createAround({ query, options, system, parts = () => ({}), scene
     } catch (e) {
       if (s && session !== s) return;      // closed deliberately, e.g. engine change
       s?.close(); if (session === s) session = null; missed = m;
-      answer({ type: "looked", id: m.id, kinds: m.kinds, none: true, reason: "error", error: oneLine(e.message, 200), usage: { tokens, ms: Date.now() - started } });
+      const error = lookFailure(e?.message ?? e);
+      console.error("look failed: " + error);
+      answer({ type: "looked", id: m.id, kinds: m.kinds, none: true, reason: "error", error, usage: { tokens, ms: Date.now() - started } });
     }
   }
   async function drain() {

@@ -4,27 +4,96 @@ import Foundation
 // in made-worn/ in the user's folder and listed in Settings → Scenes; what it last wore, put back at start; films
 // drawn with a thing removed or renamed forgotten.
 @MainActor extension Model {
-    // A thing to wear made for it (worn_made): kept by the helper among its things for good, and put on at once in place
-    // of what it wore on the same spot (the player draws one thing a spot). One the helper never answers is given up.
+    // Check the selected calendars again before a change, on a new day or selection,
+    // and once a minute while a holiday is known. Never persist event names or calendar IDs.
+    func refreshWardrobe(now: Date, force: Bool = false) {
+        let day = BoardMemory.dayKey(now), ids = Self.holidayCalendars
+        let key = day + "|" + ids.sorted().joined(separator: ",")
+        if force || holidays.key != key || (!holidays.names.isEmpty && abs(now.timeIntervalSince(holidayChecked)) >= 60) {
+            holidayChecked = now
+            let found = holidaysOn?(now, ids)?.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            holidays = (found == nil ? "" : key, ids.isEmpty ? [] : found ?? [])
+        }
+        let holiday = holidays.names.isEmpty ? "" : "holiday:" + day
+        let changed = !wearCharacter.isEmpty && wearCharacter != CharacterPack.chosen.id
+        if let pending = wornMaking, changed || (pending.source != "requested" && pending.source != holiday) || now.timeIntervalSince(pending.at) >= Self.wornLost {
+            wornMaking = nil
+        }
+        if changed || (!wearSource.isEmpty && wearSource != "requested" && wearSource != "off:" + day && wearSource != holiday) {
+            wearSource = ""; wearCharacter = ""; outfit = Outfit(); wornSince = [:]; tookOff = nil
+            if !changed { keepBody() }
+        }
+    }
+
+    @discardableResult
+    func changeWear(_ m: [String: Any], requested: Bool, now: Date) -> [String] {
+        guard m["wear"] != nil || m["wearNew"] != nil else { return [] }
+        refreshWardrobe(now: now, force: !requested)
+        let day = BoardMemory.dayKey(now)
+        if !requested {
+            guard !holidays.names.isEmpty, wearSource != "requested", wearSource != "off:" + day,
+                  wornMaking?.source != "requested" else { return [] }
+        }
+        let source = requested ? "requested" : "holiday:" + day
+        wearCharacter = CharacterPack.chosen.id
+        if requested || (m["wear"] != nil && m["wearNew"] == nil) { wornMaking = nil }
+        var did: [String] = []
+        let chosen = (m["wear"] as? [String]).map { Array(Set($0.map { $0.lowercased() })).sorted() }
+        if let wear = chosen, Set(wear) != Set(outfit.things) {
+            // Facts for its later looks: since when it wears this, and what it took off, when, and whether a shake brought that look.
+            let off = outfit.things.filter { !wear.contains($0) }
+            if !off.isEmpty { tookOff = (off, now, (m["kinds"] as? [String] ?? []).contains("shook")) }
+            wearSource = source
+            outfit = Outfit(things: wear); wornSince = Dictionary(uniqueKeysWithValues: wear.map { ($0, wornSince[$0] ?? now) })
+            if !requested { keepBody() }
+            did.append(wear.isEmpty ? "chose to wear nothing" : "chose to wear \(wear.joined(separator: " and "))")
+            record(["event": "look applied", "kind": "wear", "detail": wear.joined(separator: " ")])
+        }
+        // Something to wear it doesn't have yet (wear="new"): made by the writer, which costs a writer and
+        // a critic, paid from the day's allowance of tokens; one at a time, on the cloud.
+        if let what = (m["wearNew"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !what.isEmpty {
+            if let making = wornMaking, now.timeIntervalSince(making.at) < Self.wornLost { did.append("asked for a new thing to wear while \"\(making.what)\" is still being made; it was left") }
+            else if engine != "cloud" { did.append("asked for a new thing to wear, which can't be made on the local engine") }
+            else if requested || mayGoUnasked(now: now) {
+                wornId += 1; wornMaking = (wornId, String(what.prefix(120)), now, source)
+                send(["type": "write_worn", "unasked": !requested, "id": wornId, "character": CharacterPack.chosen.id, "wanted": String(what.prefix(120)), "wearing": outfit.things])
+                wornFor = CharacterPack.chosen.id
+                did.append("began having a new thing to wear made: \(what.prefix(120))")
+                record(["event": "look applied", "kind": "wear new", "detail": "asked"])
+            } else { did.append("asked for a new thing to wear, not made now: \(unaskedHold(now: now) ?? "not now")") }
+        }
+        // Even choosing the same thing or explicitly removing everything changes ownership.
+        if requested, let wear = chosen {
+            wearSource = wear.isEmpty ? "off:" + day : source
+            keepBody()
+        }
+        return did
+    }
+
     static let wornLost: TimeInterval = 10 * 60
     func wornMade(_ m: [String: Any], now: Date) {
         Self.madeWornSeen = [:]      // the helper may have kept a new one
         guard let making = wornMaking, m["id"] as? Int == making.id else { return }
+        refreshWardrobe(now: now, force: making.source.hasPrefix("holiday:"))
+        guard wornMaking != nil else { return }
         wornMaking = nil
         let tokens = (m["tokens"] as? Int ?? 0) + (m["criticTokens"] as? Int ?? 0)
         guard let name = m["name"] as? String, name.range(of: "^[a-z][a-z0-9-]{0,39}$", options: .regularExpression) != nil else {
-            record(["event": "worn made", "ok": false, "tokens": tokens]); madeTold("the new thing to wear asked for at a look (\(making.what)) could not be made", now: now); return
+            record(["event": "worn made", "ok": false, "tokens": tokens]); madeTold("the new thing to wear asked for (\(making.what)) could not be made", now: now); return
         }
         record(["event": "worn made", "ok": true, "tokens": tokens])
         forgetFilms(wearing: name)
         // Made for the character it was then: another chosen since has it among its things, not on.
-        guard wornFor == CharacterPack.chosen.id else { madeTold("the new thing to wear asked for at a look is made, kept as \"\(name)\" for the character it was then", now: now); return }
+        guard wornFor == CharacterPack.chosen.id else { madeTold("the new thing to wear asked for is made, kept as \"\(name)\" for the character it was then", now: now); return }
         // What the helper says sits on the same spot comes off: one thing a spot, as it is drawn.
         let off = Set(m["off"] as? [String] ?? [])
-        let wear = Array((outfit.things.filter { $0 != name && !off.contains($0) } + [name]).suffix(3))
+        // A new requested piece must not make unrelated holiday clothing permanent.
+        let retained = making.source == "requested" && wearSource.hasPrefix("holiday:") ? [] : outfit.things
+        let wear = Array((retained.filter { $0 != name && !off.contains($0) } + [name]).suffix(3))
+        wearSource = making.source
         outfit = Outfit(things: wear); wornSince[name] = now; wornSince = wornSince.filter { wear.contains($0.key) }; keepBody()
         send(["type": "characters"])      // what each character can wear, the new thing among it (a character of the user's own shows only those)
-        madeTold("the new thing to wear asked for at a look is made, kept among its things as \"\(name)\", and it has it on", now: now)
+        madeTold("the new thing to wear asked for is made, kept among its things as \"\(name)\", and it has it on", now: now)
     }
     // The things made for a character, as the helper keeps them (player.mjs: made-worn/<character>/<name>.js in the
     // data folder), with what each says it is. Settings lists them; one removed there comes off first and is
@@ -55,7 +124,11 @@ import Foundation
         guard Self.madeWorn(character).contains(where: { $0.name == name }),
               (try? FileManager.default.removeItem(at: Self.madeWornFolder(character).appending(path: "\(name).js"))) != nil else { return false }
         Self.madeWornSeen = [:]
-        if outfit.things.contains(name) { outfit = Outfit(things: outfit.things.filter { $0 != name }); wornSince[name] = nil; keepBody() }
+        if outfit.things.contains(name) {
+            outfit = Outfit(things: outfit.things.filter { $0 != name })
+            if outfit.things.isEmpty { wearSource = "" }
+            wornSince[name] = nil; keepBody()
+        }
         forgetFilms(wearing: name)
         record(["event": "worn removed"])
         send(["type": "characters"])
@@ -77,8 +150,15 @@ import Foundation
         filmCache.forget(wearing: name)
     }
     // What it last chose to wear: from the start, also with no looks to be had.
-    func restoreWear() {
+    func restoreWear(now: Date = Date()) {
         guard outfit.things.isEmpty, let kept = keptBody, let wear = kept["wear"] as? [String] else { return }
+        guard let source = kept["wearSource"] as? String else { return }
+        let day = BoardMemory.dayKey(now)
+        if source.hasPrefix("holiday:") { refreshWardrobe(now: now, force: true) }
+        guard source == "requested" || (source == "off:" + day && wear.isEmpty)
+                || (source == "holiday:" + day && !holidays.names.isEmpty) else { return }
+        wearCharacter = CharacterPack.chosen.id
+        wearSource = source
         outfit = Outfit(things: wear)
         wornSince = ((kept["wornSince"] as? [String: NSNumber]) ?? [:]).filter { wear.contains($0.key) }.mapValues { Date(timeIntervalSince1970: $0.doubleValue) }
         if let off = kept["tookOff"] as? [String: Any], let things = off["things"] as? [String], let at = off["at"] as? NSNumber {

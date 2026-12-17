@@ -7,6 +7,30 @@ tagged `v<version>`.
 
 ## Unreleased
 
+- A due sticker or task takes a break after Buddy mentions it. Buddy can shorten the usual hour for urgent items. Returning reminders go behind unheard news. Asking about a channel no longer clears unrelated items.
+
+- Buddy checks your follows first for news from your channels. A look can see an older video even when several stickers are due. Failed looks now record a short error category in both logs without copying the error message.
+
+- Turn off **Hide Buddy while screen sharing** in **Settings → your character’s name → Behaviour** to show Buddy and the conversation in a demo or recording. Hiding is on by default. Stickers, drawings and alerts remain private during detected capture.
+
+- An optional Whisper experiment can start local transcription during a pause in a long request. Buddy still waits for you to finish. The switch is off by default.
+
+- Buddy can answer with a gesture, a facial expression or both. When movement is unavailable, it shows a short text alternative without reading it aloud.
+
+- Buddy can start speaking an English or Ukrainian reply at a natural pause while the rest of the sentence is still arriving. A brief opening like “Yes,” no longer hides the next pause.
+
+- Interrupt Buddy and ask “continue” or “explain that.” The next direct request can tell the conversation where speech stopped, even when the full answer was already on screen.
+
+- Buddy checks drawing and sticker routes before moving. It lifts the pencil when a target moves and resumes at the same point on the stroke. Reduce Motion keeps changes immediate.
+- Saved custom scenes reuse a matching visual review. Changes to the character, outfit, script, inputs, rendered frames or review rules require another check before playback.
+
+- Buddy can run two independent Claude Code tasks while you keep talking. Approve each task separately, check progress or stop one in Settings → Advanced → Builder. Each completion opens its own report.
+
+- Annotations follow window moves using geometry alone. Switching desktops leaves drawings on their original desktop.
+- Buddy changes clothes on request or for holidays in your selected calendars. A requested outfit takes priority. Old outfits without a recorded source stay in the wardrobe.
+
+- **Tidy now** in Settings → Memory: the daily tidy of your cloud notes on demand. You see the result, with what was merged or dropped, and it is saved only when you press Save.
+
 ## 1.6.4 — 2026-12-17
 
 - The debug log keeps 90 days. Each older day is summarised into one line of numbers in `Buddy-usage-days.jsonl`, so trends stay; before, the log dropped its older half at 5 MB.

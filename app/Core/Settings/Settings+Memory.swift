@@ -23,6 +23,20 @@ extension SettingsView {
                     Button(Language.pick("Ask with saved notes…", "Запитати з нотатками…")) {
                         memoryForm.preview = MemoryPreview(turn: model.turn, lines: Notes.all)
                     }.disabled(model.busy || model.presenting)
+                    // The daily tidy, now: Claude Haiku merges repeats and drops plans whose time has passed; nothing is saved
+                    // until the user has seen the result.
+                    Button(Language.pick("Tidy now…", "Упорядкувати зараз…")) { model.tidyMemory() }
+                        .disabled(model.memoryTidy == .working || model.presenting)
+                        .sheet(isPresented: Binding(get: { if case .proposed = model.memoryTidy { true } else { false } },
+                                                    set: { shown in if !shown, case .proposed = model.memoryTidy { model.memoryTidy = .idle } })) {
+                            if case .proposed(let before, let after) = model.memoryTidy { TidyReview(model: model, before: before, after: after) }
+                        }
+                    switch model.memoryTidy {
+                    case .working: Text(Language.pick("Tidying…", "Упорядковую…")).foregroundStyle(.secondary)
+                    case .failed(let why): Text(verbatim: why).foregroundStyle(.secondary)
+                    case .saved: Text(Language.pick("Tidied notes saved.", "Упорядковані нотатки збережено.")).foregroundStyle(.secondary)
+                    default: EmptyView()
+                    }
                     Text(Language.pick("Local and older notes stay on this Mac unless you select them for a question.",
                                        "Локальні та старі нотатки залишаються на Mac, доки ви не виберете їх для запитання."))
                 }
@@ -121,5 +135,32 @@ private struct MemoryQuestion: View {
         .onChange(of: model.turn) { _, _ in dismiss() }
         .onChange(of: model.engine) { _, _ in dismiss() }
         .onChange(of: model.presenting) { _, on in if on { dismiss() } }
+    }
+}
+
+// The tidied notes beside what they replace: saved only with Save.
+private struct TidyReview: View {
+    @ObservedObject var model: Model
+    let before: [String], after: [String]
+    var body: some View {
+        let gone = before.filter { !after.contains($0) }
+        VStack(alignment: .leading, spacing: 10) {
+            Text(before == after ? Language.pick("Nothing to tidy: the notes are fine as they are.", "Нічого впорядковувати: нотатки в порядку.")
+                                 : Language.pick("Your notes after tidying", "Ваші нотатки після впорядкування")).font(.headline)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(after, id: \.self) { Text(verbatim: "• " + $0).fixedSize(horizontal: false, vertical: true) }
+                    if !gone.isEmpty {
+                        Text(Language.pick("Merged or dropped", "Об’єднано або вилучено")).font(.subheadline).padding(.top, 8)
+                        ForEach(gone, id: \.self) { Text(verbatim: "– " + $0).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+                    }
+                }.frame(maxWidth: .infinity, alignment: .leading)
+            }
+            HStack {
+                Spacer()
+                Button(Language.pick("Cancel", "Скасувати")) { model.memoryTidy = .idle }.keyboardShortcut(.cancelAction)
+                Button(Language.pick("Save", "Зберегти")) { model.saveTidiedMemory() }.keyboardShortcut(.defaultAction).disabled(before == after)
+            }
+        }.padding().frame(width: 480, height: 400)
     }
 }

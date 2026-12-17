@@ -80,7 +80,7 @@ import ServiceManagement
         return (lat, lon, first["name"] as? String)
     }
     static let aheadHours = 6
-    // The weather for its looks, which choose what it wears; only when switched on: the city goes to Open-Meteo, as for a forecast.
+    // The weather for its looks and scenes; only when switched on: the city goes to Open-Meteo, as for a forecast.
     func weatherFacts(_ city: String) async -> Weather? {
         guard let place = try? await findPlace(city) else { return nil }
         var f = URLComponents(string: "https://api.open-meteo.com/v1/forecast")!

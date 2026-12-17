@@ -51,7 +51,7 @@ How to talk to Buddy and what you can ask of it. What it does by itself is in [o
 ### During calls and screen sharing
 
 - **In a call** (a calling app, or a browser using the microphone): no speech, chimes or sounds, no listening for "Hey Buddy", and alerts show as silent cards. Calling it by hand still works, and its answers then show without being spoken. It doesn't move by itself, but a scene you asked for still plays ("jump on one leg").
-- **Sharing or recording the screen:** When Buddy detects capture, it hides the mascot, stickers and drawings on all displays and holds unsolicited messages. Wake and urgent alerts respect the same limit. Overlays return after capture stops.
+- **Sharing or recording the screen** hides Buddy on all displays when capture is detected. To give a demo, right-click Buddy before sharing, open **Settings → your character’s name → Behaviour** and turn off **Hide Buddy while screen sharing**. Buddy and its conversation stay visible, including typed input and approval requests. Stickers, drawings and unsolicited alerts stay hidden. The switch takes effect immediately and stays set until you change it.
 - **Reduce motion** (macOS): it doesn't move about by itself: no scenes or gestures you didn't ask for, no running to where it acts.
 
 ### Moving between desktops and screens

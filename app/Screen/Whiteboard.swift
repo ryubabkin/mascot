@@ -4,8 +4,15 @@
 // takes a click and hides while the screen is shared. Marks stay, on every display they were drawn on, until it
 // wipes them (a circle round a thing found is a pointer and fades by itself: Model.pointerCircles).
 import AppKit
-import ScreenCaptureKit
 import SwiftUI
+
+@MainActor extension Model {
+    func desktopChanged() {
+        desktopRevision += 1
+        lookShown = nil; pendingLook = nil
+        whiteboard.desktopChanged()
+    }
+}
 
 // One mark. Points are fractions of the display, 0 to 1, from its top left, so size and resolution don't matter.
 struct Mark: Equatable {
@@ -100,7 +107,19 @@ struct Mark: Equatable {
         return min(4, max(0.65, distance / 800))
     }
 
+    // The label stays put while the pencil reveals its full typeset line.
+    func labelBox(in size: CGSize) -> CGRect {
+        let measured = (text as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 20, weight: .heavy)])
+        let width = min(max(0, size.width - 16), ceil(measured.width)), height = ceil(measured.height)
+        return CGRect(x: max(8, min(points[0].x * size.width, size.width - width - 8)),
+                      y: max(6, min(points[0].y * size.height, size.height - height - 6)), width: width, height: height)
+    }
+
     func contact(in size: CGSize, progress: Double) -> CGPoint {
+        if kind == .label {
+            let box = labelBox(in: size)
+            return CGPoint(x: box.minX + box.width * progress, y: box.midY)
+        }
         let path = stroke(in: size)
         if progress > 0, let point = path.trimmedPath(from: 0, to: progress).currentPoint { return point }
         var start: CGPoint?
@@ -117,7 +136,7 @@ struct Mark: Equatable {
 
 @MainActor final class Whiteboard: ObservableObject {
     // since: when its drawing began (nil: not yet); gone: when the creature began wiping it off (nil: not yet).
-    struct Drawn: Equatable { var mark: Mark; var since: Date?; var progress: Double? = nil; var gone: Date? = nil; var id = 0; var display: NSRect = .zero; var displayID: UInt32? = nil }
+    struct Drawn: Equatable { var mark: Mark; var since: Date?; var progress: Double? = nil; var gone: Date? = nil; var id = 0; var display: NSRect = .zero; var displayID: UInt32? = nil; var space: UInt64? = nil }
     @Published private(set) var marks: [Drawn] = []
     private var nextID = 0
     // Wiped off by the creature's hands (what it changes it touches): they fade this long.
@@ -132,6 +151,30 @@ struct Mark: Equatable {
             return (id.uint32Value, screen.frame)
         }
     }
+    var spaceMap: () -> [UInt32: UInt64] = {
+        if Model.underTest { return [:] }
+        let spaces = Desktops.spaces()
+        var result: [UInt32: UInt64] = [:]
+        for screen in NSScreen.screens {
+            guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { continue }
+            result[id.uint32Value] = spaces[Desktops.name(of: screen) ?? ""] ?? spaces["MAIN"]
+        }
+        return result
+    }
+    @Published private var activeSpaces: [UInt32: UInt64] = [:]
+    func visible(_ mark: Drawn) -> Bool {
+        guard let id = mark.displayID else { return Model.underTest }
+        guard let space = mark.space else { return Model.underTest }
+        return activeSpaces[id] == space
+    }
+    private(set) var geometryRevision = 0
+    func desktopChanged() {
+        geometryRevision += 1
+        guard !marks.isEmpty else { return }
+        detach()
+        activeSpaces = spaceMap()
+        show()
+    }
     private var originalScreen: NSRect = .zero
     var screen: NSRect { displays().first { $0.id == latestDisplayID }?.frame ?? originalScreen }        // the display drawn on
     private(set) var frontApp: String?             // the app in front when drawing began
@@ -141,7 +184,7 @@ struct Mark: Equatable {
 
     var isEmpty: Bool { marks.isEmpty }
     // The marks still there, not being wiped off.
-    var showing: [Drawn] { marks.filter { $0.gone == nil } }
+    var showing: [Drawn] { marks.filter { $0.gone == nil && visible($0) } }
     @Published var tracingID: Int?
     var growing: Bool {
         let now = Date()
@@ -157,11 +200,13 @@ struct Mark: Equatable {
     @discardableResult func add(_ new: [Mark], on display: NSRect, front: String?, now: Date = Date(), replacing: Set<Int> = []) -> Int {
         let retiring = marks.filter { $0.gone != nil || replacing.contains($0.id) }.count
         let accepted = new.prefix(max(0, Mark.kept - (marks.count - retiring)))
+        activeSpaces = spaceMap()
         let displayID = displays().first { $0.frame == display }?.id
+        if !Model.underTest, displayID.flatMap({ activeSpaces[$0] }) == nil { return new.count }
         var added: [Drawn] = []
         for mark in accepted {
             nextID += 1
-            added.append(Drawn(mark: mark, since: nil, id: nextID, display: display, displayID: displayID))
+            added.append(Drawn(mark: mark, since: nil, id: nextID, display: display, displayID: displayID, space: displayID.flatMap { activeSpaces[$0] }))
         }
         if !added.isEmpty {
             originalScreen = display
@@ -193,17 +238,54 @@ struct Mark: Equatable {
         let done = marks[index].mark.drawing + 0.05
         DispatchQueue.main.asyncAfter(deadline: .now() + done) { [weak self] in self?.objectWillChange.send() }
     }
-    func trace(_ id: Int, progress: Double, tip: CGPoint) -> NSPoint? {
-        guard let i = marks.firstIndex(where: { $0.id == id && $0.gone == nil }) else { return nil }
+    func live(_ id: Int) -> Drawn? {
+        guard !hidden, var drawn = marks.first(where: { $0.id == id && $0.gone == nil && visible($0) }) else { return nil }
+        if let id = drawn.displayID {
+            guard let frame = displays().first(where: { $0.id == id })?.frame else { return nil }
+            drawn.display = frame
+        }
+        return drawn
+    }
+
+    // Preflight the entire ink path. Bounds include curves and closing segments,
+    // not just the control points sent by the assistant.
+    struct Stroke {
+        let drawn: Drawn, tip: CGPoint
+        let revision: Int
+        init?(_ drawn: Drawn, tip: CGPoint, revision: Int) {
+            let size = drawn.display.size, mark = drawn.mark
+            guard size.width > 0, size.height > 0, tip.x.isFinite, tip.y.isFinite,
+                  abs(tip.x) < size.width / 2, tip.y >= 0, tip.y < 180,
+                  !mark.points.isEmpty, mark.points.allSatisfy({ $0.x.isFinite && $0.y.isFinite }) else { return nil }
+            let box = mark.kind == .label ? mark.labelBox(in: size) : mark.stroke(in: size).boundingRect
+            guard !box.isNull, box.minX >= -0.01, box.minY >= -0.01,
+                  box.maxX <= size.width + 0.01, box.maxY <= size.height + 0.01 else { return nil }
+            self.drawn = drawn; self.tip = tip; self.revision = revision
+        }
+        func pose(_ progress: Double, mirrored: Bool) -> (at: CGPoint, mirrored: Bool) {
+            let display = drawn.display, point = drawn.mark.contact(in: display.size, progress: progress)
+            // Turn the penning frame around its grid centre near an edge. Change
+            // sides only when necessary, with the pencil lifted.
+            let x = point.x - (mirrored ? -tip.x : tip.x)
+            let flip = x < 0 || x > display.width ? !mirrored : mirrored
+            return (CGPoint(x: display.minX + point.x - (flip ? -tip.x : tip.x),
+                            y: display.maxY - point.y - tip.y), flip)
+        }
+    }
+    func stroke(_ id: Int, tip: CGPoint) -> Stroke? {
+        live(id).flatMap { Stroke($0, tip: tip, revision: geometryRevision) }
+    }
+    func advance(_ stroke: Stroke, to progress: Double, at anchor: NSPoint, mirrored: Bool) -> Bool {
+        guard stroke.revision == geometryRevision, !hidden, (0...1).contains(progress),
+              let i = marks.firstIndex(where: { $0.id == stroke.drawn.id && $0.gone == nil && visible($0) }),
+              progress >= (marks[i].progress ?? 0) else { return false }
+        let pose = stroke.pose(progress, mirrored: mirrored)
+        guard pose.mirrored == mirrored, hypot(pose.at.x - anchor.x, pose.at.y - anchor.y) < 0.01 else { return false }
         marks[i].progress = progress
-        return position(for: marks[i], progress: progress, tip: tip)
+        return true
     }
     func position(for drawn: Drawn, progress: Double, tip: CGPoint) -> NSPoint {
-        let display = drawn.displayID.flatMap { id in displays().first { $0.id == id }?.frame } ?? drawn.display
-        let point = drawn.mark.contact(in: display.size, progress: progress)
-        let bounds = NSScreen.screens.first { $0.frame == display }?.visibleFrame ?? display
-        return NSPoint(x: max(bounds.minX + 80, min(bounds.maxX - 80, display.minX + point.x - tip.x)),
-                       y: max(bounds.minY, min(bounds.maxY - 180, display.maxY - point.y - tip.y)))
+        stroke(drawn.id, tip: tip)?.pose(progress, mirrored: false).at ?? drawn.display.origin
     }
     func prepareTracing(_ ids: Set<Int>) {
         for i in marks.indices where ids.contains(marks[i].id) && marks[i].progress == nil {
@@ -235,72 +317,42 @@ struct Mark: Equatable {
     }
 
     func setHidden(_ hidden: Bool) {
+        if hidden != self.hidden { geometryRevision += 1 }
+        if hidden { detach() }
         self.hidden = hidden
         show()
     }
 
-    func tick(now: Date, front: String?) {
-        guard !marks.isEmpty, !hidden else { return }
-        if following != nil, now.timeIntervalSince(lastFollowed) >= 1, !checking {
-            lastFollowed = now
-            checkWindow()
-        }
+    // Only the most recent batch follows. No timer, image, title or content comparison.
+    struct Geometry { let owner: Int; let bounds: CGRect }
+    var geometry: (CGWindowID) -> Geometry? = { id in
+        guard let info = (CGWindowListCopyWindowInfo(.optionIncludingWindow, id) as? [[String: Any]])?.first,
+              info[kCGWindowIsOnscreen as String] as? Bool == true,
+              let owner = info[kCGWindowOwnerPID as String] as? Int,
+              let rect = info[kCGWindowBounds as String] as? NSDictionary,
+              let bounds = CGRect(dictionaryRepresentation: rect), !bounds.isEmpty else { return nil }
+        return Geometry(owner: owner, bounds: bounds)
     }
-
-    // Tracking belongs to the newest batch. Detaching keeps its last position.
-    private var following: (id: CGWindowID, bounds: CGRect, print: [UInt8]?)?
-    private var trackingVersion = 0
-    private var lastFollowed = Date.distantPast, checking = false
-    private func detach() {
-        trackingVersion += 1
-        following = nil
-        checking = false
-    }
-    var isFollowing: Bool { following != nil }              // for tests
-    var windowBounds: (CGWindowID) -> CGRect? = { id in
-        (CGWindowListCopyWindowInfo(.optionIncludingWindow, id) as? [[String: Any]])?.first.flatMap { info in
-            (info[kCGWindowBounds as String] as? NSDictionary).flatMap { CGRect(dictionaryRepresentation: $0) } }
-    }
-    var windowPrint: (CGWindowID) async -> [UInt8]? = { id in await Whiteboard.fingerprint(id) }
+    private var following: (id: CGWindowID, target: Geometry)?
+    private func detach() { following = nil }
+    var isFollowing: Bool { following != nil }
     func follow(_ window: CGWindowID?) {
         detach()
-        guard let window, let bounds = windowBounds(window) else { return }
-        following = (window, bounds, nil)
-        checking = true
-        let version = trackingVersion
-        Task {
-            let print = await windowPrint(window)
-            guard version == trackingVersion else { return }
-            following?.print = print
-            checking = false
-        }
+        guard let window, !hidden, !trackedMarks.isEmpty, let target = geometry(window) else { return }
+        following = (window, target)
     }
     func checkWindow() {
         guard let f = following else { return }
-        guard let now = windowBounds(f.id), now.width > 0 else { detach(); return }
-        if now.origin != f.bounds.origin, screen.width > 0 {                                // moved: the marks go with it
-            let dx = (now.minX - f.bounds.minX) / screen.width, dy = (now.minY - f.bounds.minY) / screen.height
-            for i in marks.indices where trackedMarks.contains(marks[i].id) { marks[i].mark.points = marks[i].mark.points.map { CGPoint(x: $0.x + dx, y: $0.y + dy) } }
-            following?.bounds = now
+        guard !hidden, let target = geometry(f.id), target.owner == f.target.owner,
+              target.bounds.size == f.target.bounds.size, !screen.isEmpty else { geometryRevision += 1; detach(); return }
+        guard target.bounds.origin != f.target.bounds.origin else { return }
+        let dx = (target.bounds.minX - f.target.bounds.minX) / screen.width
+        let dy = (target.bounds.minY - f.target.bounds.minY) / screen.height
+        for i in marks.indices where trackedMarks.contains(marks[i].id) {
+            marks[i].mark.points = marks[i].mark.points.map { CGPoint(x: $0.x + dx, y: $0.y + dy) }
         }
-        guard let before = f.print else { return }
-        checking = true
-        let version = trackingVersion
-        Task {
-            let after = await windowPrint(f.id)
-            guard version == trackingVersion else { return }
-            checking = false
-            guard following?.id == f.id, let after, after.count == before.count else { return }
-            let change = zip(before, after).map { abs(Int($0) - Int($1)) }.reduce(0, +) / max(1, after.count)
-            if change > 10 { detach() }                                                      // it shows something else now
-        }
-    }
-    nonisolated static func fingerprint(_ id: CGWindowID) async -> [UInt8]? {
-        guard let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true),
-              let window = content.windows.first(where: { $0.windowID == id }) else { return nil }
-        let setup = SCStreamConfiguration(); setup.width = 32; setup.height = 24; setup.showsCursor = false
-        guard let image = try? await ScreenWatch.capturing({ try await SCScreenshotManager.captureImage(contentFilter: SCContentFilter(desktopIndependentWindow: window), configuration: setup) }) else { return nil }
-        return ScreenLook.grey(image, origin: .zero, width: 32, height: 24)?.pixels
+        geometryRevision += 1
+        following = (f.id, target)
     }
     private static func other(_ app: String?) -> String? { app == Bundle.main.bundleIdentifier ? nil : app }
 
@@ -312,7 +364,7 @@ struct Mark: Equatable {
         }
         let available = Model.underTest ? Self.actualDisplays() : displays()
         let visible = available.filter { display in
-            marks.contains { $0.displayID == display.id || ($0.displayID == nil && $0.display == display.frame) }
+            marks.contains { self.visible($0) && ($0.displayID == display.id || ($0.displayID == nil && $0.display == display.frame)) }
         }
         panels.removeAll { entry in
             guard !visible.contains(where: { $0.frame == entry.display }) else { return false }
@@ -328,7 +380,7 @@ struct Mark: Equatable {
             }
             let panel = NSPanel(contentRect: display, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
             panel.level = .floating
-            panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+            panel.collectionBehavior = [.fullScreenAuxiliary, .stationary, .ignoresCycle]
             panel.isOpaque = false; panel.backgroundColor = .clear; panel.hasShadow = false; panel.hidesOnDeactivate = false
             panel.ignoresMouseEvents = true
             panel.isReleasedWhenClosed = false
@@ -353,6 +405,7 @@ struct WhiteboardView: View {
     var displayID: UInt32? = nil
     var body: some View {
         let marks = board.marks.filter { mark in
+            guard board.visible(mark) else { return false }
             if let id = mark.displayID { return id == displayID }
             return display == nil || mark.display == display
         }
@@ -374,12 +427,13 @@ struct WhiteboardView: View {
             let style = StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round, dash: m.dashed ? [12, 9] : [])
             if part == 0 { continue }
             if m.kind == .label {
-                let shown = String(m.text.prefix(Int((Double(m.text.count) * part).rounded(.up))))
-                let text = Text(shown).font(.system(size: 20, weight: .heavy, design: .rounded)).foregroundStyle(c)
-                let resolved = g.resolve(text), box = resolved.measure(in: size)
-                let origin = CGPoint(x: min(pts[0].x, size.width - box.width - 8), y: min(pts[0].y, size.height - box.height - 6))
-                g.fill(Path(roundedRect: CGRect(x: origin.x - 6, y: origin.y - 3, width: box.width + 12, height: box.height + 6), cornerRadius: 6), with: .color(.white.opacity(0.85)))
-                g.draw(resolved, at: origin, anchor: .topLeading)
+                let box = m.labelBox(in: size)
+                var label = g
+                var reveal = box.insetBy(dx: -6, dy: -3)
+                reveal.size.width = box.width * part + (part == 1 ? 12 : 6)
+                label.clip(to: Path(reveal))
+                label.fill(Path(roundedRect: box.insetBy(dx: -6, dy: -3), cornerRadius: 6), with: .color(.white.opacity(0.85)))
+                label.draw(Text(m.text).font(.system(size: 20, weight: .heavy)).foregroundStyle(c), in: box)
                 continue
             }
             let path = m.stroke(in: size)

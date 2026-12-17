@@ -135,11 +135,18 @@ import EventKit
                     UserDefaults.standard.setVolatileDomain(contextArgued.merging(["debug": true]) { _, new in new }, forName: UserDefaults.argumentDomain)
                     e.receive(["type": "context", "used": 30000, "max": 200000, "percent": 15, "parts": ["prompt": 9000, "mac": 5000, "messages": 4000, "secret": "x"]])
                     e.receive(["type": "looked", "id": -1, "kinds": ["sound"], "skip": ["Sound", "heat", "own", "my bank"], "usage": ["tokens": 100, "ms": 10]])
+                    for failure in ["429 rate_limit_error private tail", "unexpected private tail", "overloaded", "auth", "network", "timeout", "session ended", "no stage line", "rate limit"] {
+                        e.receive(["type": "looked", "id": -1, "none": true, "reason": "error", "error": failure])
+                    }
                     UserDefaults.standard.setVolatileDomain(contextArgued, forName: UserDefaults.argumentDomain)
                     let contextLine = contextLog.entries().first { $0["event"] as? String == "context" }
                     check("debug: what the conversation's context is made of is logged as numbers only", contextLine?["total"] as? Int == 30000 && contextLine?["prompt"] as? Int == 9000
                           && contextLine?["mac"] as? Int == 5000 && contextLine?["messages"] as? Int == 4000 && contextLine?["secret"] == nil)
                     check("debug: a look's skip is logged as the known kinds it can skip only", contextLog.entries().first { $0["event"] as? String == "look" }?["skip"] as? String == "sound")
+                    let failures = contextLog.entries().filter { $0["outcome"] as? String == "error" }
+                    check("debug: failed looks log fixed categories without error text",
+                          failures.compactMap { $0["detail"] as? String }.sorted() == ["rate limit", "other", "overloaded", "auth", "network", "timeout", "session ended", "no stage line", "rate limit"].sorted()
+                          && !String(describing: failures).contains("private tail"))
                     try? FileManager.default.removeItem(at: contextLog.file)
                     e.receive(["type": "noted", "added": ["Plans a trip to Lisbon in March."]])
                     check("new notes are silent: nothing shown, nothing said", e.text.isEmpty && !e.speaking)
@@ -1022,6 +1029,16 @@ import EventKit
                 try? await Task.sleep(for: .milliseconds(900))
                 check("moved meanwhile, a slow look doesn't hide it after all", c.hiding == nil && told.contains("meanwhile"))
                 UserDefaults.standard.setVolatileDomain(["speak": false, "wake": false, "language": "en", "peekAtScreen": false], forName: UserDefaults.argumentDomain)
+                UserDefaults.standard.setVolatileDomain(["peekAtScreen": true], forName: UserDefaults.argumentDomain)
+                let revoked = hider(); looks = 0
+                revoked.lookAtScreen = {
+                    looks += 1
+                    UserDefaults.standard.setVolatileDomain(["speak": false, "wake": false, "language": "en", "peekAtScreen": false], forName: UserDefaults.argumentDomain)
+                    return pictures
+                }
+                revoked.lookForLines { _ in }
+                try? await Task.sleep(for: .milliseconds(700))
+                check("revoking screen access after the first picture prevents a second", looks == 1 && !ScreenLook.chosen)
                 looks = 0; let off = hider(); off.move(["how": "hide", "line": true]) { done, said in ok = done; told = said }
                 check("switched off, the screen is never looked at", looks == 0 && !ok && told.contains("off in Settings"))
                 let breathing = Film(["name": "idle", "seconds": 1, "fps": 15, "loop": true, "frames": (0..<15).map { i in [["r", 2, i == 7 ? -5 : -4, 6, i == 7 ? 1 : 13, "#ffffff", 1]] }])

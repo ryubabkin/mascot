@@ -73,12 +73,14 @@ struct MascotFrame: View {
     var body: some View {
         let now = clock.date, mood = model.mood(at: now)
         FilmView(shapes: model.filmShapes(for: mood, at: now), above: Mascot.above)
+            .scaleEffect(x: model.tracingMirrored && mood == .penning ? -1 : 1, y: 1)
             .opacity(mood == .performing ? 0.001 : 1)       // the stage shows it then; this one still takes clicks
             .overlay(alignment: .top) {
                 // How long is left, in the empty space above the creature.
-                if !model.showsCloud && (model.focus != nil || model.countdowns.contains { $0.kind == nil } || model.build != nil) {
+                if !model.presenting && !model.showsCloud && (model.focus != nil || model.countdowns.contains { $0.kind == nil } || model.build != nil) {
                     VStack(spacing: 3) {
-                        if let build = model.build { badge(Language.pick("\(build.project) · \(build.minutes(now)) min", "\(build.project) · \(build.minutes(now)) хв"), "hammer.fill") }
+                        if model.builds.count == 2 { badge(Language.pick("2 tasks", "2 завдання"), "hammer.fill") }
+                        else if let build = model.build { badge(Language.pick("\(build.project) · \(build.minutes(now)) min", "\(build.project) · \(build.minutes(now)) хв"), "hammer.fill") }
                         if let focus = model.focus {
                             badge(Language.pick("\(focus.left(now)) min", "\(focus.left(now)) хв"), focus.onBreak ? "cup.and.saucer.fill" : "brain.head.profile")
                         }
@@ -232,7 +234,7 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.passClicks(pointer: NSEvent.mouseLocation)
-                if e.type == .leftMouseUp || e.type == .rightMouseUp { self.orderPeek() }      // a click may have brought a window forward
+                if e.type == .leftMouseUp || e.type == .rightMouseUp { self.model.whiteboard.checkWindow(); self.orderPeek() }      // a click may have brought a window forward
                 if e.type == .leftMouseUp && self.dragStart != nil { self.drag(true) }       // its window went away mid-drag, and the drag's end with it
             }
         }) { mouseWatch.append(g) }
@@ -277,7 +279,7 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
     // Afterwards it stands where it was caught last, or where the game ended, not where it was before.
     private var chasedOn: NSRect?
     func chasing(_ on: Bool) {
-        if on, let screen = mascotScreen {
+        if on, !model.buddyHidden, let screen = mascotScreen {
             panel.orderOut(nil)
             chasedOn = screen.frame
             chaseScreens.show(model, playOn: screen)
@@ -285,7 +287,7 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
             chaseScreens.hide()
             if let s = chasedOn, let p = model.chaseEndedAt { cameOut(at: Self.afterChase(p, on: s)) }
             chasedOn = nil; model.chaseEndedAt = nil
-            if !model.presenting { panel.orderFrontRegardless() }
+            if !model.buddyHidden { panel.orderFrontRegardless() }
         }
     }
     // The creature's middle in the chase (from the top left of its screen) to where its feet are, on screen.
@@ -314,11 +316,11 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
         guard let peek else {
             peekPanel?.orderOut(nil); peekPanel = nil; peekHost = nil
             cameOut(at: anchor)          // where it hid, onto the screen if it peeked in from its edge
-            if !panel.isVisible && !model.presenting { panel.orderFrontRegardless() }
+            if !panel.isVisible && !model.buddyHidden { panel.orderFrontRegardless() }
             return
         }
         panel.orderOut(nil)
-        if model.presenting { peekPanel?.orderOut(nil); return }      // the whole screen is the user's while presenting
+        if model.buddyHidden { peekPanel?.orderOut(nil); return }      // the whole screen is the user's while presenting
         let small = peekPanel ?? {
             let p = Panel.floating()
             p.becomesKeyOnlyIfNeeded = true
@@ -374,32 +376,45 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
             var own: [(what: String, frames: [CGRect])] = []
             let notes = board.shownFrames
             if !notes.isEmpty { own.append(("the board, \(notes.count) sticker\(notes.count == 1 ? "" : "s") in view", notes.map { WindowList.flip($0, top) })) }
-            let marked = wb.marks.flatMap { $0.mark.points.map { wb.onScreen($0) } }
+            let marked = wb.showing.flatMap { drawn in
+                drawn.mark.points.map { NSPoint(x: drawn.display.minX + $0.x * drawn.display.width, y: drawn.display.maxY - $0.y * drawn.display.height) }
+            }
             if !marked.isEmpty { own.append(("your marks", [WindowList.flip(marked.dropFirst().reduce(NSRect(origin: marked[0], size: .zero)) { $0.union(NSRect(origin: $1, size: .zero)) }.insetBy(dx: -1, dy: -1), top)])) }
             if cloudFrame != .zero { own.append(("your cloud, open", [WindowList.flip(cloudFrame, top)])) }
             return own
         }
     }
+    func watchSharingVisibility() {
+        watchingPresenting = model.$presenting.removeDuplicates()
+            .combineLatest(model.$hideBuddyWhileSharing.removeDuplicates())
+            .dropFirst()
+            .sink { [unowned self] sharing, hide in
+                if sharing { board.hideForSharing() }
+                if sharing || model.presenting { setBuddyHidden(sharing && hide) }
+            }
+    }
+
+    private func setBuddyHidden(_ hidden: Bool) {
+        if hidden {
+            panel.orderOut(nil); placement.stage = nil; peekPanel?.orderOut(nil)
+            chaseScreens.hide()
+            DispatchQueue.main.async { [weak self] in self?.model.endChase(); self?.model.stopHiding() }
+        } else if !panel.isVisible && model.chase == nil && model.peek == nil {
+            panel.orderFrontRegardless()
+            if model.typing { panel.makeKey() }
+        }
+    }
+
     func applicationDidFinishLaunching(_ n: Notification) {
         makePanel()
         model.watchSharing(now: Date())
-        if !model.presenting { panel.orderFrontRegardless() }
+        if !model.buddyHidden { panel.orderFrontRegardless() }
         watching = model.$peek.removeDuplicates().dropFirst().sink { [unowned self] in show($0) }
         model.chaseArea = { [unowned self] in mascotScreen?.frame.size ?? .zero }
         watchingChase = model.$chase.map { $0 != nil }.removeDuplicates().dropFirst().sink { [unowned self] in chasing($0) }
         watchingHiding = model.$hiding.map { $0 != nil }.combineLatest(model.$hidingSoon).map { $0 || $1 }.removeDuplicates().dropFirst()
             .sink { [unowned self] in watchEsc($0) }
-        watchingPresenting = model.$presenting.removeDuplicates().dropFirst().sink { [unowned self] on in
-            if on {
-                panel.orderOut(nil); placement.stage = nil; peekPanel?.orderOut(nil)
-                chaseScreens.hide()
-                board.hideForSharing()
-                DispatchQueue.main.async { [weak self] in self?.model.endChase(); self?.model.stopHiding() }
-            } else {
-                panel.orderFrontRegardless()
-                if model.typing { panel.makeKey() }
-            }
-        }
+        watchSharingVisibility()
         // Anything that takes the screen away ends the game.
         for name in [NSWorkspace.screensDidSleepNotification, NSWorkspace.willSleepNotification, NSWorkspace.sessionDidResignActiveNotification] {
             NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.model.endChase(); self?.model.stopHiding() } }
@@ -429,7 +444,7 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
             // Open but clicked away from: bring the keyboard back instead of closing.
             case .typeLine:
                 model.holdCancelled()
-                if model.typing && !panel.isKeyWindow && !model.presenting { panel.makeKey() } else { model.summonTyping() }
+                if model.typing && !panel.isKeyWindow && !model.buddyHidden { panel.makeKey() } else { model.summonTyping() }
             }
         }
         fnKey.start()
@@ -460,7 +475,7 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
                 return "The sticker is not in view here, so you stay where you are."
             }
             // The note itself is carried and written: see StickerCarry.
-            let carry = StickerCarry(id: id, change: change, board: board, screen: { note in (NSScreen.screens.first { $0.frame.intersects(note) } ?? NSScreen.main)?.visibleFrame ?? note },
+            let carry = StickerCarry(id: id, change: change, board: board, screen: { note in NSScreen.screens.first { $0.frame.intersects(note) }?.visibleFrame ?? .zero },
                                      stands: { [unowned self] in (anchor, model.walkDir) })
             guard let errands, errands.whyStays(asked: false, change: true) == nil else {
                 log("stays", errands?.whyStays(asked: false, change: true) ?? "no walker"); carry.finish()
@@ -469,6 +484,7 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
             let last = Errands.Act(at: .zero, scene: scene, seconds: seconds)
             let writing = errands.playing(last) ?? 0.8
             let acts = carry.acts(scene: scene, seconds: seconds, writing: writing)
+            guard !acts.isEmpty else { carry.finish(); return "The board changed, but the sticker is outside the reachable desktop." }
             // Behind the stickers it is already seeing to, in turn.
             guard let before = errands.join(acts, ended: { carry.ended() }, began: { carry.begin() }) else { log("stays", "may not move"); return errands.stays(change: true) }
             if before > 0 { carry.wait() }
@@ -497,8 +513,14 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
         // invisible at once and comes back arriving.
         lastSpace = Desktops.activeID; lastSpaces = Desktops.spaces()
         watchMouse()
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.model.desktopChanged()
+                self?.errands?.resumeDrawing()
+            }
+        }
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.orderPeek() }
+            MainActor.assumeIsolated { self?.model.whiteboard.checkWindow(); self?.orderPeek() }
         }
         _ = KeyPoll.shared.add { [weak self] in
             guard let self else { return }
@@ -550,7 +572,7 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
     // before anything reads the selected text there.
     func watchTyping() {
         watchingTyping = model.$typing.removeDuplicates().dropFirst().sink { [unowned self] on in
-            if on { rememberFront(); if !model.presenting { panel.makeKey() } }
+            if on { rememberFront(); if !model.buddyHidden { panel.makeKey() } }
             else { giveKeyboardBack() }
         }
     }
@@ -605,7 +627,8 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
     private var screensWere: [UInt32: NSRect] = [:]
     func screensChanged() {
         model.watchSharing(now: Date())
-        model.whiteboard.show()
+        model.desktopChanged()
+        errands?.resumeDrawing()
         model.endChase(); model.stopHiding()
         let now = Self.displays, was = anchor
         anchor = Self.rescued(Self.followed(anchor, was: screensWere, now: now), screens: Self.screens)
@@ -650,7 +673,7 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
     }
     func followToDesktop(step: Int? = nil) {
         guard model.hiding == nil, model.chase == nil else { return }       // a game moves the windows itself
-        guard !model.presenting else { return }                              // the shared screen is the user's: it stays away
+        guard !model.buddyHidden else { return }                              // the shared screen is the user's: it stays away
         panel.alphaValue = 0                    // nothing of the old pose is seen
         // Why it can't walk in, by name, for the debug log; nil: it walks.
         let held: String? = step == nil ? "which way unknown" : errands == nil ? "no walker" : model.hidingSoon ? "walking to hide" : model.showsCloud ? "cloud open"
@@ -691,12 +714,12 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
             panel.resignKey()
             // Activating takes a moment; only if the keyboard is still here then, the fallback.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
-                guard let self, !self.model.presenting, self.panel.isKeyWindow, !self.model.typing else { return }
+                guard let self, !self.model.buddyHidden, self.panel.isKeyWindow, !self.model.typing else { return }
                 self.panel.orderOut(nil); self.panel.orderFrontRegardless()
             }
             return
         }
-        panel.orderOut(nil); if !model.presenting { panel.orderFrontRegardless() }
+        panel.orderOut(nil); if !model.buddyHidden { panel.orderFrontRegardless() }
     }
 
     private func rest() {
@@ -706,7 +729,7 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
     // Puts the creature and its cloud where the mascot stays exactly where it is, on the layer of its screen. The
     // layer itself moves only when the creature goes to another screen.
     func place() {
-        let display = Self.screen(nearest: anchor)
+        let display = model.tracingDisplay.flatMap { frame in NSScreen.screens.first { $0.frame == frame } } ?? Self.screen(nearest: anchor)
         let screen = display?.visibleFrame ?? .zero, whole = display?.frame ?? .zero
         let half = (cloudWidth + margin) / 2
         let side: HorizontalAlignment = anchor.x + half > screen.maxX ? .trailing : anchor.x - half < screen.minX ? .leading : .center

@@ -72,6 +72,28 @@ final class AudioMemory: Sendable {
         return Self.wav(cut)
     }
 
+    // Only for this class's 16 kHz mono PCM. Use a stricter test than the
+    // room-adaptive voice detector. Even one sample above -54 dB invalidates
+    // reuse. No new audio is ever cut from the final recognition on a miss.
+    static func quietTail(_ wav: Data, from offset: Int) -> Bool {
+        guard offset >= 44, offset <= wav.count, offset.isMultiple(of: 2), wav.count.isMultiple(of: 2) else { return false }
+        return wav.withUnsafeBytes { raw in
+            for i in stride(from: offset, to: raw.count, by: 2) {
+                let sample = raw.loadUnaligned(fromByteOffset: i, as: Int16.self)
+                if sample < -64 || sample > 64 { return false }
+            }
+            return true
+        }
+    }
+    static func onlySilenceAdded(to original: Data, final: Data) -> Bool {
+        guard original.count > 44, final.count >= original.count,
+              final.count - original.count <= rate * 2 else { return false }
+        // The WAV header changes length fields. Match every captured PCM byte,
+        // including the beginning, in case the rolling buffer advanced.
+        return quietTail(final, from: original.count) &&
+            final[44..<original.count] == original.dropFirst(44)
+    }
+
     static func wav(_ samples: [Int16]) -> Data {
         var data = Data()
         func text(_ s: String) { data.append(Data(s.utf8)) }
@@ -153,9 +175,10 @@ final class AudioMemory: Sendable {
     // The words, or nil if Whisper can't help: then Apple's text is used.
     func transcribe(_ wav: Data) async -> String? {
         let began = Date()
-        guard await ready() else { return nil }
+        guard !Task.isCancelled, await ready(), !Task.isCancelled else { return nil }
         do {
             var json = try await ask(wav, language: "auto")
+            try Task.checkCancellation()
             let language = Self.language(of: json)
             if language.askAgain { json = try await ask(wav, language: language.code) }
             used = Date()
@@ -163,6 +186,7 @@ final class AudioMemory: Sendable {
             EarsLog.note(String(format: "whisper: %@ in %.1f s%@", language.code, Date().timeIntervalSince(began), words == nil ? ", nothing" : ""))
             return words
         } catch {
+            if Task.isCancelled { return nil }
             EarsLog.note("whisper: " + error.localizedDescription); stop()
             return nil
         }
@@ -209,6 +233,7 @@ final class AudioMemory: Sendable {
             EarsLog.note(String(format: "whisper: mac sound in %.1f s, %d parts", Date().timeIntervalSince(began), parts.count))
             return parts
         } catch {
+            if Task.isCancelled { return nil }
             EarsLog.note("whisper: " + error.localizedDescription); stop()
             return nil
         }

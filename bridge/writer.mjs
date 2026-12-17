@@ -6,7 +6,8 @@
 // frames (assistant/scripts/CRITIC.md) and stops only what is plainly broken; the writer gets one
 // chance to mend it.
 import { quietOptions } from "./quiet.mjs";
-import { readFileSync } from "node:fs";
+import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { sheet, reviewFrames } from "./frames.mjs";
 
@@ -66,7 +67,7 @@ Reply with the lessons only, as a plain numbered list.`;
 // Tokens a reply spent, cached reads counted in full, as the looks' daily allowance counts them (names and numbers only).
 const used = u => (u?.input_tokens ?? 0) + (u?.cache_creation_input_tokens ?? 0) + (u?.cache_read_input_tokens ?? 0) + (u?.output_tokens ?? 0);
 
-export function createWriter({ query, claude, cleanEnv = () => ({ ...process.env }), models, player, style = () => "", freshAfter = 6, idleMs = 600000, patience = limits.patience, critic = true }) {
+export function createWriter({ query, claude, cleanEnv = () => ({ ...process.env }), models, player, style = () => "", freshAfter = 6, idleMs = 600000, patience = limits.patience, critic = true, reviewFile = null }) {
   let session = null, idle = null;
 
   function open(system, model) {
@@ -114,6 +115,46 @@ export function createWriter({ query, claude, cleanEnv = () => ({ ...process.env
     pending.delete(key);
     return draft;
   }
+  // Rendering caches are not approvals. Persist only a bounded set of hashes,
+  // never the request, frames, script or critic's response. A change to the
+  // reviewed inputs, output, or critic policy requires a fresh verdict.
+  const approvals = new Set();
+  if (reviewFile) {
+    try {
+      for (const hash of JSON.parse(readFileSync(reviewFile, "utf8")).slice(-120))
+        if (typeof hash === "string" && /^[a-f0-9]{64}$/.test(hash)) approvals.add(hash);
+    } catch { /* absent or unreadable: review again */ }
+  }
+  function fingerprint(m, film) {
+    const source = player.sourceOf?.(film);
+    if (!source || !critic) return null;
+    return createHash("sha256").update(JSON.stringify(["scene-review-v1", m.character, source, m.worn ?? [], film,
+      style(), models.opus ?? models[m.model] ?? models.sonnet, readFileSync(criticFile, "utf8"), String(reviewFrames), String(readVerdict), String(criticFor)])).digest("hex");
+  }
+  function approve(hash) {
+    if (!hash) return;
+    approvals.add(hash);
+    if (approvals.size > 120) approvals.delete(approvals.values().next().value);
+    if (!reviewFile) return;
+    try {
+      const tmp = reviewFile + "." + randomUUID();
+      writeFileSync(tmp, JSON.stringify([...approvals]), { mode: 0o600, flag: "wx" });
+      renameSync(tmp, reviewFile);
+    } catch { /* this approval lasts only for the helper's lifetime */ }
+  }
+  async function replay(m, mayReview) {
+    const film = await player.filmOf(m.character, m.script, m.given, m.worn);
+    const key = fingerprint(m, film);
+    if (key && approvals.has(key)) return { film, tokens: 0 };
+    return queued(async () => {
+      if (key && approvals.has(key)) return { film, tokens: 0 };
+      if (!mayReview() || !critic || !key || fingerprint(m, film) !== key) return { blocked: true, tokens: 0 };
+      const verdict = await look({ ...m, wanted: film.about }, film, m.worn ?? []);
+      if (!verdict.ok || key !== fingerprint(m, film)) return { blocked: true, tokens: verdict.tokens };
+      approve(key);
+      return { film, tokens: verdict.tokens };
+    }, !m.unasked);
+  }
   async function look(m, film, wearing) {
     if (!critic) return { ok: true, ms: 0 };
     const started = Date.now();
@@ -153,10 +194,15 @@ export function createWriter({ query, claude, cleanEnv = () => ({ ...process.env
           const film = await player.filmOf(m.character, got.script, m.given, m.worn);
           // A scene goes into its book with what it shows and the moments it suits, or the looks can't choose it fairly.
           if (!film.about || !film.occasions) throw new Error("the scene needs about (one line: what it shows) and occasions (one line: the moments it suits)");
+          const stamp = fingerprint(m, film);
           const seen = await look(m, film, wearing);
           looked += seen.ms; cost.critic += seen.tokens ?? 0;
           if (seen.unseen) return { ...hold(key, got), looked };
-          if (!seen.broken) return { script: got.script, film, looked };
+          if (seen.ok) {
+            if (stamp !== fingerprint(m, film)) return { none: true, blocked: true, why: "review policy changed", looked };
+            approve(stamp);
+            return { script: got.script, film, looked };
+          }
           why = "the picture is broken: " + seen.broken; blocked = true;
         } catch (e) { why = e.message; }
         if (tries >= mends) return { none: true, why, blocked, looked };
@@ -229,10 +275,11 @@ export function createWriter({ query, claude, cleanEnv = () => ({ ...process.env
     });
   }
   return {
+    replay,
     // One at a time. Never rejects: a failure is "none".
     write: m => { const cost = { writer: null, from: 0, critic: 0 }; return queued(() => timed(writeOne(m, cost), patience).catch(e => { close(); throw e; }), !m.unasked).then(r => ({ ...r, ...spent(cost) }))
       .catch(e => { process.stderr.write(`writer: ${e.message}\n`); return { none: true, why: e.message, ...spent(cost) }; }); },
-    wear: m => { const cost = { writer: null, from: 0, critic: 0 }; return queued(() => timed(wearOne(m, cost), patience, () => cost.writer?.close())).then(r => ({ ...r, ...spent(cost) }))
+    wear: m => { const cost = { writer: null, from: 0, critic: 0 }; return queued(() => timed(wearOne(m, cost), patience, () => cost.writer?.close()), m.unasked === false).then(r => ({ ...r, ...spent(cost) }))
       .catch(e => { process.stderr.write(`writer wear: ${e.message}\n`); return { none: true, why: e.message, ...spent(cost) }; }); },
     lessons: m => queued(() => timed(lessonsOne(m), patience * 2)).catch(e => { process.stderr.write(`writer lessons: ${e.message}\n`); return null; }),
     close,

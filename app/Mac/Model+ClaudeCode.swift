@@ -5,40 +5,82 @@ import ServiceManagement
 
 // Part of the Model (Model.swift), kept with the rest of its area.
 @MainActor extension Model {
-    func buildStatus(now: Date) -> String {
-        guard let build else { return Language.pick("The builder isn't working on anything.", "Будівельник зараз нічого не робить.") }
-        let long = Notices.minutes(max(1, build.minutes(now)))
-        return Language.pick("The builder has been working in \(build.project) for \(long).", "Будівельник працює в \(build.project) вже \(long).")
-            + (build.step.isEmpty ? "" : Language.pick(" Last step: \(build.step).", " Останній крок: \(build.step)."))
-    }
-    func stopBuild() { if build != nil { send(["type": "build_stop"]) } }
-    func closeReport() { reportOpen = false; releaseKeyboard?() }
-    // What the helper says about the builder.
-    func take(build m: [String: Any], now: Date = Date()) {
-        let project = m["project"] as? String ?? ""
-        func tell(_ title: String) {
-            waitingNotices.removeAll { $0.id.hasPrefix("build|") }
-            waitingNotices.append(Notice(id: "build|\(UUID().uuidString)", heading: Language.pick("Builder", "Будівельник"), title: title,
-                                         detail: report == nil ? "" : Language.pick("The report opens after Got it.", "Звіт відкриється після «Зрозуміло».")))
+    func buildStatus(now: Date, taskId: String? = nil) -> String {
+        let running = builds.filter { taskId == nil || $0.id == taskId }
+        let finished = buildReports.filter { !$0.taskId.isEmpty && (taskId == nil || $0.taskId == taskId) }
+        var lines = running.map { build in
+            let long = Notices.minutes(max(1, build.minutes(now)))
+            let label = build.id.isEmpty ? "" : "#\(build.id) "
+            let step = build.step.isEmpty ? "" : Language.pick(" Last step: \(build.step).", " Останній крок: \(build.step).")
+            return label + Language.pick("The builder has been working in \(build.project) for \(long).", "Будівельник працює в \(build.project) вже \(long).") + step
         }
-        switch m["event"] as? String ?? "" {
+        if lines.isEmpty { lines.append(Language.pick("The builder isn't working on anything.", "Будівельник зараз нічого не робить.")) }
+        if taskId == nil || running.isEmpty {
+            for item in finished {
+                let state = item.ok ? Language.pick("ready", "готово") : Language.pick("failed", "не вдалося")
+                lines.append("#\(item.taskId) \(item.project) · \(state)")
+            }
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    @discardableResult func stopBuild(_ taskId: String? = nil) -> Bool {
+        guard let target = taskId == nil && builds.count == 1 ? builds.first : builds.first(where: { $0.id == taskId }) else { return false }
+        var message: [String: Any] = ["type": "build_stop"]
+        if !target.id.isEmpty { message["taskId"] = target.id }
+        send(message)
+        return true
+    }
+    func closeReport() { reportOpen = false; releaseKeyboard?() }
+    @discardableResult func openBuildReport(_ id: String?) -> Bool {
+        guard let selected = buildReports.last(where: { id == nil || $0.taskId == id }) else { return false }
+        report = selected; reportOpen = true
+        return true
+    }
+    func expireBuildReports(now: Date) {
+        guard let oldest = buildReports.first, now.timeIntervalSince(oldest.completed) >= 3600 else { return }
+        buildReports.removeAll { now.timeIntervalSince($0.completed) >= 3600 }
+        if let report, !buildReports.contains(report) { self.report = nil; reportOpen = false }
+        waitingNotices.removeAll { note in note.id.hasPrefix("build|") && !buildReports.contains { note.id == "build|" + $0.taskId } }
+    }
+
+    func take(build m: [String: Any], now: Date = Date()) {
+        let id = m["taskId"] as? String ?? "", event = m["event"] as? String ?? ""
+        let project = m["project"] as? String ?? ""
+        switch event {
         case "started":
-            build = Build(project: project, model: m["model"] as? String ?? "", since: now)
-            report = nil; reportOpen = false; pastime = nil
+            guard builds.count < 2, !builds.contains(where: { $0.id == id }) else { return }
+            builds.append(Build(id: id, project: project, model: m["model"] as? String ?? "", since: now))
+            pastime = nil
         case "step":
-            build?.step = String((m["step"] as? String ?? "").prefix(100))
-        case "done", "failed":
-            guard build != nil else { return }
-            record(["event": "builder", "ok": m["event"] as? String == "done", "cost": (m["cost"] as? NSNumber) ?? 0, "turns": (m["turns"] as? NSNumber) ?? 0, "minutes": build?.minutes(now) ?? 0, "model": build?.model ?? ""])
-            build = nil; report = BuildReport(m)
-            tell(report?.ok == true ? Language.pick("Ready: the work in \(project) is done.", "Готово: роботу в \(project) завершено.")
-                                    : Language.pick("I couldn't finish the work in \(project).", "Не вдалося завершити роботу в \(project)."))
-        case "stopped", "idle":
-            build = nil; waitingNotices.removeAll { $0.id.hasPrefix("build|") }
-            approvals.removeAll { $0.builder }; questions.removeAll { $0.builder }
+            guard let index = builds.firstIndex(where: { $0.id == id }) else { return }
+            builds[index].step = String((m["step"] as? String ?? "").prefix(100))
+        case "done", "failed", "stopped", "idle":
+            guard let index = builds.firstIndex(where: { $0.id == id }) else { return }
+            let finished = builds.remove(at: index)
+            approvals.removeAll { $0.builder && $0.taskId == id }
+            questions.removeAll { $0.builder && $0.taskId == id }
+            heldCards.removeAll { $0["builder"] as? Bool == true && ($0["taskId"] as? String ?? "") == id }
+            if event == "done" || event == "failed" {
+                var item = BuildReport(m)
+                item.project = finished.project; item.completed = now
+                record(["event": "builder", "ok": item.ok, "cost": item.cost, "turns": (m["turns"] as? NSNumber) ?? 0, "minutes": finished.minutes(now), "model": finished.model])
+                buildReports.removeAll { $0.taskId == id }
+                buildReports.append(item)
+                if buildReports.count > 8 {
+                    let oldest = buildReports.removeFirst()
+                    waitingNotices.removeAll { $0.id == "build|" + oldest.taskId }
+                }
+                if !reportOpen { report = item }
+                let name = item.project
+                let title = item.ok ? Language.pick("Ready: the work in \(name) is done.", "Готово: роботу в \(name) завершено.")
+                                    : Language.pick("I couldn't finish the work in \(name).", "Не вдалося завершити роботу в \(name).")
+                waitingNotices.append(Notice(id: "build|" + id, heading: Language.pick("Builder", "Будівельник"), title: title,
+                    detail: Language.pick("The report opens after Got it.", "Звіт відкриється після «Зрозуміло».")))
+            }
+            applyWaitingSetup()
         default: break
         }
-        applyWaitingSetup()      // a Setup change waited for the builder
     }
     func askForConnectors() {
         connectorNote = Language.pick("Checking...", "Перевіряю...")

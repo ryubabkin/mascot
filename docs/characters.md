@@ -19,6 +19,7 @@ Buddy ships with two characters: the octopus (the default) and the alpaca. You c
 ### Its body
 
 - **It directs its own body:** each reply starts with a hidden line, the stage line, that names one of its scenes (or a new one to draw) and its face. Every scene it has is in its instructions, with what it shows and when it fits.
+- **Wordless replies.** Claude can decide that a nod, a wink or another expression is enough. You can also ask for a gesture without words. The reply uses a character scene or face that Buddy can show immediately. If movement is disabled or the scene is unavailable, the bubble shows Claude’s short text alternative without speaking. Click Buddy to dismiss a gesture. Words meant for somebody else still get no response.
 - **Faces:** eyes (happy, wide, a wink, sad, squinting and more), a mouth, and a small sign above its head. None for sad or serious things; listening, asking and errors keep their own expression.
 - **Idle:** between conversations it drifts among the scenes its last look around chose (with none chosen, it stands still). The look gives each scene how long it goes on; a scene goes round until that is over, then rests as long as the look chose and another comes. A scene may have an entry and an exit (sitting down, getting up), played once however long it goes on. Its last choice is kept across restarts.
 - **Pastimes:** every scene of the character the app doesn't call by name; the script says what it shows, how long it is and when it fits.
@@ -41,12 +42,9 @@ A look around is a short glance its own session takes at what is going on, and i
 
 ### What it wears
 
-- **Clothes:** what it wears is its own choice at a look around, by its taste, the date and time, and the weather outside when known.
-  - With the weather on (Settings → Briefing → Weather) and a city known, the weather there is looked up every half hour, and each new sky brings a look around.
-  - It keeps what it chose through every scene and across restarts, except where a scene uses that spot itself (its own cap, shut eyes, a hand holding something).
-  - On a holiday in a calendar you ticked under **Holidays**, its look around is told the day's name, and it likes to dress up.
-  - Tell it what to wear and its next look around hears you.
-- **Costumes:** for something it doesn't have (a Santa costume), a look around can have it made. The scene writer draws a body colour and one small piece (a hat, a cap, a wreath), the critic looks once, and it is put on when ready. Cloud only, paid from the day's allowance (its daily budget of tokens for what it does by itself: see [on-its-own.md](on-its-own.md#in-short)). **Settings → Scenes** lists them; **Remove** takes one off and deletes it.
+- **Your choice.** Ask Buddy to put something on or take it off. Claude interprets your request in the conversation. The app checks that the quoted request came from your current turn. A requested outfit survives restarts and takes priority over holiday choices. Taking everything off keeps it off for the rest of the day.
+- **Holidays.** Buddy may dress itself for a holiday listed today on a calendar you selected under **Holidays**. Holiday clothing expires when the day ends or Buddy can no longer verify the holiday. Weather can inspire a scene or expression. It cannot authorize a costume.
+- **New costumes.** The cloud writer draws a body colour and one small piece, and the critic reviews it. Automatic generation uses the daily allowance. A late result can stay in **Settings → Scenes** without being worn. **Remove** takes an item off and deletes it. Upgrading keeps your saved items, but Buddy cannot restore an old outfit whose source was never recorded.
 
 ### Moving about the desktop
 
@@ -62,6 +60,7 @@ A look around is a short glance its own session takes at what is going on, and i
   - A scene you asked to see plays when ready, and the mascot shows its thinking scene until then. A new scene the reply chose by itself plays only if ready while it still answers, else it is kept for another time.
   - Cloud only; it counts towards your usage. What needs scenery, vehicles or other characters it declines in one witty sentence.
 - **A critic before you see it:** six frames of a new scene are shown once to Opus (no tools), which is told it is not the judge of taste and stops only what is plainly broken: the mascot missing or cut off, nothing moving, a jumble, clothes nobody asked for, one of your limits broken. A stopped scene goes back to the writer once. If review fails or exceeds 25 seconds, Buddy holds up to four drafts in memory for review on a matching request. Costume reviews include moving poses.
+- **Replaying saved scenes.** Buddy checks the character, outfit, script, inputs, finished frames, style limits and critic settings against a previous approval. A match skips the model call. Older scenes and changed versions can take an extra cloud review, including on first use after the upgrade. If review is unavailable or fails, the scene stays saved and the film stays hidden. A background request must fit the daily allowance.
 - **Taking one out:** every scene it makes stays. Say you don't like it (or let it judge from how you react) and the conversation takes it out with its reason. It then rewrites its drawing notes ("when an action needs my eye, the tool goes at my eye"), which the writer reads before the next scene.
 - **Your style and limits:** a file of style notes in the data folder (up to 3,000 characters; Settings has no box for it; its name is in [configuration.md](configuration.md#where-things-are-kept)): how scenes should look and what they must never show ("pastel colours; no food; nothing with text"). A rule said aloud ("no scenes with food") is added there after a click on a card that shows the wording.
 - **New scenes by itself:** it draws a new scene only for a reason (something it keeps lacking a scene for, or a moment worth marking), never at random, and never announces it. It keeps 60 made scenes; when full, a new one lets one of its own go (one no moment uses).

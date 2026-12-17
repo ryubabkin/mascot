@@ -189,7 +189,7 @@ import EventKit
                 board("## New\n\n- [ ] Book tickets ^bbbb2\n- [ ] Pay rent today ^dddd4\n- [ ] Call mum ^ffff6\n- [ ] Buy two oat milks ^gggg7\n")
                 model.reduceMotion = { true }; let refusedStill = act("dddd4"); let sceneKept = model.askedMood != nil; model.reduceMotion = { false }
                 board("## New\n\n- [ ] Book tickets ^bbbb2\n- [ ] Pay rent this week ^dddd4\n- [ ] Call mum ^ffff6\n- [ ] Buy two oat milks ^gggg7\n")
-                model.sceneWaiting[990] = (Sketch(name: "kept", about: "", when: ["any"], script: "scene = { }"), Date(), true)      // a kept scene's film on its way
+                model.sceneWaiting[990] = (Sketch(name: "kept", about: "", when: ["any"], script: "scene = { }"), Date(), true, CharacterPack.chosen.id, [])      // a kept scene's film on its way
                 let overStaged = act("dddd4"); let tookOver = wall.carried["dddd4"] != nil && legs.whyStays == nil && model.askedMood == nil && model.sceneWaiting[990] == nil
                 await waitDone()
                 model.take(stage: ["scene": "coffee"]); model.turn += 1

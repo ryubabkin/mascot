@@ -54,11 +54,19 @@ extension Model {
         if name == "builder" {
             let action = args["action"] as? String ?? ""
             guard busy, ["status", "stop", "report"].contains(action) else { send(["type": "app_result", "id": id, "ok": false, "text": "That isn't possible now."]); return }
+            let taskId = (args["taskId"] as? String)?.trimmingCharacters(in: CharacterSet(charactersIn: "# "))
+            let ok: Bool, result: String
             switch action {
-            case "stop": send(["type": "app_result", "id": id, "ok": build != nil, "text": build == nil ? "The builder isn't working on anything." : "Stopping the builder."]); stopBuild()
-            case "report": send(["type": "app_result", "id": id, "ok": report != nil, "text": report == nil ? "There is no report yet." : "Its last report is on screen now."]); if report != nil { reportOpen = true }
-            default: send(["type": "app_result", "id": id, "ok": true, "text": buildStatus(now: Date())])
+            case "stop":
+                ok = stopBuild(taskId)
+                result = ok ? "Stopping the selected task." : builds.isEmpty ? "The builder isn't working on anything." : "Choose a running task ID from status."
+            case "report":
+                ok = openBuildReport(taskId)
+                result = ok ? "The requested report is on screen." : "No matching report."
+            default:
+                ok = true; result = buildStatus(now: Date(), taskId: taskId)
             }
+            send(["type": "app_result", "id": id, "ok": ok, "text": result])
             return
         }
         if name == "focus" {
@@ -279,7 +287,7 @@ extension Model {
             let acted = drawOnScreen(marks, on: look.display, act: actOf(args))
             let accepted = whiteboard.marks.count - before
             if accepted > 0 { whiteboard.follow(look.window) }
-            let outcome = accepted == 0 ? "No new marks were drawn." : "Drawing \(accepted) mark\(accepted == 1 ? "" : "s") on the screen as you speak; they follow the window while it shows the same content."
+            let outcome = accepted == 0 ? "No new marks were drawn." : "Drawing \(accepted) mark\(accepted == 1 ? "" : "s") on the screen as you speak; marks can follow window moves on this desktop. Scrolling and tab changes are not tracked."
             send(["type": "app_result", "id": id, "ok": accepted > 0, "text": outcome + (acted.isEmpty ? "" : " " + acted)])
             return
         }
@@ -368,6 +376,7 @@ extension Model {
             // Not card-free: words perhaps not meant for it (overheard), after a web page was read (its text could
             // ask for a look), while the mascot is hidden (no visible sign), or when Esc can't be heard (no
             // Accessibility access, which a key watch needs).
+            let desktop = desktopRevision
             let mine = turn, asked = eventTurn != turn && !overheardTurn && !readPage && !(soundHeard && !listening) && !presenting && leftAt == nil && escHeard()
                 && !flag("subagent") && !flag("builder")
             Task {
@@ -399,10 +408,13 @@ extension Model {
                     }
                     pendingSound = (wav, seconds, Date())
                 } else {
+                    let moved: [String: Any] = ["type": "permission", "id": id, "allow": false, "session": false, "reason": "The desktop changed. No picture sent."]
+                    guard desktop == desktopRevision else { endVisibleLook(watch); send(moved); return }
                     let look = await (takeLook ?? { await Look.take() })()
                     endVisibleLook(watch)        // Esc still counts while the picture is being taken
                     guard busy, turn == mine else { return }
                     if asked && lookCalledOff { send(calledOffNote); return }
+                    guard desktop == desktopRevision else { send(moved); return }
                     guard let look else {
                         let why = takeLook == nil ? Look.failure ?? "unknown" : lookFailure
                         record(["event": "look failed", "why": why])
@@ -429,7 +441,7 @@ extension Model {
         if listening { detail = Language.pick("The last \(Int((pendingSound?.seconds ?? 30).rounded())) s of the Mac's own sound, written down by Whisper on this Mac. Only the words go on.",
                                               "Останні \(Int((pendingSound?.seconds ?? 30).rounded())) с звуку самого Mac, записані Whisper на цьому Mac. Далі йдуть лише слова.") }
         approvals.append(Approval(id: id, tool: Self.label(string("tool")), detail: detail, sessionRule: string("sessionRule"),
-                                  subagent: flag("subagent"), unsandboxed: flag("unsandboxed"), builder: flag("builder"),
+                                  subagent: flag("subagent"), unsandboxed: flag("unsandboxed"), builder: flag("builder"), taskId: string("taskId"), project: string("project"),
                                   freeable: !flag("builder") && !flag("subagent") && Connectors.isFreeable(freeKey, readOnly: flag("readOnly")) ? freeKey : "",
                                   preview: string("tool") == "mcp__mac__look_at_screen" ? pendingLook?.preview : nil,
                                   choices: ((m["choices"] as? [String]) ?? []).filter { ["terminal", "app"].contains($0) }))

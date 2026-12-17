@@ -213,5 +213,32 @@ check("An unrepresentable older file survives a write attempt", refused && readF
   writeFileSync(join(full, "notes.md"), "  A spaced line here.  \n");
   check("a line with stray spaces can still be deleted from Settings", deleteNote(full, "A spaced line here.") && !readFileSync(join(full, "notes.md"), "utf8").includes("spaced"));
 }
+{ // "Tidy now" in Settings: the daily tidy at once, shown first, saved only as shown and only on the cloud.
+  await handle({ type: "engine", engine: "cloud" });
+  const tidyBefore = notesFor(folder, "cloud"), localBefore = notesFor(folder, "local"), asked = cleanups.length;
+  const tidying = handle({ type: "memory_tidy" });
+  await new Promise(resolve => setImmediate(resolve));
+  const tidied = tidyBefore.slice(1);
+  finishCleanup(tidied); await tidying;
+  const shown = events.findLast(e => e.type === "memory_tidied");
+  check("tidy now: the cloud notes go to the tidy, and the result is shown, not saved",
+    cleanups.length === asked + 1 && JSON.stringify(cleanups.at(-1)) === JSON.stringify(tidyBefore)
+    && JSON.stringify(shown?.after) === JSON.stringify(tidied) && JSON.stringify(notesFor(folder, "cloud")) === JSON.stringify(tidyBefore));
+  await handle({ type: "memory_tidy_save", before: shown.before, after: shown.after });
+  check("tidy now: Save keeps the tidied cloud notes and leaves the local ones",
+    events.findLast(e => e.type === "memory_tidy_saved")?.ok === true && JSON.stringify(notesFor(folder, "cloud")) === JSON.stringify(tidied)
+    && localBefore.filter(l => !tidyBefore.includes(l)).every(l => notesFor(folder, "local").includes(l)));
+  await handle({ type: "memory_tidy_save", before: shown.before, after: ["A stale result."] });
+  check("tidy now: a result for notes that have changed since is not saved",
+    events.findLast(e => e.type === "memory_tidy_saved")?.ok === false && !notesFor(folder, "cloud").includes("A stale result."));
+  await handle({ type: "engine", engine: "local" });
+  const localAsked = cleanups.length;
+  const localTidy = handle({ type: "memory_tidy" });
+  await new Promise(resolve => setImmediate(resolve));
+  const reached = cleanups.length !== localAsked;
+  if (reached) finishCleanup(null);
+  await localTidy;
+  check("tidy now: with the local engine nothing goes to Claude", !reached && events.findLast(e => e.type === "memory_tidied")?.error === "local");
+}
 console.log(JSON.stringify({ failures }));
 process.exit(failures ? 1 : 0);

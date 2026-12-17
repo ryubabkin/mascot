@@ -19,19 +19,42 @@ struct SpeechFilter {
     mutating func feed(_ delta: String) -> [String] {
         pending += delta
         var out: [String] = []
-        // At the start of a reply, a first clause is enough to begin speaking.
-        if spoken == 0 && !inCode && Self.boundary(in: pending) == nil, let comma = pending.range(of: #"[,;:] "#, options: .regularExpression),
-           pending.distance(from: pending.startIndex, to: comma.lowerBound) >= 18, !pending.hasPrefix("```") {
-            let piece = String(pending[..<comma.upperBound])
-            pending.removeSubrange(..<comma.upperBound)
-            out += take(piece)
-        }
         while let end = Self.boundary(in: pending) {
             let piece = String(pending[..<end])
             pending.removeSubrange(..<end)
             out += take(piece)
         }
+        // A complete sentence already available needs no extra split. Try just
+        // the opening of a still-streaming reply, including after an empty line.
+        if spoken == 0, !inCode, delta.contains(" "), let end = Self.opening(in: pending) {
+            let piece = String(pending[..<end])
+            pending.removeSubrange(..<end)
+            out += take(piece)
+        }
         return out
+    }
+
+    // A subset of the natural breaks used by the synthesizer below. More
+    // ambiguous words ("so", "where", "and") need the rest of the sentence.
+    static let joins = "but|because|while|although|але|проте|оскільки|хоча|щоб"
+    private static let pauses = try! NSRegularExpression(
+        pattern: #"[,;:] | [—–] |(?<=\S) (?=(?:"# + joins + #") )"#, options: .caseInsensitive)
+
+    private static func opening(in text: String) -> String.Index? {
+        guard text.utf8.count >= 19, let last = text.last, !".!?\n".contains(last) else { return nil }
+        // Limit work on very long lines. Avoid committing fragments of a link,
+        // quoted title, parenthesis or code before markdown cleanup can see it.
+        let range = NSRange(text.startIndex..<text.prefix(120).endIndex, in: text)
+        for match in pauses.matches(in: text, range: range) {
+            guard let pause = Range(match.range, in: text) else { continue }
+            let prefix = text[..<pause.lowerBound]
+            let join = match.range.length == 1
+            guard prefix.count >= (join ? 26 : 18),
+                  prefix.split(whereSeparator: { $0.isWhitespace }).count >= (join ? 5 : 2) else { continue }
+            if prefix.contains(where: { "`[]()<>«»\"“”".contains($0) }) || prefix.contains("://") { return nil }
+            return pause.upperBound
+        }
+        return nil
     }
 
     var held: String { pending }      // words waiting for the end of their sentence
@@ -92,6 +115,46 @@ struct SpeechFilter {
     }
 }
 
+// One ordinary conversational answer. Only the audio callbacks advance this position.
+// Never retain queued text, notifications, voice samples or raw audio.
+struct PlaybackPosition {
+    private var tracking = false, streaming = false
+    private var completed = "", partial = ""
+    private var saved: (until: Date, words: [String: String])?
+
+    mutating func begin() { self = Self(); tracking = true; streaming = true }
+    mutating func started(_ text: String) {
+        if tracking { partial = String(text.prefix(180)) }
+    }
+    mutating func finished(_ text: String) {
+        guard tracking, !partial.isEmpty else { return }
+        completed = String(text.suffix(120)); partial = ""
+    }
+    mutating func endInput(playing: Bool) {
+        streaming = false
+        if !playing { drained() }
+    }
+    mutating func drained() {
+        if tracking && !streaming { self = Self() }
+    }
+    mutating func stop(now: Date = Date()) {
+        guard tracking else { return }
+        var words: [String: String] = [:]
+        if !completed.isEmpty { words["completed"] = completed }
+        if !partial.isEmpty { words["partial"] = partial }
+        self = Self()
+        if !words.isEmpty { saved = (now.addingTimeInterval(90), words) }
+    }
+    mutating func expire(_ now: Date) {
+        if let saved, now >= saved.until { self.saved = nil }
+    }
+    mutating func take(now: Date = Date()) -> [String: String]? {
+        expire(now)
+        defer { saved = nil }
+        return saved?.words
+    }
+}
+
 // Speaks with Kokoro (a local model in a small Node helper), or with an Apple voice. A sentence
 // Kokoro can't deliver is spoken by Apple's voice instead.
 @MainActor final class Speaker: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDelegate {
@@ -146,6 +209,23 @@ struct SpeechFilter {
     private let synth = AVSpeechSynthesizer()
     private let kokoro = NodeHelper(script: "speak.mjs", dirKey: "CATTSDir", dirVariable: "CA_TTS_DIR", logName: "speech.log")
     private var filter = SpeechFilter()
+    var playback = PlaybackPosition()
+    private var playingText: String?
+    private var applePlaying: ObjectIdentifier?
+
+    // Attach to each actual language run / synthesis piece, after splitting.
+    private func playbackCue(_ text: String, reply: Bool, cue: (() -> Void)?) -> (() -> Void)? {
+        guard reply else { return cue }
+        return { [weak self] in
+            self?.playingText = text
+            self?.playback.started(text)
+            cue?()
+        }
+    }
+    private func endedPiece(_ success: Bool) {
+        if success, let playingText { playback.finished(playingText) }
+        playingText = nil
+    }
     // Pieces to speak, in order. The sound of each comes from the speech helper through its pipe and is
     // held here until played: it is never a file.
     private var queue: [(id: Int, text: String, audio: Data?, failed: Bool, engine: String, cue: (() -> Void)?)] = []
@@ -267,15 +347,16 @@ struct SpeechFilter {
     func shutDown() { stop(); kokoro.stop() }
 
     // "always" is for alerts, which are heard even during a typed conversation.
-    func say(_ text: String, always: Bool = false, cue: (() -> Void)? = nil) {
+    func say(_ text: String, always: Bool = false, reply: Bool = false, cue: (() -> Void)? = nil) {
         guard enabled, always || !muted, !text.isEmpty else { return }
         // Each language in a voice of its own: a reply that changes language is said in parts, in order.
         let runs = Self.languageRuns(text)
-        if runs.count > 1 { for (index, run) in runs.enumerated() { say(run.text, always: always, cue: index == 0 ? cue : nil) }; return }
+        if runs.count > 1 { for (index, run) in runs.enumerated() { say(run.text, always: always, reply: reply, cue: index == 0 ? cue : nil) }; return }
         if !always { phase("phrase") }
         // Text in the other language is left to Apple's voice for it, so that a second model isn't loaded.
         let foreign = (runs.first?.ukrainian ?? Language.isUkrainian) != Language.isUkrainian
         guard !foreign, let model = modelVoice, (try? kokoro.start()) != nil else {
+            let cue = playbackCue(text, reply: reply, cue: cue)
             if queue.isEmpty && player == nil { sayWithApple(text, cue: cue) }
             else { nextId += 1; queue.append((nextId, text, nil, true, "apple", cue)); advance() }   // keeps its place in line
             return
@@ -287,7 +368,7 @@ struct SpeechFilter {
             lastPiece = piece.count
             nextId += 1
             let id = nextId
-            queue.append((id, piece, nil, false, model.engine, index == 0 ? cue : nil))
+            queue.append((id, piece, nil, false, model.engine, playbackCue(piece, reply: reply, cue: index == 0 ? cue : nil)))
             kokoro.send(Self.request(id: id, text: piece, engine: model.engine, voice: model.voice))
             // Don't stay silent if the helper hangs. The first load gets longer.
             Task {
@@ -330,7 +411,7 @@ struct SpeechFilter {
         let punctuation = pauses(#"[,;:](?= )|[.!?](?= )| [—–](?= )"#)
         // Only words that open a new clause: cutting before "and" can split a phrase such as
         // "Hong Kong and American".
-        let joining = pauses(#"(?<=\S)(?= (?:but|because|which|who|where|when|while|so|але|тому|який|яка|яке|які|де|коли|щоб) )"#)
+        let joining = pauses(#"(?<=\S)(?= (?:"# + SpeechFilter.joins + #"|which|who|where|when|so|тому|який|яка|яке|які|де|коли) )"#)
         // Punctuation first, even a little past the limit: it is where a voice pauses anyway.
         for list in [punctuation, joining] {
             if let best = list.last(where: { $0.length <= limit }) { return best.index }
@@ -412,6 +493,7 @@ struct SpeechFilter {
     // "Speaking" covers sentences still being generated, so the microphone stays closed between them.
     private func update(starting: Bool = false) {
         let now = starting || !queue.isEmpty || player != nil || appleTalking
+        if !now { playback.drained() }
         if now != isSpeaking { isSpeaking = now; onChange?(now) }
     }
 
@@ -423,12 +505,12 @@ struct SpeechFilter {
         guard isSpeaking else { stalledSince = nil; quietSince = nil; return }
         if let player, !player.isPlaying {
             let since = stalledSince ?? now; stalledSince = since
-            if now.timeIntervalSince(since) > Self.playerStalled { self.player = nil; stalledSince = nil; advance() }
+            if now.timeIntervalSince(since) > Self.playerStalled { endedPiece(false); self.player = nil; stalledSince = nil; advance() }
         } else { stalledSince = nil }
         // Apple's voice given something but silent: a lost end report would keep it "speaking" for ever.
         if !appleSaying.isEmpty && !synth.isSpeaking {
             let since = appleQuietSince ?? now; appleQuietSince = since
-            if now.timeIntervalSince(since) > Self.playerStalled { appleSaying = []; appleCues.removeAll(); appleQuietSince = nil; advance() }
+            if now.timeIntervalSince(since) > Self.playerStalled { endedPiece(false); applePlaying = nil; appleSaying = []; appleCues.removeAll(); appleQuietSince = nil; advance() }
         } else { appleQuietSince = nil }
         // Nothing audible for this long, whatever is queued: give up on it.
         if player == nil && !appleTalking {
@@ -447,7 +529,7 @@ struct SpeechFilter {
         for piece in pieces where !piece.isEmpty {
             let cue = nextCue
             nextCue = nil
-            say(piece, cue: cue)
+            say(piece, reply: true, cue: cue)
         }
     }
     var cutShort: Bool { filter.cutShort }
@@ -456,6 +538,7 @@ struct SpeechFilter {
     var heldWords: String { filter.held }
 
     func stop() {
+        playback.stop(); playingText = nil; applePlaying = nil
         _ = filter.flush()
         if nextId > 0 { kokoro.send(["cancel": nextId]) }
         queue = []
@@ -470,7 +553,7 @@ struct SpeechFilter {
     nonisolated func audioPlayerDidFinishPlaying(_ p: AVAudioPlayer, successfully ok: Bool) {
         let finished = ObjectIdentifier(p)
         Task { @MainActor in
-            if let current = player, ObjectIdentifier(current) == finished { player = nil; advance() }
+            if let current = player, ObjectIdentifier(current) == finished { endedPiece(ok); player = nil; advance() }
         }
     }
     nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didStart u: AVSpeechUtterance) {
@@ -478,16 +561,25 @@ struct SpeechFilter {
         Task { @MainActor in
             guard appleSaying.contains(id) else { return }
             phase("playback")
+            applePlaying = id
             appleCues.removeValue(forKey: id)?()
         }
     }
     nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish u: AVSpeechUtterance) {
         let done = ObjectIdentifier(u)
-        Task { @MainActor in appleCues[done] = nil; appleSaying.remove(done); advance() }
+        Task { @MainActor in
+            guard appleSaying.remove(done) != nil else { advance(); return }
+            if applePlaying == done { endedPiece(true); applePlaying = nil }
+            appleCues[done] = nil; advance()
+        }
     }
     nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didCancel u: AVSpeechUtterance) {
         let done = ObjectIdentifier(u)
-        Task { @MainActor in appleCues[done] = nil; appleSaying.remove(done); advance() }
+        Task { @MainActor in
+            guard appleSaying.remove(done) != nil else { advance(); return }
+            if applePlaying == done { endedPiece(false); applePlaying = nil }
+            appleCues[done] = nil; advance()
+        }
     }
 }
 

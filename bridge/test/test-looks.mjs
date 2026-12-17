@@ -12,7 +12,7 @@ import { createBridge } from "../bridge.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url)), only = process.argv[2]?.split(",");
 const { cases } = JSON.parse(readFileSync(join(here, "sets", "looks.json"), "utf8"));
-const base = time => `time: Tuesday 15 December ${time}; battery: 64%, on the charger; sound: none; Mac: memory 16 GB, pressure normal, heat nominal; last request: 40 min ago; keyboard and mouse: last used 1 min ago`;
+const base = (time, sound = "none") => `time: Tuesday 15 December ${time}; battery: 64%, on the charger; sound: ${sound}; Mac: memory 16 GB, pressure normal, heat nominal; last request: 40 min ago; keyboard and mouse: last used 1 min ago`;
 const has = (text, words) => words.some(w => (text ?? "").toLowerCase().includes(w));
 let total = 0, met = 0, tokens = 0;
 for (const c of cases.filter(c => !only || only.includes(c.id))) {
@@ -24,7 +24,7 @@ for (const c of cases.filter(c => !only || only.includes(c.id))) {
     await b({ type: "character", pack: "octopus", kept: c.made });
     const time = /^(\d\d:\d\d)/.exec(c.change)[1];
     const remarks = c.remarks.length ? "; your last remarks and scenes: " + c.remarks.map(([ago, what, after]) => `${ago} ago ${what}, then ${after}`).join("; ") : "";
-    const state = base(time) + (c.extra ? `; ${c.extra}` : "")
+    const state = base(time, c.sound) + (c.extra ? `; ${c.extra}` : "")
       + `; speaking up: about every 1 h; you last spoke to the user 3 h ago${remarks}`
       + `; your scenes: ${c.made.length} of 60 made; drew 0 new by itself today; a new one is drawn in the background, unseen until it plays, and kept whatever the user does meanwhile${c.plays ? `; times each made scene has played: ${c.plays}` : ""}`;
     await b({ type: "around", id: 1, kinds: c.kinds, change: c.change, state, language: "en" });
@@ -32,6 +32,7 @@ for (const c of cases.filter(c => !only || only.includes(c.id))) {
     const a = got.find(m => m.type === "looked") ?? {}, named = [a.scene, ...(a.then ?? [])].filter(Boolean);
     let learned = ""; try { learned = readFileSync(join(folder, "looks.md"), "utf8"); } catch {}
     const e = c.expect, m = {};
+    if (e.tell) m["tells the waiting item"] = a.tell === e.tell && Boolean(a.words?.trim());
     if (e.noNew) m["no new scene"] = a.scene !== "new";
     if (e.new) m["a new scene"] = a.scene === "new";
     if (e.whatAny) m["what fits"] = has(a.what, e.whatAny);
@@ -43,7 +44,7 @@ for (const c of cases.filter(c => !only || only.includes(c.id))) {
     if (e.learnedAny) m["notes it"] = learned !== (c.learned ?? "") && has(learned, e.learnedAny);
     const n = Object.values(m).filter(Boolean).length;
     total += Object.keys(m).length; met += n; tokens += a.usage?.tokens ?? 0;
-    console.log(JSON.stringify({ case: c.id, met: `${n}/${Object.keys(m).length}`, measures: m, answer: { scene: a.scene, what: a.what, then: a.then, retire: a.retire, wear: a.wear, wearNew: a.wearNew, why: a.why, words: a.words, none: a.none, reason: a.reason }, learned: learned.trim(), tokens: a.usage?.tokens }));
+    console.log(JSON.stringify({ case: c.id, met: `${n}/${Object.keys(m).length}`, measures: m, answer: { scene: a.scene, what: a.what, then: a.then, retire: a.retire, wear: a.wear, wearNew: a.wearNew, why: a.why, tell: a.tell, words: a.words, none: a.none, reason: a.reason }, learned: learned.trim(), tokens: a.usage?.tokens }));
   } finally { rmSync(folder, { recursive: true, force: true }); }
 }
 console.log(JSON.stringify({ looks: `${met}/${total}`, tokens }));

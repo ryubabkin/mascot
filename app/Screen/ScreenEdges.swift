@@ -168,10 +168,11 @@ enum ScreenLook {
 
     // Every screen, without the assistant's own windows. Nil if it isn't allowed or doesn't work.
     static func pictures() async -> [ScreenPicture]? {
-        guard allowed, let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true) else { return nil }
+        guard chosen, allowed, let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true) else { return nil }
         let mine = content.applications.filter { $0.processID == ProcessInfo.processInfo.processIdentifier }
         var out: [ScreenPicture] = []
         for display in content.displays {
+            guard chosen, allowed else { return nil }
             let setup = SCStreamConfiguration()
             setup.width = display.width; setup.height = display.height; setup.showsCursor = false
             let filter = SCContentFilter(display: display, excludingApplications: mine, exceptingWindows: [])

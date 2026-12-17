@@ -19,14 +19,18 @@ After **Install** in Settings → Advanced → Claude Code companion, the mascot
 
 ## The builder
 
-A second Claude Code agent (Sonnet, Opus or Fable) for longer coding or file work. Add folders in Settings → Advanced → Builder, then ask: "in my-project, add ...". A card shows the task; a click starts it, and the mascot sits and types.
+Buddy delegates longer coding or file work to Claude Code (Sonnet, Opus or Fable). Add folders in Settings → Advanced → Builder, then ask: "in my-project, add ...". A card shows the task; a click starts it, and the mascot sits and types.
 
+- **Working in parallel.** Start up to two tasks in different Git repositories while you keep talking. Each start needs its own click. Overlapping folders, two copies of the same repository, and folders without a committed Git revision must run separately. When another task cannot start, ask again later. Buddy does not queue it.
+- **Resource use.** Each worker has its own usage limits. Two can spend twice as much as one. Low Power Mode, serious heat or elevated memory pressure blocks a second start. Work already running continues.
+- **Stopping one task.** Check the project and task ID on each card. Use the Stop button beside the project in Settings → Advanced → Builder, or name the project when asking Buddy to stop it. An ambiguous stop leaves both running. Stopping keeps work already written.
+- **Reports.** Each completion notice opens its own report. Ask for status to find task IDs and use an ID to reopen a particular report. Buddy keeps up to eight reports in memory for an hour.
 - **Where it works:** in a git project, in its own copy on a branch `builder/...`, where edits need no click. In a folder without git every edit asks; add git to a folder you want a branch for.
 - **Its commands** follow Claude Code's defaults: one that runs inside the sandbox goes without a click, and your own allow rules allow. A command that needs to leave the sandbox asks each time, unless your allow rule covers it; its card lists the files changed so far.
 - **What it refuses:** a project that has its own Claude Code hooks or git filter programs, as those would run its edits outside the sandbox without a click.
 - **What it has:** the project's own `CLAUDE.md` applies. No connectors, no Mac tools. Each task is limited to 120 turns and $5 (changeable in the [settings file](configuration.md#the-settings-file)).
 - **Asking about it:** "How is the builder doing?", "stop the builder". When ready it gives a report with the changed files and the branch. Nothing is committed or merged: review and merge yourself, then `git worktree remove <folder>`.
-- **Following up:** "Also add tests": it goes on with its last task, in the same copy, after a card as for a new task. Only the latest task in a copy can be continued. A task in a folder without git is one run.
+- **Following up:** "Also add tests": it goes on with its last task, in the same copy, after a card as for a new task. Each worker remembers its most recent Git task while its copy exists. When two are available, name the project to continue. A task in a folder without git is one run.
 - **Quitting:** a running task doesn't survive a quit (it can be continued after), and it doesn't update the assistant itself.
 
 ## Handing over

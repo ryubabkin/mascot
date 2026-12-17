@@ -63,7 +63,7 @@ import ServiceManagement
     var keepMarked: Bool?, keptAt: Date?, keptSeen: [Int] = []
     // A look's words shown, not spoken (voice="no"): told only once the user has seen them ,
     // that is once they click it or talk to it, which clears it.
-    var shownRemark: (words: String, tell: Int?)?
+    var shownRemark: (words: String, tell: Int?, revisit: Double?)?
     var waitingNotices: [Notice] = []
     // Meetings and reminders already announced, with when: kept on disk so a relaunch doesn't announce
     // them again, and forgotten after two days.
@@ -150,7 +150,10 @@ import ServiceManagement
         return Focus(onBreak: c.kind == "break", ends: c.ends, minutes: c.seconds / 60)
     }
     @Published var countdowns: [Countdown] = []   // running timers, the soonest first
-    @Published var build: Build?                  // the builder at work
+    @Published var builds: [Build] = []
+    var build: Build? { builds.first }     // shared mood and setup gate
+    var buildReports: [BuildReport] = []
+    var builderConstrained: Bool { macState.thermal >= 2 || (macState.pressure ?? 1) >= 2 || macState.lowPowerMode }
     var usageLog: UsageLog?                       // once the app is up; written only in debug mode
     var companionEvents: () -> [CompanionEvent] = { [] }     // from the hooks, once the app is up
     @Published var watches: [Watch] = []
@@ -165,6 +168,7 @@ import ServiceManagement
     // come in since the last look (a change its looks are told of).
     @Published var facts: [Fact] = []
     var factFile: URL?, factNumber = 0, factsNew: [String] = []
+    var listedNews: (turn: Int, waiting: Set<Int>)?
     // Looks whose state showed others' words (what waits to be told), and whether what its looks did since the last
     // request may carry them: then the free tools ask with that request, as after a page (kept apart from readPage,
     // which a compaction clears before the request goes).
@@ -199,11 +203,15 @@ import ServiceManagement
     var lastPlaceAt = Date.distantPast
     // The gate for anything unasked (Unasked.swift): what it held, told with the next request.
     @Published var memoryDeleteFailed = false
+    @Published var memoryTidy: MemoryTidy = .idle        // "Tidy now" in Settings → Memory
     var heldUnasked: [String] = []
     var partCues: [Int: [(offset: Int, action: () -> Void)]] = [:]
     var partsWaiting: [String] = [] { didSet { if partsWaiting.isEmpty { partCues.removeAll() } } }     // the reply's later parts, not yet shown or said
-    // A shared screen (Unasked.swift, watchSharing): the mascot and the stickers are hidden, nothing unasked goes and
-    // overlays restore once capture has stopped.
+    // The preference affects Buddy alone. Capture still protects the board and holds alerts.
+    @Published var hideBuddyWhileSharing = UserDefaults.standard.object(forKey: "hideBuddyWhileSharing") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(hideBuddyWhileSharing, forKey: "hideBuddyWhileSharing") }
+    }
+    var buddyHidden: Bool { presenting && hideBuddyWhileSharing }
     @Published var presenting = false { didSet { BoardWall.presenting = presenting; whiteboard.setHidden(presenting) } }
     var sharedHolds = false             // capture is active or has only just stopped
     @Published var urgent = false       // what is shown is urgent: under a "!", kept until a click
@@ -227,6 +235,7 @@ import ServiceManagement
     var spotsLeft: [Place] = []                     // random spots not yet visited
     // Performances: what is being acted out, and what decides whether to.
     @Published var performance: Performance?
+    var nonverbal: (began: Date, faceUntil: Date?)?
     var cuedGesture: Date?  // Start of the gesture that explicitly requested a face.
     var expression: (face: Expression, until: Date)?           // a reply's or a line's quick expression, and when it goes
     var earlyFace: Expression?                                  // the judge's first guess shown, until the reply's own
@@ -234,7 +243,7 @@ import ServiceManagement
     var filmCache = FilmCache(folder: nil)                  // films from the last run; the real folder once the app is up
     var filmFresh: Set<String> = [], filmLooked: Set<String> = []     // drawn afresh in this run; looked for among last run's
     var sketchbook = Sketchbook(folder: nil)                // scenes written as scripts; the real folder once the app is up
-    var sceneWaiting: [Int: (sketch: Sketch, at: Date, asked: Bool)] = [:]     // kept scenes whose film is on its way
+    var sceneWaiting: [Int: (sketch: Sketch, at: Date, asked: Bool, character: String, worn: [String])] = [:]     // kept scenes whose film is on its way
     var sceneLater: (what: Performance, until: Date, forUser: Bool)?       // a new scene that came while it was listening: played once it is free
     var awaitingWanted = ""                                 // what the scene being waited for should show
     var lastAnswered: Date?                                 // when its last answer ended: a shake soon after is about that answer
@@ -268,7 +277,7 @@ import ServiceManagement
     var spokeAt: Date?                                       // when it last stopped speaking: a said answer then goes
     // Each read is told, not only the first: a compaction keeps the last turns word for word, so the helper needs to know
     // when the last one was.
-    var privateTalk = false { didSet { if privateTalk { send(["type": "private"]) } } }      // something private is in this conversation: the helper takes no notes from it
+    var privateTalk = false { didSet { if privateTalk { speaker.playback = PlaybackPosition(); send(["type": "private"]) } } }      // something private is in this conversation: the helper takes no notes from it
     // The screen was looked at: private too (no notes from it), but look-ups stay free;
     // maps, web searches and freed connector tools ask again.
     var screenSeen = false { didSet { if screenSeen { send(["type": "private"]) } } }
@@ -324,11 +333,14 @@ import ServiceManagement
     var holidays: (key: String, names: [String]) = ("", []), holidaysTold = ""
     var wornSince: [String: Date] = [:]                 // since when it has worn each thing it wears now
     var tookOff: (things: [String], at: Date, afterShake: Bool)?      // what it last took off, for today's looks
-    var wornMaking: (id: Int, what: String, at: Date)?               // a thing to wear being made for it (write_worn)
+    var wearSource = "", wearCharacter = ""
+    var holidayChecked = Date.distantPast
+    var wornMaking: (id: Int, what: String, at: Date, source: String)?               // a thing to wear being made for it (write_worn)
     var wornId = 0, wornFor = ""
     static let pettedTime = 2.6, dizzyTime = 4.0, senseEvery = 2.5
     var control: (MacControl) async throws -> String = { try await $0.perform() }
-    var holdingAlerts: Bool { presenting || sharedHolds || (focus.map { !$0.onBreak } ?? false) }
+    var focusing: Bool { focus.map { !$0.onBreak } ?? false }
+    var holdingAlerts: Bool { presenting || sharedHolds || focusing }
     @Published var peek: Peek?                  // the part of the mascot that sticks out while it hides
     var windowList: () -> [Win] = WindowList.current
     var lookAtScreen: () async -> [ScreenPicture]? = { nil }      // the real screen only once the app is up
@@ -434,6 +446,8 @@ import ServiceManagement
     var turnStarted = Date.distantPast
     var celebrateUntil = Date.distantPast
     @Published var leftAt: Date?
+    @Published var tracingMirrored = false
+    var tracingDisplay: NSRect?
     @Published var tracingPose: [Film.Shape]?
     var errandMood: Mood?           // an act where it happens (Errands.swift)
     var walkDir = 1                 // which way it walks there: 1 right, -1 left (its running scene looks that way)
@@ -449,6 +463,7 @@ import ServiceManagement
     var lookFailure = Look.noAccess             // and say why their capture failed
     var screenAllowed: () -> Bool = { ScreenLook.allowed }
     var pendingLook: Look?          // taken for its approval card; sent only after the click, then dropped
+    var desktopRevision = 0
     var lookCalledOff = false       // Esc during the visible look before a picture
     var escHeard: () -> Bool = { Model.underTest || AXIsProcessTrusted() }      // a key watch needs Accessibility access
     static let lookSign = 0.5       // how long it visibly looks before the picture is taken
@@ -482,7 +497,8 @@ import ServiceManagement
     var lookNoted = "", soundNoted = false      // states as last logged, so each is logged once, when it begins
 
     var showsCloud: Bool {
-        !approvals.isEmpty || !questions.isEmpty || needsSpeechModel || !text.isEmpty || !hours.isEmpty || card != nil || characterOffer != nil || !attachments.isEmpty || !notices.isEmpty || clip != nil || offeredReplacement != nil || screenshot != nil || typing || (reportOpen && report != nil)
+        if presenting && (hideBuddyWhileSharing || urgent || !notices.isEmpty || reportOpen) { return false }
+        return !approvals.isEmpty || !questions.isEmpty || needsSpeechModel || !text.isEmpty || !hours.isEmpty || card != nil || characterOffer != nil || !attachments.isEmpty || !notices.isEmpty || clip != nil || offeredReplacement != nil || screenshot != nil || typing || (reportOpen && report != nil)
     }
 
     var holding = false, heldTurn = false
@@ -514,8 +530,8 @@ import ServiceManagement
         bridge.onExit = { [unowned self] in
             drawingWaited = []      // a scene being drawn is lost with the helper: it isn't waited for
             characterLost()
-            if let lost = build {        // the builder lived in the helper
-                take(build: ["event": "failed", "project": lost.project, "summary": "My helper stopped, so the task was cut off. What it had changed is still in its folder."])
+            for lost in builds {        // the builders lived in the helper
+                take(build: ["event": "failed", "taskId": lost.id, "project": lost.project, "summary": "My helper stopped, so the task was cut off. What it had changed is still in its folder."])
                 approvals.removeAll { $0.builder }; questions.removeAll { $0.builder }
             }
             if busy { fail("My helper stopped. See \(Setup.log("bridge.log").path).") }
@@ -574,7 +590,6 @@ import ServiceManagement
             d.set(on, forKey: "weatherLooks"); d.set(true, forKey: "characterMerged")
         }
         CharacterText.moveOldSettings()                                   // names and voices now live in the character's text
-        restoreWear()                                                     // what it last chose to wear
         wentLive = true
         do { try connect() } catch { fail(error.localizedDescription) }
         ears.goLive()
@@ -607,6 +622,7 @@ import ServiceManagement
         comingUp = { [unowned self] in await macTools.comingUp(from: $0, to: $1) }
         calendarAhead = { [unowned self] in await macTools.calendarAhead(from: $0, to: $1) }
         holidaysOn = { [unowned self] in macTools.holidays(on: $0, calendars: $1) }
+        restoreWear()
         birthdaysToday = { [unowned self] in macTools.birthdays(on: $0) }
         remindersDue = { [unowned self] in await macTools.remindersDue(before: $0) }
         forecastNow = { [unowned self] in await forecastToday($0) }
@@ -692,4 +708,12 @@ import ServiceManagement
 
 
 
+}
+
+// "Tidy now": the helper tidies the cloud notes as its daily tidy does; the result is shown, and saved only if the user says so.
+enum MemoryTidy: Equatable {
+    case idle, working
+    case proposed(before: [String], after: [String])
+    case failed(String)
+    case saved
 }

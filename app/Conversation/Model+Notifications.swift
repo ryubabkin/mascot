@@ -47,7 +47,7 @@ import ServiceManagement
         // A Claude Code session's card: its app comes forward, where the session waits.
         if seen.id.hasPrefix("companion|"), !seen.app.isEmpty, testSend == nil,
            let app = NSRunningApplication.runningApplications(withBundleIdentifier: seen.app).first { app.activate() }
-        if seen.id.hasPrefix("build|") && report != nil { reportOpen = true }
+        if seen.id.hasPrefix("build|") { openBuildReport(String(seen.id.dropFirst(6))) }
     }
     // No answer after the reminder: what waits is settled the safe way. An action isn't done, a question
     // is left unanswered (Claude is told), an offer is "not now".
@@ -111,7 +111,7 @@ import ServiceManagement
         // A session waiting for you gets through focus; one that merely finished waits for the break.
         // What the user asked to be told is urgent: with "Appear if urgent" on, a reminder gets through focus too,
         // and within quiet hours, a call or focus it shows under a "!", not spoken.
-        guard let first = waitingNotices.firstIndex(where: { !(holdingAlerts && (($0.id.hasPrefix("reminder|") && !urgentAppears) || $0.id.hasPrefix("companion|done"))) }) else { return }
+        guard let first = waitingNotices.firstIndex(where: { !($0.id.hasPrefix("build|") && (reportOpen || notices.contains { $0.id.hasPrefix("build|") })) && !(holdingAlerts && (($0.id.hasPrefix("reminder|") && !urgentAppears) || $0.id.hasPrefix("companion|done"))) }) else { return }
         var next = waitingNotices.remove(at: first).current(at: now)
         next.urgent = Self.askedFor.contains(where: next.id.hasPrefix) && urgentAppears && urgentBorder(now: now) != nil
         pastime = nil

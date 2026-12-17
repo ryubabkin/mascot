@@ -10,6 +10,7 @@ struct Approval: Identifiable {
     let tool: String, detail: String, sessionRule: String
     let subagent: Bool, unsandboxed: Bool
     var builder = false        // asked by the builder, not by the conversation
+    var taskId = "", project = ""
     var freeable = ""          // a connector tool that only reads: it may be allowed from now on
     var preview: NSImage? = nil // a look at the screen: the very picture that would be sent
     var choices: [String] = []  // the hand-over: where it opens, each place a button that allows
@@ -22,6 +23,6 @@ struct Question: Identifiable {
     let multi: Bool
 }
 
-struct Questions: Identifiable { let id: Int; let items: [Question]; var builder = false }
+struct Questions: Identifiable { let id: Int; let items: [Question]; var builder = false; var taskId = "", project = "" }
 
 // Offered when cloud Claude can't be reached. `retry` is the request to send again, if that is safe.

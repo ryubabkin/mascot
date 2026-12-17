@@ -72,7 +72,7 @@ export const ownRules = [fileURLToPath(new URL("..", import.meta.url)).replace(/
 export function builderRules(copies) {
   const inData = dataFolders.flatMap(d => { try { return readdirSync(d).map(n => `${d}/${n}`); } catch { return []; } });     // not made yet
   const fixed = dataFolders.flatMap(d => ["companion.sh", "companion", "state.json", "timers.json", "watches.json", "moves.json", "poses.json", "settings-before-companion.json", "whisper", "characters", "character-overrides", "made-worn",
-    "config.json", "instructions.md", "notes.md", "scripts", "art-style.md", "sketchbook", "films", "builder-task.json", "handover"].map(n => `${d}/${n}`));
+    "config.json", "instructions.md", "notes.md", "scripts", "art-style.md", "sketchbook", "films", "builder-task.json", "builder-task.json.parallel", "handover"].map(n => `${d}/${n}`));
   return [...ownRules.filter(f => !dataFolders.includes(f)), ...new Set([...fixed, ...inData])].filter(f => f !== copies && !copies.startsWith(f + "/"));
 }
 

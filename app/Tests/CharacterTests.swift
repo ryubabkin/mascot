@@ -812,13 +812,15 @@ import EventKit
                     r.applyLook(["type": "looked", "id": id, "then": ["kite", "puddle"], "rest": 10, "why": "the same"], now: day)
                     check("look answer: the same choice again is nothing new to tell", r.lookDone.count == 4)
                     // What it wears is its look's choice: told to the conversation, kept across a restart.
+                    UserDefaults.standard.set("h1", forKey: "holidayCalendars")
+                    r.holidaysOn = { _, ids in ids.contains("h1") ? ["Test holiday"] : [] }
                     r.applyLook(["type": "looked", "id": id, "wear": ["umbrella", "Hat"]], now: day)
                     let wearing = r.outfit, wearState = r.aroundText(now: day)
                     let keptWear = (try? Data(contentsOf: Model.bodyFile)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?["wear"] as? [String]
                     r.applyLook(["type": "looked", "id": id, "why": "nothing new"], now: day); let kept = r.outfit
-                    r.outfit = Outfit(); r.restoreBody(); let restored = r.outfit
+                    r.outfit = Outfit(); r.restoreBody(now: day); let restored = r.outfit
                     r.applyLook(["type": "looked", "id": id, "wear": [String]()], now: day)
-                    check("look answer: what it wears is its own choice (wear=), told to the conversation and in its state, kept across a restart; none said keeps it, wear=\"\" takes it all off",
+                    check("look answer: holiday outfit is its own choice (wear=), told to the conversation and in its state, kept across a restart; none said keeps it, wear=\"\" takes it all off",
                           wearing == Outfit(things: ["hat", "umbrella"]) && wearState.contains("wearing: hat (since ") && wearState.contains(", umbrella (since ") && keptWear == ["hat", "umbrella"] && kept == wearing && restored == wearing
                           && r.outfit == Outfit() && r.lookDone.count == 6 && r.lookDone[4].hasSuffix("chose to wear hat and umbrella") && r.lookDone[5].hasSuffix("chose to wear nothing")
                           && r.aroundText(now: day).contains("wearing: nothing") && r.status(now: day)["wearing"] == "nothing")
@@ -831,7 +833,7 @@ import EventKit
                     let offAt = day.addingTimeInterval(600)
                     r.applyLook(["type": "looked", "id": id, "kinds": ["stroked", "shook"], "wear": [String]()], now: offAt)
                     let offState = r.aroundText(now: offAt.addingTimeInterval(60))
-                    r.tookOff = nil; r.wornSince = [:]; r.restoreBody(); let offKept = r.aroundText(now: offAt.addingTimeInterval(120))
+                    r.tookOff = nil; r.wornSince = [:]; r.restoreBody(now: offAt); let offKept = r.aroundText(now: offAt.addingTimeInterval(120))
                     let nextDay = r.aroundText(now: offAt.addingTimeInterval(86_400))
                     r.applyLook(["type": "looked", "id": id, "kinds": ["weather"], "wear": ["umbrella"]], now: offAt); r.applyLook(["type": "looked", "id": id, "kinds": ["weather"], "wear": [String]()], now: offAt)
                     let notShaken = r.aroundText(now: offAt)
@@ -850,10 +852,10 @@ import EventKit
                           wornAsk?["wanted"] as? String == "a red Santa coat and a hat" && wornAsk?["character"] as? String == CharacterPack.chosen.id && wornAsk?["wearing"] as? [String] == ["umbrella"]
                           && sent.filter { $0["type"] as? String == "write_worn" }.count == 1 && r.outfit == Outfit(things: ["umbrella"])
                           && r.lookDone.first?.hasSuffix("began having a new thing to wear made: a red Santa coat and a hat") == true && r.lookDone.last?.contains("still being made") == true)
-                    r.receive(["type": "worn_made", "id": (wornAsk?["id"] as? Int ?? 0) + 1, "name": "stray"])
+                    r.wornMade(["type": "worn_made", "id": (wornAsk?["id"] as? Int ?? 0) + 1, "name": "stray"], now: day.addingTimeInterval(1))
                     r.outfit = Outfit(things: ["hat", "umbrella"])
                     let sentBeforeMade = sent.count, oldSanta = "\(CharacterPack.chosen.id)/idle umbrella santa-hat"; r.filmFresh.insert(oldSanta)
-                    r.receive(["type": "worn_made", "id": wornAsk?["id"] as? Int ?? 0, "name": "santa-hat", "off": ["hat"], "tokens": 900, "criticTokens": 100])
+                    r.wornMade(["type": "worn_made", "id": wornAsk?["id"] as? Int ?? 0, "name": "santa-hat", "off": ["hat"], "tokens": 900, "criticTokens": 100], now: day.addingTimeInterval(1))
                     check("costume: once made, what each character can wear is asked for again, so one of the user's own characters shows it at once; films of an earlier thing of its name are forgotten",
                           sent[sentBeforeMade...].contains { $0["type"] as? String == "characters" } && !r.filmFresh.contains(oldSanta))
                     check("costume: once made it is worn in place of what sat on its spot, with since when, kept across a restart, and the conversation hears its name; an answer to another is not taken",
@@ -868,7 +870,7 @@ import EventKit
                     r.unread = false; r.text = ""
                     r.applyLook(["type": "looked", "id": id, "kinds": ["own"], "wearNew": "a crown"], now: day.addingTimeInterval(120))
                     let crownAsk = sent.last { $0["type"] as? String == "write_worn" }
-                    r.receive(["type": "worn_made", "id": crownAsk?["id"] as? Int ?? 0, "none": true])
+                    r.wornMade(["type": "worn_made", "id": crownAsk?["id"] as? Int ?? 0, "none": true], now: day.addingTimeInterval(1))
                     r.engine = "local"; r.applyLook(["type": "looked", "id": id, "kinds": ["own"], "wearNew": "a scarf"], now: day.addingTimeInterval(180)); r.engine = "cloud"
                     check("costume: one that can't be made is told, and nothing changes; none on the local engine",
                           crownAsk?["wanted"] as? String == "a crown" && r.outfit == Outfit(things: ["umbrella", "santa-hat"]) && r.lookDone.contains { $0.contains("(a crown) could not be made") }
@@ -878,8 +880,9 @@ import EventKit
                     r.applyLook(["type": "looked", "id": id, "kinds": ["own"], "wearNew": "a bell"], now: day.addingTimeInterval(240 + Model.wornLost + 1))
                     check("costume: one the helper never answers is given up after a while", scarf?["wanted"] as? String == "a scarf" && sent.last { $0["type"] as? String == "write_worn" }?["wanted"] as? String == "a bell")
                     let sAsk = sent.last { $0["type"] as? String == "write_worn" }
-                    r.wornFor = "someone-else"; r.receive(["type": "worn_made", "id": sAsk?["id"] as? Int ?? 0, "name": "bell"])
+                    r.wornFor = "someone-else"; r.wornMade(["type": "worn_made", "id": sAsk?["id"] as? Int ?? 0, "name": "bell"], now: day.addingTimeInterval(1))
                     check("costume: made for another character than the one now chosen, it is kept for it, not put on", !r.outfit.things.contains("bell") && r.lookDone.last?.contains("for the character it was then") == true)
+                    UserDefaults.standard.removeObject(forKey: "holidayCalendars"); r.holidaysOn = nil
                     // Settings lists the things made for the chosen character, with what each says it is; one removed there is gone
                     // for good and comes off if it is on. Only a made one can be removed.
                     let madeHere = Model.madeWornFolder(CharacterPack.chosen.id)
@@ -1183,9 +1186,9 @@ import EventKit
                   idle?["worn"] as? [String] == ["hat", "sunglasses"] && (idle?["given"] as? [String: Any])?["hat"] == nil && tired == ["hat", "sunglasses"]
                   && sitting?["scene"] as? String == "sitting" && sitting?["worn"] as? [String] == ["hat", "sunglasses"])
             arrive(raw(seconds: 9, shapes: [["r", 1, 2, 3, 4, "#123456", 1]])); let dressed = m.filmShapes(for: .pastime, at: now)
-            m.outfit = Outfit(things: ["umbrella"]); let meanwhile = m.filmShapes(for: .pastime, at: now), newAsk = asks().last
-            check("an outfit just changed: the scene shows as it had it while the film with the new one comes",
-                  !dressed.isEmpty && meanwhile == dressed && newAsk?["scene"] as? String == "sitting" && newAsk?["worn"] as? [String] == ["umbrella"])
+            m.outfit = Outfit(things: ["umbrella"]); let meanwhile = m.filmShapes(for: .pastime, at: now), newAsk = asks().last { $0["scene"] as? String == "sitting" }
+            check("an outfit just changed: a discarded outfit is never used as the fallback",
+                  !dressed.isEmpty && meanwhile != dressed && meanwhile == m.filmShapes(for: .idle, at: now) && newAsk?["worn"] as? [String] == ["umbrella"])
             m.pastime = nil; m.askedMood = wasAsked
             m.outfit = Outfit()
             m.input = "thanks"; m.submit(); m.receive(["type": "stage", "scene": "", "face": "happy smile heart"]); m.receive(["type": "done", "ok": true, "stopped": false, "error": ""])
@@ -1447,6 +1450,54 @@ import EventKit
             print("failures:", wrong); exit(wrong == 0 ? 0 : 1)
         }
         RunLoop.main.run()
+    }
+
+    static func nonverbalReply(_ args: [String]) {
+        guard args.count == 2, args[1] == "--selftest-nonverbal" else { return }
+        UserDefaults.standard.setVolatileDomain(["speak": false, "wake": false, "performances": true], forName: UserDefaults.argumentDomain)
+        giveTestPastimes()
+        var wrong = 0, sent: [String] = []
+        func check(_ label: String, _ condition: Bool) {
+            print(condition ? "PASS" : "FAIL", label)
+            if !condition { wrong += 1 }
+        }
+        let m = Model()
+        m.testSend = { sent.append($0["type"] as? String ?? "") }
+        m.reduceMotion = { false }; m.arrivedAt = .distantPast
+        @MainActor func ask(_ scene: String, _ face: String = "", end: Bool = false) {
+            m.input = "Show me"; m.submit()
+            m.receive(["type": "stage", "scene": scene, "face": face, "nonverbal": "Гаразд.", "end": end, "turn": m.turn])
+        }
+        @MainActor func done() { m.receive(["type": "done", "turn": m.turn, "ok": true]) }
+        ask("juggling", "wink smile")
+        let first = m.turn
+        check("the gesture and face start together without waiting for done",
+              m.askedMood?.name == "juggling" && m.cuedGesture == m.askedMood?.began && m.expression?.face.eyes == .wink && m.activity.isEmpty)
+        done()
+        check("a visual answer counts as answered without opening speech", !m.silentReply && !m.speaking && m.text.isEmpty &&
+              m.speaker.heldWords.isEmpty && m.lastAnswered != nil && m.askedMood != nil)
+        m.clicked()
+        check("click dismisses a visual reply", m.askedMood == nil && m.expression == nil)
+        ask("", "happy heart", end: true)
+        check("a face alone can close the conversation", m.endsConversation && m.mood == .idle && m.expression?.face.sign == .heart)
+        done()
+        ask("tea")
+        m.receive(["type": "stage", "nonverbal": "Old", "face": "sad", "turn": first])
+        check("new turns replace the expression and reject late gestures", m.askedMood?.name == "tea" && m.expression == nil)
+        m.stop(now: true)
+        check("Stop clears only the active visual response", m.askedMood == nil && m.nonverbal == nil)
+        m.reduceMotion = { true }
+        ask("juggling"); done()
+        check("Reduce Motion gives a silent text alternative", m.text == "Гаразд." && !m.speaking && m.askedMood == nil)
+        m.reduceMotion = { false }
+        ask("new"); done()
+        check("unknown scenes use text without starting a writer", m.text == "Гаразд." && !sent.contains("write_scene") && !sent.contains("scene_film"))
+        ask("", "unknown"); done()
+        check("an unusable face is never an empty answer", m.text == "Гаразд.")
+        m.input = "Someone else"; m.submit()
+        m.receive(["type": "stage", "silent": true, "nonverbal": "Yes", "face": "wink"]); done()
+        check("unaddressed speech stays silent", m.silentReply && m.text.isEmpty && m.nonverbal == nil)
+        exit(wrong == 0 ? 0 : 1)
     }
 
     static func performance(_ args: [String]) {

@@ -25,6 +25,7 @@ import ServiceManagement
     func expression(at now: Date) -> Expression? { expression.flatMap { now < $0.until ? $0.face : nil } }
 
     func mood(at now: Date) -> Mood {
+        if tracingPose != nil && errandMood == .penning && !dragging && hiding == nil && chase == nil && leftAt == nil { return .penning }
         if leftAt != nil { return .leaving }
         if let looking = lookingAs.last { return looking }
         if !approvals.isEmpty || !questions.isEmpty || needsSpeechModel { return .asking }
@@ -80,7 +81,10 @@ import ServiceManagement
             let apps = sense()
             let calling = Sound.inCall(apps)
             if calling != inCallNow { inCallNow = calling; ears.refresh() }
+            let wasConstrained = builderConstrained
             macState = readMac?() ?? MacState()
+            if wasConstrained != builderConstrained { send(["type": "builder_pressure", "constrained": builderConstrained]) }
+            expireBuildReports(now: now)
             hearSound(calling ? [] : apps, now: now)      // a call is not sound playing
             watchAround(now: now)
         }
@@ -93,7 +97,6 @@ import ServiceManagement
                 Task { if let found = await weatherNow(city), city == weatherCity { weather = found; sensed = .distantPast } }
             }
         } else { weather = nil; weatherAsked = .distantPast }
-        // What it wears is its looks' choice (wear=), from the weather and the date they are given: nothing here.
     }
     // With nothing to do and no cloud open, the body carries on as its last look chose: one of the scenes
     // it named (`drift`), then the rest it chose (`driftRest` seconds; none: one after another), then another; one

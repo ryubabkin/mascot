@@ -11,8 +11,8 @@
 src=$(cd "$(dirname "$0")" && pwd)
 # Print the actual commands without building, opening the app or calling any service.
 suites() {
-  for t in keys preferences sharing drawings selection moods boredom conversation tools reliability cards notices chase chase-window quick hearing \
-           controls character performance film sketchbook voice textwork pasteboard uk quit fixes wake timers builder features lines; do
+  for t in keys preferences sharing drawings rehearsal wardrobe selection moods boredom conversation tools reliability cards notices chase chase-window quick incremental hearing \
+           controls character nonverbal performance film sketchbook opening playback voice textwork pasteboard uk quit fixes wake timers builder parallel-builder features lines; do
     run 120 "app-$t" "$app" "--selftest-$t"
   done
   # Muted local playback, timed separately from model loading and drawing.

@@ -243,6 +243,13 @@ check("view: active tags are removed and size is limited", !/<(script|iframe|met
 { const { activeGroups, laterNote } = await import("../mac-tools.mjs"), toolGroups = activeGroups(false);
   const made = createMacTools({ askApp: async () => "", vault: tmpdir(), showCard: () => {}, listen: true, obsidian: "/bin/echo" }).instance._registeredTools;
   const grouped = Object.values(toolGroups).flatMap(g => g.tools), meta = n => made[n]?._meta ?? {};
+  const sample = "Waiting to be told:\n#42 New episode", feed = createMacTools({ askApp: async () => sample, vault: tmpdir(), showCard: () => {} }).instance._registeredTools.follows;
+  const news = await feed.handler({ action: "news" }, {}), list = await feed.handler({ action: "list" }, {});
+  check("only news results ask the reply to acknowledge the items it covered",
+    news.content[0].text.startsWith(sample) && news.content[0].text.includes('<cue tell="N"/>') && list.content[0].text === sample);
+  check("feed news needs no tool search", meta("follows")["anthropic/alwaysLoad"] === true && laterNote(["follows"]) === "");
+  const rules = readFileSync(new URL("../../assistant/prompts/CONVERSATION.md", import.meta.url), "utf8");
+  check("the current-news instruction puts feed news before web search", /`follows`.*action: "news".*first.*`WebSearch`/.test(rules));
   check("tools used now and then wait behind tool search in groups; every other tool is always loaded",
     grouped.length === new Set(grouped).size && grouped.every(n => n in made && !meta(n)["anthropic/alwaysLoad"] && meta(n)["anthropic/searchHint"]?.length > 0)
     && Object.keys(made).filter(n => !grouped.includes(n)).every(n => meta(n)["anthropic/alwaysLoad"] === true)
@@ -260,6 +267,7 @@ check("view: active tags are removed and size is limited", !/<(script|iframe|met
   check("the groups, reads, door and speed sets: every expected answer is a group (or one always loaded now) or none, the question offers each, groups hold real tools once each; reads expect a read of the lane",
     set.cases.every(c => [c.expect, ...(c.also ?? [])].every(g => Object.hasOwn(q.criteria, g) || known.has(g)))
     && reads.cases.every(c => c.expect === "none" || (Object.hasOwn(readLane, c.expect) && (!c.value || Object.hasOwn(readLane[c.expect].value?.choices ?? {}, c.value)))) && new Set(reads.cases.map(c => c.id)).size === reads.cases.length && Object.keys(toolGroups).every(n => q.criteria[n]?.length > 0) && Object.hasOwn(q.criteria, "none")
+    && made.follows?._meta?.["anthropic/alwaysLoad"] === true && !all.includes("follows")
     && all.length === new Set(all).size && all.every(t => t in made) && new Set(set.cases.map(c => c.id)).size === set.cases.length
     && [...door.cases, ...JSON.parse(readFileSync(new URL("./sets/speed.json", import.meta.url), "utf8")).cases].every(c => c.group === null ? !all.includes(c.tool) : toolGroups[c.group]?.tools.includes(c.tool))); }
 check("event tools: the selection and the screenshot always ask", ["selected_text", "screenshot"].every(n => !preApproved.includes("mcp__mac__" + n) && alwaysAsk.has("mcp__mac__" + n)));
@@ -394,7 +402,12 @@ const same = await say("Reply with exactly: ok");
 check("no fresh start", !same.events.some(e => e.type === "fresh"));
 await handle({ type: "new" });
 const later = await say("Without searching or using any tool: what is my favourite test animal? One word.");
-check("a new conversation still knows the memory", /okapi/i.test(later.reply), { reply: later.reply.slice(0, 80) });
+check("a new conversation still knows the memory", /okapi/i.test(later.reply), {
+  reply: later.reply.slice(0, 80), ok: later.events.some(e => e.type === "done" && e.ok),
+  silent: later.events.some(e => e.type === "stage" && e.silent),
+  visual: later.events.some(e => e.type === "stage" && e.nonverbal),
+  failed: later.events.some(e => e.type === "error" || (e.type === "done" && !e.ok))
+});
 await say("List five colours."); const compact = await say("/compact");
 const summary = compact.events.find(e => e.type === "summarised");
 check("a summary is reported to the app", summary && summary.before > 0, { summary: summary && `${summary.trigger} ${summary.before} -> ${summary.after}` });

@@ -41,6 +41,7 @@ extension Model {
         if ears.capturing { ears.finishUtterance() }
         else if busy { stop() }
         else if speaking { hush() }
+        else if let answer = nonverbal, let asked = askedMood, asked.began == answer.began, asked.until > Date() { endNonverbal() }
         else if awake { sleep() }
         else if !text.isEmpty || !hours.isEmpty || card != nil { clearAnswer() }
         else if !attachments.isEmpty { attachments = []; typed = "" }
@@ -163,6 +164,7 @@ extension Model {
         guard let first = partsWaiting.first, !speaking else { return }
         if first.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {       // still coming, or a mark at the very end
             if partsWaiting.count > 1 || !busy { _ = popPartCues(); partsWaiting.removeFirst() }
+            if !busy && partsWaiting.isEmpty { speaker.playback.endInput(playing: speaking) }
             return
         }
         let cues = popPartCues()
@@ -177,6 +179,7 @@ extension Model {
         }
         speaker.feed(String(first[start...]))
         if !partsWaiting.isEmpty || !busy { speaker.flush() }      // whole unless it is still coming
+        if !busy && partsWaiting.isEmpty { speaker.playback.endInput(playing: speaking) }
     }
     // Once it has said its answer aloud, the words leave the cloud. What wasn't
     // spoken stays: a typed conversation, a card or list, a silent result, an alert, anything waiting for a click, and
@@ -285,10 +288,16 @@ extension Model {
         if briefing != nil { briefingTurn = turn }
         do {
             try connect()
-            send(["type": "user", "turn": turn, "text": q, "language": Language.code, "briefing": briefing ?? "",
+            var request: [String: Any] = ["type": "user", "turn": turn, "text": q, "language": Language.code, "briefing": briefing ?? "",
                   "offline": !online, "files": lastFiles, "body": preference("performances", true), "status": status(now: Date()),
-                  "projects": BuilderFolders.all, "builderModel": BuilderFolders.model, "builderAdvisor": BuilderFolders.advisor, "held": heldUnasked, "looks": lookDone,
-                  "connectorsOff": Connectors.off, "overheard": overheardNext, "private": requestPrivate])
+                  "projects": BuilderFolders.all, "builderConstrained": builderConstrained, "builderModel": BuilderFolders.model, "builderAdvisor": BuilderFolders.advisor, "held": heldUnasked, "looks": lookDone,
+                  "connectorsOff": Connectors.off, "overheard": overheardNext, "private": requestPrivate]
+            let position = speaker.playback.take()
+            if canHold && !privateTalk && !overheardNext && !resent {
+                request["playback"] = position
+                speaker.playback.begin()
+            }
+            send(request)
             if lookStranger && (!lookDone.isEmpty || !heldUnasked.isEmpty) { readPage = true }
             lookStranger = false
             overheardTurn = overheardNext; overheardNext = false
@@ -309,6 +318,7 @@ extension Model {
     }
 
     func finish() {
+        if partsWaiting.isEmpty { speaker.playback.endInput(playing: speaking) }
         if eventTurn == turn { eventTurn = nil }
         if urgent && text.isEmpty && card == nil && hours.isEmpty { urgent = false }      // nothing shown: nothing to click
         pendingLook = nil; pendingSound = nil     // a picture or sound not handed over goes with the turn
@@ -325,6 +335,7 @@ extension Model {
     // MARK: Start at login
 
     func fail(_ message: String) {
+        endNonverbal()
         // Something it noticed by itself failed: nobody asked, so nothing is shown.
         if busy && eventTurn == turn { record(["event": "event", "kind": "failed"]); text = ""; speaker.stop(); finish(); return }
         if engine == "cloud" && busy && Self.isNetworkError(message) {
@@ -339,6 +350,21 @@ extension Model {
     }
 
     // One line in the usage log, if debug mode is on. Only names and numbers get through.
+    // The helper sends a fixed label. Never copy arbitrary text from an older helper into the log.
+    static func lookFailure(_ error: String) -> String {
+        switch error {
+        case "", "rate limit", "overloaded", "auth", "network", "timeout", "session ended", "no stage line", "other":
+            return error
+        default:
+            let text = error.lowercased()
+            if text.contains("429") || text.contains("rate_limit") || text.contains("rate limit") { return "rate limit" }
+            if text.contains("session ended") { return "session ended" }
+            if text.contains("no stage line") { return "no stage line" }
+            if text.contains("timed out") { return "timeout" }
+            return "other"
+        }
+    }
+
     func record(_ fields: [String: Any]) { if UsageLog.enabled { usageLog?.add(fields) } }
 
     // What the assistant is told about itself with each request: how it looks and what is going on
@@ -386,7 +412,8 @@ extension Model {
         }
         if let shot = screenshot ?? (now < recentShotUntil ? recentShot : nil), !shot.isEmpty { s["screenshot"] = "the user took one \(max(1, Int(now.timeIntervalSince(shotSeen)))) s ago; the screenshot tool gives its path" }
         if let focus { s["focus"] = (focus.onBreak ? "on a break, " : "session running, ") + "\(focus.left(now)) min left" }
-        if let build { s["builder"] = "working on a task, \(build.minutes(now)) min so far" }
+        if builds.count > 1 { s["builder"] = "working on two tasks, use builder status for IDs" }
+        else if let build { s["builder"] = "working on a task, \(build.minutes(now)) min so far" }
         // Not their names: those are the user's words.
         if let soonest = countdowns.first { s["timers"] = "\(countdowns.count) running, the next in \(max(1, (soonest.left(now) + 59) / 60)) min" }
         return s
@@ -394,6 +421,7 @@ extension Model {
 
     // now: the request ends here at once (Fn: the user wants to speak), not when the helper says it has stopped.
     func stop(now: Bool = false) {
+        endNonverbal()
         sceneWaiting.removeAll(); sceneLater = nil
         drawingWaited = []      // stopped: no longer waited for (it is still kept if it comes)
         lookNumber += 1; stopWalking()       // a move under way (a walk, a look for lines) doesn't finish into hiding
@@ -463,6 +491,8 @@ extension Model {
         let string = { (key: String) in m[key] as? String ?? "" }
         let flag = { (key: String) in m[key] as? Bool ?? false }
         let id = m["id"] as? Int ?? 0
+        if flag("builder"), ["permission", "question"].contains(string("type")), !string("taskId").isEmpty,
+           !builds.contains(where: { $0.id == string("taskId") }) { return }
         // Late messages from an earlier request are dropped; a card it waits for is turned down.
         if let from = m["turn"] as? Int, from != turn {
             if ["permission", "question"].contains(string("type")) { send(["type": "permission", "id": id, "allow": false, "session": false]) }
@@ -508,6 +538,20 @@ extension Model {
         case "memory_deleted":
             memoryDeleteFailed = !flag("ok")
             objectWillChange.send()
+        case "memory_tidied":
+            guard memoryTidy == .working else { break }
+            if let before = m["before"] as? [String], let after = m["after"] as? [String] { memoryTidy = .proposed(before: before, after: after) }
+            else {
+                let why: String = switch m["error"] as? String {
+                case "local": Language.pick("Tidying uses Claude, so it runs only with the cloud engine.", "Упорядкування використовує Claude, тож працює лише з хмарним рушієм.")
+                case "empty": Language.pick("There are no cloud notes to tidy.", "Немає хмарних нотаток для впорядкування.")
+                case "too_much": Language.pick("The tidy would have dropped more than half the notes, so nothing was changed.", "Упорядкування видалило б понад половину нотаток, тож нічого не змінено.")
+                default: Language.pick("Tidying didn't work. Please try again later.", "Не вдалося впорядкувати. Спробуйте пізніше.")
+                }
+                memoryTidy = .failed(why)
+            }
+        case "memory_tidy_saved":
+            memoryTidy = flag("ok") ? .saved : .failed(Language.pick("Not saved: the notes changed meanwhile. Tidy again.", "Не збережено: нотатки тим часом змінилися. Упорядкуйте ще раз."))
         case "noted":
             // What was added to its notes: silent; the lines are in Settings, under
             // "Memory", where they can be deleted.
@@ -593,7 +637,7 @@ extension Model {
             // What it chose: names and numbers only (its words by their length).
             // A scene by its name only when the character has it, a face by the words it takes, an error by its kind.
             let then = (m["then"] as? [String]).map { $0.isEmpty ? "rest" : $0.map(logName).joined(separator: ":") } ?? "kept"
-            let error = string("error"), failure = error.isEmpty ? "" : error.contains("no stage line") ? "no stage line" : error.contains("session ended") ? "session ended" : "failed"
+            let failure = Self.lookFailure(string("error"))
             record(["event": "look", "kind": (m["kinds"] as? [String] ?? []).joined(separator: ":"), "ms": usage?["ms"] as? Int ?? 0, "tokens": usage?["tokens"] as? Int ?? 0,
                     "outcome": flag("none") ? string("reason") : string("words").isEmpty ? "silent" : "words", "scene": logName(string("scene")), "then": flag("none") ? "" : then,
                     "rest": m["rest"] as? NSNumber as Any, "look": m["look"] as? NSNumber as Any, "face": logFace(string("face")), "urgent": flag("urgent") ? 1 : 0,
@@ -629,7 +673,7 @@ extension Model {
                          multi: q["multiSelect"] as? Bool ?? false)
             }
             var texts = Set<String>()       // answers go back by question text, so each text is asked once
-            questions.append(Questions(id: id, items: items.filter { texts.insert($0.text).inserted }, builder: flag("builder")))
+            questions.append(Questions(id: id, items: items.filter { texts.insert($0.text).inserted }, builder: flag("builder"), taskId: string("taskId"), project: string("project")))
             speaker.flush()
             if let first = items.first, !silentTurn { speaker.say(SpeechFilter.clean(first.text)) }
         case "cancel":
@@ -651,8 +695,12 @@ extension Model {
             if !use.isEmpty || m["quick"] is String { record(line) }
             if let carried = briefingTurn, (m["turn"] as? Int ?? turn) == carried { briefingTurn = nil }      // told or not (briefed), it is over
             dropEarlyFace()      // a reply with no stage line of its own: the first guess goes
-            if ignoreDone { ignoreDone = false; return }
-            if flag("ok") && !flag("stopped") && !silentReply { lastAnswered = Date() }
+            if ignoreDone { ignoreDone = false; listedNews = nil; return }
+            if flag("ok") && !flag("stopped") && !silentReply {
+                lastAnswered = Date()
+                if eventTurn == nil, !text.isEmpty, let told = m["told"] as? [Int] { finishNews(told, now: Date()) }
+            }
+            listedNews = nil
             if eventTurn == nil && !silentReply { spokeSinceLook = true; spokeToUser(now: Date()) }      // a look follows the user's request
             if !busy && flag("stopped") { return }
             // A board note named in the answer ("by the way ...") counts as mentioned today.
@@ -709,6 +757,7 @@ extension Model {
         // The conversation said it is over: attending ends once the reply has been said, or a moment to read it if it wasn't.
         if endsConversation && !busy && !speaking { endsConversation = false; if awake { awakeUntil = speaker.muted || silentTurn ? now.addingTimeInterval(Self.readingTime) : .distantPast } }
         if awake && !ears.capturing && !transcribing && now > awakeUntil { sleep() }
+        speaker.playback.expire(now)
         speaker.heal(now: now)
         if let at = spokeAt, now.timeIntervalSince(at) >= Self.afterSpeaking { spokeAt = nil; dropSpokenAnswer() }
         if let p = performance, now.timeIntervalSince(performedSince) >= p.duration { performance = nil }    // over: nothing more to look at
@@ -719,7 +768,6 @@ extension Model {
             }
             else if later.forUser ? movesForUser : mayMove, !listening, !ears.capturing, !transcribing, performance == nil { sceneLater = nil; book.played(later.what.name); record(["event": "performance", "kind": "written"]); perform(later.what, now: now) }
         }
-        whiteboard.tick(now: now, front: Self.underTest ? nil : NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
         passTime(now: now)
         play(now: now)
         runChase(now: now)
@@ -747,6 +795,7 @@ extension Model {
         ears.listen(now: now, pretending: testDeliver != nil)
     }
     func newChat() {
+        endNonverbal()
         speaker.stop(); heldRequest = nil
         send(["type": "new"])
         forgetContext(); startedFresh = Self.clock() + ", by you"
@@ -754,6 +803,15 @@ extension Model {
         stopHiding(); endChase(); clip = nil; screenshot = nil
         clearAnswer(); modelName = ""
         finish()
+    }
+    func tidyMemory() {
+        do { try connect(); memoryTidy = .working; send(["type": "memory_tidy"]) }
+        catch { memoryTidy = .failed(Language.pick("Tidying didn't work. Please try again later.", "Не вдалося впорядкувати. Спробуйте пізніше.")) }
+    }
+    func saveTidiedMemory() {
+        guard case .proposed(let before, let after) = memoryTidy else { return }
+        memoryTidy = .working
+        send(["type": "memory_tidy_save", "before": before, "after": after])
     }
     func deleteMemory(_ line: String) {
         memoryDeleteFailed = false
@@ -804,6 +862,6 @@ extension Model {
         "\(Int(percent.rounded()))% used (\(thousands(used)) of \(thousands(max)) tokens)"
     }
     static func clock() -> String { Date().formatted(date: .omitted, time: .shortened) }
-    func forgetContext() { contextUse = ""; summarised = ""; forgetRead() }
+    func forgetContext() { speaker.playback = PlaybackPosition(); contextUse = ""; summarised = ""; forgetRead() }
     func forgetRead() { privateTalk = false; readPage = false; screenSeen = false; soundHeard = false }
 }

@@ -11,6 +11,7 @@ import AVFoundation
     var micWanted: Bool { get }             // should the microphone be open now?
     var isAnswering: Bool { get }           // working or talking: what is heard then is not for it
     var wantsWakeEar: Bool { get }          // it may wait for the wake phrase: "always listen" is on
+    var saving: Bool { get }
     var holding: Bool { get }               // Fn is held: the request ends when it is let go, not at a pause
 
     // What the ears report.
@@ -38,6 +39,13 @@ import AVFoundation
 
     // Whisper writes down what was said, in either language. Apple's text stands in if it can't.
     private let whisper = Whisper()
+    var earlyEnabled: () -> Bool = { UserDefaults.standard.bool(forKey: "earlyWhisper") }
+    private struct Early {
+        let sound: Data
+        let changed: Date
+        let task: Task<String?, Never>
+    }
+    private var early: Early?
     var secondOpinion: () -> Bool = { false }                   // on once the app is up and Whisper is there
     var understand: (Data) async -> String? = { _ in nil }
     var takeAudio: (Int) -> Data? = { _ in nil }                // the sound since a mark
@@ -78,7 +86,7 @@ import AVFoundation
     // Loads Whisper ahead, when a request is on its way.
     func prepare() { if secondOpinion() && allowed { Task { await whisper.ready() } } }
 
-    func shutDown() { whisper.stop() }
+    func shutDown() { early?.task.cancel(); early = nil; whisper.stop() }
 
     var whisperLoaded: Bool { whisper.running }
     // The Mac's own sound written down (MacSound): the same Whisper, any language.
@@ -201,7 +209,10 @@ import AVFoundation
             guard !WakePhrase.isNoise(said) else { return }
             startCapture(now)
         }
-        if said != command { command = said; changedAt = now; owner.earsShow(said) }
+        if said != command {
+            early?.task.cancel()
+            command = said; changedAt = now; owner.earsShow(said)
+        }
     }
 
     private func startCapture(_ now: Date, from mark: Int? = nil) {
@@ -212,6 +223,7 @@ import AVFoundation
     }
 
     func endCapture() {
+        early?.task.cancel(); early = nil
         if capturing { owner?.earsCapturing(false) }
         capturing = false; command = ""
     }
@@ -239,6 +251,19 @@ import AVFoundation
             let stopped = voice.map { $0.quiet > Self.quietAfterVoice || pause > Self.longPause } ?? true
             if !command.isEmpty && ((pause > Self.textPause && stopped && !owner.holding) || total > Self.longestRequest) { deliver(now: now) }
             else if command.isEmpty && total > Self.nothingSaid && !owner.holding { endCapture(); owner.earsShow(""); reopen() }
+            // One local attempt per long utterance, after a real pause. Nothing
+            // here may publish text, change listening state or submit a request.
+            else if early == nil, total >= 6, pause >= 0.6, !command.isEmpty,
+                    !owner.holding, !owner.saving, owner.inConversation, !owner.isAnswering,
+                    let voice, voice.heard >= 2, voice.quiet >= 0.6, voice.quiet < Self.quietAfterVoice,
+                    earlyEnabled(), let sound = takeAudio(captureMark),
+                    AudioMemory.quietTail(sound, from: sound.count - AudioMemory.rate / 2) {
+                let decode = understand
+                early = Early(sound: sound, changed: changedAt, task: Task {
+                    guard !Task.isCancelled else { return nil }
+                    return await decode(sound)
+                })
+            }
         } else if owner.holding {
             return
         } else if owner.inConversation && !transcribing, let voice, voice.heard >= Self.voiceNeeded, voice.quiet > Self.quietWithoutText {
@@ -264,6 +289,13 @@ import AVFoundation
     private func deliver(now: Date) {
         let said = command, woke = openedByWake
         let sound = secondOpinion() ? takeAudio(captureMark) : nil
+        let reuse: Task<String?, Never>?
+        if let candidate = early, let sound, candidate.changed == changedAt, !candidate.task.isCancelled,
+           earlyEnabled(), owner?.saving == false, owner?.holding == false,
+           AudioMemory.onlySilenceAdded(to: candidate.sound, final: sound) {
+            reuse = candidate.task
+            early = nil    // now owned by the confirmed request
+        } else { reuse = nil }
         endCapture(); reopenWanted = true
         listenMark = audioMark(0)            // this sound is used up
         guard let sound else { owner?.earsHeard(said, now: now); return }
@@ -273,7 +305,9 @@ import AVFoundation
         refresh()
         Task {
             let began = Date()
-            let better = await understand(sound)
+            var better = await reuse?.value
+            guard mine == hearing, transcribing else { owner?.earsDropped("called off"); return }
+            if better == nil { better = await understand(sound) }
             owner?.earsTook(whisper: Int(Date().timeIntervalSince(began) * 1000))
             guard mine == hearing, transcribing else { owner?.earsDropped("called off"); return }    // called off meanwhile
             setTranscribing(false)

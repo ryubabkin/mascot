@@ -1,6 +1,9 @@
 // The scene writer, without a model: a made-up model answers. Usage: node test/test-writer.mjs
 // With "cloud" it also asks the real model for one new scene (the builder's default model), which must run.
-import "./isolate.mjs";
+import { removeOnExit } from "./isolate.mjs";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createPlayer } from "../player.mjs";
 import { inflateSync } from "node:zlib";
 import { createWriter, guideFor, readReply, readVerdict, criticFor, readWorn } from "../writer.mjs";
@@ -98,6 +101,34 @@ check("reply: a script, or nothing; a pick is no longer read", readReply("none")
   frames[17] = [];
   const picked = reviewFrames({ frames });
   check("critic samples endpoints and a one-frame disappearance", picked.length === 6 && picked[0] === frames[0] && picked.at(-1) === frames.at(-1) && picked.includes(frames[17]));
+}
+{
+  const reviewFile = join(removeOnExit(mkdtempSync(join(tmpdir(), "buddy-review-"))), "reviews.json");
+  const agent = pretend([good], ["ok", "broken: hat hides eyes", "fail", "ok"]);
+  let policy = "";
+  const make = () => createWriter({ query: agent.query, claude: "claude", cleanEnv: () => ({}),
+    models: { sonnet: "s", opus: "o" }, player: createPlayer(), style: () => policy, reviewFile });
+  const writer = make(), fresh = await writer.write(ask);
+  writer.close();
+  const replay = make(), input = { ...ask, script: good };
+  const approved = await replay.replay(input, () => false);
+  check("same approved scene survives a helper restart with no extra model call",
+    fresh.script === good && approved.film && approved.tokens === 0 && agent.shown.length === 1 &&
+    JSON.parse(readFileSync(reviewFile))[0]?.match(/^[a-f0-9]{64}$/) != null);
+  const changed = await replay.replay({ ...input, worn: ["hat"] }, () => true);
+  const unseen = await replay.replay({ ...input, worn: ["hat"] }, () => true);
+  check("a new costume needs review, rejection and outage never expose a film", changed.blocked && unseen.blocked && !changed.film && !unseen.film && agent.shown.length === 3);
+  const disabled = () => false;
+  check("different scripts, inputs and characters cannot borrow approval offline",
+    (await replay.replay({ ...input, script: good + "\n" }, disabled)).blocked &&
+    (await replay.replay({ ...input, given: { dir: 1 } }, disabled)).blocked &&
+    (await replay.replay({ ...input, character: "alpaca" }, disabled)).blocked);
+  policy = "Avoid green";
+  const held = await replay.replay(input, disabled);
+  const [a, b] = await Promise.all([replay.replay(input, () => true), replay.replay(input, () => true)]);
+  check("a policy change invalidates the receipt and matching replays share one review",
+    held.blocked && a.film && b.film && a.tokens + b.tokens === 600 && agent.shown.length === 4);
+  replay.close();
 }
 check("critic requires explicit approval", readVerdict("ok").ok && readVerdict("OK, looks fine").unseen && readVerdict("").unseen
   && readVerdict("broken: the creature is cut off <at> the left\nmore").broken === "the creature is cut off at the left" && readVerdict("```\nBroken: x\n```").broken === "x");

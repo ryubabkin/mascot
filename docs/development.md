@@ -19,6 +19,10 @@ The app and the helper talk in JSON lines (`bridge/PROTOCOL.md`). Each request h
 
 Apple's on-device recogniser shows words as you speak and notices the wake phrase. Whisper, if installed, writes down the final request in English or Ukrainian. A spoken request ends after a 1.2-second pause, or when you let go of the call key. Sound is kept in memory only.
 
+**Start Whisper during pauses** is an opt-in experiment. After six seconds of active capture, two seconds of detected voice and 600 ms of stable text and quiet, Buddy can start one local pass. A noisy tail, battery saver or a held call key prevents that start. The normal endpoint still controls delivery. Reuse requires unchanged Apple text, identical PCM up to the early pass and up to one extra second of near-silence (peak at most 64 in 16-bit audio). A mismatch or failed pass falls back to the full recording. A correction may therefore cost two passes. Very soft speech can be difficult to distinguish from silence.
+
+The offline suite includes `--selftest-incremental` for simulated pauses, corrections and cancellation. With Whisper and both local voices installed, use `--selftest-whisper --synthetic` on the temporary test executable to compare recognition on in-memory fixtures. This measures recognition time separately from synthesis. The test drives the normal capture logic with simulated microphone input. It measures time from the final endpoint to delivery after 600 ms of overlap for a stable ending. Short clips are controls and take the ordinary path. The error counts are word edit distances after removing punctuation and case, so number formatting can contribute errors. No microphone is needed.
+
 ### Sessions and models
 
 | Session | Model | Tools |
@@ -44,8 +48,8 @@ The conversation's own tools (`bridge/mac-tools.mjs` and its neighbours). Everyd
 
 | Group | Tools |
 |---|---|
-| Always loaded | `draw_marks`, `start_task`, `hand_over`, `task_folders`, `builder`, `calendar_events`, `calendar_create_event`, `reminders_list`, `reminder_create`, `search_notes`, `take_note`, `remember`, `save_document`, `show_card`, `look_up`, `desktop`, `move`, `mac_control`, `local_weather`, `random_place`, `focus`, `timer`, `board_list`, `board_add`, `board_update`, `board_remove`, `board_reminders`, `look_at_screen` (when allowed), `listen` (when hearing is on), `clear_marks`, `open_map`, `show_link`, `open_link`, `open_file`, `open_note`, `open_app` |
-| watching | `watch_start`, `watch_manage`, `follow`, `follows`, `wake_up`, `briefing` |
+| Always loaded | `follows`, `draw_marks`, `start_task`, `hand_over`, `task_folders`, `builder`, `calendar_events`, `calendar_create_event`, `reminders_list`, `reminder_create`, `search_notes`, `take_note`, `remember`, `save_document`, `show_card`, `look_up`, `desktop`, `move`, `mac_control`, `local_weather`, `random_place`, `focus`, `timer`, `board_list`, `board_add`, `board_update`, `board_remove`, `board_reminders`, `look_at_screen` (when allowed), `listen` (when hearing is on), `clear_marks`, `open_map`, `show_link`, `open_link`, `open_file`, `open_note`, `open_app` |
+| watching | `watch_start`, `watch_manage`, `follow`, `wake_up`, `briefing` |
 | mac | `system_status`, `quit_process`, `usage_summary`, `plan_usage`, `whats_new` |
 | scenes | `repertoire_list`, `repertoire_change`, `remove_scene`, `scene_rule` |
 | screen | `find_on_screen`, `screenshot`, `selected_text`, `replace_selection` |
@@ -92,6 +96,8 @@ sh check.sh --cloud
 also runs the helper tests that call cloud Claude, among them the judgement sets (`bridge/test/test-sets.mjs`), which print how many cases each group got right: the model's answers vary from run to run, so compare them with a run of the same sets on the commit before your change. Needed after any change to `assistant/prompts/*.md`, the tools in `bridge/` or the security policy.
 
 Run both outside any command sandbox: the clipboard, sound, window and temporary-file tests fail inside one. Tests use made-up data, a simulated clock and their own data folder, and never touch the real microphone, calendar, notes folder or Claude Code settings. Not covered by `check.sh` (they need a file, a recording or a person): `--selftest-layout`, `-whisper`, `-speech`, `-find`, `-view`, `-access`, `-windows`, and `--selftest cloud|local`. `check.sh` fails if a self-test group in the app is neither run nor named there.
+
+The opening speech tests cover both text arrival and playback. `--selftest-opening` feeds English and Ukrainian replies in small chunks, checks the first clause and compares the reassembled words with the original. `--selftest-speech-delay` and `--selftest-uk` time muted playback with a one-second interval between two chunks. Compare `opening wait` (the complete sentence sent after the interval) with `opening stream` (the first chunk available immediately). Both times start at the first chunk. This isolates the opportunity to overlap synthesis with text generation. Live model timing and subjective intonation are outside this test.
 
 To compare speech recognisers on your own voice: `sh tools/voice-compare/run.sh record`, then `... score` (recordings stay in `voice-test/`, ignored by git).
 

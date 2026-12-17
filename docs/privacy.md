@@ -49,6 +49,14 @@ While it is private, maps, searches and look-ups still run without a click (see 
 
 ## What leaves the Mac
 
+When you interrupt a spoken conversation, Buddy can keep two text excerpts in memory for up to 90 seconds. They cover the end of the last completed speech piece (120 characters) and the start of a piece cut short (180 characters). Playback is measured by piece, so some words may be repeated. The app keeps no audio in this reminder.
+
+The next direct, ordinary request can include those excerpts in the conversation with your selected model. Once sent, they follow the usual conversation history rules. The quick classifier receives only the request words. Private conversations, requests with files and overheard speech skip this feature. A new chat or engine change clears the reminder.
+
+Buddy checks drawing and sticker routes locally using display and Space geometry, the bounds of a window already being followed and Buddy’s own overlays. This check takes no screenshots. It can detect missing targets and gaps between displays. It cannot tell whether an unrelated window covers part of a target.
+
+A saved custom scene without a matching approval can send sample frames of the rendered character and the scene review instructions to the cloud critic. These frames come from the character renderer. Buddy keeps up to 120 approval hashes locally in `scene-reviews.json`. The file contains no frames, scripts or screen contents.
+
 ### To Claude
 
 | What | Which session | When |
@@ -64,7 +72,7 @@ While it is private, maps, searches and look-ups still run without a click (see 
 | What it searches the web for, and the addresses of pages it reads (the pages' sites see the request too) | Claude's web search | When it searches or reads a page |
 | The topics you follow | Haiku, with web search and page reading only | At each topic's pace; all due topics in one lookup |
 | What you follow or count through a connector, and what its reading tools return (senders and subjects, for mail) | Haiku, with only that connector's reading tools | At each such follow's pace; a briefing count once a morning, of which only the number goes on |
-| Its notes about you | Haiku, a session with no tools | Once a day at most, to tidy them |
+| Its notes about you | Haiku, a session with no tools | Once a day at most, to tidy them, and when you press **Tidy now** |
 | What to show, in a few words, with the character's manual, its drawing notes, a few kept scenes and your style notes | The builder's model, no tools | When a new scene or costume is drawn |
 | Six frames of a new scene as one picture, with what was wanted and your style notes | Opus, no tools | Before a new scene is shown |
 | The scenes taken out, with their reasons | The builder's model | When it rewrites its drawing notes |
@@ -89,16 +97,19 @@ While it is private, maps, searches and look-ups still run without a click (see 
 | A random spot | Google Maps | "Surprise me" |
 | A name or topic | Wikipedia | "Who is ...?" and photo look-ups |
 | Today's date | Wikipedia ("on this day") | The morning briefing, with "This day" on |
-| Your city | Apple's map search, then Open-Meteo | When weather is needed; every half hour while it dresses for the weather |
+| Your city | Apple's map search, then Open-Meteo | When weather is needed; every half hour when weather updates are enabled |
 | The feeds you follow (no cookies, nothing of yours) | Those feeds' sites | At each follow's pace |
 | The address of a page it follows (fetched without cookies) | That page's site | At the pace you asked for |
 | What a connector's tool is given | That connector's service | Each connector call, after its card or **Always (it says it only reads)** |
 
 ### What stays on the Mac
 
+- **Hide Buddy while screen sharing** is on by default. Detection covers sharing and recording, with the same setting for all displays. When off, viewers may see the open conversation, typed input, attachments and approval requests. Check what is open before sharing and turn hiding back on after a demo. The preference persists across launches. Stickers, drawings and unsolicited alerts stay hidden during detected capture. If detection is unavailable the switch is disabled and Buddy cannot automatically hide.
+- **Start Whisper during pauses** is off by default. When enabled, Buddy may start one local recognition pass during an existing capture. It opens no extra microphone session. Only the final request can reach the conversation or its tools. Continuing after a pause can cause a second local pass.
 - **Speech and sound:** speech recognition, Whisper, the sound classifier and the voices run on the Mac. Sound is never written to disk: what you say and what the Mac plays stay in memory, and what it says reaches the app through a pipe. The app writes no transcript and logs no words.
 - **The conversation:** Claude Code keeps it as a session file under `~/.claude/projects/`, which lets one conversation go on across restarts and updates. It is kept as Claude Code keeps it, and Claude Code's own clean-up removes it (after 30 days by default).
-- **Other sessions** keep no file, except the builder's last task while its copy exists.
+- **Other sessions** keep no file, except the latest task per builder worker while its Git copy exists (up to two). Each worker has a separate Claude session and a separate folder for copies. The worker sandbox blocks the other worker’s copy folder. Local reports expire after an hour or when Buddy quits, with up to eight held in memory. Ordinary conversation status gives a count or duration. Asking for builder status can share project names, task IDs and the latest step with the conversation.
+- **Drawing follow-up.** After the authorized look, moving marks uses the attached window’s ID, owner process ID, visibility and bounds locally. Buddy checks on mouse release and app activation. It takes no follow-up pictures and reads no titles. Resizing, losing the window or switching desktops stops tracking. Scrolling and changing tabs can leave a mark out of date.
 - **Pictures:** screen pictures for hide and seek are never saved or sent; a picture for a look is never saved.
 - **The sound classifier:** while something plays and hearing is on, Apple's sound classifier on this Mac listens to the last five seconds every few seconds, and only the names of the kinds it hears ("music 0.93, singing 0.71") go to its look around; not during a call.
 - **Never pictured or heard:** a look at the screen leaves out the apps on that list. Not covered are their message previews in notifications and their web versions in a browser.
@@ -109,7 +120,7 @@ While it is private, maps, searches and look-ups still run without a click (see 
 - **Written at each compaction** of the conversation ([how compaction works](features.md#the-conversation-and-its-length)): the model can update notes from its own engine. Notes the local model wrote, and lines edited by hand since, stay out of cloud conversations and cloud cleanup; notes from before 1.6.2 count as cloud, as they already went there.
 - **Never from a [private conversation](#private-conversation)**, until a compaction after the private read is past its last turns, also after a restart.
 - **"Remember that …"** adds a line at once, after a click (none once you clicked **Always**).
-- **Cloud notes are tidied** once a day at most after a quiet period.
+- **Cloud notes are tidied** once a day at most after a quiet period, or at once with **Settings → Memory → Tidy now**, which shows the result and saves it only when you press Save. Local notes are never sent to be tidied.
 - **Memory files are closed to model tools.** The bridge reads them and gives each engine its permitted notes. Cloud tools also cannot read the local model profile or raw transcripts from a shared profile. Settings sends deletion requests through the same writer. While screen capture is detected, the Memory tab hides its contents.
 - **Share selected notes once** in **Settings → Memory → Ask with saved notes**. The preview shows which lines go with the question. The result comes from an isolated cloud request with tools and session persistence disabled.
 - **Not announced:** what it adds is neither shown nor said. **Settings → Memory** lists every line with **Delete**.

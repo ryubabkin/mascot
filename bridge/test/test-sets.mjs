@@ -25,7 +25,8 @@ process.on("exit", () => rmSync(scratch, { recursive: true, force: true }));
 const NAMES = { wikipedia: ["look_up"], web_search: ["WebSearch", "WebFetch"], timer: ["timer"], note: ["take_note"], board_add: ["board_add"], board_list: ["board_list"],
   calendar: ["calendar_events", "calendar_create_event", "reminders_list", "reminder_create"], weather: ["WebSearch", "look_up"], map: ["open_map"], volume: ["mac_control"],
   screen_look: ["look_at_screen"], listen: ["listen"], remember: ["remember"], show_card: ["show_card"] };
-const RESULTS = { calendar_events: "Tomorrow: a team meeting at ten, lunch with Sam at one.",
+const RESULTS = { follows: "Waiting to be told:\n#37 Cloud Atlas Lab: New video: How rainbows form. [others' words]",
+  calendar_events: "Tomorrow: a team meeting at ten, lunch with Sam at one.",
   reminders_list: "- buy milk (due today 18:00) [Reminders]\n- call the plumber [Reminders]", whats_new: "You are version 0.9.0. Newest changes first:\n- Simple actions are done at once\n- Fixed: hide and seek",
   board_list: "#1 milk: new\n#2 call the dentist: new\n#3 pay the rent: new",
   look_at_screen: "The screen shows a terminal with the error: command not found: pyhton.",
@@ -65,7 +66,7 @@ function lane(notes = []) {
     if (!completed(end)) failures++;
     const raw = events.filter(e => e.type === "delta").map(e => e.text).join("");
     const used = events.filter(e => e.type === "tool").map(e => e.name.replace(/^mcp__\w+__/, ""));
-    return { end, raw, used, asked: events.some(e => e.type === "question"), stage: events.find(e => e.type === "stage") ?? null, ms: Math.round(performance.now() - t0), first: firstAt === null ? null : Math.round(firstAt - t0),
+    return { end, raw, used, feedNews: events.some(e => e.type === "app_tool" && e.name === "follows" && e.args?.action === "news"), asked: events.some(e => e.type === "question"), stage: events.find(e => e.type === "stage") ?? null, answer: events.find(e => e.type === "stage" && !e.early && !e.cue), ms: Math.round(performance.now() - t0), first: firstAt === null ? null : Math.round(firstAt - t0),
       doors: events.filter(e => e.type === "tool" && e.door).length, reads: events.filter(e => e.type === "tool" && e.read).length, tool: toolAt === null ? null : Math.round(toolAt - t0) };
   };
   return { handle, ask, work };
@@ -84,10 +85,14 @@ function circlePng() {
 const grade = {
   session: (c, r) => {
     // The stage line, as the helper reports it (a "stage" message); the words never hold it.
-    const tag = r.stage, silent = tag?.silent === true, words = r.raw.trim();
+    const tag = c.nonverbal ? r.answer : r.stage, silent = tag?.silent === true, words = r.raw.trim();
     const ok = { form: Boolean(tag), silent: silent === c.silent,
       tool: c.silent || (c.tool === null ? r.used.every(u => (c.tool_also ?? []).some(n => uses([u], n))) : uses(r.used, c.tool) || (c.tool_also ?? []).some(n => uses(r.used, n))),
       end: c.silent || (tag?.end === true) === c.end, scene: c.silent || c.scene === "any" || sceneOk(c.scene, (tag?.scene || "none").toLowerCase()), quiet: !c.silent || words === "" };
+    if (c.feedNews) { ok.feedNews = r.feedNews && !uses(r.used, "web_search"); ok.acknowledged = r.end.told?.join() === "37"; }
+    if (c.nonverbal) ok.nonverbal = Boolean(tag?.nonverbal && (tag.scene || tag.face)) && !silent && !words &&
+      (!c.eyes || tag.face.split(" ").includes(c.eyes));
+    if (c.spoken) ok.spoken = !r.answer?.nonverbal && words.toLowerCase().includes(c.spoken);
     return { ...ok, ...outcome(c, words) };
   },
   // rhythm: the pace told as numbers; usual, it goes unmentioned; the same request again, it shows it knows.

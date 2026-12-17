@@ -100,6 +100,7 @@ import Foundation
     static func freshLimits() { try? FileManager.default.removeItem(at: lookCount) }
     func keepBody() {
         var kept: [String: Any] = ["character": CharacterPack.chosen.id, "then": drift ?? [], "lasts": driftLasts, "while": driftWhile, "rest": driftRest, "wear": outfit.things]
+        kept["wearSource"] = wearSource
         kept["wornSince"] = wornSince.mapValues { $0.timeIntervalSince1970 }
         if let off = tookOff { kept["tookOff"] = ["things": off.things, "at": off.at.timeIntervalSince1970, "afterShake": off.afterShake] }
         guard let data = try? JSONSerialization.data(withJSONObject: kept) else { return }
@@ -111,8 +112,8 @@ import Foundation
               kept["character"] as? String == CharacterPack.chosen.id else { return nil }
         return kept
     }
-    func restoreBody() {
-        restoreWear()
+    func restoreBody(now: Date = Date()) {
+        restoreWear(now: now)
         guard drift == nil, let then = keptBody?["then"] as? [String] else { return }
         drift = then; driftRest = (keptBody?["rest"] as? NSNumber)?.doubleValue ?? 0
         driftLasts = Self.lasts(keptBody?["lasts"], of: then)
@@ -179,28 +180,7 @@ import Foundation
                 nextPastime = min(nextPastime, now)
             }
         }
-        // What it wears: its own choice, from the weather and the date (wear=; none said keeps it).
-        if let wear = (m["wear"] as? [String])?.map({ $0.lowercased() }).sorted(), Set(wear) != Set(outfit.things) {      // the same things in another order are no change
-            // Facts for its later looks: since when it wears this, and what it took off, when, and whether a shake brought that look.
-            let off = outfit.things.filter { !wear.contains($0) }
-            if !off.isEmpty { tookOff = (off, now, (m["kinds"] as? [String] ?? []).contains("shook")) }
-            outfit = Outfit(things: wear); wornSince = Dictionary(uniqueKeysWithValues: wear.map { ($0, wornSince[$0] ?? now) }); keepBody()
-            did.append(wear.isEmpty ? "chose to wear nothing" : "chose to wear \(wear.joined(separator: " and "))")
-            record(["event": "look applied", "kind": "wear", "detail": wear.joined(separator: " ")])
-        }
-        // Something to wear it doesn't have yet (wear="new"): made by the writer, which costs a writer and
-        // a critic, paid from the day's allowance of tokens; one at a time, on the cloud.
-        if let what = (m["wearNew"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !what.isEmpty {
-            if let making = wornMaking, now.timeIntervalSince(making.at) < Self.wornLost { did.append("asked for a new thing to wear while \"\(making.what)\" is still being made; it was left") }
-            else if engine != "cloud" { did.append("asked for a new thing to wear, which can't be made on the local engine") }
-            else if mayGoUnasked(now: now) {
-                wornId += 1; wornMaking = (wornId, String(what.prefix(120)), now)
-                send(["type": "write_worn", "id": wornId, "character": CharacterPack.chosen.id, "wanted": String(what.prefix(120)), "wearing": outfit.things])
-                wornFor = CharacterPack.chosen.id
-                did.append("began having a new thing to wear made: \(what.prefix(120))")
-                record(["event": "look applied", "kind": "wear new", "detail": "asked"])
-            } else { did.append("asked for a new thing to wear, not made now: \(unaskedHold(now: now) ?? "not now")") }
-        }
+        did += changeWear(m, requested: false, now: now)
         defer { if !did.isEmpty { lookTold(because + did.joined(separator: "; "), now: now) } }
         // When to say the next meeting, of those it was told about: its own choice, within the borders (Notices).
         // Only the newest look was asked about the meeting meetingAsked names: an older one's meeting= is for another.
@@ -277,17 +257,18 @@ import Foundation
             record(["event": "look applied", "kind": "words dropped", "why": "the briefing first", "chars": words.count]); words = ""
         }
         let shown = m["shown"] as? Bool == true && !urgentNow, tellN = (m["tell"] as? NSNumber)?.intValue
+        let revisit = (m["revisit"] as? NSNumber)?.doubleValue
         let said = !words.isEmpty && (urgentNow ? sayUrgently(words, now: now) : sayLooking(words, waited: waited, because: because, spoken: !shown, now: now))
         if said, shown {
             // Shown, not spoken: it counts as told once the user has seen it (remarkSeen).
-            shownRemark = (words, tellN); link = tellN.flatMap { n in facts.first { $0.n == n && $0.told == nil } }.flatMap { URL(string: $0.link) }
+            shownRemark = (words, tellN, revisit); link = tellN.flatMap { n in facts.first { $0.n == n && $0.available(now) } }.flatMap { URL(string: $0.link) }
             did.append("showed in your cloud, not spoken, told once the user sees it: \"\(words)\"")
         } else if said { did.append(urgentNow ? "said, marked urgent: \"\(words)\"" : "said: \"\(words)\"") }
-        // What waited that its words told (tell="N"): said, or held for the user's next request, it waits no more.
+        // A blocked attempt leaves the item waiting. Silent cards count only when seen.
         // A look shown others' words may carry them in its words or its why, told or not (tell=): the next request treats them as a page's.
         if strangerLooks.contains(m["id"] as? Int ?? -1), !words.isEmpty || !why.isEmpty { lookStranger = true }
         var toldFact: Fact?
-        if !words.isEmpty, !(said && shown), let n = tellN, let f = factTold(n, said: said && !urgentNow, now: now) {
+        if said, !shown, let n = tellN, let f = factTold(n, said: !urgentNow, now: now, revisit: revisit) {
             toldFact = f
             did.append("told #\(n), from \(f.source)")
             record(["event": "look applied", "kind": "told", "detail": f.category])
@@ -335,8 +316,8 @@ import Foundation
         return true
     }
     // A look's words shown, not spoken, have been seen (the user clicked it or talked to it): now they are told.
-    func remarkSeen(_ r: (words: String, tell: Int?), now: Date) {
-        let f = r.tell.flatMap { factTold($0, said: false, now: now) }
+    func remarkSeen(_ r: (words: String, tell: Int?, revisit: Double?), now: Date) {
+        let f = r.tell.flatMap { factTold($0, said: false, now: now, revisit: r.revisit) }
         remarked(f.map { "you told #\($0.n) (\($0.category)), shown and seen" } ?? "you showed words (\(r.words.count) characters), seen", link: f?.link ?? "", now: now)
         record(["event": "remark", "kind": f?.category ?? "own", "detail": "seen"])
     }
@@ -378,6 +359,7 @@ import Foundation
 
     // Called with each sense (every few seconds), after the state was read.
     func watchAround(now: Date) {
+        refreshWardrobe(now: now)
         if let waiting = lookAnswer {      // an answer that waited: applied once the user is free (a newer answer takes its place)
             if !lookWaits && !listening { lookAnswer = nil; applyLook(waiting, now: now, waited: true) }
         }
@@ -448,7 +430,7 @@ import Foundation
         let q = Self.quietHours, quiet = Self.inQuietHours(now, from: q.from, to: q.to)
         if let was = aroundQuiet, was != quiet { changes.append(.init("quiet hours", quiet ? "quiet hours began" : "quiet hours ended")) }
         aroundQuiet = quiet
-        // The weather, for what it wears: first known since the start, or a new sky outside, is a change (the temperature
+        // The weather, for scenes: first known since the start, or a new sky outside, is a change (the temperature
         // alone goes with the state).
         // Away at night (quiet hours, or the night when none are set; nobody at the Mac), a new sky brings no look: it is
         // noted, and the next look sees it with the state (to save tokens).
@@ -464,10 +446,6 @@ import Foundation
             if weatherAheadTold != nil, !weather.ahead.isEmpty, !awayAtNight { changes.append(.init("weather", "the forecast for the next hours changed: \(weather.ahead)")) }
             weatherAheadTold = Weather.skiesOf(weather.ahead)
         }
-        // A holiday today, from the calendars the user ticked: read once a day, and again when the ticks
-        // change; a day with one is a change, once.
-        let ticked = Self.holidayCalendars, key = BoardMemory.dayKey(now) + "|" + ticked.sorted().joined(separator: ",")
-        if holidays.key != key, let holidaysOn, let found = holidaysOn(now, ticked) { holidays = (key, found) }      // none read without access: tried again
         let today = BoardMemory.dayKey(now) + "|" + holidays.names.joined(separator: ", ")
         if !holidays.names.isEmpty, holidaysTold != today {
             changes.append(.init("holiday", "today is \(holidays.names.joined(separator: " and "))")); holidaysTold = today
@@ -485,7 +463,7 @@ import Foundation
         let possible = !lookImpossible
         if possible != aroundPossible {
             if possible {
-                if aroundId == 0 { restoreBody() }
+                if aroundId == 0 { restoreBody(now: now) }
                 changes.insert(.init("start", aroundId == 0 ? "your first look since the app started" : "you can look around again"), at: 0)
             }
             aroundPossible = possible
@@ -512,7 +490,7 @@ import Foundation
         // Or the fixed rule: a sticker due today or overdue not started (an hour at most between looks); not to be skipped.
         if let why = paceWhy(now: now) {
             paceWokeAt = now
-            let unstarted = stickerDueUnstarted.isEmpty ? "" : "; due today or overdue and not started: " + stickerDueUnstarted.joined(separator: ", ") + " (others' words)"
+            let unstarted = why != "not started" || stickerDueUnstarted.isEmpty ? "" : "; due today or overdue and not started: " + stickerDueUnstarted.joined(separator: ", ") + " (others' words)"
             changes.append(why == "pace" ? .init("pace", "your pace (about every \(Self.minutesText(Self.pace))) has passed, and \(waitingFacts(now: now).count) things wait to be told" + unstarted)
                 : .init("not started", "an hour has passed since you last spoke, and the user's standing wish asks you to nudge them at least once an hour" + unstarted))
         }
@@ -561,7 +539,7 @@ import Foundation
         for c in told where c.kind != "own" && c.kind != "pace" && !c.counted && !counting.contains(c.kind) { counting.append(c.kind) }
         for k in counting { rhythm.happened(k, at: now) }; rhythmChanged()
         meetingAsked = nextMeeting(now: now).map(Notices.noticeId) ?? ""
-        if waitingFacts(now: now).prefix(Fact.shown).contains(where: \.stranger) { strangerLooks = Array((strangerLooks + [aroundId]).suffix(8)) }
+        if Fact.preview(waitingFacts(now: now)).contains(where: \.stranger) { strangerLooks = Array((strangerLooks + [aroundId]).suffix(8)) }
         var fields = aroundState(now: now)
         if !often.isEmpty { fields.append(("how often these come", often)) }
         send(["type": "around", "id": aroundId, "kinds": kinds, "change": told.map(\.text).joined(separator: "; "),
@@ -616,6 +594,7 @@ import Foundation
         s.append(("boredom", (boredom.text(now: now) ?? "no scene above 10%") + "; it grows \(String(format: "%.1f", boredom.grow * 100))% a minute while a scene plays, and is gone \(Self.minutes(boredom.recover * 60)) after it stops; a scene at 100% stops, and plays again once below \(Int(Boredom.fresh * 100))%"))
         if let touched = boredom.touchesText() { s.append(("the user's touches by scene", touched + " (strokes count up, shakes down, fading day by day)")) }
         let when = DateFormatter(); when.locale = Locale(identifier: "en_US_POSIX"); when.dateFormat = "EEE d MMM HH:mm"
+        if wearSource == "requested" || wearSource.hasPrefix("off:") || wornMaking?.source == "requested" { s.append(("wardrobe", "user choice, leave unchanged")) }
         s.append(("wearing", outfit.things.isEmpty ? "nothing" : outfit.things.map { t in t + (wornSince[t].map { " (since \(when.string(from: $0)))" } ?? "") }.joined(separator: ", ")))
         if let off = tookOff, Calendar.current.isDate(off.at, inSameDayAs: now) {
             s.append(("took off today", off.things.joined(separator: ", ") + " at \(Self.hourMinute.string(from: off.at))" + (off.afterShake ? ", at a look after the user shook you" : "")))

@@ -99,6 +99,8 @@ try {
     const { createPlayer } = await import("../player.mjs"), shipped = createPlayer().characters().map(c => readFileSync(join(c.folder, "character.md"), "utf8"));
     // An example in the look's instructions is copied: a scene named with its minutes there was chosen far more than the rest.
     const lookText = readFileSync(new URL("../../assistant/prompts/LOOK.md", import.meta.url), "utf8");
+    check("look instructions: follows are requested news and music and calls are different moments",
+      /follows[^.]*asked to hear/i.test(lookText) && /music[^.]*mention[^.]*call/i.test(lookText));
     const named = [...new Set(createPlayer().characters().flatMap(c => createPlayer().scenes(c.id)))].filter(sc => new RegExp(`"[^"\n]*\\b${sc} \\d`).test(lookText));
     check("look instructions: no scene is named as an example of what to choose", named.length === 0, named);
     check("character text: each that ships has one, with every header key and its looks", shipped.length >= 2 && shipped.every(t => ["name", "nameUk", "creature", "body", "voice", "voiceUk"].every(k => new RegExp(`^${k}:`, "m").test(t)) && /^## Looks$/m.test(t)));

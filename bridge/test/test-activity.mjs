@@ -39,7 +39,7 @@ writeFileSync(lookNotesFile(folder), "Likes rain.");
 const first = look(1);
 look(2);
 await first;
-assert.equal(answers[0].error, "look timed out");
+assert.equal(answers[0].error, "timeout");
 assert.deepEqual(answers[1].then, ["kite"]);
 assert.equal(answers[1].noted, false);
 assert.equal(readLookNotes(folder), "");
@@ -60,4 +60,27 @@ assert.deepEqual(answers.map(a => a.id), [1, 2, 3, 5]);
 await around.look({ id: 6, kinds: ["shook"], change: "10:00 " + "а".repeat(21000) + "; 11:00 latest shake", state: "quiet" });
 assert.ok(inputs.at(-1).includes("What changed: 11:00 latest shake."));
 around.close();
+// Both the bridge log and the app receive a category only, even for SDK result errors.
+for (const [message, category] of [
+  ["429 rate_limit_error", "rate limit"], ["529 overloaded_error", "overloaded"],
+  ["Not logged in", "auth"], ["fetch failed", "network"], ["unknown", "other"],
+  ["", "session ended"], ["missing stage", "no stage line"]
+]) {
+  const logs = [], stderr = console.error;
+  const failed = createAround({
+    folder, system: () => "test", options: () => ({}), answer: a => answers.push(a),
+    allowance: { left: () => 100, dayLeft: () => 100, spend: () => 0 },
+    query: async function* () {
+      if (!message) return;
+      if (message === "missing stage") yield result("private answer");
+      else yield { type: "result", subtype: "error_during_execution", is_error: true, result: "", errors: [message + " private text"] };
+    }
+  });
+  try {
+    console.error = (...args) => logs.push(args.join(" "));
+    await failed.look({ id: 7, kinds: ["sound"], change: "10:00 sound", state: "quiet" });
+  } finally { console.error = stderr; failed.close(); }
+  assert.equal(answers.at(-1).error, category);
+  assert.deepEqual(logs, ["look failed: " + category]);
+}
 console.log("Activity checks passed");

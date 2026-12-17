@@ -101,7 +101,7 @@ try {
   check("start: in a copy, with the project's settings, limits, and no MCP servers", options.cwd.startsWith(realpathSync(copies)) && options.settingSources.join() === "user,project" && options.model === "s"
     && options.maxTurns === 5 && options.strictMcpConfig === true && Object.keys(options.mcpServers).length === 0 && options.permissionMode === "default");
   check("start: its settings are made for its copy and its model (the advisor depends on it)", setupArgs?.[0]?.cwd === options.cwd && setupArgs[1] === "sonnet");
-  check("one at a time", await builder.start({ task: "y", project: "Demo" }, [project]).then(() => false, () => true));
+  check("one at a time in the same project", await builder.start({ task: "y", project: "Demo" }, [project]).then(() => false, () => true));
   const card = sent.find(m => m.type === "permission");
   check("the edit in its copy needs no card, the command does, marked as the builder's", decided[0]?.behavior === "allow" && card?.tool === "Bash" && card.builder === true && !sent.some(m => m.type === "permission" && m.tool === "Edit"));
   await wait(100);
@@ -270,6 +270,82 @@ try {
     limits: { maxTurns: 5, maxBudgetUsd: 1 }, closed: () => [], copies, nextId: () => id++ });
   await bad.start({ task: "x", project: "Demo" }, [project]); await wait(100);
   check("a settings file that can't be read ends the task with a report, not the helper", !bad.busy() && broken.some(m => m.event === "failed" && /settings/.test(m.summary)));
+  // Real disposable repositories, stand-in Claude queries held on separate cards.
+  {
+    const other = join(base, "Other"), third = join(base, "Third"), events = [], resolved = [], policies = [];
+    const folders = [project, other, third, join(project, "sub"), join(base, "Plain")];
+    for (const folder of [other, third]) {
+      mkdirSync(folder);
+      const local = (...args) => execFileSync("/usr/bin/git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...args], { cwd: folder });
+      local("init", "-q"); local("commit", "--allow-empty", "-qm", "base");
+    }
+    let pressure = false;
+    const pair = createBuilder({
+      query: ({ prompt, options }) => ({ async *[Symbol.asyncIterator]() {
+        const reply = await options.canUseTool("AskUserQuestion", { questions: [{ question: "Which?" }] });
+        resolved.push([prompt, reply.behavior, reply.updatedInput?.answers?.["Which?"]]);
+        yield { type: "result", subtype: "success", result: "result " + prompt };
+      }, close() {}, interrupt: async () => {} }),
+      setup: (copy, model, own, sibling) => {
+        policies.push({ cwd: copy.cwd, own, sibling });
+        return { env: {}, claude: "claude", settings: builderPolicy(own, [sibling], join(outside, "none.json"), copy) };
+      },
+      models: { sonnet: "s" }, limits: { maxTurns: 5, maxBudgetUsd: 1 }, copies: join(base, "pair"), closed: () => [],
+      constrained: () => pressure, nextId: () => id++, send: m => events.push(m),
+    });
+    const start = project => pair.start({ project, task: project }, folders);
+    const refused = (project, why) => start(project).then(() => false, e => why.test(e.message));
+    const a = await start("Demo");
+    pressure = true;
+    check("pressure prevents a second job without interrupting the first", await refused("Other", /pressure/) && pair.busy());
+    pressure = false;
+    check("nested and unisolated tasks wait", await refused("sub", /one at a time/) && await refused("Plain", /Git copies/));
+    const b = await start("Other");
+    const cards = events.filter(m => m.type === "question"), [first, second] = cards;
+    check("two independent copies and no third worker", a.taskId !== b.taskId && pair.tasks().length === 2 && policies[0].sibling === policies[1].own &&
+      policies[1].sibling === policies[0].own && policies.every(p => p.cwd.startsWith(p.own + "/")) && await refused("Third", /Two tasks/));
+    check("a reply bearing the wrong task ID cannot answer the other card",
+      first.taskId === a.taskId && second.taskId === b.taskId && !pair.reply({ id: first.id, taskId: b.taskId, answers: {} }));
+    check("ambiguous and stale stops are refused", !pair.stop() && !pair.stop("missing") && pair.tasks().length === 2);
+    check("stop A cancels only A's card", pair.stop(a.taskId) && !pair.stop(a.taskId) && pair.tasks()[0]?.id === b.taskId &&
+      events.filter(m => m.type === "cancel").map(m => m.id).join() === String(first.id));
+    pair.reply({ id: second.id, taskId: b.taskId, answers: { "Which?": "blue" } });
+    for (let n = 0; n < 100 && pair.busy(); n++) await wait(20);
+    const reports = events.filter(m => m.event === "done");
+    check("late result from A is ignored, B alone finishes with B's answer",
+      resolved.some(([p,r]) => p === "Demo" && r === "deny") && resolved.some(([p,r,v]) => p === "Other" && r === "allow" && v === "blue")
+      && reports.length === 1 && reports[0].taskId === b.taskId && reports[0].summary === "result Other" && !pair.busy());
+    const simultaneous = await Promise.all([start("Demo"), start("Other")]);
+    check("simultaneous starts reserve different workers", new Set(simultaneous.map(t => t.taskId)).size === 2 && pair.tasks().length === 2);
+    pair.stopAll();
+    check("shutdown stops both workers", !pair.busy());
+
+    // Simulate two persisted SDK sessions, a helper restart and a named follow-up.
+    const sessions = join(base, "pair-sessions"), kept = join(base, "pair.json"), resumed = [];
+    mkdirSync(join(sessions, "fixture"), { recursive: true });
+    const makePair = () => createBuilder({
+      query: ({ options }) => ({ async *[Symbol.asyncIterator]() {
+        const sid = options.resume ?? options.sessionId;
+        if (options.resume) resumed.push([options.resume, options.cwd]);
+        writeFileSync(join(sessions, "fixture", sid + ".jsonl"), "{}");
+        yield { type: "result", subtype: "success", result: "test", session_id: sid };
+      }, close() {} }),
+      setup: () => ({ env: {}, claude: "claude", settings: {} }),
+      models: { sonnet: "s" }, limits: { maxTurns: 5, maxBudgetUsd: 1 }, copies: join(base, "follow"), closed: () => [],
+      sessions, keptFile: kept, nextId: () => id++, send: () => {},
+    });
+    let live = makePair();
+    await Promise.all(["Demo", "Other"].map(project => live.start({ project, task: "test" }, folders)));
+    for (let n = 0; n < 100 && live.busy(); n++) await wait(20);
+    live = makePair();
+    const ambiguous = await live.start({ follow_up: true, task: "again" }, folders).then(() => false, e => /Name the project/.test(e.message));
+    const target = [kept, kept + ".parallel"].map(path => JSON.parse(readFileSync(path))).find(record => record.folder === other);
+    check("two remembered tasks require a named follow-up after restart", live.lastTask() === null && ambiguous && live.resumable().length === 2);
+    await live.start({ follow_up: true, task: "again", project: "Other" }, folders);
+    for (let n = 0; n < 100 && live.busy(); n++) await wait(20);
+    check("the named project's ID and working copy are resumed together", resumed.length === 1 && resumed[0][0] === target.id && resumed[0][1] === target.copy.cwd);
+  }
+
   // The conversation can't change its own app or rules; the builder's rules leave its copies writable.
   const mine = policy([]);
   check("own rules: editing the app, settings and hooks is denied", ownRules.every(f => mine.permissions.deny.includes(`Edit(/${f}/**)`) && mine.sandbox.filesystem.denyWrite.includes(f)));

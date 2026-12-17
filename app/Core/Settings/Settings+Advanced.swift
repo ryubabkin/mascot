@@ -57,8 +57,8 @@ extension SettingsView {
                 advisorPicker($builderAdvisor, main: builderModel,
                               tip("A stronger model the builder may consult when it chooses, for a plan or a hard bug. Each time it reads the whole task so far at that model's rates, against your plan. From its next task on.",
                                   "Сильніша модель, з якою будівельник може радитися, коли сам вирішить: про план чи складну помилку. Щоразу вона читає все завдання за цінами цієї моделі, з вашого плану. З наступного завдання."))
-                if let build = model.build {
-                    LabeledContent(model.buildStatus(now: Date())) { Button(Language.pick("Stop", "Зупинити")) { model.stopBuild() } }.id(build.step)
+                ForEach(model.builds) { build in
+                    LabeledContent(model.buildStatus(now: Date(), taskId: build.id)) { Button(Language.pick("Stop", "Зупинити")) { model.stopBuild(build.id) } }
                 }
             }
             LabeledContent(Language.pick("Claude Code companion", "Супутник Claude Code")) {

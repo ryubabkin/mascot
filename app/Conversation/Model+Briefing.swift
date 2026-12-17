@@ -166,7 +166,7 @@ struct BriefingTopic: Codable, Equatable {
     }
     // A request that carried it and ended with no answer (an error, a newer request): it is the briefing's own turn's again.
     func settleBriefingTurn() { if let carried = briefingTurn, carried != turn || !busy { briefingTurn = nil } }
-    // The stickers due or overdue that wait to be told were the briefing's to tell: once it is told they wait no more.
+    // The stickers due or overdue that wait to be told were the briefing's to tell: afterwards they rest for the usual hour.
     func briefingTold(now: Date) {
         guard Self.briefingTopics.contains(where: { $0.id == "stickers" && $0.on }) else { return }
         var changed = false

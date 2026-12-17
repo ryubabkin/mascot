@@ -10,6 +10,29 @@ import AppKit
 import Combine
 
 @MainActor final class Errands {
+    // Each leg is within one rectangular display. Crossing at the middle of
+    // the shared edge keeps a carried object out of gaps between offset screens.
+    static func route(from start: CGPoint, to end: CGPoint, screens: [CGRect]) -> [CGPoint]? {
+        guard [start.x, start.y, end.x, end.y].allSatisfy({ $0.isFinite }) else { return nil }
+        if screens.isEmpty { return Model.underTest ? [end] : nil }
+        var pending = screens.indices.filter { screens[$0].insetBy(dx: -0.01, dy: -0.01).contains(start) }.map { ($0, [CGPoint]()) }
+        var visited = Set(pending.map { $0.0 })
+        while !pending.isEmpty {
+            let (i, path) = pending.removeFirst(), screen = screens[i]
+            if screen.insetBy(dx: -0.01, dy: -0.01).contains(end) { return path + [end] }
+            for j in screens.indices where !visited.contains(j) {
+                let next = screens[j]
+                let x = max(screen.minX, next.minX), y = max(screen.minY, next.minY)
+                let width = min(screen.maxX, next.maxX) - x, height = min(screen.maxY, next.maxY) - y
+                guard width >= 0, height >= 0, max(width, height) >= 80 else { continue }
+                let seam = CGRect(x: x, y: y, width: width, height: height)
+                pending.append((j, path + [CGPoint(x: seam.midX, y: seam.midY)]))
+                visited.insert(j)
+            }
+        }
+        return nil
+    }
+
     // Where it stands (its anchor), the scene it plays there by name, and for how long (nil: once through; 0: none).
     // An errand may be a few acts in turn (a sticker carried): `carrying` is told where its hands are
     // at each step of the walk (its anchor and which way it faces), `arrived` once it is there, and it stands `linger`
@@ -35,7 +58,7 @@ import Combine
     // and its mark ids. A newer errand can take the body without taking the ink.
     private var drawings: [Act] = []
     lazy var length: (Mood) -> Double? = { [unowned model] in model.sceneSeconds($0) }      // a scene's own length (tests give one)
-    private var watching: AnyCancellable?
+    private var watching: AnyCancellable?, sharing: AnyCancellable?
 
     static let speed = 900.0            // points a second
     static let longest = 1.0            // a walk lasts a second at most (the plan)
@@ -44,6 +67,10 @@ import Combine
         self.model = model; self.anchor = anchor; self.move = move
         // Hiding, a chase, leaving or a new request ends an act at once (a drag ends it from the window): however long
         // the assistant said, an act belongs to its request.
+        sharing = model.$presenting.removeDuplicates().dropFirst().sink { [weak self] hidden in
+            if hidden { self?.pause() }
+            else { DispatchQueue.main.async { [weak self] in self?.resumeDrawing() } }
+        }
         watching = Publishers.Merge4(model.$hiding.map { $0 != nil }, model.$chase.map { $0 != nil }, model.$leftAt.map { $0 != nil },
                                      model.$busy.removeDuplicates().dropFirst())
             .sink { [weak self] unavailable in
@@ -85,6 +112,13 @@ import Combine
     // A sticker's errand: behind the sticker errands under way, in the order asked. How many are before it (0: it sets
     // off now, and `began` is called then too); nil when it stays (ended at once).
     @discardableResult func join(_ acts: [Act], ended: (() -> Void)? = nil, began: (() -> Void)? = nil) -> Int? {
+        // Rehearse the whole pickup-to-release sequence before lifting anything.
+        let frames = model.whiteboard.displays().map(\.frame)
+        var from = anchor()
+        for act in acts {
+            guard Self.route(from: from, to: act.at, screens: frames) != nil else { ended?(); return nil }
+            from = act.at
+        }
         if running, joinable, !stopped, !interrupted, arrived == nil, !acts.isEmpty { line.append((acts, ended, began)); return line.count }
         guard go(acts, change: true, ended: ended) else { return nil }
         joinable = true; began?()
@@ -97,6 +131,10 @@ import Combine
         let marks = indices.compactMap { board.marks.indices.contains($0) ? board.marks[$0] : nil }
         guard let first = marks.first else { begin(); return "" }
         let tip = model.pencilFilm()?.drawingTip ?? Whiteboard.pen
+        guard model.reduceMotion() || marks.allSatisfy({ board.stroke($0.id, tip: tip) != nil }) else {
+            board.cancelUnstarted(Set(marks.map(\.id)))
+            return "The pencil cannot reach the whole drawing here. Move the marks inside the visible display."
+        }
         let start = board.position(for: first, progress: 0, tip: tip)
         var began = false
         let arrive = {
@@ -145,18 +183,21 @@ import Combine
     func resumeDrawing() {
         guard !running, !interrupted, !model.busy else { return }
         let board = model.whiteboard
-        while !drawings.isEmpty {
-            var act = drawings[0]
+        guard !board.hidden else { return }
+        drawings.removeAll { act in
+            !board.marks.contains { act.strokes.contains($0.id) && $0.gone == nil && ($0.progress ?? 0) < 1 }
+        }
+        for index in drawings.indices {
+            var act = drawings[index]
             let ids = Set(act.strokes)
-            guard let next = board.showing.first(where: { ids.contains($0.id) && ($0.progress ?? 0) < 1 }) else {
-                drawings.removeFirst()
-                continue
-            }
+            guard ids.allSatisfy({ board.live($0) != nil }) else { continue }
+            guard let next = board.showing.first(where: { ids.contains($0.id) && ($0.progress ?? 0) < 1 }),
+                  board.live(next.id) != nil else { continue }
             if model.reduceMotion() {
                 act.arrived?()
                 board.finishTracing(ids)
-                drawings.removeFirst()
-                continue
+                drawings.remove(at: index)
+                return resumeDrawing()
             }
             act.at = board.position(for: next, progress: next.progress ?? 0, tip: model.pencilFilm()?.drawingTip ?? Whiteboard.pen)
             _ = go([act], change: true)
@@ -188,7 +229,23 @@ import Combine
                 if queue.isEmpty { continue }
             }
             let act = queue.removeFirst(), errand = generation
-            await walk(to: act.at, carrying: act.carrying, errand: errand)
+            if model.reduceMotion() && joinable { break }
+            if !act.strokes.isEmpty, !act.strokes.allSatisfy({ model.whiteboard.live($0) != nil }) { continue }
+            let revision = model.desktopRevision
+            if act.carrying != nil || !act.strokes.isEmpty || joinable {
+                let target = approach(act.at, drawing: !act.strokes.isEmpty)
+                guard let path = Self.route(from: anchor(), to: target, screens: model.whiteboard.displays().map(\.frame)) else {
+                    model.whiteboard.cancelUnstarted(Set(act.strokes))
+                    drawings.removeAll { $0.strokes == act.strokes }
+                    queue = []
+                    continue
+                }
+                for point in path {
+                    await walk(to: point, carrying: act.carrying, errand: errand)
+                    if stopped || interrupted || generation != errand || revision != model.desktopRevision { break }
+                }
+            } else { await walk(to: act.at, errand: errand) }
+            if (revision != model.desktopRevision || (joinable && model.reduceMotion())) && generation == errand { queue = []; continue }
             guard errand == generation else { continue }                                    // a newer errand: on to it
             if interrupted || stopped { break }
             if queue.isEmpty && arrived != nil { model.errandMood = nil; settle(true); continue }
@@ -202,12 +259,18 @@ import Combine
                 let film = model.pencilFilm()
                 let ids = Set(act.strokes)
                 guard model.whiteboard.showing.contains(where: { ids.contains($0.id) }) else { continue }
-                act.arrived?()
+                guard let film, model.shows(.penning) else {
+                    // A cold or missing pen must never let a time-based animation draw by itself.
+                    model.whiteboard.cancelUnstarted(ids)
+                    drawings.removeAll { $0.strokes == act.strokes }
+                    model.record(["event": "act", "kind": "stays", "why": "pencil unavailable"])
+                    continue
+                }
                 await trace(act, film: film, errand: errand)
-                if !model.whiteboard.showing.contains(where: { ids.contains($0.id) && ($0.progress ?? 0) < 1 }) {
+                if !model.whiteboard.marks.contains(where: { ids.contains($0.id) && $0.gone == nil && ($0.progress ?? 0) < 1 }) {
                     drawings.removeAll { $0.strokes == act.strokes }
                 }
-                if !stopped, !interrupted, act.scene != "penning", act.scene != "none", errand == generation {
+                if !stopped, !interrupted, !drawings.contains(where: { $0.strokes == act.strokes }), act.scene != "penning", act.scene != "none", errand == generation {
                     await play(act.scene, for: act.seconds, errand: errand)
                 }
                 continue
@@ -227,45 +290,97 @@ import Combine
         if !Model.underTest { let at = anchor(); UserDefaults.standard.set([at.x, at.y], forKey: "mascotAt") }      // where it stopped, even cut short
     }
 
-    private func trace(_ act: Act, film: Film?, errand: Int) async {
-        let tip = film?.drawingTip ?? Whiteboard.pen
-        let board = model.whiteboard, ids = Set(act.strokes)
-        let marks = board.marks.filter { ids.contains($0.id) && $0.gone == nil }
-        guard !marks.isEmpty else { return }
-        let times = marks.map { $0.mark.traceTime(in: $0.display.size) }
+    private func approach(_ p: CGPoint, drawing: Bool) -> CGPoint {
+        guard drawing, let frame = model.whiteboard.displays().first(where: {
+            $0.frame.insetBy(dx: -0.01, dy: -180).contains(p)
+        })?.frame else { return p }
+        return CGPoint(x: p.x, y: min(frame.maxY, max(frame.minY, p.y)))
+    }
+
+    private func trace(_ act: Act, film: Film, errand: Int) async {
+        let tip = film.drawingTip, board = model.whiteboard, ids = Set(act.strokes)
+        let plans = act.strokes.compactMap { board.stroke($0, tip: tip) }
+        guard plans.count == ids.count else {
+            if ids.allSatisfy({ board.live($0) != nil }) {
+                board.cancelUnstarted(ids)
+                drawings.removeAll { $0.strokes == act.strokes }
+            }
+            return
+        }
+        let times = plans.map { $0.drawn.mark.traceTime(in: $0.drawn.display.size) }
         let total = times.reduce(0, +)
-        let requested = act.scene == "penning" ? act.seconds ?? total : total
-        let scale = max(1, requested / total)
-        model.record(["event": "act", "kind": "tracing", "turn": model.turn, "times": marks.count,
-                      "scene": model.logName(act.scene), "detail": film?.penTip == nil ? "legacy pencil" : "pencil"])
-        model.errandMood = .penning
-        model.tracingPose = film?.frames[0]
-        defer {
+        let scale = act.scene == "penning" ? max(1, (act.seconds ?? total) / total) : 1
+        model.record(["event": "act", "kind": "tracing", "turn": model.turn, "times": plans.count,
+                      "scene": model.logName(act.scene), "detail": film.penTip == nil ? "legacy pencil" : "pencil"])
+        func lift() {
             board.tracingID = nil
-            if model.reduceMotion() { board.finishTracing(ids) }
             model.tracingPose = nil
-            if !model.dragging { move(anchor()) }
+            model.tracingMirrored = false
+            model.tracingDisplay = nil
+            model.errandMood = nil
+        }
+        defer {
+            lift()
+            if !model.dragging && !interrupted && generation == errand {
+                let p = anchor()
+                if let display = plans.last?.drawn.display, display.insetBy(dx: -1, dy: -180).contains(p) {
+                    let safe = NSScreen.screens.first { $0.frame == display }?.visibleFrame ?? display
+                    move(CGPoint(x: min(safe.maxX - 80, max(safe.minX + 80, p.x)), y: min(safe.maxY - 180, max(safe.minY, p.y))))
+                } else { move(p) }
+            }
         }
         board.prepareTracing(ids)
-        for (mark, time) in zip(marks, times) {
-            guard errand == generation, !stopped, !interrupted, !model.reduceMotion() else { return }
-            let from = mark.progress ?? 0
-            guard from < 1 else { continue }
-            if mark.id != marks.first?.id {
-                let start = board.position(for: mark, progress: from, tip: tip)
-                await walk(to: start, errand: errand)
+        for (plan, time) in zip(plans, times) {
+            var progress = plan.drawn.progress ?? 0, mirrored = false
+            guard progress < 1 else { continue }
+            var last = ProcessInfo.processInfo.systemUptime
+            while progress < 1 {
+                guard generation == errand, !stopped, !interrupted, !board.hidden else { return }
+                if model.reduceMotion() { act.arrived?(); board.finishTracing(ids); return }
+                if board.geometryRevision != plan.revision {
+                    // A moved target has a new contact point. Rehearse again at the
+                    // frozen progress, without waiting for the conversation to end.
+                    lift()
+                    if let next = board.stroke(plan.drawn.id, tip: tip) {
+                        var again = act
+                        again.at = next.pose(progress, mirrored: mirrored).at
+                        queue.insert(again, at: 0)
+                    } else if board.live(plan.drawn.id) != nil {
+                        board.cancelUnstarted(ids)
+                        drawings.removeAll { $0.strokes == act.strokes }
+                    }
+                    return
+                }
+                let now = ProcessInfo.processInfo.systemUptime
+                // A stalled frame cannot consume a whole stroke. Lift between
+                // the two diagonals of a cross and whenever the grip changes.
+                var next = board.tracingID == nil ? progress : min(1, progress + min(0.033, now - last) / (time * scale))
+                if plan.drawn.mark.kind == .cross && progress < 0.5 { next = min(0.5, next) }
+                let pose = plan.pose(next, mirrored: mirrored)
+                if board.tracingID == nil || pose.mirrored != mirrored || (plan.drawn.mark.kind == .cross && progress == 0.5 && next > progress) {
+                    lift()
+                    await walk(to: pose.at, errand: errand)
+                    guard generation == errand, !stopped, !interrupted else { return }
+                    if plan.revision != board.geometryRevision { continue }
+                    mirrored = pose.mirrored
+                    model.tracingDisplay = plan.drawn.display
+                    model.tracingMirrored = mirrored
+                    model.tracingPose = film.frames[0]
+                    model.errandMood = .penning
+                }
+                move(pose.at)
+                guard board.advance(plan, to: next, at: anchor(), mirrored: mirrored) else {
+                    board.cancelUnstarted(ids); drawings.removeAll { $0.strokes == act.strokes }; return
+                }
+                if board.tracingID == nil {
+                    act.arrived?()
+                    board.tracingID = plan.drawn.id
+                }
+                progress = next
+                last = ProcessInfo.processInfo.systemUptime
+                if next < 1 { try? await Task.sleep(for: .milliseconds(16)) }
             }
-            guard errand == generation, !stopped, !interrupted else { return }
-            model.errandMood = .penning
-            board.tracingID = mark.id
-            let start = ProcessInfo.processInfo.systemUptime, duration = time * scale
-            while errand == generation && !interrupted && !stopped && !model.reduceMotion() {
-                let fraction = min(1, from + (ProcessInfo.processInfo.systemUptime - start) / duration)
-                guard let at = board.trace(mark.id, progress: fraction, tip: tip) else { break }
-                move(at)
-                if fraction >= 1 { break }
-                try? await Task.sleep(for: .milliseconds(16))
-            }
+            lift()
         }
     }
 
@@ -285,14 +400,18 @@ import Combine
     // Runs there, a second at most.
     private func walk(to target: NSPoint, carrying: ((NSPoint, Int) -> Void)? = nil, errand: Int) async {
         let start = anchor(), distance = hypot(target.x - start.x, target.y - start.y)
+        guard !interrupted, !stopped, generation == errand else { return }
+        let revision = model.desktopRevision
+        // Turning mid-carry teleports the note to the opposite hand.
+        if carrying == nil { model.walkDir = target.x < start.x ? -1 : 1 }
         carrying?(start, model.walkDir)
-        guard distance > 4, !interrupted else { return }
-        model.errandMood = .running; model.errandScene = nil; model.walkDir = target.x < start.x ? -1 : 1
+        guard distance > 4 else { move(target); carrying?(target, model.walkDir); return }
+        model.errandMood = .running; model.errandScene = nil
         let duration = Self.walkTime(distance, pace: pace), began = Date()
         while !interrupted && !stopped {
             let t = min(1, Date().timeIntervalSince(began) / duration)
             let eased = t < 0.5 ? 2 * t * t : 1 - pow(-2 * t + 2, 2) / 2
-            if errand != generation { break }          // a newer act: it turns there from where it is (or where that act put it)
+            if errand != generation || revision != model.desktopRevision || (joinable && model.reduceMotion()) { break }          // a newer act: it turns there from where it is (or where that act put it)
             move(NSPoint(x: start.x + (target.x - start.x) * eased, y: start.y + (target.y - start.y) * eased))
             carrying?(anchor(), model.walkDir)
             if t >= 1 { break }

@@ -114,11 +114,11 @@ These principles apply across features. The following checks bring together the 
 - **CHAR-014** · Body language distinguishes resting, listening, thinking, searching, sleeping and coming or going.
 - **CHAR-020** · The character and props fit the visible scene. Feet meet surfaces, held objects stay in reach and body parts remain attached during movement.
 - **CHAR-041** · Changes of pose flow smoothly without a flash of another pose or disappearance. Repeating scenes keep moving.
-- **CHAR-031** · Appearance can reflect time, weather and occasion.
+- **CHAR-031** · Weather and time can affect expressions and scenes. Clothing requires a direct request or a verified holiday from a selected calendar. A direct choice takes priority. Verify holiday clothing again on restore and when generation finishes.
 - **CHAR-034** · Clothing stays on across activities until Buddy changes it. Outfits fit the character and never duplicate an accessory.
 - **CHAR-058** · Buddy can move across the usable workspace for a purpose. It stays where an action finishes without wandering or automatically walking back.
 - **CHAR-062** · On a desktop switch Buddy walks in from the corresponding edge and stops just inside it.
-- <a id="char-064"></a>**CHAR-064** · Automatically hide Buddy, stickers and unsolicited messages on each shared or recorded display. Buddy may appear on a second display that stays private. Urgent alerts never reveal Buddy on a shared display.
+- <a id="char-064"></a>**CHAR-064** · By default, hide Buddy on all displays when sharing or recording is detected. Let the user show Buddy and its conversation for a demo with a persistent switch that applies immediately. Keep stickers, drawings, unsolicited messages and urgent alerts private in either mode.
 - <a id="char-066"></a>**CHAR-066** · With “Appear if urgent” enabled, urgent or requested alerts can bring Buddy back on a [private display](#char-064). Dismissing the alert restores the previous state. During quiet time, [due-task reminders](#char-145) stay on the card only.
 - **CHAR-099** · A request to perform an action produces the visible act. Buddy describes its actual appearance and explains when a requested act is infeasible.
 - **CHAR-098** · Buddy can invent an unfamiliar activity while remaining visible and responsive. Creating a scene never holds up the answer.
@@ -142,8 +142,8 @@ These principles apply across features. The following checks bring together the 
 - **CHAR-140** · Buddy brings an obscured sticker into view to work on it, then puts it back. It stays put when nobody is present, during a game or when reduced motion is enabled.
 - **CHAR-143** · References to existing tasks update the intended task.
 - <a id="char-145"></a>**CHAR-145** · While the user is present, remind them about unstarted tasks due today. Start with one reminder per hour, then adapt the interval to the user’s reactions. During quiet time, show the reminder on the card only, without speech or sound. Stop reminding once the task starts or is complete.
-- **CHAR-146** · Buddy can review a visible diagram and move to the relevant place to draw or erase a mark. The underlying document remains unchanged.
-- <a id="char-147"></a>**CHAR-147** · Drawings stay visible until the user explicitly asks to erase them. Esc or switching apps leaves them in place. While marks are visible, “clean up” removes the marks and leaves the board and files alone.
+- **CHAR-146** · Buddy can review a visible diagram and move to the relevant place to draw or erase a mark. The underlying document remains unchanged. Track movement locally using window geometry without any further screen capture. Detach when the target is uncertain.
+- <a id="char-147"></a>**CHAR-147** · Drawings stay on the display and Space where they were made until the user explicitly asks to erase them. Esc or switching apps leaves them in place. While marks are visible, “clean up” removes the marks and leaves the board and files alone.
 
 ## Finding information and getting things done
 

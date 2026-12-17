@@ -23,11 +23,30 @@ const next = "<next/>";
 const cue = "<cue";
 const marker = /<next\/>|<cue\b([^<>]*)>/g;
 
+function wardrobe(attributes) {
+  const wearText = long(attributes, "wear", 200);
+  // Names only: wear="" is nothing; a wear= with words but no name keeps what it has (undefined), as a broken then= does.
+  const wearNames = wearText === undefined ? [] : wearText.split(",").map(w => w.toLowerCase().trim()).filter(Boolean);
+  const wearWhat = wearNames.includes("new") ? plain((attr(attributes, "wearwhat") ?? "").replace(/[():"]/g, " "), 120) : "";
+  const wear = wearText === undefined ? undefined : [...new Set(wearNames.filter(w => w !== "new" && /^[a-z][a-z0-9-]{0,39}$/.test(w)))].slice(0, 3);
+  const wearKept = wear && wearNames.length && !wear.length ? undefined : wear;
+  return { ...(wearKept ? { wear: wearKept } : {}), ...(wearWhat ? { wearNew: wearWhat } : {}) };
+}
+
 export function parseStage(attributes) {
   if (attr(attributes, "silent") === "yes") return { type: "stage", silent: true };
   const scene = sceneOf(attributes);
+  // Only a deliberate gesture can suppress speech. Its optional accessibility
+  // description on its own must never swallow a factual answer.
+  if (attr(attributes, "reply") === "gesture") {
+    const face = faceOf(attributes), gesture = scene === "new" ? "" : scene;
+    const alt = attr(attributes, "alt").replace(/[<>\s]+/g, " ").trim().slice(0, 80);
+    const description = alt || gesture || face;
+    return { type: "stage", ...(description ? { nonverbal: description } : {}), scene: gesture, face, end: attr(attributes, "end") === "yes" };
+  }
+  const wearrequest = attr(attributes, "wearrequest").trim();
   const keep = attr(attributes, "keep");      // whether a slow answer waits on screen until seen; unsaid: the app's way
-  return { type: "stage", scene, face: faceOf(attributes), end: attr(attributes, "end") === "yes", ...(scene === "new" ? { what: plain(attr(attributes, "what"), 120), ...(attr(attributes, "wait") === "yes" ? { wait: true } : {}) } : {}),
+  return { type: "stage", ...(wearrequest ? { wearrequest, ...wardrobe(attributes) } : {}), scene, face: faceOf(attributes), end: attr(attributes, "end") === "yes", ...(scene === "new" ? { what: plain(attr(attributes, "what"), 120), ...(attr(attributes, "wait") === "yes" ? { wait: true } : {}) } : {}),
     ...(keep === "yes" || keep === "no" ? { keep: keep === "yes" } : {}) };
 }
 
@@ -66,14 +85,9 @@ export function parseLook(attributes) {
   const minutes = lookText === undefined || !lookText.trim() ? NaN : Number(lookText.trim());
   const rest = restText === undefined || !restText.trim() ? NaN : Number(restText.trim());      // seconds at rest between its then= scenes
   const meetingText = long(attributes, "meeting", 20), meeting = meetingText === undefined || !meetingText.trim() ? NaN : Number(meetingText.trim());
-  const wearText = long(attributes, "wear", 200);
-  // Names only: wear="" is nothing; a wear= with words but no name keeps what it has (undefined), as a broken then= does.
-  const wearNames = wearText === undefined ? [] : wearText.split(",").map(w => w.toLowerCase().trim()).filter(Boolean);
-  const wearWhat = wearNames.includes("new") ? plain((attr(attributes, "wearwhat") ?? "").replace(/[():"]/g, " "), 120) : "";
-  const wear = wearText === undefined ? undefined : [...new Set(wearNames.filter(w => w !== "new" && /^[a-z][a-z0-9-]{0,39}$/.test(w)))].slice(0, 3);
-  const wearKept = wear && wearNames.length && !wear.length ? undefined : wear;
   const hearText = long(attributes, "hear", 20), hear = hearText === undefined || !hearText.trim() ? NaN : Number(hearText.trim());      // seconds a new sound must play before it wakes it
   const paceText = long(attributes, "pace", 20), pace = paceText === undefined || !paceText.trim() ? NaN : Number(paceText.trim());      // how often it speaks up, in minutes
+  const revisit = Number(long(attributes, "revisit", 20));
   const tellText = long(attributes, "tell", 20), tell = /^\s*#?(\d{1,9})\s*$/.exec(tellText ?? "")?.[1];      // what waited that its words tell
   const skip = [...new Set((long(attributes, "skip", 200) ?? "").split(",").map(k => k.toLowerCase().replace(/[^a-z ]/g, " ").replace(/\s+/g, " ").trim()).filter(Boolean))].slice(0, 10);
   // retire: one of its own scenes to let go: with scene="new" when the sketchbook is full, or on its own.
@@ -81,20 +95,21 @@ export function parseLook(attributes) {
   return { silent: attr(attributes, "silent") === "yes", scene, face: faceOf(attributes), ...(scene === "new" ? { what: plain(attr(attributes, "what"), 120) } : {}),
     ...(retire ? { retire } : {}), ...(then ? { then } : {}), ...(then && Object.keys(lasts).length ? { lasts } : {}), ...(Object.keys(tied).length ? { while: tied } : {}), ...(Number.isFinite(rest) && rest >= 0 ? { rest } : {}), look: Number.isFinite(minutes) && minutes >= 0 ? minutes : null,
     ...(attr(attributes, "urgent") === "yes" ? { urgent: true } : {}), ...(attr(attributes, "voice") === "no" ? { shown: true } : {}), ...(learnedText !== undefined ? { learned: plain(learnedText, 2000) } : {}),      // read whole here; the stated border is lookNotesMost (around.mjs), which tells the look when it is over
-    ...(why ? { why } : {}), ...(skip.length ? { skip } : {}), ...(Number.isFinite(hear) && hear >= 0 ? { hear: Math.min(hear, 3600) } : {}), ...(Number.isFinite(meeting) && meeting >= 0 ? { meeting } : {}), ...(attr(attributes, "remind") === "yes" ? { remind: true } : {}), ...(tell ? { tell: Number(tell) } : {}), ...(Number.isFinite(pace) && pace > 0 ? { pace: Math.min(pace, 24 * 60) } : {}), ...(wearKept ? { wear: wearKept } : {}), ...(wearWhat ? { wearNew: wearWhat } : {}) };
+    ...(why ? { why } : {}), ...(skip.length ? { skip } : {}), ...(Number.isFinite(hear) && hear >= 0 ? { hear: Math.min(hear, 3600) } : {}), ...(Number.isFinite(meeting) && meeting >= 0 ? { meeting } : {}), ...(attr(attributes, "remind") === "yes" ? { remind: true } : {}), ...(tell ? { tell: Number(tell) } : {}), ...(tell && Number.isFinite(revisit) && revisit > 0 ? { revisit: Math.max(5, Math.min(60, revisit)) } : {}), ...(Number.isFinite(pace) && pace > 0 ? { pace: Math.min(pace, 24 * 60) } : {}), ...wardrobe(attributes) };
 }
 // The answer split into its line and the words after it; null when it does not begin with the line.
 export function splitLook(text) {
   const found = line.exec(String(text ?? "").trimStart());
-  return found ? { ...parseLook(found[1]), words: String(text).trimStart().slice(found[0].length).trim() } : null;
+  return found ? { ...parseLook(found[1]), words: String(text).trimStart().slice(found[0].length).replace(/<\/stage>\s*$/i, "").trim() } : null;
 }
 
 export function createStageFilter() {
-  let held = "", taken = false, said = false, silent = false, blockStart = true;
+  const told = new Set();
+  let held = "", taken = false, said = false, silent = false, nonverbal = false, blockStart = true;
 
   function drain(out, last) {
     while (held) {
-      if (silent) { held = ""; return; }
+      if (silent || nonverbal) { held = ""; return; }
       if (blockStart) {
         const lead = /^\s*/.exec(held)[0], rest = held.slice(lead.length);
         if (!rest && !last) return;                                  // only white space so far
@@ -102,7 +117,7 @@ export function createStageFilter() {
           const found = line.exec(rest);
           if (found) {
             held = rest.slice(found[0].length); blockStart = false;
-            if (!taken && !said) { taken = true; const s = parseStage(found[1]); if (s.silent) silent = true; out.push(s); }
+            if (!taken && !said) { taken = true; const s = parseStage(found[1]); if (s.silent) silent = true; nonverbal = Boolean(s.nonverbal); out.push(s); }
             continue;
           }
           if (!last && rest.length < longest) return;               // wait for the rest of it
@@ -132,7 +147,13 @@ export function createStageFilter() {
         if (match[0] === next) {
           if (said) out.push({ type: "part" });
           offset += /^[ \t]*\r?\n/.exec(text.slice(offset))?.[0].length ?? 0;
-        } else if (taken && match[1].endsWith("/")) {
+        } else if (match[1].endsWith("/")) {
+          // An acknowledgement belongs to the completed reply, never to the spoken text.
+          const ids = attr(match[1], "tell").trim();
+          if (said && /^\d{1,9}(?:,\s*\d{1,9})*$/.test(ids)) {
+            for (const id of ids.split(",")) if (told.size < 40) told.add(Number(id));
+          }
+          if (!taken) continue;
           const face = faceOf(match[1]), scene = sceneOf(match[1]);
           if (face || scene && scene !== "new") out.push({ type: "stage", cue: true, face, scene: scene === "new" ? "" : scene });
         }
@@ -146,7 +167,11 @@ export function createStageFilter() {
     push(text) { held += text; const out = []; drain(out, false); return out; },
     // At the end of a block of text: the next block may start with the line.
     flush() { const out = []; drain(out, true); blockStart = true; return out; },
-    reset() { held = ""; taken = false; said = false; silent = false; blockStart = true; },
+    get told() { return [...told]; },
+    reset() { told.clear(); held = ""; taken = false; said = false; silent = false; nonverbal = false; blockStart = true; },
+    // A later tool must still be able to report results and errors.
+    toolStarted() { told.clear(); nonverbal = false; },
+    get nonverbal() { return nonverbal; },
     get silent() { return silent; },
   };
 }
