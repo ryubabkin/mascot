@@ -7,6 +7,8 @@ tagged `v<version>`.
 
 ## Unreleased
 
+## 1.6.2 — 2026-12-17
+
 - Sharing or recording the screen hides Buddy, its stickers and its drawings on every display at once, and nothing it says or does by itself comes until the capture ends, two seconds after. Calling it doesn't bring it back meanwhile, and the "Hide while the screen is shared" setting is gone. Its own short looks at the screen don't count as sharing.
 - Drawings on the screen stay, on each display they were drawn on, until Buddy wipes them; Esc or another app in front no longer takes them away. A full screen of marks (200) takes no more until some are wiped, and Buddy is told so. A circle round a thing it found for you ("where is…") is a pointer and fades after 10 seconds.
 - Notes are kept apart by the model that wrote them: the local model's notes never go to Claude in the cloud, and cloud conversations and their tidying see only cloud notes. Notes from before this version count as cloud, as they already went there. A full notes file still takes new notes: the oldest older lines make room.
