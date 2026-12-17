@@ -4,7 +4,7 @@ import "./isolate.mjs";
 import { createPlayer } from "../player.mjs";
 import { inflateSync } from "node:zlib";
 import { createWriter, guideFor, readReply, readVerdict, criticFor, readWorn } from "../writer.mjs";
-import { sheet } from "../frames.mjs";
+import { sheet, reviewFrames } from "../frames.mjs";
 import { findProgram, loadConfig } from "../config.mjs";
 
 let failures = 0;
@@ -38,6 +38,16 @@ function pretend(lines, verdicts = []) {
 const writerWith = (lines, style = "", verdicts = []) => { const p = pretend(lines, verdicts); return { ...p, writer: createWriter({ query: p.query, claude: "claude", cleanEnv: () => ({}), models: { sonnet: "s", opus: "o" }, player, style: () => style }) }; };
 const ask = { character: "octopus", wanted: "wave", model: "sonnet" };
 
+{
+  const { writer, told } = writerWith([]);
+  const order = ["running", "later", "one", "two", "three", "four"];
+  await Promise.all(order.map((wanted, i) => writer.write({ ...ask, wanted, unasked: i < 2 })));
+  const actual = told.map(line => JSON.parse(line).wanted);
+  check("requested scenes pass queued background work without starving or losing it",
+    actual.join() === "running,one,two,three,later,four", { actual });
+  writer.close();
+}
+
 check("reply: a script, or nothing; a pick is no longer read", readReply("none").none && readReply("mood: juggling").none && readReply("scene: Tail Wave").none
   && readReply("```js\n" + good + "\n```\n").script === good.trim() && readReply("I can't do that.").none);
 
@@ -69,7 +79,7 @@ check("reply: a script, or nothing; a pick is no longer read", readReply("none")
   const sent = JSON.parse(told[0]);
   check("costume: written from its own guide with the coat control, the user's style and what it has; tried on and looked at once",
     r.script === costume && r.name === "santa hat" && sent.wanted === "a Santa costume" && sent.has.includes("hat") && systems[0].systemPrompt.includes("coat (rest") && systems[0].systemPrompt.includes("No food.")
-    && systems[0].systemPrompt.includes("woolly hat") && systems[0].tools.length === 0 && shown.length === 1 && r.tokens > 0, { r: Object.keys(r), sent });
+    && systems[0].systemPrompt.includes("woolly hat") && systems[0].tools.length === 0 && shown.length === 1 && JSON.parse(shown[0][1].text).mixedPoses && r.tokens > 0, { r: Object.keys(r), sent });
   const mended = writerWith([costume.replace("points.top.x", "nowhere.x"), costume]), m2 = await mended.writer.wear({ character: "octopus", wanted: "a Santa costume" });
   const broken2 = writerWith([costume, costume], "", ["broken: the hat floats off its head", "broken: still"]), m3 = await broken2.writer.wear({ character: "octopus", wanted: "a Santa costume" });
   check("costume: one that fails or that the critic stops is sent back once; still broken, nothing", m2.script === costume && mended.told.length === 2 && /failed/.test(mended.told[1]) && m3.none === true && broken2.told.length === 2 && broken2.shown.length === 2); }
@@ -83,7 +93,13 @@ check("reply: a script, or nothing; a pick is no longer read", readReply("none")
   const at = (x, y) => [...raw.subarray(y * row + 1 + x * 3, y * row + 4 + x * 3)], colours = new Set(); for (let y = 0; y < s.height; y += 4) for (let x = 0; x < s.width; x += 4) colours.add(at(x, y).join());
   check("frames: a film becomes one small picture of six frames, the creature in each", s.png.subarray(1, 4).toString() === "PNG" && s.width === 768 && s.height === 352 && s.frames === 6 && raw.length === row * s.height && colours.size > 4
     && at(4, 4).join() === "228,228,228" && [0, 1, 2].every(i => at(i * 256 + 128, 100).join() !== "228,228,228" && at(i * 256 + 128, 176 + 100).join() !== "228,228,228"), { bytes: s.png.length }); }
-check("critic: only a plain \"broken\" stops a scene", readVerdict("ok").ok && readVerdict("OK, looks fine").ok && readVerdict("I think it is broken").ok && readVerdict("").ok
+{
+  const frames = Array.from({ length: 60 }, () => [["r", 1, 1, 10, 6, "#ffaaff", 1]]);
+  frames[17] = [];
+  const picked = reviewFrames({ frames });
+  check("critic samples endpoints and a one-frame disappearance", picked.length === 6 && picked[0] === frames[0] && picked.at(-1) === frames.at(-1) && picked.includes(frames[17]));
+}
+check("critic requires explicit approval", readVerdict("ok").ok && readVerdict("OK, looks fine").unseen && readVerdict("").unseen
   && readVerdict("broken: the creature is cut off <at> the left\nmore").broken === "the creature is cut off at the left" && readVerdict("```\nBroken: x\n```").broken === "x");
 check("critic: its task holds the character and the user's limits", criticFor({ manual: { name: "Octo", about: "An octopus." }, style: "No food." }).includes("animation of Octo") && criticFor({ manual: { name: "Octo", about: "" }, style: "No food." }).includes("No food.") && !criticFor({ manual: { name: "", about: "" } }).includes("{"));
 { const { writer, shown, critics } = writerWith([good], "No food.", ["ok"]); const r = await writer.write({ ...ask, worn: ["hat"] });
@@ -102,9 +118,10 @@ check("critic: its task holds the character and the user's limits", criticFor({ 
 { const { writer } = writerWith([good, good], "", ["broken: nothing moves", "broken: nothing moves"]); const r = await writer.write(ask);
   check("critic: one it stops twice is not shown", r.none === true && r.blocked === true && !r.film); writer.close(); }
 { const { writer } = writerWith([good], "", ["fail"]); const r = await writer.write(ask);
-  check("critic: when it can't be asked, the scene goes through", r.script === good && r.film); writer.close(); }
+  const retried = await writer.write(ask);
+  check("critic outage holds the draft for review on retry", r.blocked && !r.script && retried.script === good && retried.tokens === 0); writer.close(); }
 { const { writer, told } = writerWith([good], "No food.", ["fail"]); const r = await writer.write(ask);
-  check("critic: but not when the user has limits: a scene nobody looked at is held back, and not sent to be mended", r.none === true && r.blocked === true && !r.script && told.length === 1, r); writer.close(); }
+  check("critic with user limits: a scene nobody looked at is held back, and not sent to be mended", r.none === true && r.blocked === true && !r.script && told.length === 1, r); writer.close(); }
 check("guide: \"$&\" or a slot's name inside a filled part stays as written",
   guideFor({ manual: { name: "a$&b", about: "", controls: "x {style} $' y" }, style: "z" }, "{name}|{controls}|{style}") === "a$&b|x {style} $' y|\n## The user's own notes on style and limits: these come before everything above about taste, and a limit is a rule\nz\n");
 { const { writer, systems } = writerWith([good]); await writer.write({ ...ask, examples: ["scene = { name: \"older\" };", "scene = { name: \"newest\" };"] }); const sys = systems[0].systemPrompt;

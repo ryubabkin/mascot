@@ -1,6 +1,6 @@
 // One rule for acts (the design's "an act is performed where it happens"): a sticker added,
-// changed or taken off, a drawing on the screen, a thing pointed at, each by a tool of the assistant's. A drawing or a
-// pointer shows at once (a sticker is carried and written: StickerCarry.swift); the creature then runs to where it happens, in a second at most, and plays the scene the
+// changed or taken off, a drawing on the screen, a thing pointed at, each by a tool of the assistant's.
+// The creature goes there in a second at most, traces marks with its pencil or plays the scene the
 // tool names there: the tool's own unless the assistant named another, for as long as the assistant said, else once
 // through (a scene that ends plays again until then). A new act ends the scene, and it goes on to that one: the body
 // catches up. Not looking (nobody at the Mac, a game, a chase, a drag, "Reduce motion"), the change has shown and it
@@ -15,6 +15,7 @@ import Combine
     // at each step of the walk (its anchor and which way it faces), `arrived` once it is there, and it stands `linger`
     // seconds before going on; the scene is played only at the last act.
     struct Act {
+        var strokes: [Int] = []
         var at: NSPoint; var scene: String; var seconds: Double? = nil
         var carrying: ((NSPoint, Int) -> Void)? = nil, arrived: (() -> Void)? = nil, linger: Double = 0
     }
@@ -30,6 +31,9 @@ import Combine
     // one answer are each visited); anything else replaces the lot. Each is ended once, however it ends.
     private var line: [(acts: [Act], ended: (() -> Void)?, began: (() -> Void)?)] = []
     private var joinable = false
+    // Each unfinished drawing retains its original arrival (including any wipe)
+    // and its mark ids. A newer errand can take the body without taking the ink.
+    private var drawings: [Act] = []
     lazy var length: (Mood) -> Double? = { [unowned model] in model.sceneSeconds($0) }      // a scene's own length (tests give one)
     private var watching: AnyCancellable?
 
@@ -42,7 +46,10 @@ import Combine
         // the assistant said, an act belongs to its request.
         watching = Publishers.Merge4(model.$hiding.map { $0 != nil }, model.$chase.map { $0 != nil }, model.$leftAt.map { $0 != nil },
                                      model.$busy.removeDuplicates().dropFirst())
-            .filter { $0 }.sink { [weak self] _ in self?.stop() }
+            .sink { [weak self] unavailable in
+                if unavailable { self?.pause() }
+                else { DispatchQueue.main.async { [weak self] in self?.resumeDrawing() } }
+            }
     }
 
     var idle: Bool { !running }          // no walk or act under way
@@ -83,6 +90,31 @@ import Combine
         joinable = true; began?()
         return 0
     }
+    // The drawing itself always needs the pencil. The tool can choose an extra gesture
+    // after the strokes, including none, independently of tracing.
+    func draw(_ indices: [Int], scene: String, seconds: Double?, begin: @escaping () -> Void) -> String {
+        let board = model.whiteboard
+        let marks = indices.compactMap { board.marks.indices.contains($0) ? board.marks[$0] : nil }
+        guard let first = marks.first else { begin(); return "" }
+        let tip = model.pencilFilm()?.drawingTip ?? Whiteboard.pen
+        let start = board.position(for: first, progress: 0, tip: tip)
+        var began = false
+        let arrive = {
+            guard !began else { return }
+            began = true
+            begin()
+        }
+        let act = Act(strokes: marks.map(\.id), at: start, scene: scene, seconds: seconds, arrived: arrive)
+        if model.reduceMotion() {
+            arrive()
+            board.finishTracing(Set(act.strokes))
+            return stays(change: true)
+        }
+        drawings.append(act)
+        if interrupted { return "Drawing paused until you can move again." }
+        return goTold(act, change: true)
+    }
+
     // The same, told to the assistant in its tool's answer: what the creature does there, or why it stays.
     func goTold(_ act: Act, asked: Bool = false, change: Bool = false, ended: (() -> Void)? = nil) -> String {
         guard go([act], asked: asked, change: change, ended: ended) else { return stays(asked: asked, change: change) }
@@ -91,6 +123,7 @@ import Combine
     func stays(asked: Bool = false, change: Bool = false) -> String { "You stay where you are (\(whyStays(asked: asked, change: change) ?? "you may not move now"))" + (asked ? "." : ": the change has shown.") }
     // What it does there, in words for the assistant: "You walk there" and the scene, or what it does instead.
     func told(_ act: Act, doing: String = "You walk there") -> String {
+        if !act.strokes.isEmpty { return "\(doing) and draw the marks in order." }
         if act.seconds == 0 { return "\(doing) and play no scene." }
         guard let mood = playable(act.scene) else { return "\(doing), but \"\(act.scene)\" is not a scene you can play where you act (only those the app calls by name, as penning, working, writing, reading, celebrating or dancing), so you play none." }
         let once = length(mood) ?? 0
@@ -103,7 +136,33 @@ import Combine
         return act.seconds ?? once
     }
     static func secondsWords(_ s: Double) -> String { String(format: s < 10 ? "%.1f s" : "%.0f s", s) }
-    func stop() { queue = []; scene?.cancel(); stopped = true; settle(false); finish(); endLine() }
+    func pause() { queue = []; scene?.cancel(); stopped = true; settle(false); finish(); endLine() }
+    func stop() {
+        pause()
+        if !drawings.isEmpty { model.whiteboard.cancelUnstarted(Set(drawings.flatMap(\.strokes))) }
+        drawings.removeAll()
+    }
+    func resumeDrawing() {
+        guard !running, !interrupted, !model.busy else { return }
+        let board = model.whiteboard
+        while !drawings.isEmpty {
+            var act = drawings[0]
+            let ids = Set(act.strokes)
+            guard let next = board.showing.first(where: { ids.contains($0.id) && ($0.progress ?? 0) < 1 }) else {
+                drawings.removeFirst()
+                continue
+            }
+            if model.reduceMotion() {
+                act.arrived?()
+                board.finishTracing(ids)
+                drawings.removeFirst()
+                continue
+            }
+            act.at = board.position(for: next, progress: next.progress ?? 0, tip: model.pencilFilm()?.drawingTip ?? Whiteboard.pen)
+            _ = go([act], change: true)
+            return
+        }
+    }
     // A movement the assistant asked for: it walks there, a second at most, plays nothing, and is told once
     // it is there (true) or was stopped on the way (false). Nil: it goes; else why it stays. With Reduce motion on it
     // doesn't walk: it is there at once (the design: nothing walks then).
@@ -133,6 +192,26 @@ import Combine
             guard errand == generation else { continue }                                    // a newer errand: on to it
             if interrupted || stopped { break }
             if queue.isEmpty && arrived != nil { model.errandMood = nil; settle(true); continue }
+            if !act.strokes.isEmpty {
+                // Rendering a cold penning film overlaps the walk. Allow a short wait if already nearby.
+                let deadline = Date().addingTimeInterval(0.35)
+                while model.pencilFilm() == nil && Date() < deadline && !stopped && !interrupted && generation == errand {
+                    try? await Task.sleep(for: .milliseconds(16))
+                }
+                guard !stopped, !interrupted, generation == errand else { continue }
+                let film = model.pencilFilm()
+                let ids = Set(act.strokes)
+                guard model.whiteboard.showing.contains(where: { ids.contains($0.id) }) else { continue }
+                act.arrived?()
+                await trace(act, film: film, errand: errand)
+                if !model.whiteboard.showing.contains(where: { ids.contains($0.id) && ($0.progress ?? 0) < 1 }) {
+                    drawings.removeAll { $0.strokes == act.strokes }
+                }
+                if !stopped, !interrupted, act.scene != "penning", act.scene != "none", errand == generation {
+                    await play(act.scene, for: act.seconds, errand: errand)
+                }
+                continue
+            }
             act.arrived?()
             if act.linger > 0 {
                 model.errandMood = nil
@@ -144,7 +223,50 @@ import Combine
         }
         settle(false); finish(); endLine(); joinable = false
         scene = nil; queue = []; model.errandMood = nil; model.errandScene = nil; running = false
+        resumeDrawing()
         if !Model.underTest { let at = anchor(); UserDefaults.standard.set([at.x, at.y], forKey: "mascotAt") }      // where it stopped, even cut short
+    }
+
+    private func trace(_ act: Act, film: Film?, errand: Int) async {
+        let tip = film?.drawingTip ?? Whiteboard.pen
+        let board = model.whiteboard, ids = Set(act.strokes)
+        let marks = board.marks.filter { ids.contains($0.id) && $0.gone == nil }
+        guard !marks.isEmpty else { return }
+        let times = marks.map { $0.mark.traceTime(in: $0.display.size) }
+        let total = times.reduce(0, +)
+        let requested = act.scene == "penning" ? act.seconds ?? total : total
+        let scale = max(1, requested / total)
+        model.record(["event": "act", "kind": "tracing", "turn": model.turn, "times": marks.count,
+                      "scene": model.logName(act.scene), "detail": film?.penTip == nil ? "legacy pencil" : "pencil"])
+        model.errandMood = .penning
+        model.tracingPose = film?.frames[0]
+        defer {
+            board.tracingID = nil
+            if model.reduceMotion() { board.finishTracing(ids) }
+            model.tracingPose = nil
+            if !model.dragging { move(anchor()) }
+        }
+        board.prepareTracing(ids)
+        for (mark, time) in zip(marks, times) {
+            guard errand == generation, !stopped, !interrupted, !model.reduceMotion() else { return }
+            let from = mark.progress ?? 0
+            guard from < 1 else { continue }
+            if mark.id != marks.first?.id {
+                let start = board.position(for: mark, progress: from, tip: tip)
+                await walk(to: start, errand: errand)
+            }
+            guard errand == generation, !stopped, !interrupted else { return }
+            model.errandMood = .penning
+            board.tracingID = mark.id
+            let start = ProcessInfo.processInfo.systemUptime, duration = time * scale
+            while errand == generation && !interrupted && !stopped && !model.reduceMotion() {
+                let fraction = min(1, from + (ProcessInfo.processInfo.systemUptime - start) / duration)
+                guard let at = board.trace(mark.id, progress: fraction, tip: tip) else { break }
+                move(at)
+                if fraction >= 1 { break }
+                try? await Task.sleep(for: .milliseconds(16))
+            }
+        }
     }
 
     // The scene from its start, for as long as the assistant said, else once through; one that ends before then

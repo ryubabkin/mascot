@@ -8,7 +8,7 @@
 import { quietOptions } from "./quiet.mjs";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { sheet } from "./frames.mjs";
+import { sheet, reviewFrames } from "./frames.mjs";
 
 const wornFile = fileURLToPath(new URL("../assistant/scripts/WORN.md", import.meta.url));
 const guideFile = fileURLToPath(new URL("../assistant/scripts/GUIDE.md", import.meta.url)), criticFile = fileURLToPath(new URL("../assistant/scripts/CRITIC.md", import.meta.url));
@@ -48,10 +48,10 @@ export function guideFor({ manual, style = "", lessons = "", examples = [] }, gu
     examples: examples.slice(0, limits.examples).map(e => text(e, limits.example)).join("\n\n") || "(none yet)" });
 }
 
-// What the critic said: only a plain "broken: …" stops a scene. Anything else lets it through.
 export function readVerdict(reply) {
   const broken = unfenced(reply).split("\n")[0].trim().match(/^broken:\s*(.+)$/i);
-  return broken ? { broken: text(broken[1], limits.reason).replace(/[^\p{L}\p{N} ,.;:'()-]/gu, " ").replace(/\s+/g, " ").trim() || "it looks broken" } : { ok: true };
+  if (broken) return { broken: text(broken[1], limits.reason).replace(/[^\p{L}\p{N} ,.;:'()-]/gu, " ").replace(/\s+/g, " ").trim() || "it looks broken" };
+  return /^ok$/i.test(unfenced(reply).trim()) ? { ok: true } : { unseen: true };
 }
 export function criticFor({ manual, style = "" }, task = readFileSync(criticFile, "utf8")) {
   const { name, about } = who(manual);
@@ -67,7 +67,7 @@ Reply with the lessons only, as a plain numbered list.`;
 const used = u => (u?.input_tokens ?? 0) + (u?.cache_creation_input_tokens ?? 0) + (u?.cache_read_input_tokens ?? 0) + (u?.output_tokens ?? 0);
 
 export function createWriter({ query, claude, cleanEnv = () => ({ ...process.env }), models, player, style = () => "", freshAfter = 6, idleMs = 600000, patience = limits.patience, critic = true }) {
-  let session = null, idle = null, chain = Promise.resolve();
+  let session = null, idle = null;
 
   function open(system, model) {
     const queue = []; let wake, closed = false;
@@ -101,20 +101,30 @@ export function createWriter({ query, claude, cleanEnv = () => ({ ...process.env
   }
   const sessionFor = (sys, model) => { if (session && (session.calls >= freshAfter || session.key !== model + "\n" + sys)) close(); return (session ??= open(sys, model)); };
 
-  // The critic: a session of its own with no tools, which sees the frames once. If it can't be asked, or is slow, the scene goes through:
-  // the user's word (a shake, and the conversation takes it out) is the real verdict. Unless the user has written limits of their own: a limit is a rule, and only the
-  // critic checks it, so then a scene nobody looked at is held back (unseen), not shown.
+  // Keep a draft in memory when review was unavailable. A matching request retries
+  // review before spending another generation. The writer processes one job at a time.
+  const pending = new Map();
+  function hold(key, draft) {
+    if (pending.size >= 4) pending.delete(pending.keys().next().value);
+    pending.set(key, draft);
+    return { none: true, why: "awaiting visual review", blocked: true };
+  }
+  function resume(key) {
+    const draft = pending.get(key);
+    pending.delete(key);
+    return draft;
+  }
   async function look(m, film, wearing) {
     if (!critic) return { ok: true, ms: 0 };
     const started = Date.now();
     let one, t; const rules = style();
     try {
       one = open(criticFor({ manual: await player.manual(m.character), style: rules }), models.opus ?? models[m.model] ?? models.sonnet);
-      const content = [{ type: "image", source: { type: "base64", media_type: "image/png", data: sheet(film).png.toString("base64") } },
-        { type: "text", text: JSON.stringify({ wanted: text(m.wanted, limits.wanted), shows: text(film.about, 200), wearing }) }];
+      const content = [{ type: "image", source: { type: "base64", media_type: "image/png", data: sheet({ frames: reviewFrames(film) }).png.toString("base64") } },
+        { type: "text", text: JSON.stringify({ wanted: text(m.wanted, limits.wanted), shows: text(film.about, 200), wearing, mixedPoses: Boolean(film.poses?.length) }) }];
       const said = await Promise.race([answer(one, content), new Promise((_, no) => { t = setTimeout(() => no(new Error("the critic took too long")), limits.look); })]);
       return { ...readVerdict(said), ms: Date.now() - started, tokens: one.tokens };
-    } catch (e) { process.stderr.write(`critic: ${e.message}\n`); return { ...(rules.trim() ? { ok: false, unseen: true } : { ok: true }), ms: Date.now() - started, tokens: one?.tokens ?? 0 }; }
+    } catch (e) { process.stderr.write(`critic: ${e.message}\n`); return { unseen: true, ms: Date.now() - started, tokens: one?.tokens ?? 0 }; }
     finally { clearTimeout(t); one?.close(); }
   }
 
@@ -132,7 +142,9 @@ export function createWriter({ query, claude, cleanEnv = () => ({ ...process.env
     clearTimeout(idle);
     try {
       const wearing = (Array.isArray(m.worn) ? m.worn : []).filter(w => typeof w === "string" && /^[a-z][a-z0-9-]{0,39}$/.test(w)).slice(0, 4);
-      let got = readReply(await answer(s, JSON.stringify({ wanted: text(m.wanted, limits.wanted), wearing })));
+      const key = JSON.stringify(["scene", m.character, m.wanted, wearing, m.given, style()]);
+      const draft = resume(key);
+      let got = draft ?? readReply(await answer(s, JSON.stringify({ wanted: text(m.wanted, limits.wanted), wearing })));
       if (!got.script) return got;
       let looked = 0;
       for (let tries = 0; ; tries++) {
@@ -143,14 +155,13 @@ export function createWriter({ query, claude, cleanEnv = () => ({ ...process.env
           if (!film.about || !film.occasions) throw new Error("the scene needs about (one line: what it shows) and occasions (one line: the moments it suits)");
           const seen = await look(m, film, wearing);
           looked += seen.ms; cost.critic += seen.tokens ?? 0;
-          // Not looked at, and the user has limits: there is nothing to mend, it just isn't shown this time.
-          if (seen.unseen) return { none: true, why: "the critic could not be asked, and the user's limits need its look", blocked: true, looked };
+          if (seen.unseen) return { ...hold(key, got), looked };
           if (!seen.broken) return { script: got.script, film, looked };
           why = "the picture is broken: " + seen.broken; blocked = true;
         } catch (e) { why = e.message; }
         if (tries >= mends) return { none: true, why, blocked, looked };
         // One chance to mend it: a script that doesn't run, shows nothing, or was stopped by the critic is told why.
-        got = readReply(await answer(s, JSON.stringify({ failed: text(why, 260), do: "Reply with the corrected script only." })));
+        got = readReply(await answer(s, JSON.stringify({ ...(draft ? { script: got.script, wanted: m.wanted } : {}), failed: text(why, 260), do: "Reply with the corrected script only." })));
         if (!got.script) return { none: true, why, blocked, looked };
       }
     } finally { idle = setTimeout(close, idleMs); idle.unref?.(); }
@@ -164,19 +175,21 @@ export function createWriter({ query, claude, cleanEnv = () => ({ ...process.env
     const s = open(wornGuideFor({ manual: await player.manual(m.character), style: style(), examples }), models[m.model] ?? models.sonnet);
     cost.writer = s; cost.from = 0;
     try {
-      let got = readWorn(await answer(s, JSON.stringify({ wanted: text(m.wanted, limits.wanted), has })));
+      const key = JSON.stringify(["wear", m.character, m.wanted, style()]);
+      const draft = resume(key);
+      let got = draft ?? readWorn(await answer(s, JSON.stringify({ wanted: text(m.wanted, limits.wanted), has })));
       for (let tries = 0; ; tries++) {
         if (!got.script) return got;
         let why;
         try {
           const film = await player.tryWorn(m.character, got.script), seen = await look({ ...m, wanted: "wearing " + text(m.wanted, limits.wanted) }, film, [got.name]);
           cost.critic += seen.tokens ?? 0;
-          if (seen.unseen) return { none: true, why: "the critic could not be asked, and the user's limits need its look" };
+          if (seen.unseen) return hold(key, got);
           if (!seen.broken) return got;
           why = "the picture is broken: " + seen.broken;
         } catch (e) { why = e.message; }
         if (tries >= 1) return { none: true, why };
-        got = readWorn(await answer(s, JSON.stringify({ failed: text(why, 260), do: "Reply with the corrected script only." })));
+        got = readWorn(await answer(s, JSON.stringify({ ...(draft ? { script: got.script, wanted: m.wanted } : {}), failed: text(why, 260), do: "Reply with the corrected script only." })));
       }
     } finally { s.close(); }
   }
@@ -191,11 +204,34 @@ export function createWriter({ query, claude, cleanEnv = () => ({ ...process.env
     try { return text(unfenced(await answer(one, body)), limits.lessons).trim(); } finally { one.close(); }
   }
 
-  const queued = work => { const p = chain.then(work); chain = p.catch(() => {}); return p; };
+  // Never interrupt a writer or critic. FIFO within each class, with a
+  // background slot after three requested jobs so lessons and costumes progress.
+  const foreground = [], background = [];
+  let draining = false;
+  async function drain() {
+    if (draining) return;
+    draining = true;
+    let consecutive = 0;
+    try {
+      while (foreground.length || background.length) {
+        const requested = foreground.length && (!background.length || consecutive < 3);
+        const job = (requested ? foreground : background).shift();
+        consecutive = requested ? consecutive + 1 : 0;
+        try { job.resolve(await job.work()); }
+        catch (error) { job.reject(error); }
+      }
+    } finally { draining = false; }
+  }
+  function queued(work, requested = false) {
+    return new Promise((resolve, reject) => {
+      (requested ? foreground : background).push({ work, resolve, reject });
+      void drain();
+    });
+  }
   return {
     // One at a time. Never rejects: a failure is "none".
-    write: m => { const cost = { writer: null, from: 0, critic: 0 }; return queued(() => timed(writeOne(m, cost), patience)).then(r => ({ ...r, ...spent(cost) }))
-      .catch(e => { close(); process.stderr.write(`writer: ${e.message}\n`); return { none: true, why: e.message, ...spent(cost) }; }); },
+    write: m => { const cost = { writer: null, from: 0, critic: 0 }; return queued(() => timed(writeOne(m, cost), patience).catch(e => { close(); throw e; }), !m.unasked).then(r => ({ ...r, ...spent(cost) }))
+      .catch(e => { process.stderr.write(`writer: ${e.message}\n`); return { none: true, why: e.message, ...spent(cost) }; }); },
     wear: m => { const cost = { writer: null, from: 0, critic: 0 }; return queued(() => timed(wearOne(m, cost), patience, () => cost.writer?.close())).then(r => ({ ...r, ...spent(cost) }))
       .catch(e => { process.stderr.write(`writer wear: ${e.message}\n`); return { none: true, why: e.message, ...spent(cost) }; }); },
     lessons: m => queued(() => timed(lessonsOne(m), patience * 2)).catch(e => { process.stderr.write(`writer lessons: ${e.message}\n`); return null; }),

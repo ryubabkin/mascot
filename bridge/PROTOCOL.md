@@ -66,13 +66,13 @@ Those marked **turn** carry the request's number.
 | `card` | `card` | **turn** A card to show |
 | `place` | the place's fields | **turn** A place to show on a map |
 | `link` | `url` | **turn** A page the answer is about (`show_link`): a public https address, shown as a button with its site's name under the answer while it is on; opened only when the user clicks it |
-| `stage` | `scene`, `face`, `end`, `keep`, `what`, `wait`, `silent`, `early` | **turn** The reply's stage direction (`bridge/stage-filter.mjs`): the scene to play (`new` with `what` to have one written; `wait`: the user asked to see it, so it shows it is at work until it comes), the face, whether the conversation is over, `keep` (absent, true or false): whether a slow answer waits on screen until seen; or `silent`: the words were not meant for it. `early`: only a face, the judge's first guess, shown until the reply's own stage line, which replaces it |
+| `stage` | `cue`, `scene`, `face`, `end`, `keep`, `what`, `wait`, `silent`, `early` | **turn** With `cue: true`, only face and existing scene apply at the next spoken phrase. Otherwise the reply's stage direction (`bridge/stage-filter.mjs`): the scene to play (`new` with `what` to have one written; `wait`: the user asked to see it, so it shows it is at work until it comes), the face, whether the conversation is over, `keep` (absent, true or false): whether a slow answer waits on screen until seen; or `silent`: the words were not meant for it. `early`: only a face, the judge's first guess, shown until the reply's own stage line, which replaces it |
 | `retrying` | `attempt`, `status` | **turn** The service is retried |
 | `fresh` | | The saved conversation couldn't be taken up again: a new one began, said once |
 | `resumed` | `private` | A saved conversation was taken up again (as the first session after a restart starts, for a request, an event or a call); `private`: something private was read in it, not yet past its last turns |
 | `context` | `used`, `max`, `percent`, `parts` | How full the session's context is; `parts`: what it is made of, in tokens (`prompt`, `builtin`, `mac`, `connectors`, `mcp_text`, `deferred`, `skills`, `memory`, `messages`), for the debug log |
 | `summarised` | `trigger`, `before`, `after` | The conversation was compacted |
-| `compacted` | `ok` | Claude Code compacted the conversation (`assistant/prompts/COMPACT.md`): with `ok` what it read no longer counts and the app clears it; without, something private was read in its last turns, which a compaction keeps |
+| `compacted` | `ok`, optional `compact_ms` and `requestId` | PreCompact to boundary in milliseconds. An idle start has no request ID.  Claude Code compacted the conversation (`assistant/prompts/COMPACT.md`): with `ok` what it read no longer counts and the app clears it; without, something private was read in its last turns, which a compaction keeps |
 | `memory_deleted` | `ok` | Whether the memory note was deleted. |
 | `noted` | `added` | The lines its notes (`notes.md`) gained at that compaction, shown once |
 | `server` | `state` | The local model server: `starting`, `ready`, `stopped` |

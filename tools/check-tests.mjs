@@ -9,7 +9,7 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const commands = execFileSync("sh", [join(root, "check.sh"), "--list"], { encoding: "utf8" }).trim().split("\n");
 const names = commands.map(line => line.split(" ")[0]);
 assert.equal(new Set(names).size, names.length, "duplicate suite name would overwrite logs");
-const manual = ["access", "find", "layout", "speech", "speech-delay", "view", "whisper", "windows"];
+const manual = ["access", "find", "layout", "speech", "view", "whisper", "windows"];
 const swift = join(root, "app/Tests");
 const flags = new Set();
 for (const file of readdirSync(swift).filter(f => f.endsWith(".swift"))) {

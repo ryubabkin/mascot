@@ -11,6 +11,8 @@ scene = {
     d.px(p.mouth.x - 0.4, p.mouth.y - 0.15, 0.45, 0.45, "#f28c99");
     for (let i = 0; i < 4; i++) d.px(p.mouth.x + 0.05 + i * 0.6, p.mouth.y - 0.15, 0.6, 0.45, wood);
     d.px(p.mouth.x + 2.45, p.mouth.y - 0.05, 0.35, 0.25, lead);
+    // The desktop follows this clean first pose while the whiteboard supplies the ink.
+    if (t === 0) this.penTip = [p.mouth.x + 2.625, p.mouth.y + 0.075];
     const wrote = (t % 3.6) / 3.6;
     for (let line = 0; line < 3; line++) {
       const done = Math.min(1, Math.max(0, wrote * 3 - line));

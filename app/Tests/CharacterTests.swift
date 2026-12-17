@@ -1337,6 +1337,25 @@ import EventKit
             m.receive(["type": "film", "id": again2?["id"] as? Int ?? -1, "ok": true, "film": film("guitar")])
             check("and it plays when the film comes", m.performance?.name == "guitar" && m.sceneNow(at: Date().addingTimeInterval(1)) != nil)
             m.performance = nil
+            // Ticking a model also advances its idle activities. Keep that clock local to the replay test.
+            if let guitar = m.book.named("guitar") {
+                let replay = Model()
+                replay.testSend = { _ in }
+                replay.reduceMotion = { false }
+                let id = replay.play(guitar, asked: true, now: Date().addingTimeInterval(-8))
+                replay.forUser = (-1, id)
+                replay.listening = true
+                replay.filmArrived(id: id, ok: true, film: film("guitar"))
+                let deferred = replay.performance == nil && replay.sceneLater?.what.name == "guitar"
+                replay.listening = false
+                replay.tick(now: Date().addingTimeInterval(1))
+                check("requested replay waits for listening to finish", deferred && replay.performance?.name == "guitar")
+                replay.performance = nil
+                let cancelled = replay.play(guitar, asked: true, now: Date())
+                replay.stop()
+                replay.filmArrived(id: cancelled, ok: true, film: film("guitar"))
+                check("a stopped replay stays cancelled", replay.performance == nil && replay.sceneLater == nil)
+            } else { check("replay fixture available", false) }
             stage("what time is it", ["scene": ""]); stage("hm", ["scene": "no such scene"])
             check("a stage line with no scene, or one it doesn't have, moves nothing and asks no writer", m.performance == nil && m.askedMood == nil && of("write_scene").count == writes)
             new("dance a jig", "dances a jig")
@@ -1447,6 +1466,28 @@ import EventKit
                 func film(_ name: String, seconds: Double = 4) -> [String: Any] { ["name": name, "about": "does \(name)", "when": "any", "fps": 15, "seconds": seconds, "frames": (0..<Int(seconds * 15)).map { i in [["r", Double(i), 0, 1, 1, "#ffffff", 1]] }] }
                 @MainActor func arrive(_ name: String) { m.receive(["type": "scene", "id": asks().last?["id"] as? Int ?? -1, "script": "scene = { }", "film": film(name)]) }
                 @MainActor func later(_ s: Double) -> Date { Date().addingTimeInterval(s) }
+                do {
+                    giveTestPastimes()
+                    defer { CharacterPack.setScripted(shippedListed()) }
+                    let cued = Model()
+                    cued.testSend = { _ in }
+                    cued.reduceMotion = { false }
+                    cued.input = "Two phrases"
+                    cued.submit()
+                    cued.speaker.muted = false
+                    cued.receive(["type": "stage", "scene": "", "face": "wide"])
+                    cued.receive(["type": "part"])
+                    cued.receive(["type": "delta", "text": "Then "])
+                    cued.receive(["type": "stage", "cue": true, "face": "wink", "scene": "juggling"])
+                    let queued = cued.partCues[0]?.first
+                    check("a cue waits at the right place in the next spoken part", queued?.offset == 5 && cued.expression?.face.eyes == .wide)
+                    queued?.action()
+                    check("a cue can combine a gesture and face", cued.expression?.face.eyes == .wink && cued.askedMood?.name == "juggling")
+                    cued.turn += 1
+                    cued.expression = nil
+                    queued?.action()
+                    check("a later turn discards old cues", cued.expression == nil)
+                }
                 do {    // a reply's quick expression: the conversation chooses it, sad news included
                     let f = Model(); f.testSend = { _ in }
                     f.input = "thanks, that was great"; f.submit(); f.receive(["type": "stage", "scene": "", "face": "happy smile heart"])

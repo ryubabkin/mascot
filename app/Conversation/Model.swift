@@ -200,7 +200,8 @@ import ServiceManagement
     // The gate for anything unasked (Unasked.swift): what it held, told with the next request.
     @Published var memoryDeleteFailed = false
     var heldUnasked: [String] = []
-    var partsWaiting: [String] = []     // the reply's later parts, not yet shown or said
+    var partCues: [Int: [(offset: Int, action: () -> Void)]] = [:]
+    var partsWaiting: [String] = [] { didSet { if partsWaiting.isEmpty { partCues.removeAll() } } }     // the reply's later parts, not yet shown or said
     // A shared screen (Unasked.swift, watchSharing): the mascot and the stickers are hidden, nothing unasked goes and
     // overlays restore once capture has stopped.
     @Published var presenting = false { didSet { BoardWall.presenting = presenting; whiteboard.setHidden(presenting) } }
@@ -226,6 +227,7 @@ import ServiceManagement
     var spotsLeft: [Place] = []                     // random spots not yet visited
     // Performances: what is being acted out, and what decides whether to.
     @Published var performance: Performance?
+    var cuedGesture: Date?  // Start of the gesture that explicitly requested a face.
     var expression: (face: Expression, until: Date)?           // a reply's or a line's quick expression, and when it goes
     var earlyFace: Expression?                                  // the judge's first guess shown, until the reply's own
     var performedSince = Date.distantPast
@@ -432,6 +434,7 @@ import ServiceManagement
     var turnStarted = Date.distantPast
     var celebrateUntil = Date.distantPast
     @Published var leftAt: Date?
+    @Published var tracingPose: [Film.Shape]?
     var errandMood: Mood?           // an act where it happens (Errands.swift)
     var walkDir = 1                 // which way it walks there: 1 right, -1 left (its running scene looks that way)
     var lookingAs: [Mood] = []      // visible looks and listens under way (Look.swift), the latest last

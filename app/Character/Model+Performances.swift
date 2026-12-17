@@ -58,6 +58,39 @@ import ServiceManagement
         if scene == "celebrating", actOut("celebration", now: now) { stagedTurn = turn; forUser = mine(); return }
         if act(scene, what: m["what"] as? String ?? "", unasked: !byUser, waits: byUser && m["wait"] as? Bool == true, now: now) { stagedTurn = turn; forUser = mine() }
     }
+    func receiveCue(face: String, scene: String) {
+        guard busy, !silentReply, !silentTurn else { return }
+        let request = turn, byUser = eventTurn != turn && !overheardTurn
+        // Start preparing the variant while the voice is still synthesising its phrase.
+        let gesture = playable.first { $0.name.lowercased() == scene }
+        if partsSpoken, movesForUser, let mood = gesture?.mood ?? (scene.isEmpty ? Mood.talking : nil) {
+            let name = gesture?.name ?? mood.rawValue
+            _ = film(for: mood, at: Date(), preparing: (name, Expression(face)))
+        }
+        let action = { [weak self] in
+            guard let self, self.turn == request, !self.listening, !self.transcribing,
+                  !self.ears.capturing, self.errandMood == nil, !self.failed else { return }
+            let now = Date()
+            guard byUser ? self.movesForUser : self.mayMove && self.mayGoUnasked(moving: true, now: now) else { return }
+            self.speaker.phase("cue")
+            self.show(face: face, now: now)
+            guard !scene.isEmpty, scene != "new" else { return }
+            let before = self.filmId
+            if self.act(scene, what: "", unasked: !byUser, now: now) {
+                if gesture != nil, Expression(face) != nil { self.cuedGesture = self.askedMood?.began }
+                self.stagedTurn = request
+                if byUser && self.filmId != before { self.forUser = (-1, self.filmId) }
+            }
+        }
+        if let last = partsWaiting.last {
+            partCues[partsWaiting.count - 1, default: []].append((last.count, action))
+        } else if partsSpoken {
+            speaker.cueNextPhrase(action)
+        } else {
+            action()
+        }
+    }
+
     // A tool's act later in the same reply (a sticker, a drawing, a move) takes over from the scene that reply's stage
     // line began: the reply chose both, the act last ("working" kept both stickers from
     // being acted out). So that scene doesn't keep it where it is (Errands.whyStays), and goes once an errand sets off,
@@ -202,11 +235,14 @@ import ServiceManagement
     // the reply's expression. "dir": which way it is running, where a game moves it. While a film is on its way
     // it stands as in idle, or shows whatever of it there is, or nothing yet.
     func filmShapes(for mood: Mood, at now: Date, dir: Int = 0) -> [Film.Shape] {
+        if mood == .penning, let tracingPose { return tracingPose }
         if let found = film(for: mood, at: now, dir: dir) { return found.film.frame(at: found.position, round: found.round) }
         guard mood != .performing else { return [] }
         if mood != .idle, let idle = film(for: .idle, at: now) { return idle.film.frame(at: idle.position, round: true) }
-        return (films.first { $0.key.hasPrefix("\(CharacterPack.chosen.id)/") }?.value).map { $0.frame(at: now.timeIntervalSinceReferenceDate, round: true) } ?? []
+        return []
     }
+    func pencilFilm() -> Film? { film(for: .penning, at: Date())?.film }
+
     // How long the scene for this mood lasts, from its film or, before that comes, from what its script says; nil
     // when the character doesn't have it or its length isn't known.
     func sceneSeconds(_ mood: Mood, at now: Date = Date()) -> Double? {
@@ -218,7 +254,7 @@ import ServiceManagement
     func filmWait(for mood: Mood, at now: Date) -> Double? {
         film(for: mood, at: now).map { $0.film.wait(from: $0.position, round: $0.round) }
     }
-    private func film(for mood: Mood, at now: Date, dir: Int = 0) -> (film: Film, position: Double, round: Bool)? {
+    private func film(for mood: Mood, at now: Date, dir: Int = 0, preparing: (name: String, face: Expression?)? = nil) -> (film: Film, position: Double, round: Bool)? {
         guard mood != .performing else { return nil }
         let pack = CharacterPack.chosen
         var mood = mood
@@ -229,24 +265,29 @@ import ServiceManagement
         // Running goes some way: a game gives it, a walk keeps its own (none, and the scene had no way to look).
         if mood == .running { given["dir"] = dir != 0 ? dir : walkDir }
         // A pastime is the scene of its own name; every other mood is the scene named as the mood.
-        let asked = askedPastime(at: now), scene = mood == .pastime ? asked ?? pastime?.name ?? "idle" : mood.rawValue
-        if let face = expression(at: now), Expression.shows(in: mood) {
+        let asked = askedPastime(at: now)
+        let scene = preparing?.name ?? (mood == .pastime ? asked ?? pastime?.name ?? "idle" : mood.rawValue)
+        let combined = cuedGesture != nil && askedMood?.began == cuedGesture && askedMood?.mood == mood
+        let expressionToDraw = preparing == nil ? expression(at: now) : preparing?.face
+        if let face = expressionToDraw, preparing != nil || combined || Expression.shows(in: mood) {
             if let eyes = face.eyes { given["eyes"] = eyes.rawValue }
             if let mouth = face.mouth { given["mouth"] = mouth.rawValue }
             if let sign = face.sign { given["sign"] = "\(sign)"; worn.append("sign") }
         }
-        if given["eyes"] == nil, eyesFree(mood, scene: scene), let look = eyesToPointer() { given["eyes"] = look }
+        if preparing == nil, given["eyes"] == nil, eyesFree(mood, scene: scene), let look = eyesToPointer() { given["eyes"] = look }
         if pack.scripted != nil { worn = worn.filter(pack.wornScripts.contains) }
         let key = (["\(pack.id)/\(scene)"] + given.keys.sorted().map { "\($0)=\(given[$0]!)" } + worn).joined(separator: " ")
         // The first time in this run it is asked for afresh, even when a copy from last time can show meanwhile:
         // a script may have changed since.
         if !filmFresh.contains(key) { askFilm(key, scene: scene, given: given, worn: worn, now: now) }
         if films[key] == nil, !filmLooked.contains(key) { filmLooked.insert(key); if let old = filmCache.read(key) { remember(old, as: key) } }
+        if preparing != nil { return nil }
         // While a film with what it wears now is on its way, the same scene as it had it shows (an outfit just changed).
         let base = "\(pack.id)/\(scene)"
         // Nothing of this scene yet: the plain one from last time, or the one the app ships with. With some other dressing
         // of it there, that one shows (it keeps what it wears), never the plain one over it.
-        let dressing = films.first(where: { $0.key.hasPrefix(base + " ") })?.value
+        let previous = filmOrder.last { $0.hasPrefix(base + " ") && !$0.contains("=") }
+        let dressing = previous.flatMap { films[$0] }
         if films[key] == nil, dressing == nil, films[base] == nil, !filmLooked.contains(base) { filmLooked.insert(base); if let old = filmCache.read(base) { remember(old, as: base) } }
         guard let film = films[key] ?? dressing ?? films[base] else { return nil }
         // A mood whose beginning the app keeps plays from that moment; the others go round with the clock.
@@ -266,15 +307,25 @@ import ServiceManagement
             let now = Date()
             // One that cannot be drawn leaves the drift, as a name it no longer has does, and is not asked for again and again.
             guard ok, let film = Film(raw) else {
+                if forUser?.film == id { madeTold("could not render " + waiting.sketch.name, now: now) }
                 if !waiting.asked { drift?.removeAll { $0 == waiting.sketch.name }; record(["event": "drift", "kind": "skips", "why": "a kept scene it cannot draw"]) }
                 return
             }
-            guard now.timeIntervalSince(waiting.at) <= Stage.filmLate, forUser?.film == id ? movesForUser : mayMove, !listening, !ears.capturing, !transcribing else {
+            let explicit = forUser?.film == id
+            let replay = Performance(name: waiting.sketch.name, about: waiting.sketch.about, when: waiting.sketch.when,
+                                     scene: .init(script: waiting.sketch.script, film: film))
+            if explicit && (listening || ears.capturing || transcribing) {
+                sceneLater = (replay, now.addingTimeInterval(Stage.waitsFor), true)
+                return
+            }
+            guard explicit || now.timeIntervalSince(waiting.at) <= Stage.filmLate, explicit ? movesForUser : mayMove,
+                  !listening, !ears.capturing, !transcribing else {
+                if explicit { madeTold("could not replay " + replay.name + " while movement was unavailable", now: now) }
                 if !waiting.asked { record(["event": "drift", "kind": "skips", "why": now.timeIntervalSince(waiting.at) > Stage.filmLate ? "a kept scene's film too late" : "busy when its film came"]) }
                 return
             }
             book.played(waiting.sketch.name)
-            perform(Performance(name: waiting.sketch.name, about: waiting.sketch.about, when: waiting.sketch.when, scene: .init(script: waiting.sketch.script, film: film)), now: now, counts: waiting.asked, reactable: true)
+            perform(replay, now: now, counts: waiting.asked, reactable: true)
             return
         }
         guard let key = filmAsked.removeValue(forKey: id) else { return }
@@ -312,7 +363,12 @@ import ServiceManagement
     }
     func remember(_ film: Film, as key: String) {
         films[key] = film; filmOrder.removeAll { $0 == key }; filmOrder.append(key)
-        if filmOrder.count > Film.kept { films[filmOrder.removeFirst()] = nil }
+        if filmOrder.count > Film.kept {
+            let evicted = filmOrder.removeFirst()
+            films[evicted] = nil
+            filmFresh.remove(evicted)
+            filmLooked.remove(evicted)
+        }
     }
     // Marks to draw on a display: the creature goes there and plays the scene its tool named (the window does it), and
     // they begin once it is there, never from the air; where it can't go, at once. What it
@@ -352,6 +408,7 @@ import ServiceManagement
     func dropPerformance() {
         if let a = awaiting { setAside[a.id] = a.asked }      // what is being written is kept when it comes, not played
         awaiting = nil; performance = nil; askedMood = nil
+        sceneWaiting.removeAll(); sceneLater = nil
     }
     // A written scene into the sketchbook, as a performance to play.
     func keep(_ m: [String: Any], retire: String? = nil) -> Performance? {

@@ -19,6 +19,13 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 // The stage direction: the reply's first line.
 const through = (...pieces) => { const f = createStageFilter(), out = pieces.flatMap(p => p === "|" ? f.flush() : f.push(p)).concat(f.flush());
   return { text: out.filter(p => p.type === "text").map(p => p.text).join(""), stages: out.filter(p => p.type === "stage") }; };
+{
+  const cue = through(...'<stage scene="none"/>Wait. <cue face="wink" scene="nodding" end="yes"/>Ready!');
+  check("a streamed cue passes only a face and gesture", cue.text === "Wait. Ready!" && cue.stages.length === 2 &&
+    cue.stages[1].cue && cue.stages[1].face === "wink" && cue.stages[1].scene === "nodding" && !cue.stages[1].end, cue);
+  const invalid = through('<stage/><cue scene="new"/>Hi<cue face="wink"');
+  check("a cue cannot generate a scene or leak unfinished markup", invalid.stages.length === 1 && invalid.text === "Hi", invalid);
+}
 let r = through('<stage scene="dance" face="happy smile" end="no"/>\nHere!');
 check("stage: taken out and passed on, the line break with it", r.text === "Here!" && r.stages.length === 1 && r.stages[0].scene === "dance" && r.stages[0].face === "happy smile" && r.stages[0].end === false, r);
 r = through("Use the <stagecoach> and <stages> words.");
@@ -560,10 +567,12 @@ await bridge({ type: "stop", turn: 15 }); await wait(100);
     return { async *[Symbol.asyncIterator]() { while (true) { while (results.length) yield results.shift(); await new Promise(r => (finish = r)); } },
       interrupt: () => Promise.resolve(), getContextUsage: () => Promise.reject(new Error("none")), mcpServerStatus: async () => [], close() { closes++; } };
   };
-  const got = [], b = createBridge(m => got.push(m), { query: compacting, idleMs: 60, userFolder: folder, connectorChecks: [] });
+  const got = [], b = createBridge(m => got.push(m), { query: compacting, idleMs: 60, userFolder: folder, connectorChecks: [], precomputeCompaction: true });
   await b({ type: "engine", engine: "cloud" });
   await b({ type: "user", text: "I'm going to Lisbon in March", turn: 1 }); await wait(250);
   {
+    check("precomputation uses the SDK and leaves idle compaction to it",
+      opened.settings.precomputeCompactionEnabled === true && !("idleCompaction" in opened.settings));
     const hook = opened.settings.hooks.PreCompact.at(-1).hooks[0], told = hook.type === "command" ? execFileSync("/bin/sh", ["-c", hook.command], { encoding: "utf8" }) : "";
     check("compaction: Claude Code compacts by itself at 70,000 tokens (a share of its window less its own output's room), told the app's instruction by a PreCompact hook; nothing is compacted or closed after a quiet while",
       opened.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW === "140000" && opened.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE === "58" && told === readFileSync(new URL("../../assistant/prompts/COMPACT.md", import.meta.url), "utf8")
@@ -574,7 +583,7 @@ await bridge({ type: "stop", turn: 15 }); await wait(100);
   const notes = existsSync(file) ? readFileSync(file, "utf8").trim().split("\n") : [];
   check("compaction: the NOTES: block of its summary becomes the notes, cleaned (its closing tag too), and the app is told what was added and that it was compacted",
     notes[0] === "Plans a trip to Lisbon in March." && notes[1].length === 200 && notes.length === 2
-    && got.some(m => m.type === "noted" && m.added.length === 2) && got.some(m => m.type === "compacted" && m.ok === true) && got.some(m => m.type === "done" && m.turn === 2), { notes, got });
+    && got.some(m => m.type === "noted" && m.added.length === 2) && got.some(m => m.type === "compacted" && m.ok === true && m.requestId === 2 && m.compact_ms >= 0) && got.some(m => m.type === "done" && m.turn === 2), { notes, got });
   // A change of who it is, told once, may be summarised away: after a compaction it is told again with the next request.
   await b({ type: "character", pack: "octopus", name: "Inky", kept: [] }); await b({ type: "user", text: "hello", turn: 21 }); await wait(150);
   const toldOnce = asked.at(-1).includes("Your name is now Inky");
@@ -727,13 +736,14 @@ rmSync(dir, { recursive: true, force: true });
 // judge's action is done and said, the conversation's turn dropped, and it is told with the next request; unsure,
 // late, or after the conversation has spoken, the conversation answers as usual.
 { const linesHome = mkdtempSync(join(tmpdir(), "ca-quick-"));      // its own folder: no lines of the user's
-  const run = async ({ judge, judgeMs = 20, replyMs = 300, text = "louder", firstWords = false, extra = { judgeGroups: false }, after = async () => {}, msg = {}, beginMs = 30, during = async () => {}, appMs = 5 }) => {
+  const run = async ({ judge, judgeMs = 20, replyMs = 300, text = "louder", firstWords = false, toolStarted = false, extra = { judgeGroups: false }, after = async () => {}, msg = {}, beginMs = 30, during = async () => {}, appMs = 5 }) => {
     const out = [], asked = [], judgeCalls = []; let b;
     const slow = ({ prompt: input }) => {
       const results = []; let finish, timer;
       const ev = t => ({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text: t } } });
       (async () => { for await (const sent of input) { asked.push(String(sent.message.content));
         await wait(beginMs); results.push({ type: "stream_event", event: { type: "message_start" } }); finish?.();
+        if (toolStarted) { results.push({ type: "stream_event", event: { type: "content_block_start", content_block: { type: "tool_use" } } }); finish?.(); }
         if (firstWords) { results.push(ev('<stage scene="none" face="happy"/>\nSure')); finish?.(); }
         timer = setTimeout(() => { results.push(ev(" - louder now."), { type: "stream_event", event: { type: "content_block_stop" } }, { type: "result", subtype: "success", is_error: false }); finish?.(); }, replyMs); } })();
       return { async *[Symbol.asyncIterator]() { while (true) { while (results.length) yield results.shift(); await new Promise(r => (finish = r)); } },
@@ -753,6 +763,9 @@ rmSync(dir, { recursive: true, force: true });
   };
   const ch = probabilities => ({ type: "choice", probabilities });
   const sure = { tool: ch({ volume: 0.97, none: 0.03 }), value_volume: ch({ up: 0.95, down: 0.05 }) };
+  const writing = await run({ judge: sure, toolStarted: true, judgeMs: 150 });
+  check("parallel judge cannot duplicate a tool while its arguments are streaming",
+    writing.tools.length === 0 && writing.dones === 1 && !writing.done.quick && writing.words.includes("louder now"));
   const q = await run({ judge: sure });
   check("quick lane: sure and early, the action is done with its plain line, once, and the conversation is told next time",
     q.tools.length === 1 && q.tools[0].name === "mac_control" && q.tools[0].args.action === "volume_up" && q.words === "Louder." && q.dones === 1 && q.done.quick === "volume"

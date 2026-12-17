@@ -7,6 +7,13 @@ tagged `v<version>`.
 
 ## Unreleased
 
+- Drawings on the screen are drawn by Buddy: the ink grows under its pencil, stroke by stroke. An interrupted drawing waits, and Buddy finishes it when it can move again.
+- Gestures and faces can come with the words they belong to, starting as those words are spoken.
+- The first words are heard sooner when a reply has several parts: each piece of audio reaches the app before the next one is made.
+- Scene review: costume checks include moving poses, and a scene the critic couldn't check in time waits for a matching request instead of showing.
+- Compaction is timed in the usage log; two optional experiments (`cloud.parallelJudge`, `cloud.precomputeCompaction`) are in the configuration.
+- `check.sh` now times first speech and fails above two seconds.
+
 ## 1.6.2 — 2026-12-17
 
 - Sharing or recording the screen hides Buddy, its stickers and its drawings on every display at once, and nothing it says or does by itself comes until the capture ends, two seconds after. Calling it doesn't bring it back meanwhile, and the "Hide while the screen is shared" setting is gone. Its own short looks at the screen don't count as sharing.

@@ -81,8 +81,14 @@ import EventKit
                     repeat { try? await Task.sleep(for: .milliseconds(200)) } while states.last == true && Date() < until
                 }
                 print("three sentences:"); started = Date(); s.warmUp()
-                s.say("First sentence."); s.say("Here is the second one."); s.say("And the third.")
+                var cues = 0
+                s.feed("First sentence.")
+                s.cueNextPhrase { cues += 1 }
+                s.feed("Here is the second one. And the third.")
+                s.flush()
+                check("a queued expression waits for playback", cues == 0)
                 await wait(40)
+                check("the expression fires once across speech pieces", cues == 1)
                 print("  speaking states:", states, "| engines:", log)
                 check("audio starts for every sentence in order", spoken == ["First sentence.", "Here is the second one.", "And the third."])
                 check("the queue reports playback finished", states.last == false)
@@ -92,10 +98,13 @@ import EventKit
                 print("stop after the first sentence:"); log = []; states = []; started = Date()
                 for i in 1...4 { s.say("This is sentence number \(i), long enough to still be playing.") }
                 while log.isEmpty && Date().timeIntervalSince(started) < 20 { try? await Task.sleep(for: .milliseconds(100)) }
+                s.cueNextPhrase { cues += 1 }
+                s.feed("This gesture should be cancelled.")
+                s.flush()
                 let beforeStop = log.count
                 s.stop(); try? await Task.sleep(for: .seconds(4))
                 print("  sentences started:", log.count, "| speaking now:", states.last ?? false)
-                check("stop prevents further starts", beforeStop > 0 && log.count == beforeStop && states.last == false)
+                check("stop prevents further starts and gestures", cues == 1 && beforeStop > 0 && log.count == beforeStop && states.last == false)
                 print("works after stop:"); log = []; states = []; started = Date()
                 s.say("Back again."); await wait(30)
                 print("  engines:", log)
@@ -310,7 +319,8 @@ import EventKit
                 var wrong = 0
                 func check(_ what: String, _ ok: Bool) { print(ok ? "  ok   " : "  FAIL ", what); if !ok { wrong += 1 } }
                 let long = "Bruce Lee was a Hong Kong and American martial artist, actor, filmmaker, and philosopher, who is widely considered the most influential martial artist of all time."
-                let replies = ["Sure, one moment.", "That's 416.5.", "You have three events today, and the next one is the planning meeting at ten.", long,
+                let opening = Speaker.pieces(long)[0]
+                let replies = [opening, "That's 416.5.", "You have three events today, and the next one is the planning meeting at ten.", long,
                     "I couldn't find a current rate today so the newest figure I have is from the national bank and it was published yesterday morning for the euro", long + " " + long]
                 for text in replies {
                     let pieces = Speaker.pieces(text)
@@ -325,13 +335,27 @@ import EventKit
                 check("the first clause is spoken before the sentence ends", early == ["Bruce Lee was a martial artist,"])
                 check("a short opening is not cut off", { var g = SpeechFilter(); return g.feed("Yes, ").isEmpty }())
                 let s = Speaker(); s.volume = 0
+                var phases: [String] = []
+                s.onPhase = { phases.append($0) }
+                s.phase("phrase"); s.phase("phrase"); s.phase("buffer"); s.phase("playback")
+                s.stop(); s.phase("cue")
+                check("timings fire once and stop with the reply", phases == ["phrase", "buffer", "playback"])
                 var starts: [(at: Date, text: String)] = [], speaking = false
                 s.onSpoken = { _, t in starts.append((Date(), t)) }
                 s.onChange = { speaking = $0 }
-                s.warmUp(); s.say("Ready."); try? await Task.sleep(for: .seconds(3))
-                for text in replies.dropFirst() {
+                s.warmUp(); s.say("Ready.")
+                let deadline = Date().addingTimeInterval(30)
+                while speaking && Date() < deadline { try? await Task.sleep(for: .milliseconds(20)) }
+                check("warm-up finished before timing", !speaking && !starts.isEmpty)
+                var baseline: Double?
+                for text in replies {
                     starts = []
-                    s.newReply(); let began = Date(); s.say(text)
+                    s.newReply()
+                    phases = []
+                    s.onPhase = { phases.append($0) }
+                    var cueStarts: [String] = []
+                    let began = Date()
+                    s.say(text, cue: { cueStarts.append(starts.isEmpty ? (phases.last ?? "none") : "late") })
                     var gaps: [Double] = [], lastEnd: Date?, seen = 0
                     while speaking && Date().timeIntervalSince(began) < 60 {
                         if starts.count > seen {
@@ -342,6 +366,19 @@ import EventKit
                         try? await Task.sleep(for: .milliseconds(20))
                     }
                     check("speech starts and finishes within a minute", !starts.isEmpty && !speaking)
+                    let delay = starts.first?.at.timeIntervalSince(began) ?? 60
+                    check("first local playback within two seconds", delay < 2)
+                    check("queued pieces play once in order", starts.map { $0.text } == Speaker.pieces(text))
+                    check("cue fires with the first playback only", cueStarts == ["playback"])
+                    if text == opening { baseline = delay }
+                    if text == replies.last {
+                        check("long batch exercises the same opening with several later clips",
+                              starts.first?.text == opening && starts.count >= 4)
+                        // Allow scheduling noise, but not a second full synthesis before the first clip.
+                        check("later synthesis does not hold up the first clip",
+                              baseline.map { delay <= $0 * 1.5 + 0.25 } ?? false)
+                    }
+                    check("first buffer and playback are measured once", phases == ["phrase", "buffer", "playback"])
                     print(String(format: "  %3d chars: sound after %.2f s | %d pieces | gaps between them: %@", text.count,
                         starts.first?.at.timeIntervalSince(began) ?? -1, starts.count, gaps.map { String(format: "%.2f", $0) }.joined(separator: " ") as NSString))
                 }

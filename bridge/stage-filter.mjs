@@ -20,6 +20,8 @@ const plain = (s, most) => s.replace(/[^\p{L}\p{N} ,.;:'()-]/gu, " ").replace(/\
 const longest = 600;
 // Where one spoken message ends and the next begins (the morning briefing, a topic each): the app shows and says them one by one.
 const next = "<next/>";
+const cue = "<cue";
+const marker = /<next\/>|<cue\b([^<>]*)>/g;
 
 export function parseStage(attributes) {
   if (attr(attributes, "silent") === "yes") return { type: "stage", silent: true };
@@ -111,12 +113,31 @@ export function createStageFilter() {
       // A later line is never read aloud either: taken out wherever it is, and a piece of one waits for the rest.
       let text = held.replace(anywhere, ""); held = "";
       const at = text.lastIndexOf("<");
-      if (at >= 0 && !last && (begins(text.slice(at)) || next.startsWith(text.slice(at))) && !text.slice(at).includes(">") && text.length - at < longest) { held = text.slice(at); text = text.slice(0, at); }
-      text.split(next).forEach((piece, i) => {
-        if (i > 0 && said) out.push({ type: "part" });      // a mark before any words has nothing to end
+      if (at >= 0) {
+        const tail = text.slice(at);
+        const isCue = /^<cue\b/.test(tail);
+        if (!tail.includes(">") && (begins(tail) || next.startsWith(tail) || cue.startsWith(tail) || isCue)) {
+          if (!last && tail.length < longest) held = tail;
+          if (held || isCue) text = text.slice(0, at);
+        }
+      }
+      let offset = 0;
+      function words(piece) {
         if (piece.trim()) said = true;
-        if (piece) out.push({ type: "text", text: i > 0 ? piece.replace(/^[ \t]*\r?\n/, "") : piece });
-      });
+        if (piece) out.push({ type: "text", text: piece });
+      }
+      for (const match of text.matchAll(marker)) {
+        words(text.slice(offset, match.index));
+        offset = match.index + match[0].length;
+        if (match[0] === next) {
+          if (said) out.push({ type: "part" });
+          offset += /^[ \t]*\r?\n/.exec(text.slice(offset))?.[0].length ?? 0;
+        } else if (taken && match[1].endsWith("/")) {
+          const face = faceOf(match[1]), scene = sceneOf(match[1]);
+          if (face || scene && scene !== "new") out.push({ type: "stage", cue: true, face, scene: scene === "new" ? "" : scene });
+        }
+      }
+      words(text.slice(offset));
       if (held) return;
     }
   }

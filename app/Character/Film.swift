@@ -20,6 +20,20 @@ struct Film: Equatable {
     var enter = 0.0, exit = 0.0
     var body: Double { seconds - enter - exit }
     var about = "", when: [String] = [], occasions = ""      // a written scene says what it shows, when it fits and what it suits
+    var penTip: CGPoint?  // First frame, measured from the window anchor in AppKit points.
+    // Older packs draw a pencil around the original whiteboard contact. Snap to the
+    // nearest small pixel within half a grid cell, or keep the original contact.
+    @MainActor var drawingTip: CGPoint {
+        if let penTip { return penTip }
+        let original = Whiteboard.pen
+        var best = original, distance = 4.5
+        for shape in frames[0] where shape.kind == .rect && max(shape.box.width, shape.box.height) <= 1 {
+            let point = CGPoint(x: (shape.box.midX - 8) * 9, y: 102 - shape.box.midY * 9)
+            let gap = hypot(point.x - original.x, point.y - original.y)
+            if gap < distance { best = point; distance = gap }
+        }
+        return best
+    }
     var looksAround = false      // a calm scene whose eyes are free: they may follow the pointer while it plays
     private(set) var changes: [Bool] = []     // whether each frame differs from the one before it (the first: from the last)
 
@@ -32,6 +46,10 @@ struct Film: Equatable {
         guard let d = any as? [String: Any], (d["fps"] as? NSNumber)?.doubleValue == Self.fps, let seconds = (d["seconds"] as? NSNumber)?.doubleValue, (1...Self.longest).contains(seconds),
               let raw = d["frames"] as? [[Any]], raw.count == Int((seconds * Self.fps).rounded()) else { return nil }
         func number(_ v: Any, _ range: ClosedRange<Double>) -> Double? { (v as? NSNumber).map(\.doubleValue).flatMap { $0.isFinite && range.contains($0) ? $0 : nil } }
+        if let tip = d["penTip"] as? [Any], tip.count == 2,
+           let x = number(tip[0], -8...24), let y = number(tip[1], -11...11) {
+            penTip = CGPoint(x: (x - 8) * 9, y: 102 - y * 9)
+        }
         let frames = raw.map { frame in frame.prefix(Self.perFrame).compactMap { any -> Shape? in
             guard let c = any as? [Any], let op = c.first as? String else { return nil }
             if op == "s", c.count == 2, let shown = number(c[1], 0...1) { return Shape(kind: .shadow, amount: shown) }

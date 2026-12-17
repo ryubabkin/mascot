@@ -8,11 +8,20 @@ This catalogue defines the intended experience. A missing capability remains a r
 
 ## Product principles
 
-- **PROC-001** · Buddy is a desktop companion with its own personality and judgement. The user sets the goal. Buddy chooses how to help, what to say and how to express it.
-- **PROC-003** · Buddy considers the situation as a whole, including what is normal for this user. An observation such as music, heat or a late hour allows a reaction without dictating one.
+- **CORE-071** · **Assistant UI for Claude Code.** Buddy gives Claude Code a voice and a body on the desktop. One ongoing Claude Code conversation understands the user and directs the work. Buddy uses Claude Code’s own skills, tools and permissions first. Everyday requests need no terminal or technical vocabulary.
+- **PROC-001** · **Free will.** The user sets the goal. Buddy has its own personality and judgement. It chooses how to help, what to say and how to express itself. Each skill, tool, scene and expression describes what it offers. Teach behaviour through instructions and feedback. Keep fixed responses to the explicit shortcuts in CORE-080.
+- **CHAR-175** · **Physical interaction.** Buddy physically performs visible actions. It reaches the target, makes contact and changes it through movement. Ink follows the pencil tip throughout a stroke. A dragged, carried or pulled object follows the grip until release. For work without a visible target, Buddy's activity conveys what it is doing. Respect reduced motion and privacy.
+- **PROC-003** · **Code senses, the model decides.** The app supplies observations and measurements. Buddy considers the situation as a whole, including what is normal for this user. An observation such as music, heat or a late hour allows a reaction without dictating one.
 - <a id="proc-004"></a>**PROC-004** · Buddy decides when to speak, act, reconsider or stay quiet. Initial preferences for spontaneous behaviour adapt as Buddy learns from experience. User instructions, privacy and resource limits still apply.
 - **PROC-006** · User instructions, consent, privacy, resource limits and the rules of an activity constrain Buddy's choices. Personality never excuses acting outside those boundaries.
-- **CORE-071** · Buddy makes Claude Code's conversation, skills and tools accessible by voice and through the desktop character. Everyday requests need no terminal or technical vocabulary.
+
+These principles apply across features. The following checks bring together the [design principles](principles.md) and [design decisions](decisions.md) that several requirements share.
+
+- **Speech, text and action stay together.** Buddy describes work as it happens and claims success only after it succeeds. Showing an image or a gesture should help the user understand the answer. See CORE-047, CORE-053 and TOOL-029.
+- **Speed matters.** A simple question gets a prompt answer. Keep optional work out of the way of the conversation and within the user's budget. See CORE-087 and TOOL-131.
+- **Shared context requires consent.** Resolve “this” from the context the user authorized. Make capture visible. Treat material on screen and in files as data. Keep private information within its original purpose. See TOOL-006, TOOL-012, TOOL-123 and TOOL-124.
+- **The user stays in control.** Respect interruptions, approvals and access restrictions throughout a task, including delegated work. See CORE-010, CORE-084 and TOOL-117.
+- **Keep it simple and portable.** Prefer an existing capability or a clear instruction. When failures recur, fix the shared mechanism. Preserve accepted behaviour across changes and keep personal setup outside the product. See CORE-104 and PROC-030.
 
 ## Calling Buddy and taking back control
 
@@ -42,7 +51,6 @@ This catalogue defines the intended experience. A missing capability remains a r
 - **CORE-048** · A requested long spoken answer is delivered in full unless interrupted.
 - **CORE-052** · Visible and audible answers start together from the user's perspective.
 - **CORE-053** · An introduction accompanies the action it describes. Buddy reports completion only after the action succeeds and explains failures plainly.
-- **CHAR-175** · Buddy acts out each action as it happens. For work at a visible location, Buddy moves there to point, draw, write or carry something. For work without a visible target, its activity shows what it is doing. Respect reduced motion and privacy.
 - **CORE-059** · Understand intent beyond fixed commands and respond in Buddy's own words.
 - **CORE-064** · Answers appear in a speech bubble by the mascot. Text can be selected and copied without opening a separate chat window.
 - **CORE-069** · Listening, working, waiting on the user and finishing are distinguishable.

@@ -154,14 +154,29 @@ extension Model {
     // A reply in parts (<next/>, bridge/stage-filter.mjs; the morning briefing, a topic each): each later part waits until the
     // one before has been said, then takes the bubble and is said. Not spoken (typed, silent, speech off): one bubble.
     var partsSpoken: Bool { !silentTurn && !speaker.muted && (speaker.enabled || Self.underTest) }      // self-tests run with speech off
+    private func popPartCues() -> [(offset: Int, action: () -> Void)] {
+        let cues = partCues.removeValue(forKey: 0) ?? []
+        partCues = Dictionary(uniqueKeysWithValues: partCues.map { ($0.key - 1, $0.value) })
+        return cues
+    }
     func nextPart() {
         guard let first = partsWaiting.first, !speaking else { return }
         if first.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {       // still coming, or a mark at the very end
-            if partsWaiting.count > 1 || !busy { partsWaiting.removeFirst() }
+            if partsWaiting.count > 1 || !busy { _ = popPartCues(); partsWaiting.removeFirst() }
             return
         }
+        let cues = popPartCues()
         partsWaiting.removeFirst(); text = first
-        speaker.newPart(); speaker.feed(first); if !partsWaiting.isEmpty || !busy { speaker.flush() }      // whole unless it is still coming
+        speaker.newPart()
+        var start = first.startIndex
+        for cue in cues {
+            let end = first.index(first.startIndex, offsetBy: min(cue.offset, first.count))
+            speaker.feed(String(first[start..<end]))
+            speaker.cueNextPhrase(cue.action)
+            start = end
+        }
+        speaker.feed(String(first[start...]))
+        if !partsWaiting.isEmpty || !busy { speaker.flush() }      // whole unless it is still coming
     }
     // Once it has said its answer aloud, the words leave the cloud. What wasn't
     // spoken stays: a typed conversation, a card or list, a silent result, an alert, anything waiting for a click, and
@@ -236,7 +251,6 @@ extension Model {
         defer { selectionUnread = nil }      // told once, with this request
         offeredReplacement = nil
         lastRequest = q; lastCanHold = canHold || resent; lastFiles = attachments; clip = nil; screenshot = nil      // resent: a held one, which may be held again
-        record(["event": "request", "engine": engine])
         // Checked before anything is marked as running.
         if engine == "cloud" && !online { onHold("There's no connection, so I can't reach Claude.", request: canHold ? q : nil); return }
         // The user's first words may start their day; the morning briefing is gathered at the next tick.
@@ -248,6 +262,18 @@ extension Model {
             rhythm.request(at: Date()); rhythmChanged()
         }
         begin(q, freshPending ? Self.freshLine : "On it...")
+        record(["event": "request", "engine": engine, "turn": turn])
+        if UsageLog.enabled {
+            let id = turn, start = ProcessInfo.processInfo.systemUptime
+            speaker.onPhase = { [weak self] phase in
+                guard let self, self.turn == id else { return }
+                let ms = Int((ProcessInfo.processInfo.systemUptime - start) * 1000)
+                // File I/O must not hold up a cue or audio playback.
+                DispatchQueue.main.async { [weak self] in
+                    self?.record(["event": "latency", "turn": id, "kind": phase, "ms": ms])
+                }
+            }
+        }
         freshPending = false
         // Files, and text that was selected or copied, are private.
         requestPrivate = !lastFiles.isEmpty || q.contains(TextAction.dataMarker)
@@ -368,6 +394,7 @@ extension Model {
 
     // now: the request ends here at once (Fn: the user wants to speak), not when the helper says it has stopped.
     func stop(now: Bool = false) {
+        sceneWaiting.removeAll(); sceneLater = nil
         drawingWaited = []      // stopped: no longer waited for (it is still kept if it comes)
         lookNumber += 1; stopWalking()       // a move under way (a walk, a look for lines) doesn't finish into hiding
         speaker.stop(); heldRequest = nil; send(["type": "stop", "turn": turn])
@@ -474,7 +501,10 @@ extension Model {
             // Claude Code compacted the conversation: what it read no longer counts, unless it was read in
             // the last turns, which a compaction keeps word for word (then "ok" is false). Its size and summary stay shown.
             if flag("ok") { forgetRead() }
-            record(["event": "compacted", "ok": flag("ok")])
+            var info: [String: Any] = ["event": "compacted", "ok": flag("ok")]
+            if let ms = m["compact_ms"] as? Int { info["compact_ms"] = ms }
+            if let id = m["requestId"] as? Int { info["turn"] = id }
+            record(info)
         case "memory_deleted":
             memoryDeleteFailed = !flag("ok")
             objectWillChange.send()
@@ -536,7 +566,8 @@ extension Model {
         case "wake_judged":
             wakeJudged(id: m["id"] as? Int ?? -1, wake: flag("wake"))
         case "stage":
-            take(stage: m)
+            if flag("cue") { receiveCue(face: string("face"), scene: string("scene")) }
+            else { take(stage: m) }
         case "film":
             filmArrived(id: id, ok: flag("ok"), film: m["film"])
         case "scene":
@@ -608,7 +639,7 @@ extension Model {
             if let carried = briefingTurn, (m["turn"] as? Int ?? -1) == carried { briefingSent(now: Date()) }
         case "done":
             let use = m["usage"] as? [String: Any] ?? [:]
-            var line: [String: Any] = ["event": "done", "ok": flag("ok"), "ms": Int(Date().timeIntervalSince(turnStarted) * 1000)]
+            var line: [String: Any] = ["event": "done", "turn": turn, "ok": flag("ok"), "ms": Int(Date().timeIntervalSince(turnStarted) * 1000)]
             if let firstWords { line["first_ms"] = Int(firstWords.timeIntervalSince(turnStarted) * 1000) }
             for key in ["input", "cached", "output", "cost"] { if let n = use[key] as? NSNumber { line[key] = n } }
             // The judge's group for this request (names and numbers only): which, how sure, how long it waited, whether given.
@@ -682,7 +713,10 @@ extension Model {
         if let at = spokeAt, now.timeIntervalSince(at) >= Self.afterSpeaking { spokeAt = nil; dropSpokenAnswer() }
         if let p = performance, now.timeIntervalSince(performedSince) >= p.duration { performance = nil }    // over: nothing more to look at
         if let later = sceneLater {      // the scene that had to wait: now, if it is free in time
-            if now > later.until { sceneLater = nil }
+            if now > later.until {
+                if later.forUser { madeTold("could not show " + later.what.name + " before the wait expired", now: now) }
+                sceneLater = nil
+            }
             else if later.forUser ? movesForUser : mayMove, !listening, !ears.capturing, !transcribing, performance == nil { sceneLater = nil; book.played(later.what.name); record(["event": "performance", "kind": "written"]); perform(later.what, now: now) }
         }
         whiteboard.tick(now: now, front: Self.underTest ? nil : NSWorkspace.shared.frontmostApplication?.bundleIdentifier)

@@ -54,6 +54,62 @@ struct Mark: Equatable {
     // How long it takes to draw.
     var drawing: Double { kind == .label ? min(1, 0.15 + Double(text.count) * 0.03) : kind == .cross ? 0.4 : kind == .path ? min(1.5, 0.3 + Double(points.count) * 0.02) : 0.5 }
 
+    // Both the canvas and the desktop pencil use this exact geometry in display points.
+    func stroke(in size: CGSize) -> Path {
+        let m = self
+        let pts = points.map { CGPoint(x: $0.x * size.width, y: $0.y * size.height) }
+        var path = Path()
+        switch m.kind {
+        case .line, .arrow:
+            path.addLines(pts)
+        case .path:
+            path.addLines(pts); if m.closed { path.closeSubpath() }
+        case .underline:
+            let y = pts.map(\.y).max()! + 4
+            path.move(to: CGPoint(x: pts.map(\.x).min()!, y: y)); path.addLine(to: CGPoint(x: pts.map(\.x).max()!, y: y))
+        case .circle:
+            let r = pts.count == 1 ? CGRect(x: pts[0].x - 0.05 * size.width, y: pts[0].y - 0.05 * size.width, width: 0.1 * size.width, height: 0.1 * size.width)
+                : CGRect(x: pts.map(\.x).min()!, y: pts.map(\.y).min()!, width: max(8, pts.map(\.x).max()! - pts.map(\.x).min()!), height: max(8, pts.map(\.y).max()! - pts.map(\.y).min()!))
+            let mid = CGPoint(x: r.midX, y: r.midY)
+            path.addArc(center: .zero, radius: 1, startAngle: .degrees(-90), endAngle: .degrees(270), clockwise: false)
+            path = path.applying(CGAffineTransform(translationX: mid.x, y: mid.y).scaledBy(x: r.width / 2, y: r.height / 2))
+        case .box:
+            let r = CGRect(x: pts.map(\.x).min()!, y: pts.map(\.y).min()!, width: pts.map(\.x).max()! - pts.map(\.x).min()!, height: pts.map(\.y).max()! - pts.map(\.y).min()!)
+            path.addRect(r)
+        case .cross:
+            let s = 0.015 * size.width, p = pts[0]
+            path.move(to: CGPoint(x: p.x - s, y: p.y - s)); path.addLine(to: CGPoint(x: p.x + s, y: p.y + s))
+            path.move(to: CGPoint(x: p.x + s, y: p.y - s)); path.addLine(to: CGPoint(x: p.x - s, y: p.y + s))
+        case .label: break
+        }
+        return path
+    }
+
+    // Pace the pencil by distance on this display. Dense paths and large circles
+    // need more time than a short underline.
+    func traceTime(in size: CGSize) -> Double {
+        guard kind != .label else { return drawing }
+        let path = stroke(in: size)
+        var last = contact(in: size, progress: 0), distance = 0.0
+        for i in 1...24 {
+            if let point = path.trimmedPath(from: 0, to: Double(i) / 24).currentPoint {
+                distance += hypot(point.x - last.x, point.y - last.y)
+                last = point
+            }
+        }
+        return min(4, max(0.65, distance / 800))
+    }
+
+    func contact(in size: CGSize, progress: Double) -> CGPoint {
+        let path = stroke(in: size)
+        if progress > 0, let point = path.trimmedPath(from: 0, to: progress).currentPoint { return point }
+        var start: CGPoint?
+        path.forEach { element in
+            if start == nil, case .move(let point) = element { start = point }
+        }
+        return start ?? CGPoint(x: points[0].x * size.width, y: points[0].y * size.height)
+    }
+
     // Where the pen starts and ends, as fractions.
     var start: CGPoint { kind == .circle && points.count == 1 ? CGPoint(x: points[0].x, y: max(0, points[0].y - 0.05)) : points[0] }
     var end: CGPoint { [.line, .arrow, .underline, .path].contains(kind) ? points[points.count - 1] : start }
@@ -61,7 +117,7 @@ struct Mark: Equatable {
 
 @MainActor final class Whiteboard: ObservableObject {
     // since: when its drawing began (nil: not yet); gone: when the creature began wiping it off (nil: not yet).
-    struct Drawn: Equatable { var mark: Mark; var since: Date?; var gone: Date? = nil; var id = 0; var display: NSRect = .zero; var displayID: UInt32? = nil }
+    struct Drawn: Equatable { var mark: Mark; var since: Date?; var progress: Double? = nil; var gone: Date? = nil; var id = 0; var display: NSRect = .zero; var displayID: UInt32? = nil }
     @Published private(set) var marks: [Drawn] = []
     private var nextID = 0
     // Wiped off by the creature's hands (what it changes it touches): they fade this long.
@@ -86,7 +142,15 @@ struct Mark: Equatable {
     var isEmpty: Bool { marks.isEmpty }
     // The marks still there, not being wiped off.
     var showing: [Drawn] { marks.filter { $0.gone == nil } }
-    var growing: Bool { marks.contains { d in d.since.map { Date().timeIntervalSince($0) < d.mark.drawing } ?? false || d.gone.map { Date().timeIntervalSince($0) < Self.wipeTime } ?? false } }
+    @Published var tracingID: Int?
+    var growing: Bool {
+        let now = Date()
+        return marks.contains { d in
+            if let gone = d.gone { return now.timeIntervalSince(gone) < Self.wipeTime }
+            if let progress = d.progress { return d.id == tracingID && progress < 1 }
+            return d.since.map { now.timeIntervalSince($0) < d.mark.drawing } ?? false
+        }
+    }
 
     // New marks, not drawn yet: each starts when begin(_:) is called for it.
     // Returns the number of requested marks that did not fit.
@@ -128,6 +192,32 @@ struct Mark: Equatable {
         // One more change when it is drawn, so the view stops animating.
         let done = marks[index].mark.drawing + 0.05
         DispatchQueue.main.asyncAfter(deadline: .now() + done) { [weak self] in self?.objectWillChange.send() }
+    }
+    func trace(_ id: Int, progress: Double, tip: CGPoint) -> NSPoint? {
+        guard let i = marks.firstIndex(where: { $0.id == id && $0.gone == nil }) else { return nil }
+        marks[i].progress = progress
+        return position(for: marks[i], progress: progress, tip: tip)
+    }
+    func position(for drawn: Drawn, progress: Double, tip: CGPoint) -> NSPoint {
+        let display = drawn.displayID.flatMap { id in displays().first { $0.id == id }?.frame } ?? drawn.display
+        let point = drawn.mark.contact(in: display.size, progress: progress)
+        let bounds = NSScreen.screens.first { $0.frame == display }?.visibleFrame ?? display
+        return NSPoint(x: max(bounds.minX + 80, min(bounds.maxX - 80, display.minX + point.x - tip.x)),
+                       y: max(bounds.minY, min(bounds.maxY - 180, display.maxY - point.y - tip.y)))
+    }
+    func prepareTracing(_ ids: Set<Int>) {
+        for i in marks.indices where ids.contains(marks[i].id) && marks[i].progress == nil {
+            marks[i].progress = 0
+        }
+    }
+    func cancelUnstarted(_ ids: Set<Int>) {
+        marks.removeAll { ids.contains($0.id) && ($0.progress ?? 0) == 0 }
+        if marks.isEmpty { clear() }
+    }
+    func finishTracing(_ ids: Set<Int>) {
+        for i in marks.indices where ids.contains(marks[i].id) {
+            marks[i].progress = 1
+        }
     }
     // Where the creature stands so its pencil's point (Mascot's .penning pose, from its bottom centre) is on this
     // point of a mark, kept on the screen.
@@ -262,11 +352,12 @@ struct WhiteboardView: View {
     var display: NSRect? = nil
     var displayID: UInt32? = nil
     var body: some View {
+        let marks = board.marks.filter { mark in
+            if let id = mark.displayID { return id == displayID }
+            return display == nil || mark.display == display
+        }
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !board.growing)) { t in
-            Canvas { g, size in Self.draw(board.marks.filter { mark in
-                if let id = mark.displayID { return id == displayID }
-                return display == nil || mark.display == display
-            }, in: &g, size: size, now: t.date) }
+            Canvas { g, size in Self.draw(marks, in: &g, size: size, now: t.date) }
         }
         .ignoresSafeArea()
     }
@@ -277,33 +368,12 @@ struct WhiteboardView: View {
         for d in marks {
             guard let since = d.since else { continue }
             g.opacity = d.gone.map { max(0, 1 - now.timeIntervalSince($0) / Whiteboard.wipeTime) } ?? 1
-            let m = d.mark, part = max(0, min(1, now.timeIntervalSince(since) / m.drawing))
+            let m = d.mark, part = d.progress ?? max(0, min(1, now.timeIntervalSince(since) / m.drawing))
             let at = { (p: CGPoint) in CGPoint(x: p.x * size.width, y: p.y * size.height) }
             let pts = m.points.map(at), c = colour(m.colour)
             let style = StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round, dash: m.dashed ? [12, 9] : [])
-            var path = Path()
-            switch m.kind {
-            case .line, .arrow:
-                path.addLines(pts)
-            case .path:
-                path.addLines(pts); if m.closed { path.closeSubpath() }
-            case .underline:
-                let y = pts.map(\.y).max()! + 4
-                path.move(to: CGPoint(x: pts.map(\.x).min()!, y: y)); path.addLine(to: CGPoint(x: pts.map(\.x).max()!, y: y))
-            case .circle:
-                let r = pts.count == 1 ? CGRect(x: pts[0].x - 0.05 * size.width, y: pts[0].y - 0.05 * size.width, width: 0.1 * size.width, height: 0.1 * size.width)
-                    : CGRect(x: pts.map(\.x).min()!, y: pts.map(\.y).min()!, width: max(8, pts.map(\.x).max()! - pts.map(\.x).min()!), height: max(8, pts.map(\.y).max()! - pts.map(\.y).min()!))
-                let mid = CGPoint(x: r.midX, y: r.midY)
-                path.addArc(center: .zero, radius: 1, startAngle: .degrees(-90), endAngle: .degrees(270), clockwise: false)
-                path = path.applying(CGAffineTransform(translationX: mid.x, y: mid.y).scaledBy(x: r.width / 2, y: r.height / 2))
-            case .box:
-                let r = CGRect(x: pts.map(\.x).min()!, y: pts.map(\.y).min()!, width: pts.map(\.x).max()! - pts.map(\.x).min()!, height: pts.map(\.y).max()! - pts.map(\.y).min()!)
-                path.addRect(r)
-            case .cross:
-                let s = 0.015 * size.width, p = pts[0]
-                path.move(to: CGPoint(x: p.x - s, y: p.y - s)); path.addLine(to: CGPoint(x: p.x + s, y: p.y + s))
-                path.move(to: CGPoint(x: p.x + s, y: p.y - s)); path.addLine(to: CGPoint(x: p.x - s, y: p.y + s))
-            case .label:
+            if part == 0 { continue }
+            if m.kind == .label {
                 let shown = String(m.text.prefix(Int((Double(m.text.count) * part).rounded(.up))))
                 let text = Text(shown).font(.system(size: 20, weight: .heavy, design: .rounded)).foregroundStyle(c)
                 let resolved = g.resolve(text), box = resolved.measure(in: size)
@@ -312,6 +382,7 @@ struct WhiteboardView: View {
                 g.draw(resolved, at: origin, anchor: .topLeading)
                 continue
             }
+            let path = m.stroke(in: size)
             if let fill = m.fill, part >= 1 { g.fill(path, with: .color(colour(fill))) }      // painted once its outline is there
             g.stroke(path.trimmedPath(from: 0, to: part), with: .color(c), style: style)
             if m.kind == .arrow, part >= 1, pts.count >= 2 {             // its head, once the shaft is there

@@ -463,6 +463,82 @@ import EventKit
                 let painted = Mark.list([["kind": "path", "points": wiggle], ["kind": "line", "points": wiggle], ["kind": "box", "points": [[0.1, 0.1], [0.2, 0.2]], "fill": "#FFCC00"],
                                        ["kind": "line", "points": [[0.1, 0.1], [0.2, 0.2]], "fill": "#ffcc00"], ["kind": "path", "points": loop, "fill": "#00ff00"], ["kind": "path", "points": [[0.5, 0.5]]]])
                 let board = Whiteboard(), screenRect = NSRect(x: 0, y: 0, width: 1000, height: 800)
+                do {
+                    let line = Mark(kind: .line, points: [CGPoint(x: 0.2, y: 0.2), CGPoint(x: 0.8, y: 0.8)])
+                    let ellipse = Mark(kind: .circle, points: [CGPoint(x: 0.2, y: 0.2), CGPoint(x: 0.8, y: 0.8)])
+                    let centre = line.contact(in: screenRect.size, progress: 0.5)
+                    check("pencil follows the line midpoint and starts on top of the ellipse",
+                          abs(centre.x - 500) < 0.01 && abs(centre.y - 400) < 0.01 &&
+                          abs(ellipse.contact(in: screenRect.size, progress: 0).x - 500) < 0.01 &&
+                          abs(marks[2].contact(in: screenRect.size, progress: 0).y - 350) < 0.01)
+                    let tracing = Model()
+                    tracing.testSend = { _ in }
+                    tracing.reduceMotion = { false }
+                    let traceBoard = tracing.whiteboard
+                    let display = NSRect(x: -5000, y: 1000, width: 1000, height: 800)
+                    // A saved pack from before penTip existed, with the pencil lead in the first frame.
+                    let rawFilm: [String: Any] = ["fps": 15, "seconds": 1,
+                        "frames": Array(repeating: [["r", 16.5, 3.5, 0.35, 0.35, "#404047", 1] as [Any]], count: 15)]
+                    let penKey = CharacterPack.chosen.id + "/penning"
+                    tracing.films[penKey] = Film(rawFilm)
+                    tracing.filmFresh.insert(penKey)
+                    var location = CGPoint(x: -4880, y: 1570)
+                    var samples = 0, worst = 0.0, animated = true
+                    let runner = Errands(model: tracing, anchor: { location }, move: { point in
+                        location = point
+                        guard tracing.errandMood == .penning else { return }
+                        let tip = CGPoint(x: 78.075, y: 68.925)
+                        for drawn in traceBoard.marks {
+                            guard let progress = drawn.progress, progress > 0, progress < 1 else { continue }
+                            animated = animated && traceBoard.growing
+                            let ink = drawn.mark.contact(in: display.size, progress: progress)
+                            worst = max(worst, hypot(point.x + tip.x - display.minX - ink.x, point.y + tip.y - display.maxY + ink.y))
+                            samples += 1
+                        }
+                    })
+                    tracing.drawMarks = { runner.draw($0, scene: $1, seconds: $2, begin: $3) }
+                    tracing.drawOnScreen([line, ellipse], on: display, act: ("none", 0))
+                    let started = !runner.idle
+                    let until = Date().addingTimeInterval(8)
+                    while !runner.idle && Date() < until { try? await Task.sleep(for: .milliseconds(20)) }
+                    check("legacy pencil traces consecutive strokes even with no extra gesture", started && runner.idle && samples > 15 &&
+                          animated && !traceBoard.growing && worst < 0.01 && traceBoard.marks.allSatisfy { $0.progress == 1 } && tracing.tracingPose == nil)
+                    traceBoard.clear()
+                    tracing.drawOnScreen([line, ellipse], on: display, act: ("none", 0))
+                    let deadline = Date().addingTimeInterval(9)
+                    while (traceBoard.marks.first?.progress ?? 0) < 0.15 && Date() < deadline { try? await Task.sleep(for: .milliseconds(16)) }
+                    tracing.busy = true
+                    let frozen = traceBoard.marks.first?.progress ?? 1
+                    try? await Task.sleep(for: .milliseconds(100))
+                    check("temporarily interrupted ink freezes, later strokes stay blank", runner.idle && !traceBoard.growing &&
+                          frozen < 1 && traceBoard.marks.first?.progress == frozen && traceBoard.marks.last?.progress == 0)
+                    tracing.busy = false
+                    try? await Task.sleep(for: .milliseconds(100))
+                    check("resumes at the existing tip", (traceBoard.marks.first?.progress ?? 0) > frozen)
+                    runner.stop()
+                    try? await Task.sleep(for: .milliseconds(80))
+                    runner.resumeDrawing()
+                    check("explicit stop leaves only the partial stroke", runner.idle && traceBoard.marks.count == 1 &&
+                          (traceBoard.marks.first?.progress ?? 1) < 1 && !traceBoard.growing)
+                    traceBoard.clear()
+                    // Before contact, pausing must not run the arrival callback.
+                    location = CGPoint(x: -4120, y: 1150)
+                    tracing.drawOnScreen([line], on: display, act: ("none", 0))
+                    tracing.busy = true
+                    try? await Task.sleep(for: .milliseconds(80))
+                    check("interruption before contact leaves ink invisible", runner.idle && traceBoard.marks.count == 1 &&
+                          traceBoard.marks.first?.since == nil && traceBoard.marks.first?.progress == nil)
+                    traceBoard.clear()
+                    let resting = location
+                    tracing.busy = false
+                    try? await Task.sleep(for: .milliseconds(100))
+                    check("cleared ink cannot resume or pull the mascot back", runner.idle && location == resting &&
+                          traceBoard.isEmpty && tracing.tracingPose == nil)
+                    tracing.reduceMotion = { true }
+                    tracing.drawOnScreen([line], on: display, act: ("none", 0))
+                    check("reduced motion shows the complete result", runner.idle && traceBoard.marks.first?.progress == 1)
+                    traceBoard.clear()
+                }
                 let firstDeclined = board.add(Array(repeating: painted[2], count: 150), on: screenRect, front: nil), laterDeclined = board.add(Array(repeating: painted[0], count: 60), on: screenRect, front: nil)
                 check("marks: a free-hand path keeps up to 64 points, other marks 4; a fill paints boxes, circles and paths only; a path closes on its start; 200 stay, the oldest going",
                       painted.count == 5 && painted[0].kind == .path && painted[0].points.count == Mark.pathPoints && painted[1].points.count == 4 && painted[2].fill == "#ffcc00" && painted[3].fill == nil

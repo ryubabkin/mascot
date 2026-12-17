@@ -20,13 +20,14 @@ Buddy is a little pixel companion for **macOS 26**. Talk to it in English or Ukr
 | “What’s still open on my board?” | Review the tasks on your desktop stickers. Move a task along as you work. |
 | “Summarize this for me.” | Drop a document on Buddy and ask for the main points. |
 | “Why is my Mac slow?” | Buddy checks what’s using resources and helps you decide what to close. |
+| “Draw me a diagram on the screen.” | Buddy walks over and draws it stroke by stroke, the ink growing under its pencil. Ask it to wipe it when you’re done. |
 | “Let me know when this page changes.” | Set up a watch so you can stop checking the page yourself. |
 
 You can use a plain notes folder or an Obsidian vault. Your [sticker board and notes](docs/board-and-notes.md) stay in files you can open yourself. If you work with Claude Code, Buddy can also [follow coding sessions and hand off tasks](docs/claude-code.md).
 
 ## Between conversations
 
-Buddy might read, knit, dress for the weather or draw a new scene. Stroke it with the pointer or give it a gentle shake while dragging. It can learn which activities you enjoy seeing. Choose an octopus or an alpaca, change its voice, or [make a character of your own](docs/characters.md).
+Buddy might read, knit, dress for the weather or draw a new scene. Stroke it with the pointer or give it a gentle shake while dragging. It can learn which activities you enjoy seeing. Whatever it does, you see it happen: it carries and writes stickers itself, draws with its own pencil, and its gestures come with the words they belong to. Choose an octopus or an alpaca, change its voice, or [make a character of your own](docs/characters.md).
 
 You decide what deserves your attention. Set quiet hours, choose topics for a morning briefing, or ask Buddy to follow something you care about. Read about [briefings, alerts and quiet time](docs/on-its-own.md) or [adjust your settings](docs/configuration.md).
 

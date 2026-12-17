@@ -441,11 +441,8 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
         // begin (or go) then, never left waiting for good.
         func once(_ f: @escaping () -> Void) -> () -> Void { var done = false; return { if !done { done = true; f() } } }
         model.drawMarks = { [unowned self] new, scene, seconds, given in
-            let wb = model.whiteboard, arrived = once(given)
-            guard let first = new.first, wb.marks.indices.contains(first), let errands else { arrived(); return "" }
-            let act = Errands.Act(at: wb.standing(wb.marks[first].mark.start), scene: scene, seconds: seconds, arrived: arrived)
-            guard errands.whyStays(asked: false, change: true) == nil else { arrived(); return errands.stays(change: true) }
-            return errands.goTold(act, change: true, ended: arrived)
+            guard let errands else { given(); return "" }
+            return errands.draw(new, scene: scene, seconds: seconds, begin: given)
         }
         model.wipeMarks = { [unowned self] at, scene, seconds, given in
             let arrived = once(given)
@@ -716,7 +713,9 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
         if placement.side != side { placement.side = side }
         let edge = (mascotFrame + margin) / 2
         let x = side == .center ? anchor.x - size.width / 2 : side == .leading ? anchor.x - edge : anchor.x + edge - size.width
-        content = NSRect(x: x, y: Self.bottom(for: anchor, height: size.height, screen: screen), width: size.width, height: size.height)
+        // During a stroke the speech bubble may extend above the screen. Keep the pencil on the ink.
+        let bottom = model.tracingPose == nil ? Self.bottom(for: anchor, height: size.height, screen: screen) : anchor.y
+        content = NSRect(x: x, y: bottom, width: size.width, height: size.height)
         if panel.frame != whole { panel.setFrame(whole, display: true) }
         let origin = CGPoint(x: content.minX - whole.minX, y: whole.maxY - content.maxY)
         if placement.origin != origin { placement.origin = origin }
@@ -726,11 +725,11 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
     func drag(_ ended: Bool) {
         if ended {
             if dragStart != nil && !Model.underTest { UserDefaults.standard.set([anchor.x, anchor.y], forKey: "mascotAt") }
-            dragStart = nil; model.dragging = false; shake.reset(); return
+            dragStart = nil; model.dragging = false; errands?.resumeDrawing(); shake.reset(); return
         }
         let mouse = NSEvent.mouseLocation
         if shake.feed(x: mouse.x, time: ProcessInfo.processInfo.systemUptime) { model.shaken() }
-        guard let start = dragStart else { dragStart = (mouse, anchor); model.dragging = true; errands?.stop(); return }
+        guard let start = dragStart else { dragStart = (mouse, anchor); model.dragging = true; errands?.pause(); return }
         anchor = NSPoint(x: start.anchor.x + mouse.x - start.mouse.x, y: start.anchor.y + mouse.y - start.mouse.y)
         place()
     }

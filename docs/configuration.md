@@ -142,6 +142,8 @@ Your choices are in `config.json` in the data folder, which survives updates; `a
 |---|---|
 | `vault`, `readable` | The notes folder and the folders read without asking (set in Setup) |
 | `local` | A local model (none; `sh setup.sh --local` sets one up): `url` (Ollama's, `http://127.0.0.1:11434`), `model`, and optionally `configDir` (a Claude Code profile of its own; `~/.claude` if none), `modelFile` (a file whose text names the model, read at each start) and `serverctl` (a script the app runs to start and stop the server) |
+| `cloud.parallelJudge` | Optional experiment. With the quick judge enabled, set to `true` to start Claude immediately. Early expressions and quick actions remain available. Claude discovers tools itself and reads are no longer prefetched. Omit for the usual group and read hints. |
+| `cloud.precomputeCompaction` | Optional experiment. Set to `true` to request background summary preparation from Claude Code. It may use extra tokens. Omit for the SDK default. The app never sends a manual compaction request. |
 | `cloud` | The conversation's models and effort (`claude-sonnet-5-5`, effort `low`; Haiku, Sonnet, Opus ids), Claude Code's config folder (`~/.claude`), and `compactAt` (70,000: past this many tokens of history Claude Code [compacts the conversation](features.md#the-conversation-and-its-length)) |
 | `around` | Its looks around: model (`sonnet`), effort (`low`), and `sessionTokens` (12,000: past this size the next look starts a fresh session with a record of recent looks) |
 | `builder` | The builder's model ids, `maxTurns` (120) and `maxBudgetUsd` (5) |

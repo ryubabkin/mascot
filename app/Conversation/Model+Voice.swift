@@ -47,7 +47,7 @@ import Foundation
     // Another character chosen: what the old one played or was about to play goes, as the new one may have no such scene
     // (it would fall back to its idle anyway); then it says hello in its own voice.
     func characterChanged() {
-        drift = nil; pastime = nil; performance = nil; sceneLater = nil; lookAnswer = nil; lookFloor = aroundId + 1      // a look still out answers for the old one
+        sceneWaiting.removeAll(); drift = nil; pastime = nil; performance = nil; sceneLater = nil; lookAnswer = nil; lookFloor = aroundId + 1      // a look still out answers for the old one
         try? FileManager.default.removeItem(at: Self.bodyFile)
         if askedMood?.mood == .pastime { askedMood = nil }
         voiceChanged()

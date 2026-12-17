@@ -48,7 +48,10 @@ export function checkFilm(raw) {
   // An entry and an exit only where both fit and leave a body of a second at least; otherwise the whole film is the body.
   const enter = Number.isFinite(raw.enter) && raw.enter >= 0 ? round(raw.enter) : 0, exit = Number.isFinite(raw.exit) && raw.exit >= 0 ? round(raw.exit) : 0;
   const staged = enter + exit > 0 && seconds - enter - exit >= 1;
-  return { fps, seconds, loop: raw.loop === true, enter: staged ? enter : 0, exit: staged ? exit : 0, name: plain(raw.name, 40), about: plain(raw.about, 200), when: plain(raw.when, 60), occasions: plain(raw.occasions, 200), looksAround: raw.looksAround === true, frames };
+  const tip = raw.penTip;
+  const contact = Array.isArray(tip) && within(tip[0], room.x0, room.x1) && within(tip[1], room.y0, room.y1)
+    ? { penTip: tip.slice(0, 2) } : {};
+  return { ...contact, fps, seconds, loop: raw.loop === true, enter: staged ? enter : 0, exit: staged ? exit : 0, name: plain(raw.name, 40), about: plain(raw.about, 200), when: plain(raw.when, 60), occasions: plain(raw.occasions, 200), looksAround: raw.looksAround === true, frames };
 }
 
 // Starts the shut-away process with this input and gives what it printed. Rejects on any error, a script that runs long, or too much output.
@@ -138,6 +141,7 @@ export const playerFor = (folder, config = loadConfig()) => createPlayer({
 // they never replace: <made>/<character>/<name>.js. The app lists that folder in Settings, where the user can remove one.
 export function createPlayer({ shipped = shippedCharacters, extra = [], own = null, made = null, options } = {}) {
   const roots = [shipped, ...extra, own].filter(r => typeof r === "string" && r);
+  const replays = new Map();
   const ids = root => { try { return readdirSync(root).filter(d => characterId(d) && manifest(join(root, d), d)).sort(); } catch { return []; } };
   const where = character => { for (const r of roots) if (ids(r).includes(character)) return join(r, character); return null; };
   // A script is read only as a plain file of its own: a link could hand the scene writer any file on the Mac.
@@ -163,12 +167,17 @@ export function createPlayer({ shipped = shippedCharacters, extra = [], own = nu
     worn(character) { return name(character) ? wornNames(character) : []; },
     wornText(character, w) { if (!name(character) || !name(w) || !wornNames(character).includes(w)) throw new Error("no such thing"); return wornScript(character, w); },
     // A thing to wear just written: run strictly in a few scenes that move the body most (an error in any fails it, so
-    // the writer hears why), and filmed on the character at rest, which is what the critic sees.
+    // the writer hears why), and include those poses in the review alongside idle.
     async tryWorn(character, script) {
       if (!name(character) || typeof script !== "string") throw new Error("no such character");
       const body = read(character, "character.js"), scenes = list(character, "scenes");
-      for (const s of ["dancing", "running", "celebrating"].filter(s => scenes.includes(s))) await bake({ character: body, scene: read(character, `scenes/${s}.js`), worn: [script], strict: true }, options);
-      return bake({ character: body, scene: read(character, "scenes/idle.js"), worn: [script], strict: true }, options);
+      const poses = [];
+      for (const s of ["dancing", "running", "celebrating"].filter(s => scenes.includes(s))) {
+        const moving = await bake({ character: body, scene: read(character, "scenes/" + s + ".js"), worn: [script], strict: true }, options);
+        poses.push(moving.frames);
+      }
+      const idle = await bake({ character: body, scene: read(character, "scenes/idle.js"), worn: [script], strict: true }, options);
+      return { ...idle, poses };
     },
     // Kept for good under a name of its own: never one it has already.
     keepWorn(character, wanted, script) {
@@ -186,7 +195,15 @@ export function createPlayer({ shipped = shippedCharacters, extra = [], own = nu
     // A scene that isn't one of the shipped ones (written for the user and kept by the app): its script comes with the request.
     async filmOf(character, script, given = {}, worn = []) {
       if (!name(character) || !Array.isArray(worn) || !worn.every(name)) throw new Error("no such scene");
-      return bake({ character: read(character, "character.js"), scene: script, given, worn: wornOf(character, worn) }, options);
+      const input = { character: read(character, "character.js"), scene: script, given, worn: wornOf(character, worn) };
+      // The exact sources include costume edits under the same name. Keep only a few recent films.
+      const key = JSON.stringify(input);
+      const hit = replays.get(key);
+      if (hit) return hit;
+      const film = await bake(input, options);
+      if (replays.size >= 4) replays.delete(replays.keys().next().value);
+      replays.set(key, film);
+      return film;
     },
     // What every scene of a character says about itself: for the app, which finds its pastimes this way
     // (a scene the app doesn't call by name is one), with when each fits and how long it lasts.

@@ -16,7 +16,12 @@ import { KokoroTTS } from "kokoro-js";
 
 // Libraries may log to stdout: keep it for the protocol only.
 console.log = console.info = console.warn = (...a) => console.error(...a);
-const send = m => process.stdout.write(JSON.stringify(m) + "\n");
+// A large WAV may still be in the pipe when the next CPU-bound synthesis
+// starts. Yield until the reader can consume this clip, including its newline.
+process.stdout.on("error", () => quit());
+const send = m => new Promise(resolve => {
+  process.stdout.write(JSON.stringify(m) + "\n", resolve);
+});
 
 env.cacheDir = models;
 env.allowRemoteModels = false;   // the app never downloads: run samples.mjs once to fetch the model
@@ -101,7 +106,7 @@ async function speak({ id, text, voice, engine: name, speed }) {
     const trimmed = trimSilence(samples, rate);
     process.stderr.write(`trimmed ${((samples.length - trimmed.length) / rate).toFixed(2)} s of silence\n`);
     // The sound goes to the app through the pipe and is never a file: what is said stays in memory.
-    send({ id, audio: wav(trimmed, rate).toString("base64") });
+    await send({ id, audio: wav(trimmed, rate).toString("base64") });
   } catch (e) { send({ id, error: String(e.message ?? e) }); }
 }
 

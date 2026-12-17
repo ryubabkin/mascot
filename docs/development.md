@@ -83,7 +83,7 @@ The player (`bridge/player.mjs`) runs a script in a separate Node process that c
 sh check.sh
 ```
 
-builds a test copy in a temporary folder (bundle id `local.buddy.test`, its own settings and data folder) and runs every app self-test (`--selftest-<name>`) and helper test that needs no person or model; it must print `0 failed`. One test asks Wikipedia about a public topic, so it needs the network.
+builds a test copy in a temporary folder (bundle id `local.buddy.test`, its own settings and data folder) and runs every app self-test (`--selftest-<name>`) and helper test that needs no person or cloud model. It must print `0 failed`. The muted `app-speech-delay` test uses the local English voice installed by setup. Its log shows time to playback after warm-up, the number of pieces and the gaps between them. It checks a two-second startup budget and compares the same opening phrase alone and in a long reply. These timings include local speech synthesis and player startup, excluding transcription and the Claude turn. One test asks Wikipedia about a public topic, so it needs the network.
 
 ```bash
 sh check.sh --cloud
@@ -91,7 +91,7 @@ sh check.sh --cloud
 
 also runs the helper tests that call cloud Claude, among them the judgement sets (`bridge/test/test-sets.mjs`), which print how many cases each group got right: the model's answers vary from run to run, so compare them with a run of the same sets on the commit before your change. Needed after any change to `assistant/prompts/*.md`, the tools in `bridge/` or the security policy.
 
-Run both outside any command sandbox: the clipboard, sound, window and temporary-file tests fail inside one. Tests use made-up data, a simulated clock and their own data folder, and never touch the real microphone, calendar, notes folder or Claude Code settings. Not covered by `check.sh` (they need a file, a recording or a person): `--selftest-layout`, `-whisper`, `-speech`, `-speech-delay`, `-find`, `-view`, `-access`, `-windows`, and `--selftest cloud|local`. `check.sh` fails if a self-test group in the app is neither run nor named there.
+Run both outside any command sandbox: the clipboard, sound, window and temporary-file tests fail inside one. Tests use made-up data, a simulated clock and their own data folder, and never touch the real microphone, calendar, notes folder or Claude Code settings. Not covered by `check.sh` (they need a file, a recording or a person): `--selftest-layout`, `-whisper`, `-speech`, `-find`, `-view`, `-access`, `-windows`, and `--selftest cloud|local`. `check.sh` fails if a self-test group in the app is neither run nor named there.
 
 To compare speech recognisers on your own voice: `sh tools/voice-compare/run.sh record`, then `... score` (recordings stay in `voice-test/`, ignored by git).
 

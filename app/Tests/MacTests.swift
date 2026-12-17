@@ -575,6 +575,38 @@ import EventKit
                 check("debug: nothing said, answered, searched or run is in it", !written.lowercased().contains("alice") && !written.contains("secret") && !written.contains("/Users/"))
                 check("debug: the file is the user's only", (try? FileManager.default.attributesOfItem(atPath: log.file.path)[.posixPermissions] as? Int) == 0o600)
                 check("debug: even a stray field can't get in", UsageLog.clean(["event": "x", "text": "hello", "path": "/a", "tool": "a/b<c>", "ms": "12"]).keys.sorted() == ["event", "tool"])
+                do {
+                    let timing = Model()
+                    timing.testSend = { _ in }
+                    let events = UsageLog(file: folder.appending(path: "timings.jsonl"))
+                    timing.usageLog = events
+                    timing.input = "Private example"
+                    timing.submit()
+                    let number = timing.turn
+                    let stale = timing.speaker.onPhase
+                    timing.speaker.phase("phrase")
+                    timing.receive(["type": "compacted", "requestId": number, "compact_ms": 345, "ok": false])
+                    timing.receive(["type": "done", "turn": number, "ok": true, "usage": ["input": 12]])
+                    for phase in ["buffer", "playback", "cue", "cue"] { timing.speaker.phase(phase) }
+                    await settle()
+                    let rows = events.entries()
+                    let timed = rows.filter { $0["event"] as? String == "latency" }
+                    check("debug: late playback and cue keep the originating turn after done",
+                          timed.compactMap { $0["kind"] as? String } == ["phrase", "buffer", "playback", "cue"] &&
+                          timed.allSatisfy { $0["turn"] as? Int == number && ($0["ms"] as? Int ?? -1) >= 0 } &&
+                          ["request", "done", "compacted"].allSatisfy { kind in
+                              rows.contains { $0["event"] as? String == kind && $0["turn"] as? Int == number }
+                          })
+                    check("debug: compaction duration stays numeric and timing never contains content",
+                          rows.contains { $0["compact_ms"] as? Int == 345 } &&
+                          UsageLog.clean(["turn": "Private example", "compact_ms": "345", "audio": Data(), "text": "Private example"]).isEmpty &&
+                          timed.allSatisfy { Set($0.keys).isSubset(of: ["time", "event", "kind", "turn", "ms"]) })
+                    timing.turn += 1
+                    stale?("playback")
+                    await settle()
+                    check("debug: a previous reply cannot log a phase for the next turn",
+                          events.entries().filter { $0["event"] as? String == "latency" }.count == timed.count)
+                }
                 // A look's choices and what came of them are logged by name and number; its words only by their length.
                 m.receive(["type": "looked", "id": m.aroundId, "kinds": ["sound started"], "scene": "dancing", "then": ["dancing", "alicesong"], "rest": 0, "look": 20, "face": "happy alice smile",
                            "words": "Alice sings well", "noted": true, "dropped": 1, "why": "Alice hums along", "usage": ["tokens": 900, "ms": 1200]])

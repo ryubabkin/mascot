@@ -7,7 +7,7 @@
 #                         the judgement sets (bridge/test/test-sets.mjs)
 # Run it in a normal terminal: inside a sandbox the clipboard, sound and temporary-file tests fail.
 # Not covered (they need a file, a recording or a person): --selftest-layout,
-# -whisper, -speech, -speech-delay, -find, -view, -access, -windows, and "--selftest cloud|local".
+# -whisper, -speech, -find, -view, -access, -windows, and "--selftest cloud|local".
 src=$(cd "$(dirname "$0")" && pwd)
 # Print the actual commands without building, opening the app or calling any service.
 suites() {
@@ -15,6 +15,8 @@ suites() {
            controls character performance film sketchbook voice textwork pasteboard uk quit fixes wake timers builder features lines; do
     run 120 "app-$t" "$app" "--selftest-$t"
   done
+  # Muted local playback, timed separately from model loading and drawing.
+  run 180 app-speech-delay "$app" --selftest-speech-delay
   run 120 app-typing-window "$app" --selftest-typing-window "$out/typing.png"
   run 120 app-hide "$app" --selftest-hide "$out/hide.png"
   run 120 app-settings "$app" --selftest-settings "$out/settings"

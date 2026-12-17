@@ -17,6 +17,41 @@ export function png(width, height, rgb) {
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", head), chunk("IDAT", deflateSync(rows)), chunk("IEND", Buffer.alloc(0))]);
 }
 
+// Sample the largest visible jump at low resolution. A jump is evidence for the critic,
+// since intentional fast movements also change many pixels at once.
+export function reviewFrames({ frames, poses = [] }) {
+  if (poses.length) {
+    const selected = [frames[0], frames.at(-1)];
+    for (const pose of poses) selected.push(pose[Math.floor(pose.length / 3)]);
+    for (const pose of poses) selected.push(pose[Math.floor(2 * pose.length / 3)]);
+    return selected.slice(0, 6);
+  }
+  if (frames.length <= 6) return frames;
+  const width = room.x1 - room.x0, height = room.y1 - room.y0;
+  let previous, largest = -1, jump = 1;
+  for (const [index, frame] of frames.entries()) {
+    const pixels = Buffer.alloc(width * height * 3, 0xe4);
+    paint(frame, pixels, width, 0, 0, 1, false);
+    if (previous) {
+      let change = 0;
+      for (let i = 0; i < pixels.length; i++) change += Math.abs(previous[i] - pixels[i]);
+      if (change > largest) { largest = change; jump = index; }
+    }
+    previous = pixels;
+  }
+  const chosen = new Set([0, jump - 1, jump, frames.length - 1]);
+  while (chosen.size < 6) {
+    const sorted = [...chosen].sort((a, b) => a - b);
+    let gap = 0, middle;
+    for (let i = 1; i < sorted.length; i++) {
+      const distance = sorted[i] - sorted[i - 1];
+      if (distance > gap) { gap = distance; middle = sorted[i - 1] + Math.floor(gap / 2); }
+    }
+    chosen.add(middle);
+  }
+  return [...chosen].sort((a, b) => a - b).map(i => frames[i]);
+}
+
 // "count" frames spread over the film, "across" to a row, each unit of the grid "scale" pixels.
 export function sheet(film, { count = 6, across = 3, scale = 8 } = {}) {
   const cw = (room.x1 - room.x0) * scale, ch = (room.y1 - room.y0) * scale, n = Math.min(count, film.frames.length), rows = Math.ceil(n / across);

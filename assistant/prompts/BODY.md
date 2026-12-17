@@ -14,6 +14,8 @@ Begin every reply with one line of exactly this form, then your words on the nex
 
 You choose these yourself; nobody has to ask. When you use a tool first, the line still starts your words.
 
+If a change of expression or gesture belongs with a particular phrase, you may put <cue face="happy smile" scene="nodding"/> just before those words. It starts with their speech. Either attribute can stand alone. Use the face vocabulary above and only scenes already available. The opening stage still acts immediately. Leave cues out whenever you prefer. Keep them outside code.
+
 Your scenes:
 {scenes}
 

@@ -529,6 +529,10 @@ export function createBridge(deliver, overrides = {}) {
     const env = engine === "cloud" ? { ...engineEnv, CLAUDE_CODE_AUTO_COMPACT_WINDOW: String(compactWindow), CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: String(Math.round(compactAt * 100 / (compactWindow - 20000))) } : engineEnv;
     settings.hooks = { ...(settings.hooks ?? {}), PreCompact: [...(settings.hooks?.PreCompact ?? []), { hooks: [compactHook()] }] };
     Object.assign(settings, lean());
+    // Leave idle compaction and the threshold with Claude Code. An explicit
+    // experiment can precompute summaries without issuing a synthetic turn.
+    const precompute = overrides.precomputeCompaction ?? config.cloud.precomputeCompaction;
+    if (engine === "cloud" && typeof precompute === "boolean") settings.precomputeCompactionEnabled = precompute;
     const advisor = sessionAdvisor();
     if (advisor) settings.advisorModel = advisor;
     const policy = policyNow();
@@ -580,7 +584,8 @@ export function createBridge(deliver, overrides = {}) {
       systemPrompt: { type: "preset", preset: "claude_code", append: overrides.instructions ?? selfText() + (engine === "cloud" ? macServer.later + (resuming && !judged && doorGiven ? doorGone : "") : "") + notesPrompt(initialNotes) },
       // Its notes are written from the summary of each compaction.
       // Whether the notes may come from it is decided as it starts, before its end clears the marks.
-      hooks: { PreCompact: [{ hooks: [async () => { me.notesShut = me.private || notesClosed;
+      hooks: { PreCompact: [{ hooks: [async () => { me.compactStart = { at: performance.now(), requestId: me.busy ? me.turn : null };
+        me.notesShut = me.private || notesClosed;
         me.compactingNotes = JSON.stringify(notesFor(notesHome, me.engine));
         return {}; }] }],
         PostCompact: [{ hooks: [async i => { takeNotes(me, i.compact_summary); return {}; }] }] },
@@ -692,6 +697,10 @@ export function createBridge(deliver, overrides = {}) {
           if (m.type === "stream_event" && !m.parent_tool_use_id && m.event.type === "content_block_start" && m.event.content_block.type === "text" && !stage.silent && !s.quick)
             send({ type: "paragraph" });
           // A call to the advisor runs at Anthropic, not as a tool here: shown as it starts, as a tool is.
+          // Once the conversation starts constructing a tool call it owns the
+          // action. Waiting for the complete assistant message leaves a race.
+          if (m.type === "stream_event" && m.event.type === "content_block_start" &&
+              ["tool_use", "server_tool_use"].includes(m.event.content_block?.type)) s.toolUsed = true;
           if (m.type === "stream_event" && m.event.type === "content_block_start" && m.event.content_block?.type === "server_tool_use" && m.event.content_block.name === "advisor" && !s.quick)
             send({ type: "tool", name: "advisor", activity: activity("advisor"), subagent: Boolean(m.parent_tool_use_id), detail: "" });
           if (m.type === "assistant")
@@ -712,7 +721,10 @@ export function createBridge(deliver, overrides = {}) {
             const recent = since => since !== null && turnsDone - since <= keptTurns, kept = recent(privateSince);
             if (!kept) { s.private = false; talkPrivate = false; notesClosed = false; privateSince = null; save(); }
             if (!recent(markedSince)) markedSince = null;
-            deliver({ type: "compacted", ok: !kept && markedSince === null });
+            const timing = s.compactStart;
+            s.compactStart = null;
+            deliver({ type: "compacted", ok: !kept && markedSince === null,
+              ...(timing ? { compact_ms: Math.round(performance.now() - timing.at), requestId: timing.requestId } : {}) });
           }
           if (m.type === "result") {
             say(stage.flush());
@@ -887,8 +899,9 @@ export function createBridge(deliver, overrides = {}) {
     && typeof m.text === "string" && m.text.trim().length <= 200 && !m.text.includes("selected or copied by the user")
     ? jev.ask({ request: m.text.trim() }, withFiles(m) ? { face: faceQuestion(lists.firstFaces) }
       : { ...quickQuestions(quickLane), face: faceQuestion(lists.firstFaces), ...(judgedGroups() ? { group: groupQuestion(activeGroups()), ...readQuestions(readLane) } : {}) }).catch(() => null) : null;
-  // With the judge on (cloud), the request waits for the judge: its group, its read and its quick action.
-  function judgedGroups() { return overrides.judgeGroups !== false && jev.ready && engine === "cloud"; }
+  // Parallel mode keeps the normal Claude tool list and never waits for a
+  // group or speculative read. The optional early face and quick lane can race.
+  function judgedGroups() { return (overrides.judgeGroups ?? !config.cloud.parallelJudge) && jev.ready && engine === "cloud"; }
   // Wake or not: the app asks before a selection made while it was not attending becomes an event. No
   // judge, or no answer, means no: as before the judge, such a selection is not news.
   let lastRequest = { text: "", at: 0 };

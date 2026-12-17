@@ -66,6 +66,20 @@ check("player: its process can start no process", shut("require('child_process')
 const denied = (() => { try { return execFileSync(process.execPath, [...childArgs().slice(0, -1), "-e", "require('net').connect(9, '127.0.0.1').on('error', e => { console.log(e.code); process.exit(0); })"], { stdio: "pipe", env: {} }).toString(); } catch (e) { return String(e.stderr); } })();
 check("player: its process has no network", /ERR_ACCESS_DENIED/.test(denied), { denied: denied.trim().slice(0, 60) });
 
+for (const id of ["octopus", "alpaca"]) {
+  const writing = await player.film(id, "penning");
+  const lead = writing.frames[0].find(command => command[5] === "#404047");
+  check(id + " reports the centre of its actual pencil lead", lead && writing.penTip &&
+    Math.abs(lead[1] + lead[3] / 2 - writing.penTip[0]) < 0.01 &&
+    Math.abs(lead[2] + lead[4] / 2 - writing.penTip[1]) < 0.01);
+}
+{
+  const script = player.script("octopus", "idle");
+  const first = await player.filmOf("octopus", script);
+  const again = await player.filmOf("octopus", script);
+  const dressed = await player.filmOf("octopus", script, {}, ["hat"]);
+  check("saved film reused only with matching sources", first === again && first !== dressed);
+}
 // Things worn, a reply's expression, and the shadow.
 const plain = await player.film("octopus", "idle"), hat = await player.film("octopus", "idle", { hat: 1 }, ["hat"]);
 check("player: a thing worn is drawn in the scene", hat.frames.every((f, i) => f.length > plain.frames[i].length) && hat.frames[0].some(c => c[5] === "#3b73b8"));

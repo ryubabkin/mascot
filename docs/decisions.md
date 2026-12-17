@@ -14,6 +14,12 @@ Changing your files, sending a message, or running a command outside its sandbox
 
 When it acts on something (a sticker, a drawing), it goes there and handles it while saying so. A delay between the action, the text and the voice reads as a bug, so the code keeps them in step instead of letting each finish on its own.
 
+## Physical contact makes an action legible
+
+Walking to a drawing and revealing the finished picture leaves the user guessing who drew it. The model chooses what to do and how to express it. The app keeps the contact point and the visible result in step. For drawing, one position along the stroke determines both the pencil tip and the end of the ink. For dragging or pulling, one grip position determines where the object goes until release. A gesture may accompany the work. The work must still be visible when the model chooses no extra gesture.
+
+Check the beginning, middle and end. Before contact the object stays put. During contact a pause must freeze both sides of the interaction. After release the object stays where Buddy left it unless a force such as gravity keeps it moving. With Reduce Motion, when Buddy cannot appear, or if interrupted, preserve the actual outcome and clear any temporary pose or grip.
+
 ## A user interface to Claude Code, not a new agent
 
 The conversation is a Claude Code session through the Agent SDK, using your own Claude Code sign-in. Where Claude Code has a default (its sandbox, its compaction, one conversation that goes on), Buddy keeps it rather than inventing its own.

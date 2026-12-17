@@ -19,6 +19,8 @@ scene = {
     }
     d.px(16.5, hand + 1.2, 0.35, 0.35, lead);
 
+    // The desktop follows this clean first pose while the whiteboard supplies the ink.
+    if (t === 0) this.penTip = [16.675, hand + 1.375];
     const wrote = (t % 3.6) / 3.6;
     for (let line = 0; line < 3; line++) {
       const done = Math.min(1, Math.max(0, wrote * 3 - line));
