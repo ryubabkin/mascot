@@ -54,8 +54,16 @@ import Foundation
                 let plain = d.touched("shook", scene: "tea", ran: 10, now: t0 + 7000), stroke = d.touched("stroked", scene: "dancing", ran: 5, now: t0 + 8000)
                 check("a shake says what it came after: a change boredom made, a scene just begun otherwise, a long run",
                       afterBored.contains("tired of the scene before") && afterRound == " just after your body began kite" && long.contains("75 min in a row") && plain == " while you played tea" && stroke == " while you played dancing")
-                check("only a shake about the scene itself counts against it; a stroke for it", d.shakes == .init(long: 2, afterBored: 1, afterRound: 1) && d.touches == ["tea": -1, "dancing": 1]
-                      && d.touchesText() == "dancing +1.0, tea -1.0")
+                check("CHAR-126 only a shake about the scene itself counts against it",
+                      d.shakes == .init(long: 2, afterBored: 1, afterRound: 1) && d.touches["tea"] == -1
+                      && d.touchesText()?.contains("tea -1.0") == true)
+                var affection = Boredom()
+                affection.newDay("day 0")
+                _ = affection.touched("stroked", scene: "knitting", ran: 1, now: t0)
+                check("CHAR-126 a stroke counts as affection for the scene, never as a rejection",
+                      affection.touches["knitting"] == 1 && affection.touchesText() == "knitting +1.0")
+                for day in 1...90 { affection.newDay("day \(day)") }
+                check("CHAR-126 a single pet does not leave a permanent favourite", affection.touchesText() == nil)
                 d.newDay("2027-01-01")
                 check("the same day again changes nothing", d.grow == Boredom.startGrow && d.shakes.long == 2)
                 d.newDay("2027-01-02")
@@ -83,7 +91,9 @@ import Foundation
                 giveTestPastimes()
                 var sent: [[String: Any]] = []
                 let m = Model(); m.testSend = { sent.append($0) }; m.reduceMotion = { false }
-                let t = m.startedAt.addingTimeInterval(60)
+                // From the next noon: the steps below span over an hour, and crossing midnight would start a new day (shakes cleared).
+                let noon = Calendar.current.nextDate(after: m.startedAt, matching: DateComponents(hour: 12), matchingPolicy: .nextTime)!
+                let t = noon.addingTimeInterval(60)
                 m.applyLook(["id": m.aroundId, "kinds": ["own"], "then": ["kite", "coffee"], "rest": 30, "while": ["kite": "sound", "coffee": "music"]], now: t)
                 check("while=: only facts the app senses, for scenes of its set", m.driftWhile == ["kite": "sound"] && m.lookDone.last?.contains("kite (tied to sound)") == true)
                 m.lastPastime = "coffee"; m.nextPastime = t; m.passTime(now: t)

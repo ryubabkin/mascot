@@ -1,7 +1,8 @@
 // The Obsidian vault is the assistant's main space. These tools write only to today's daily note
 // and to the assistant's own folder. Its own folder is its own: it makes,
 // changes, moves and deletes there without a card; the rest of the vault is read-only to its file tools.
-import { dailyFolder, readNotes, cleanNotes, notesFile, notesLimits } from "./config.mjs";
+import { saveNotes } from "./notes.mjs";
+import { dailyFolder, readNotes, cleanNotes, notesLimits } from "./config.mjs";
 import { appendFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { execFile } from "node:child_process";
@@ -55,17 +56,16 @@ export async function takeNote(vault, { title, text }, daily = "Notes", props = 
   return `added to ${folder}/${day}.md under "${heading.slice(3)}"`;
 }
 
-// What the user asks it to remember: one line in its notes (notes.md in the app's folder), which every conversation reads.
-export function remember(notesFolder, { fact }) {
+// What the user asks it to remember: one line in its notes (notes.md in the app's folder).
+export function remember(notesFolder, { fact }, engine = "local") {
   const line = cleanNotes(String(fact ?? "").replace(/\s+/g, " "))[0];
   if (!line) throw new Error("There is nothing to remember.");
   refuseSecrets(line);
   const now = readNotes(notesFolder);
   if (now.includes(line)) return "That is in your notes already.";
   if (now.length >= notesLimits.lines) throw new Error("Your notes are full: the user can delete lines in Settings.");
-  mkdirSync(notesFolder, { recursive: true });
-  writeFileSync(notesFile(notesFolder), [...now, line].join("\n") + "\n", { mode: 0o600 });
-  return "Saved to your notes; every conversation reads them, and the user sees them in Settings.";
+  saveNotes(notesFolder, engine, [line], true);
+  return "Saved to your notes in Settings.";
 }
 
 export function saveDocument(vault, folder, { title, markdown }, props = {}) {

@@ -11,7 +11,7 @@
 src=$(cd "$(dirname "$0")" && pwd)
 # Print the actual commands without building, opening the app or calling any service.
 suites() {
-  for t in keys selection moods boredom conversation tools reliability cards notices chase chase-window quick hearing \
+  for t in keys preferences sharing drawings selection moods boredom conversation tools reliability cards notices chase chase-window quick hearing \
            controls character performance film sketchbook voice textwork pasteboard uk quit fixes wake timers builder features lines; do
     run 120 "app-$t" "$app" "--selftest-$t"
   done
@@ -24,6 +24,8 @@ suites() {
   run 60 app-whiteboard "$app" --selftest-whiteboard
 
   cd "$src/bridge" || exit 1
+  run 15 helper-outcomes node test/test-outcomes.mjs
+  run 30 helper-memory node test/test-memory.mjs
   run 15 helper-activity node test/test-activity.mjs
   run 120 helper-bridge node test/test-bridge.mjs
   run 60 helper-trouble node test/test-trouble.mjs
@@ -37,7 +39,7 @@ suites() {
   cd "$src/tts" || exit 1
   run 60 voice-ukrainian-text node test/test-ukrainian-text.mjs
   # onnxruntime crashes on a normal exit, so the test ends itself abruptly: its result is the "failures" line.
-  run 120 voice-holos sh -c 'node test/test-holos.mjs | tee /dev/stderr | grep -q "\"failures\":0"'
+  run 120 voice-holos sh -c 'result=$(node test/test-holos.mjs ); printf "%s\n" "$result"; printf "%s\n" "$result" | grep -qx "{\"failures\":0}"'
   cd "$src/bridge" || exit 1
 
   if [ "$1" = "--cloud" ]; then
@@ -50,12 +52,12 @@ suites() {
     run 600 cloud-around node test/test-around.mjs      # eight looks of a made-up afternoon: each a well-formed stage line, about 40,000 tokens
     run 400 cloud-look node test/test-look.mjs          # a look at a made-up picture; a planted instruction isn't followed
     run 600 cloud-looks node test/test-looks.mjs        # the looks set: learning from what the user does after its scenes (never fails)
-    run 900 cloud-sets node test/test-sets.mjs all      # the judgement sets: counts to compare with a run on the commit before the change (never fails)
+    run 900 cloud-sets node test/test-sets.mjs all      # scored judgements plus required answers and completion checks
   fi
 }
 
 if [ "$1" = "--list" ]; then
-  run() { shift; echo "$*"; }
+  run() { shift; printf "%s\n" "$*"; }
   app=Buddy
   suites --cloud
   exit
@@ -73,7 +75,22 @@ run() {    # run <seconds> <name> <command...>
       *) passed=$((passed + 1)); echo "PASS  $name ($(($(date +%s) - start)) s)" ;;
     esac
   else
-    failed=$((failed + 1)); echo "FAIL  $name ($(($(date +%s) - start)) s)  see $out/$name.log"
+    status=$?
+    failed=$((failed + 1))
+    case "$status" in
+      127) result=BLOCKED ;;
+      142) result=TIMEOUT ;;
+      *)
+        if grep -q '"code":"EPERM"' "$out/$name.log"; then
+          result=BLOCKED
+        elif [ "$status" -gt 128 ]; then
+          result=ABORTED
+        else
+          result=FAIL
+        fi
+        ;;
+    esac
+    echo "$result  $name ($(($(date +%s) - start)) s, exit $status)  see $out/$name.log"
   fi
 }
 

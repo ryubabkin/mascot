@@ -106,11 +106,11 @@ import ServiceManagement
             }
         }
         // Announced only at a quiet moment.
-        guard !busy, !speaking, !ears.capturing, hiding == nil, chase == nil, leftAt == nil, approvals.isEmpty, questions.isEmpty else { return }
+        guard !presenting, !sharedHolds, !busy, !speaking, !ears.capturing, hiding == nil, chase == nil, leftAt == nil, approvals.isEmpty, questions.isEmpty else { return }
         // During focus reminders wait; meetings don't.
         // A session waiting for you gets through focus; one that merely finished waits for the break.
         // What the user asked to be told is urgent: with "Appear if urgent" on, a reminder gets through focus too,
-        // and within quiet hours, a call, focus or a shared screen it shows under a "!", not spoken.
+        // and within quiet hours, a call or focus it shows under a "!", not spoken.
         guard let first = waitingNotices.firstIndex(where: { !(holdingAlerts && (($0.id.hasPrefix("reminder|") && !urgentAppears) || $0.id.hasPrefix("companion|done"))) }) else { return }
         var next = waitingNotices.remove(at: first).current(at: now)
         next.urgent = Self.askedFor.contains(where: next.id.hasPrefix) && urgentAppears && urgentBorder(now: now) != nil

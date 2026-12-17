@@ -235,7 +235,7 @@ import ServiceManagement
             if let mouth = face.mouth { given["mouth"] = mouth.rawValue }
             if let sign = face.sign { given["sign"] = "\(sign)"; worn.append("sign") }
         }
-        if mood == .idle, given["eyes"] == nil, let look = eyesToPointer() { given["eyes"] = look }
+        if given["eyes"] == nil, eyesFree(mood, scene: scene), let look = eyesToPointer() { given["eyes"] = look }
         if pack.scripted != nil { worn = worn.filter(pack.wornScripts.contains) }
         let key = (["\(pack.id)/\(scene)"] + given.keys.sorted().map { "\($0)=\(given[$0]!)" } + worn).joined(separator: " ")
         // The first time in this run it is asked for afresh, even when a copy from last time can show meanwhile:
@@ -285,6 +285,20 @@ import ServiceManagement
     // A prototype: in idle its eyes turn towards the pointer, as one of the eyes every character's scenes
     // already have (left, right, up, down), so each way is a film drawn once and nothing runs live. Nil when the pointer
     // is close by (it looks out at the user), off in Settings, or it isn't on screen.
+    // Where its eyes are free to follow: standing idle, or a calm scene that says so (looksAround: sitting, waiting).
+    // Never while it is busy with something, or in a scene that does something with its eyes itself.
+    func eyesFree(_ mood: Mood, scene: String) -> Bool {
+        if mood == .idle { return true }
+        guard mood == .pastime else { return false }
+        let base = "\(CharacterPack.chosen.id)/\(scene)"
+        return (films[base] ?? films.first { $0.key.hasPrefix(base + " ") }?.value)?.looksAround ?? false
+    }
+    // The way its eyes look now, in this mood: nil where they don't follow.
+    func gaze(in mood: Mood, at now: Date) -> String? {
+        guard mood == .idle || mood == .pastime else { return nil }
+        let scene = mood == .pastime ? askedPastime(at: now) ?? pastime?.name ?? "idle" : "idle"
+        return eyesFree(mood, scene: scene) ? eyesToPointer() : nil
+    }
     func eyesToPointer() -> String? {
         guard preference("eyesFollow", true), let me = creatureFrame(), let p = pointerAt() else { return nil }
         let dx = p.x - me.midX, dy = p.y - me.midY
@@ -304,9 +318,11 @@ import ServiceManagement
     // they begin once it is there, never from the air; where it can't go, at once. What it
     // does is told back. "wiping": marks already there that it wipes off once there, as the new ones begin (clear: true).
     @discardableResult func drawOnScreen(_ marks: [Mark], on display: NSRect, act: (scene: String, seconds: Double?), wiping: Set<Int> = []) -> String {
-        let gone = whiteboard.add(marks, on: display, front: Self.underTest ? nil : NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
-        let room = gone > 0 ? "The \(gone) oldest mark\(gone == 1 ? "" : "s") went to make room: at most \(Mark.kept) stay on the screen. " : ""
-        let new = Array(max(0, whiteboard.marks.count - marks.count)..<whiteboard.marks.count)
+        let before = whiteboard.marks.count
+        let declined = whiteboard.add(marks, on: display, front: Self.underTest ? nil : NSWorkspace.shared.frontmostApplication?.bundleIdentifier, replacing: wiping)
+        let room = declined > 0 ? "Could not add \(declined) marks. Erase marks to make room (limit \(Mark.kept)). " : ""
+        let new = Array(before..<whiteboard.marks.count)
+        if new.isEmpty { whiteboard.wipe(wiping); return room }
         let ids = new.map { whiteboard.marks[$0].id }
         let begin = { [weak self] in guard let self else { return }; self.whiteboard.wipe(wiping); for id in ids { self.whiteboard.begin(id: id) } }
         guard let drawMarks else { begin(); return room }

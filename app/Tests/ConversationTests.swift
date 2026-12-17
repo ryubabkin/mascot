@@ -377,13 +377,31 @@ import EventKit
     static func pasteboard(_ args: [String]) {
         guard args.count == 2, args[1] == "--selftest-pasteboard" else { return }
         let board = NSPasteboard(name: NSPasteboard.Name("ca-selftest-\(ProcessInfo.processInfo.processIdentifier)"))
-        board.clearContents(); board.setString("hello", forType: .string); let plain = Clip.read(board)
-        board.clearContents(); board.setString("hunter2", forType: .string); board.setString("", forType: NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"))
-        let hidden = Clip.read(board)
-        board.clearContents(); let nothing = Clip.read(board); board.releaseGlobally()
-        let ok = plain == .text("hello") && hidden == .secret && nothing == .empty
-        print(ok ? "PASS" : "FAIL", "plain, concealed and empty pasteboard")
-        exit(ok ? 0 : 1)
+        let plain = NSPasteboardItem()
+        plain.setString("hello", forType: .string)
+        board.clearContents()
+        let wrotePlain = board.writeObjects([plain])
+        let readPlain = Clip.read(board) == .text("hello")
+
+        let concealed = NSPasteboardItem()
+        concealed.setString("synthetic private text", forType: .string)
+        concealed.setString("1", forType: NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"))
+        board.clearContents()
+        let wroteConcealed = board.writeObjects([concealed])
+        let readConcealed = Clip.read(board) == .secret
+
+        board.clearContents()
+        let readEmpty = Clip.read(board) == .empty
+        board.releaseGlobally()
+        let checks = [
+            ("named pasteboard accepts plain text", wrotePlain),
+            ("reads plain text", readPlain),
+            ("named pasteboard accepts a concealed item", wroteConcealed),
+            ("concealed text is withheld", readConcealed),
+            ("a cleared pasteboard reads as empty", readEmpty)
+        ]
+        for (name, ok) in checks { print(ok ? "PASS" : "FAIL", name) }
+        exit(checks.allSatisfy { $0.1 } ? 0 : 1)
     }
 
     // "--selftest-textwork": a made-up clipboard and a temporary screenshot folder; the real ones are never read.
@@ -488,6 +506,25 @@ import EventKit
                 m.receive(["type": "app_tool", "id": 10, "name": "start_game", "args": ["game": "catch_me"]])
                 check("outside a request it is refused", m.chase == nil && sent.last?["ok"] as? Bool == false)
                 try? FileManager.default.removeItem(at: tmp)
+
+                // Whether the screen can be seen is told every turn, so an old failure (or a summary of it) is never taken as lasting.
+                base["lookAtScreen"] = true; UserDefaults.standard.setVolatileDomain(base, forName: UserDefaults.argumentDomain)
+                m.screenAllowed = { false }; let refused = m.status(now: Date())["screen access"] ?? ""
+                m.screenAllowed = { true }; let allowed = m.status(now: Date())["screen access"] ?? ""
+                base["lookAtScreen"] = false; UserDefaults.standard.setVolatileDomain(base, forName: UserDefaults.argumentDomain)
+                check("the status says whether the screen can be seen now, and nothing when looking is off",
+                      refused.hasPrefix("refused") && allowed.hasPrefix("allowed") && m.status(now: Date())["screen access"] == nil)
+
+                // Settings shows how Jev is doing: off, no key, not asked yet, or how its last call went (from the helper's done).
+                let jevOff = m.judgeHealth
+                base["judge"] = true; UserDefaults.standard.setVolatileDomain(base, forName: UserDefaults.argumentDomain)
+                let keyBefore = m.judgeKey; m.judgeKey = { "" }; let jevNoKey = m.judgeHealth
+                m.judgeKey = { "test" }; m.judgeLast = nil; let jevUnasked = m.judgeHealth
+                m.receive(["type": "done", "ok": true, "stopped": false, "error": "", "group": "none", "judge": "failing", "turn": m.turn]); let jevFailing = m.judgeHealth
+                m.receive(["type": "done", "ok": true, "stopped": false, "error": "", "group": "none", "judge": "ok", "turn": m.turn]); let jevOk = m.judgeHealth, healthOk = m.health
+                m.judgeKey = keyBefore; base["judge"] = false; UserDefaults.standard.setVolatileDomain(base, forName: UserDefaults.argumentDomain)
+                check("Settings shows Jev's state: off, no key, not asked yet, failing, answering", jevOff == "off" && jevNoKey.contains("no key") && jevUnasked.contains("not asked")
+                      && jevFailing.hasPrefix("not answering") && jevOk.hasPrefix("answering") && healthOk.contains { $0.1.hasSuffix("Jev: " + jevOk) } && !healthOk.contains { $0.0 == "Jev" })
 
                 // Selected text, with a made-up selection: the real one is never read.
                 m.stopHiding(); m.attachments = []; m.clip = nil; m.screenshot = nil; m.awake = false; m.text = ""

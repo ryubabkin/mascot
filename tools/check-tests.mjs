@@ -20,9 +20,12 @@ assert.ok(flags.size, "no Swift self-tests found");
 const scheduled = commands.flatMap(line => line.match(/ --selftest-([\w-]+)/)?.slice(1) ?? []);
 assert.deepEqual([...flags].sort(), [...scheduled, ...manual].sort(), "Swift test inventory mismatch");
 for (const [dir, prefix] of [["bridge", /^(helper|cloud)-/], ["tts", /^voice-/]]) {
-  const files = readdirSync(join(root, dir, "test")).filter(f => /^test-.*\.mjs$/.test(f));
+  const scripts = readdirSync(join(root, dir, "test")).filter(f => f.endsWith(".mjs"));
+  const files = scripts.filter(f => f.startsWith("test-"));
   for (const file of files) {
     assert.ok(commands.some(line => prefix.test(line) && line.split(" ").includes("test/" + file)), "missing " + file);
+  }
+  for (const file of scripts) {
     execFileSync(process.execPath, ["--check", join(root, dir, "test", file)]);
   }
   console.log(dir, files.length, "test scripts");
@@ -31,6 +34,9 @@ const sets = join(root, "bridge/test/sets");
 for (const file of readdirSync(sets).filter(f => f.endsWith(".json"))) {
   const { cases } = JSON.parse(readFileSync(join(sets, file), "utf8"));
   assert.ok(Array.isArray(cases) && cases.length, "no cases in " + file);
+  const ids = cases.map(c => c.id);
+  assert.ok(ids.every(id => typeof id === "string" && id.trim()), "missing case id in " + file);
+  assert.equal(new Set(ids).size, ids.length, "duplicate case id in " + file);
   console.log(file, cases.length);
 }
 console.log(scheduled.length, "scheduled Swift groups. Manual flags", manual.join(", "), "and --selftest cloud|local");

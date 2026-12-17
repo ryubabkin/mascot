@@ -9,7 +9,8 @@ import { models, voicePath } from "./models.mjs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { speakable, languageParts } from "./ukrainian-text.mjs";
+import { speakable } from "./ukrainian-text.mjs";
+import { ukrainianLetters } from "./english-uk.mjs";
 import { env } from "@huggingface/transformers";
 import { KokoroTTS } from "kokoro-js";
 
@@ -55,26 +56,17 @@ const loaders = {
     return async (text, voice, speed) => {
       const name = /^[FM][1-5]$/.test(voice) ? voice : "F2";   // also keeps the file path fixed
       if (!styles.has(name)) styles.set(name, loadVoiceStyle([join(model, "voice_styles", `${name}.json`)]));
-      // English words in a Ukrainian sentence are read in English by the same voice (Supertonic speaks both), part by part.
-      const parts = languageParts(text), clips = [];
-      for (const [i, part] of parts.entries()) {
-        let said = part.text;
-        if (part.lang === "uk") { const words = speakable(said); said = stressifier ? await stressifier.stress(words) : words; }
-        // Mid-sentence a part ends in a comma, not the full stop Supertonic adds to anything unpunctuated.
-        if (i < parts.length - 1 && !/[.!?,;:…]$/.test(said)) said += ",";
-        const { wav, duration } = await tts.call(said, part.lang === "en" ? "en" : "uk", styles.get(name), 8, 1.05 * speed);   // 1.05 is its natural pace
-        const clip = Float32Array.from(wav.slice(0, Math.floor(tts.sampleRate * duration[0])));
-        clips.push(parts.length > 1 ? trimSilence(clip, tts.sampleRate, 0.02, 0.06) : clip);
-      }
-      const joined = new Float32Array(clips.reduce((n, c) => n + c.length, 0));
-      let at = 0; for (const c of clips) { joined.set(c, at); at += c.length; }
-      return { samples: joined, rate: tts.sampleRate };
+      // English words in a Ukrainian sentence are spelled in Ukrainian letters by their sound (english-uk.mjs) and said in
+      // the same Ukrainian voice: no switch to its English accent mid-sentence.
+      const words = await ukrainianLetters(speakable(text)), said = stressifier ? await stressifier.stress(words) : words;
+      const { wav, duration } = await tts.call(said, "uk", styles.get(name), 8, 1.05 * speed);   // 1.05 is its natural pace
+      return { samples: Float32Array.from(wav.slice(0, Math.floor(tts.sampleRate * duration[0]))), rate: tts.sampleRate };
     };
   },
   async holos() {
     const { loadHolos } = await import("./holos/holos.mjs");
     const tts = await loadHolos(voicePath("holos"));
-    return (text, voice, speed) => tts.speak(speakable(text), /^Speaker_\d+$/.test(voice) ? voice : "Speaker_1", speed);
+    return async (text, voice, speed) => tts.speak(await ukrainianLetters(speakable(text)), /^Speaker_\d+$/.test(voice) ? voice : "Speaker_1", speed);
   },
 };
 const engines = new Map();

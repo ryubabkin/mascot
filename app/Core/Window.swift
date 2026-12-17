@@ -37,6 +37,7 @@ struct CreatureArea: Shape {
     private(set) var mood: Mood?
     private var pack = CharacterPack.chosen
     private var face: Expression?           // a reply's expression shows, and goes, at once too
+    private var eyes: String?               // where its eyes follow the pointer in idle: a new way is drawn at once, not at the film's next frame
     private var next = Date.distantPast
     private var round: Date?                // when the round of the scene passing the time ends: a new round, its exit, or the next scene is drawn at once
     private(set) var frames = 0             // for tests
@@ -44,9 +45,9 @@ struct CreatureArea: Shape {
     // Returns whether the mood changed. "slack": half the time between two looks, so a frame isn't a look late.
     @discardableResult func look(_ model: Model, now: Date = Date(), slack: Double = 0.012) -> Bool {
         let new = model.mood(at: now), changed = new != mood, chosen = CharacterPack.chosen, shown = model.expression(at: now)
-        let began = new == .pastime ? model.pastime?.until : nil
-        guard changed || chosen != pack || shown != face || began != round || now >= next.addingTimeInterval(-slack) else { return false }
-        mood = new; pack = chosen; face = shown; round = began; frames += 1; date = now
+        let began = new == .pastime ? model.pastime?.until : nil, gaze = model.gaze(in: new, at: now)
+        guard changed || chosen != pack || shown != face || began != round || gaze != eyes || now >= next.addingTimeInterval(-slack) else { return false }
+        mood = new; pack = chosen; face = shown; round = began; eyes = gaze; frames += 1; date = now
         // A film is drawn again only when its picture changes; while it is on its way, at the usual rate. A countdown above it shows seconds.
         var wait = model.filmWait(for: new, at: now) ?? 1.0 / 12
         // Its body goes round at the round's end, wherever its frames would next change.
@@ -284,7 +285,7 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
             chaseScreens.hide()
             if let s = chasedOn, let p = model.chaseEndedAt { cameOut(at: Self.afterChase(p, on: s)) }
             chasedOn = nil; model.chaseEndedAt = nil
-            panel.orderFrontRegardless()
+            if !model.presenting { panel.orderFrontRegardless() }
         }
     }
     // The creature's middle in the chase (from the top left of its screen) to where its feet are, on screen.
@@ -381,14 +382,23 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
     }
     func applicationDidFinishLaunching(_ n: Notification) {
         makePanel()
-        panel.orderFrontRegardless()
+        model.watchSharing(now: Date())
+        if !model.presenting { panel.orderFrontRegardless() }
         watching = model.$peek.removeDuplicates().dropFirst().sink { [unowned self] in show($0) }
         model.chaseArea = { [unowned self] in mascotScreen?.frame.size ?? .zero }
         watchingChase = model.$chase.map { $0 != nil }.removeDuplicates().dropFirst().sink { [unowned self] in chasing($0) }
         watchingHiding = model.$hiding.map { $0 != nil }.combineLatest(model.$hidingSoon).map { $0 || $1 }.removeDuplicates().dropFirst()
             .sink { [unowned self] in watchEsc($0) }
         watchingPresenting = model.$presenting.removeDuplicates().dropFirst().sink { [unowned self] on in
-            if on { panel.orderOut(nil); placement.stage = nil; peekPanel?.orderOut(nil) } else { panel.orderFrontRegardless() }
+            if on {
+                panel.orderOut(nil); placement.stage = nil; peekPanel?.orderOut(nil)
+                chaseScreens.hide()
+                board.hideForSharing()
+                DispatchQueue.main.async { [weak self] in self?.model.endChase(); self?.model.stopHiding() }
+            } else {
+                panel.orderFrontRegardless()
+                if model.typing { panel.makeKey() }
+            }
         }
         // Anything that takes the screen away ends the game.
         for name in [NSWorkspace.screensDidSleepNotification, NSWorkspace.willSleepNotification, NSWorkspace.sessionDidResignActiveNotification] {
@@ -419,7 +429,7 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
             // Open but clicked away from: bring the keyboard back instead of closing.
             case .typeLine:
                 model.holdCancelled()
-                if model.typing && !panel.isKeyWindow { panel.makeKey() } else { model.summonTyping() }
+                if model.typing && !panel.isKeyWindow && !model.presenting { panel.makeKey() } else { model.summonTyping() }
             }
         }
         fnKey.start()
@@ -543,7 +553,7 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
     // before anything reads the selected text there.
     func watchTyping() {
         watchingTyping = model.$typing.removeDuplicates().dropFirst().sink { [unowned self] on in
-            if on { rememberFront(); panel.makeKey() }
+            if on { rememberFront(); if !model.presenting { panel.makeKey() } }
             else { giveKeyboardBack() }
         }
     }
@@ -597,6 +607,8 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
 
     private var screensWere: [UInt32: NSRect] = [:]
     func screensChanged() {
+        model.watchSharing(now: Date())
+        model.whiteboard.show()
         model.endChase(); model.stopHiding()
         let now = Self.displays, was = anchor
         anchor = Self.rescued(Self.followed(anchor, was: screensWere, now: now), screens: Self.screens)
@@ -682,12 +694,12 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
             panel.resignKey()
             // Activating takes a moment; only if the keyboard is still here then, the fallback.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
-                guard let self, self.panel.isKeyWindow, !self.model.typing else { return }
+                guard let self, !self.model.presenting, self.panel.isKeyWindow, !self.model.typing else { return }
                 self.panel.orderOut(nil); self.panel.orderFrontRegardless()
             }
             return
         }
-        panel.orderOut(nil); panel.orderFrontRegardless()
+        panel.orderOut(nil); if !model.presenting { panel.orderFrontRegardless() }
     }
 
     private func rest() {

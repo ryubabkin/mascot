@@ -84,7 +84,8 @@ import EventKit
                 s.say("First sentence."); s.say("Here is the second one."); s.say("And the third.")
                 await wait(40)
                 print("  speaking states:", states, "| engines:", log)
-                check("sentences start in order and finish", spoken == ["First sentence.", "Here is the second one.", "And the third."] && states.last == false)
+                check("audio starts for every sentence in order", spoken == ["First sentence.", "Here is the second one.", "And the third."])
+                check("the queue reports playback finished", states.last == false)
                 let sizes = Speaker.pieces(String(repeating: "this clause goes on, ", count: 30)).map(\.count)
                 print("long sentence pieces:", sizes)
                 check("long speech is split into bounded pieces", sizes.count > 1 && sizes.allSatisfy { (1...400).contains($0) })
@@ -121,6 +122,9 @@ import EventKit
                       && Speaker.speaksUkrainian("Зустріч «Weekly Platform Sync with the Design Team» перенесли.") && Speaker.speaksUkrainian("Подія \"Quarterly business review planning\" о 15:00.")
                       && !Speaker.speaksUkrainian("The meeting «Нарада» moved to three.") && !Speaker.speaksUkrainian("«Weekly Platform Sync»")
                       && Speaker.languageRuns("Сьогодні сонячно.\nЗавтра дощ.").count == 1)
+                check("a Ukrainian clause full of English names stays in the Ukrainian voice: counted by words, not letters",
+                      Speaker.speaksUkrainian("З не китайських я бачила Inkling 2 Mini від Thinking Machines,") && Speaker.speaksUkrainian("Mistral з Європи та gpt-oss від OpenAI,")
+                      && !Speaker.speaksUkrainian("Inkling 2 Mini from Thinking Machines, від"))
                 let wakes: [(String, String?)] = [("Привіт, Жучку, котра година?", "котра година?"), ("Гей Жучок відкрий нотатки", "відкрий нотатки"),
                     ("Агов, Жучку. Яка погода", "Яка погода"), ("Жучку, яка погода", "яка погода"), ("Hey Buddy, what time is it?", "what time is it?"), ("У програмі знайшли жучок", nil), ("Привіт, як справи", nil)]
                 check("Ukrainian and English wake phrases", wakes.allSatisfy { WakePhrase.command(in: $0.0) == $0.1 })
@@ -139,17 +143,6 @@ import EventKit
                 func u16(_ v: UInt16) { withUnsafeBytes(of: v.littleEndian) { wav.append(contentsOf: $0) } }
                 u32(36 + 4800); wav.append(Data("WAVEfmt ".utf8)); u32(16); u16(1); u16(1); u32(24000); u32(48000); u16(2); u16(16)
                 wav.append(Data("data".utf8)); u32(4800); wav.append(Data(count: 4800))
-                do {    // Each character keeps its own speed, as its voice.
-                    let d = UserDefaults.standard, speeds = d.object(forKey: "speechSpeeds"), old = d.object(forKey: "speechSpeed"), who = d.object(forKey: "character")
-                    d.removeObject(forKey: "speechSpeeds"); d.set(1.1, forKey: "speechSpeed")
-                    let unset = Speaker.speed(of: "octopus")
-                    Speaker.setSpeed(1.3, of: "octopus"); Speaker.setSpeed(0.9, of: "alpaca")
-                    d.set("octopus", forKey: "character"); let octopus = Speaker.speed
-                    d.set("alpaca", forKey: "character"); let alpaca = Speaker.speed
-                    d.set("cat", forKey: "character"); let cat = Speaker.speed
-                    check("voice speed: each character keeps its own; one never set takes the speed set before", unset == 1.1 && octopus == 1.3 && alpaca == 0.9 && cat == 1.1)
-                    d.set(speeds, forKey: "speechSpeeds"); d.set(old, forKey: "speechSpeed"); d.set(who, forKey: "character")
-                }
                 let speedBefore = UserDefaults.standard.object(forKey: "speechSpeed"); UserDefaults.standard.set(1.3, forKey: "speechSpeed")
                 let fast = Speaker.player(wav, engine: "supertonic"), asked = Speaker.request(id: 1, text: "Привіт.", engine: "supertonic", voice: "F1")
                 let holos = Speaker.request(id: 2, text: "Привіт.", engine: "holos", voice: "Speaker_1"), holosPlayer = Speaker.player(wav, engine: "holos")
@@ -171,7 +164,8 @@ import EventKit
                 s.warmUp(); try? await Task.sleep(for: .seconds(2))
                 let began = Date(); s.say("Привіт! Я ваш помічник."); s.say("Зараз пів на третю.")
                 while speaking && Date().timeIntervalSince(began) < 30 { try? await Task.sleep(for: .milliseconds(100)) }
-                check("Ukrainian: the expected voice, both sentences, and speaking ends", spoken == [expected, expected] && !speaking)
+                check("Ukrainian: both sentences use the expected voice", spoken == [expected, expected])
+                check("Ukrainian: playback ends", !speaking)
                 print("  heard from: \(spoken), still speaking: \(speaking)")
                 print(String(format: "  sound after %.2f s", heardAt.first?.timeIntervalSince(began) ?? -1))
                 spoken = []; heardAt = []
@@ -184,7 +178,9 @@ import EventKit
                 s.onSpoken = { engine, _ in engines.append(engine) }
                 s.newReply(); let mixed = Date(); s.say("Привіт! How are you today, my friend? Добре, дякую, все гаразд.")
                 while (speaking || engines.count < 3) && Date().timeIntervalSince(mixed) < 40 { if s.bothTalking { overlapped = true }; try? await Task.sleep(for: .milliseconds(10)) }
-                check("languages in turn: one voice at a time, in order", engines.count >= 3 && engines.contains("apple") && !overlapped)
+                print("  mixed-language engines:", engines)
+                check("mixed-language reply starts all three pieces and uses Apple", engines.count >= 3 && engines.contains("apple"))
+                check("mixed-language voices never overlap", !overlapped)
                 s.onSpoken = { engine, _ in spoken.append(engine); heardAt.append(Date()) }
                 spoken = []
                 s.newReply(); s.say("Перше речення, яке досить довге."); s.say("Друге речення."); try? await Task.sleep(for: .milliseconds(300)); s.stop()

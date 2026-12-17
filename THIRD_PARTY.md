@@ -20,6 +20,7 @@ Buddy's own code, its instructions and the characters that ship with it (the oct
 | `@anthropic-ai/claude-agent-sdk` | Anthropic's terms (see its README) |
 | `zod` | MIT |
 | `kokoro-js` | Apache 2.0 |
+| `phonemizer` (English words in Ukrainian speech, also used by `kokoro-js`) | Apache 2.0; the eSpeak NG it contains is GPL 3.0 |
 
 Their own dependencies come with their licences in `node_modules`.
 

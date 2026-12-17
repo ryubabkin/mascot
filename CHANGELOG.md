@@ -7,6 +7,22 @@ tagged `v<version>`.
 
 ## Unreleased
 
+- Sharing or recording the screen hides Buddy, its stickers and its drawings on every display at once, and nothing it says or does by itself comes until the capture ends, two seconds after. Calling it doesn't bring it back meanwhile, and the "Hide while the screen is shared" setting is gone. Its own short looks at the screen don't count as sharing.
+- Drawings on the screen stay, on each display they were drawn on, until Buddy wipes them; Esc or another app in front no longer takes them away. A full screen of marks (200) takes no more until some are wiped, and Buddy is told so. A circle round a thing it found for you ("where is…") is a pointer and fades after 10 seconds.
+- Notes are kept apart by the model that wrote them: the local model's notes never go to Claude in the cloud, and cloud conversations and their tidying see only cloud notes. Notes from before this version count as cloud, as they already went there. A full notes file still takes new notes: the oldest older lines make room.
+- Settings → Memory → **Ask with saved notes**: ask one question with the notes you tick, once, without adding them to the conversation; **Switch to local and ask** sends it to the local model instead.
+- The notes files are closed to the assistant's own file tools: it is given its notes, it can't read or edit the files. The Memory tab hides its notes while the screen is shared.
+- Replace: after translating or rewriting selected text, Buddy can put the result in its place, with a Replace button or when you ask. Only where the same text is still selected and the app allows it; never through the clipboard.
+- Selected text in Electron apps (Obsidian, Slack, VS Code): Buddy asks the app to turn on its accessibility and reads the selection, without touching the clipboard. A selection that is too long is now said instead of silently dropped.
+- Settings has a Restart button next to Quit.
+- A failed look says what really failed: only macOS's refusal is reported as missing Screen Recording access, other errors are named and logged. Whether the screen can be seen is told with every request, so an old failure, or a summary of one, is no longer repeated as if it lasted.
+- Settings → Health shows Jev (off, no key, not asked yet, answering, or not answering) on the Programs line, next to Node and Claude Code.
+- Ask Buddy about your usage ("how much of my limit is left?", "/usage"): it tells the 5-hour and weekly limits of your Claude plan and when they reset, as Claude Code's /usage shows them.
+- English words in Ukrainian speech are spelled in Ukrainian letters by how they sound («клод коуд», «ґіт хаб») and said by the Ukrainian voice, instead of switching to its English accent mid-sentence.
+- Fixed: its eyes sometimes stayed looking the old way after the pointer moved. A new direction is now drawn at once, not when the idle picture next changes.
+- Its eyes also follow the pointer in calm scenes whose eyes are free (sitting), never while it is busy with something. A scene says so itself (`looksAround`, in the scene guide), made-up scenes too.
+- Ukrainian replies sound smoother: names are written as Ukrainians say them, in Cyrillic, unless their exact spelling matters, and where English words remain, the pieces the voice reads in each language fade into each other instead of being butted together. A Ukrainian clause full of English names is no longer said by the English voice: the voice is chosen by counting words, not letters.
+- Web search, maps and Wikipedia look-ups never ask, as web search in Claude Code doesn't: they no longer take a click once anything private was read, which in one long conversation meant nearly every search. A search's words can now carry private text to the search provider without a click. Your own ask or deny rule for web search still holds.
 - Reading the selection never freezes Buddy behind a hung app: each Accessibility call waits half a second at most, and none follows one that went unanswered. While another app has secure keyboard entry on, it says so instead of "the app did not report selected text".
 - Translating with Fn now also works with editors that give Buddy a selected range and can return the text for that range. Buddy drops stale selections, reports missing Accessibility access and asks for a shorter passage instead of silently cutting off a long selection.
 

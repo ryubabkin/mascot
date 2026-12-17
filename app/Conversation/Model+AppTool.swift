@@ -95,6 +95,22 @@ extension Model {
             send(["type": "app_result", "id": id, "ok": result.0, "text": result.1])
             return
         }
+        if name == "replace_selection" {
+            // TOOL-141: the result in place of the selection of this call, asked by voice, or offered with a button.
+            let new = args["text"] as? String ?? ""
+            let result: (ok: Bool, text: String)
+            if !busy { result = (false, "The request has ended.") }
+            else if new.isEmpty || new.count > Clip.limit { result = (false, "Give the new text, up to \(Clip.limit) characters.") }
+            else if replaceTarget == nil { result = (false, "There is no selection to replace: Buddy can replace only text it read in this conversation (at the call, or with selected_text). Inserting where nothing is selected isn't possible.") }
+            // Replaced at once only on the user's own words in this request: not on a turn about something the app noticed or
+            // words perhaps not meant for it; then only offered. (A page read earlier doesn't stop it: the user asked now.)
+            else if args["offer"] as? Bool == true || eventTurn == turn || overheardTurn {
+                offeredReplacement = new; result = (true, "Offered: a Replace button is under your answer; nothing changes until the user clicks it.")
+            }
+            else { let done = replaceSelection(with: new); result = (done.ok, done.ok ? "Replaced in the app." : "Left as it was: " + done.why) }
+            send(["type": "app_result", "id": id, "ok": result.ok, "text": result.text])
+            return
+        }
         if name == "selected_text" {
             let result: (ok: Bool, text: String)
             if !busy { result = (false, "The request has ended.") }
@@ -103,7 +119,7 @@ extension Model {
             else if let why = selectionBlocked() { result = (false, why) }
             else if let found = reportedSelection() {
                 if found.count > Clip.limit { result = (false, "Select a shorter passage (up to \(Clip.limit) characters).") }
-                else { privateTalk = true; result = (true, found) }
+                else { privateTalk = true; replaceTarget = selectionTarget().flatMap { $0.text == found ? $0 : nil }; result = (true, found) }
             } else { result = (false, "The app did not report selected text. Ask the user to select it again or paste the passage.") }
             send(["type": "app_result", "id": id, "ok": result.ok, "text": result.text])
             return
@@ -214,9 +230,11 @@ extension Model {
                 send(["type": "app_result", "id": id, "ok": clear, "text": clear ? "You wipe the screen clear." + (acted.isEmpty ? "" : " " + acted) : "Nothing was drawn: no mark had a known kind and points from 0 to 1."]); return
             }
             // The old drawing is wiped off as the new one begins, once it is there.
+            let before = whiteboard.marks.count
             let acted = drawOnScreen(marks, on: display, act: actOf(args), wiping: clear ? Set(whiteboard.showing.map(\.id)) : [])
-            let left = given - marks.count
-            send(["type": "app_result", "id": id, "ok": true, "text": "Drawing \(marks.count) mark\(marks.count == 1 ? "" : "s") on the screen now, as you speak. They stay until the user asks you to clear them (clear_marks), presses Esc, or another app comes to the front."
+            let accepted = whiteboard.marks.count - before, left = given - marks.count
+            let outcome = accepted == 0 ? "No new marks were drawn." : "Drawing \(accepted) mark\(accepted == 1 ? "" : "s") on the screen now, as you speak. The marks stay until the user asks you to erase them."
+            send(["type": "app_result", "id": id, "ok": accepted > 0 || clear, "text": outcome
                   + (left > 0 ? " \(left) left out: unknown kind, or points not from 0 to 1." : "") + (acted.isEmpty ? "" : " " + acted)])
             return
         }
@@ -257,9 +275,12 @@ extension Model {
             lookShown = nil
             let marks = Look.resolve(args["marks"] as? [Any] ?? [], rects: look.rects)
             guard !marks.isEmpty else { send(["type": "app_result", "id": id, "ok": true, "text": "No mark could be drawn."]); return }
+            let before = whiteboard.marks.count
             let acted = drawOnScreen(marks, on: look.display, act: actOf(args))
-            whiteboard.follow(look.window)
-            send(["type": "app_result", "id": id, "ok": true, "text": "Drawing \(marks.count) mark\(marks.count == 1 ? "" : "s") on the screen as you speak; they move with the window and go when it changes." + (acted.isEmpty ? "" : " " + acted)])
+            let accepted = whiteboard.marks.count - before
+            if accepted > 0 { whiteboard.follow(look.window) }
+            let outcome = accepted == 0 ? "No new marks were drawn." : "Drawing \(accepted) mark\(accepted == 1 ? "" : "s") on the screen as you speak; they follow the window while it shows the same content."
+            send(["type": "app_result", "id": id, "ok": accepted > 0, "text": outcome + (acted.isEmpty ? "" : " " + acted)])
             return
         }
         if name == "find_on_screen" {
@@ -278,9 +299,13 @@ extension Model {
                 let screens = findScreens()
                 let display = screens.first { $0.intersects(best.frame) } ?? screens.first ?? best.frame
                 let list = found.map { f in "\"\(f.name)\" (\(f.role)) \(f.place), \(ScreenFinder.whereabouts(f.frame, on: screens.first { $0.intersects(f.frame) } ?? display))" }
+                let before = Set(whiteboard.marks.map(\.id))
                 let acted = point ? drawOnScreen([Mark.around(best.frame, on: display)], on: display, act: actOf(args)) : ""
-                send(["type": "app_result", "id": id, "ok": true, "text": "Found: " + list.joined(separator: "; ") + "."
-                      + (point ? " The first is circled on the screen: say where it is in a few words, and don't open it unless asked." + (acted.isEmpty ? "" : " " + acted) : "")])
+                let ring = Set(whiteboard.marks.map(\.id)).subtracting(before)
+                if !ring.isEmpty { pointerCircles.append((ring, Date().addingTimeInterval(Self.pointerLasts))) }      // a pointer, not a drawing: it fades
+                let circled = ring.isEmpty ? " It could not be circled: the screen is full of marks; erase some to point again."
+                    : " The first is circled on the screen for a few seconds: say where it is in a few words, and don't open it unless asked." + (acted.isEmpty ? "" : " " + acted)
+                send(["type": "app_result", "id": id, "ok": true, "text": "Found: " + list.joined(separator: "; ") + "." + (point ? circled : "")])
             }
             return
         }
@@ -303,18 +328,16 @@ extension Model {
         let string = { (key: String) in m[key] as? String ?? "" }
         let flag = { (key: String) in m[key] as? Bool ?? false }
         let id = m["id"] as? Int ?? 0
-        // The user's choice: a map Claude wants to show opens, and a web search or a look-up in Wikipedia
-        // runs, without a click, unless something private has been read, whose words could end up in the
-        // place, the search or the topic. Nor after a web page was read:
-        // its text is a stranger's, and could ask for memory or sticker titles to be searched for.
-        // Search results alone don't count, so everyday searching stays free.
+        // The user's choice (docs/decisions.md): a map Claude wants to show opens and a look-up in Wikipedia runs
+        // without a click in a request, as web search does in Claude Code (WebSearch itself is an allow rule:
+        // freeTools in policy.mjs), also after something private or a web page was read.
         // The link button (show_link) is opened only by the user's own click on the site's name, so a page read
         // doesn't make it ask; something private read does, as its address could carry it: then the card shows it whole.
         if string("tool") == "mcp__mac__show_link" && busy && !privateTalk && !flag("subagent") && !flag("builder") {
             send(["type": "permission", "id": id, "allow": true, "session": false])
             return
         }
-        if Stage.freeUntilPrivate.contains(string("tool")) && busy && !privateTalk && !readPage && (!screenSeen || string("tool") == "mcp__mac__look_up") && !flag("subagent") && !flag("builder") {
+        if Stage.freeOut.contains(string("tool")) && busy && !flag("subagent") && !flag("builder") {
             send(["type": "permission", "id": id, "allow": true, "session": false])
             return
         }
@@ -381,7 +404,12 @@ extension Model {
                     guard busy, turn == mine else { return }
                     if asked && lookCalledOff { send(calledOffNote); return }
                     guard let look else {
-                        send(["type": "permission", "id": id, "allow": false, "session": false, "reason": "No picture could be taken: the assistant needs Screen Recording access (System Settings, Privacy & Security, Screen & System Audio Recording) and a restart. Tell the user so; nothing was sent."]); return
+                        let why = takeLook == nil ? Look.failure ?? "unknown" : lookFailure
+                        record(["event": "look failed", "why": why])
+                        let reason = why == Look.noAccess
+                            ? "No picture could be taken: macOS refuses the assistant Screen Recording access right now (System Settings, Privacy & Security, Screen & System Audio Recording; if it is already on there, the assistant needs a restart). Tell the user so; nothing was sent."
+                            : "No picture could be taken this time (\(why)); Screen Recording access is not the cause. Try once more, and if it fails again tell the user it failed and that a restart of the assistant may help; nothing was sent."
+                        send(["type": "permission", "id": id, "allow": false, "session": false, "reason": reason]); return
                     }
                     pendingLook = look
                 }

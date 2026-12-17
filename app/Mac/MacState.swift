@@ -100,8 +100,13 @@ final class MacReader: @unchecked Sendable {
     }
 
     private static func disk() -> (free: Double, total: Double)? {
-        let v = try? URL(fileURLWithPath: "/").resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeTotalCapacityKey])
-        guard let free = v?.volumeAvailableCapacityForImportantUsage, free > 0, let total = v?.volumeTotalCapacity, total > 0 else { return nil }
+        let root = URL(fileURLWithPath: "/")
+        let capacity = try? root.resourceValues(forKeys: [.volumeAvailableCapacityKey, .volumeTotalCapacityKey])
+        guard let total = capacity?.volumeTotalCapacity, total > 0 else { return nil }
+        let important = try? root.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+        let usual = capacity?.volumeAvailableCapacity.map(Int64.init)
+        let estimate = important?.volumeAvailableCapacityForImportantUsage
+        guard let free = estimate.flatMap({ $0 > 0 ? $0 : nil }) ?? usual, free >= 0 else { return nil }
         return (Double(free) / MacState.gib, Double(total) / MacState.gib)
     }
 

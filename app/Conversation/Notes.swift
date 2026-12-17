@@ -27,8 +27,10 @@ enum Notes {
     @discardableResult static func delete(_ line: String, in file: URL = file) -> Bool {
         let now = lines(in: file)
         guard now.contains(line) else { return false }
-        try? Data((now.filter { $0 != line }.joined(separator: "\n") + "\n").utf8).write(to: file, options: .atomic)
-        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
-        return true
+        do {
+            try Data((now.filter { $0 != line }.joined(separator: "\n") + "\n").utf8).write(to: file, options: .atomic)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+            return true
+        } catch { return false }
     }
 }

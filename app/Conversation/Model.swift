@@ -25,6 +25,14 @@ import ServiceManagement
     var selectionAllowed: () -> Bool = { Selection.allowed() }
     var reportedSelection: () -> String? = { Selection.reported() }
     var selectionBlocked: () -> String? = { Selection.blocked() }
+    var selectionTarget: () -> Selection.Target? = { Selection.target }      // where the last reading came from
+    var replaceInApp: (Selection.Target, String) -> Selection.Refusal? = { Selection.replace($0, with: $1) }
+    var replaceTarget: Selection.Target?        // the selection of this call, which a result may replace (TOOL-141)
+    @Published var offeredReplacement: String?  // a result offered with a Replace button
+    @Published var replaceNote: String?         // what came of a replace, under the answer (the answer itself stays)
+    var wakeSelection: () -> Bool = { Selection.wakeFront() }      // Electron apps: their accessibility, once asked
+    var selectionCall = 0                       // each call's own reading: a late one never lands on a later call
+    var selectionUnread: String?                // why this call's selection couldn't be used, told with its request
     var frontApp: () -> String = { NSWorkspace.shared.frontmostApplication?.localizedName ?? "" }
     @Published var copied = false               // a rewritten text has been put on the clipboard
     var readClipboard: () -> Clip = { Clip.read() }
@@ -102,8 +110,17 @@ import ServiceManagement
                 ("Whisper", !Whisper.installed ? Language.pick("not installed", "не встановлено") : ears.whisperLoaded ? Language.pick("loaded", "завантажено") : Language.pick("loads when you call", "завантажиться, коли покличете")),
                 (Language.pick("Battery saver", "Економія батареї"), saving ? Language.pick("on", "увімкнена") : Language.pick("off (on below \(Power.below)% on battery)", "вимкнена (вмикається від батареї нижче \(Power.below)%)")),
                 (Language.pick("Version", "Версія"), AppVersion.label),
-                (Language.pick("Programs", "Програми"), ["node": "Node", "claude": "Claude Code"].sorted { $0.key > $1.key }.map { "\($0.value): \(Setup.program($0.key, key: $0.key) != nil ? Language.pick("found", "є") : Language.pick("missing", "немає"))" }.joined(separator: ", ")),
+                (Language.pick("Programs", "Програми"), (["node": "Node", "claude": "Claude Code"].sorted { $0.key > $1.key }.map { "\($0.value): \(Setup.program($0.key, key: $0.key) != nil ? Language.pick("found", "є") : Language.pick("missing", "немає"))" } + ["Jev: " + judgeHealth]).joined(separator: ", ")),
                 (Language.pick("Last problem", "Остання проблема"), lastProblem.isEmpty ? Language.pick("none", "немає") : lastProblem)]
+    }
+    // The judge: off, on without a key, or on with how its last call went.
+    var judgeHealth: String {
+        guard UserDefaults.standard.bool(forKey: "judge") else { return Language.pick("off", "вимкнено") }
+        guard !judgeKey().isEmpty else { return Language.pick("on, but no key", "увімкнено, але без ключа") }
+        guard let last = judgeLast else { return Language.pick("on, not asked yet", "увімкнено, ще не питали") }
+        let time = last.at.formatted(date: .omitted, time: .shortened)
+        return last.answered ? Language.pick("answering (last at \(time))", "відповідає (востаннє о \(time))")
+                             : Language.pick("not answering: its last call failed or was late (\(time))", "не відповідає: останній виклик не вдався або запізнився (\(time))")
     }
     // MARK: The board (see BoardMemory.swift)
     var boardCards: () -> [BoardCard] = { [] }
@@ -181,17 +198,22 @@ import ServiceManagement
     var lastPlace: Place? { didSet { lastPlaceAt = Date() } }
     var lastPlaceAt = Date.distantPast
     // The gate for anything unasked (Unasked.swift): what it held, told with the next request.
+    @Published var memoryDeleteFailed = false
     var heldUnasked: [String] = []
     var partsWaiting: [String] = []     // the reply's later parts, not yet shown or said
     // A shared screen (Unasked.swift, watchSharing): the mascot and the stickers are hidden, nothing unasked goes and
-    // alerts are silent, until the sharing ends or the user calls it (summon).
-    @Published var presenting = false { didSet { BoardWall.presenting = presenting } }
-    var sharedHolds = false             // the screen is shared and the user is not with it: a border, also while something urgent shows
+    // overlays restore once capture has stopped.
+    @Published var presenting = false { didSet { BoardWall.presenting = presenting; whiteboard.setHidden(presenting) } }
+    var sharedHolds = false             // capture is active or has only just stopped
     @Published var urgent = false       // what is shown is urgent: under a "!", kept until a click
     var urgentEvent: Int?               // an event turn to be shown under the "!", not spoken (Unasked.swift)
     var judgeKey: () -> String = { Model.underTest ? "" : JudgeKey.read() }      // the self-tests never read the real one
+    var judgeLast: (answered: Bool, at: Date)?                                  // whether Jev answered when it was last asked (Settings)
     var screenShared: () -> Bool = { !Model.underTest && ScreenWatch.watched() }      // the self-tests never read the real one
-    var sharedSince: Date?, sharingChecked = Date.distantPast
+    var sharingClearSince: Date?
+    // Circles round a thing found on the screen (find_on_screen): a pointer, gone after a moment, not a drawing that stays.
+    var pointerCircles: [(ids: Set<Int>, until: Date)] = []
+    static let pointerLasts = 10.0
     var wakeUps: [WakeUp] = []          // the conversation's own wake-ups (WakeUps.swift)
     var wakeUpFile: URL?
     var rhythm = Rhythm()               // how this user usually works (Rhythm.swift): counts only
@@ -421,6 +443,8 @@ import ServiceManagement
     var drawingScreen: () -> NSRect? = { NSScreen.main?.frame }   // the display it stands on
     var findOnScreen: ((String) async -> [FoundElement])?      // tests stand in for the accessibility search
     var takeLook: (() async -> Look?)?          // tests stand in for the screen capture
+    var lookFailure = Look.noAccess             // and say why their capture failed
+    var screenAllowed: () -> Bool = { ScreenLook.allowed }
     var pendingLook: Look?          // taken for its approval card; sent only after the click, then dropped
     var lookCalledOff = false       // Esc during the visible look before a picture
     var escHeard: () -> Bool = { Model.underTest || AXIsProcessTrusted() }      // a key watch needs Accessibility access
@@ -455,7 +479,7 @@ import ServiceManagement
     var lookNoted = "", soundNoted = false      // states as last logged, so each is logged once, when it begins
 
     var showsCloud: Bool {
-        !approvals.isEmpty || !questions.isEmpty || needsSpeechModel || !text.isEmpty || !hours.isEmpty || card != nil || characterOffer != nil || !attachments.isEmpty || !notices.isEmpty || clip != nil || screenshot != nil || typing || (reportOpen && report != nil)
+        !approvals.isEmpty || !questions.isEmpty || needsSpeechModel || !text.isEmpty || !hours.isEmpty || card != nil || characterOffer != nil || !attachments.isEmpty || !notices.isEmpty || clip != nil || offeredReplacement != nil || screenshot != nil || typing || (reportOpen && report != nil)
     }
 
     var holding = false, heldTurn = false

@@ -12,6 +12,23 @@ import { home, expand, loadConfig, userFolder } from "./config.mjs";
 const here = p => fileURLToPath(new URL(p, import.meta.url));
 const config = loadConfig();
 
+function pathAliases(path) {
+  const aliases = [resolve(expand(path))];
+  try { aliases.push(realpathSync(aliases[0])); } catch { /* absent */ }
+  return [...new Set(aliases)];
+}
+
+// The SDK owns session resume. Ordinary model tools do not need raw transcripts.
+export function privateHistoryPaths(localDir, cloudDir = "~/.claude") {
+  const cloud = pathAliases(cloudDir);
+  const local = localDir ? pathAliases(localDir) : [];
+  const shared = local.some(path => cloud.includes(path));
+  const roots = shared ? [...cloud, ...local] : cloud;
+  const archives = roots.flatMap(dir => ["projects", "history.jsonl"].flatMap(name => pathAliases(join(dir, name))));
+  if (!shared) archives.push(...local);
+  return [...new Set(archives)];
+}
+
 // Same policy for every engine, and the assistant's own: the sandbox always on, every change asking,
 // and blocks on places that hold credentials or private data and on the notes folder's closed places.
 // The user's Claude Code rules, sandbox settings and hooks (~/.claude/settings.json) are always added on top
@@ -81,6 +98,8 @@ export function userClosed(settingsFile = claudeSettings) {
 // settings allow anything is refused (builder.mjs). Otherwise a run outside the sandbox asks each time (builder.mjs).
 // Borders kept in code: the copy's git link, its Claude Code files and the repository's own git folder (config, hooks)
 // can't be written from the sandbox, or a command could plant something that runs later outside it without a click.
+export const freeTools = ["WebSearch"];
+
 export function builderPolicy(copies, extraBlocked = [], settingsFile = claudeSettings, copy = null) {
   const settings = policy(extraBlocked, builderRules(copies), settingsFile);
   const gitBits = copy ? [...new Set([join(copy.root, ".git"), join(copy.root, ".claude"), copy.cwd && join(copy.cwd, ".claude"), join(copy.root, ".mcp.json"), join(copy.source, ".git"), copy.gitDir].filter(Boolean))] : [];
@@ -115,9 +134,11 @@ export function policy(extraBlocked = [], unwritable = ownRules, settingsFile = 
   // them with the profile anyway, and an "ask" rule wins over an "allow" one. Only the assistant's own
   // pre-approved tools are allowed outright. Nothing else of their permissions comes along: not the
   // default mode (it could switch asking off altogether) and not their extra folders.
-  const theirs = (p.allow ?? []).filter(r => typeof r === "string" && !preApproved.includes(r));
+  // Web search runs without a click, as in Claude Code (docs/decisions.md): an allow rule here, so it never reaches
+  // the app; the user's own ask or deny rule for it still wins.
+  const theirs = (p.allow ?? []).filter(r => typeof r === "string" && !preApproved.includes(r) && !freeTools.includes(r));
   return {
-    permissions: { defaultMode: "default", allow: [...preApproved],
+    permissions: { defaultMode: "default", allow: [...preApproved, ...freeTools],
       // The tools that always ask are ask rules too, so no allow rule from any source can win.
       ask: [...(p.ask ?? []), ...theirs, ...alwaysAsk], deny: [...(p.deny ?? []),
       // In permission rules "~/x" is under home and "//x" is absolute; a single "/" means something else.

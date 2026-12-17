@@ -63,6 +63,12 @@ struct Cloud: View {
                 screenshotCard(shot)
             } else {
                 answer
+                if let new = model.offeredReplacement, !model.busy {
+                    HStack { Spacer(); Button(Language.pick("Replace", "Замінити")) { model.replaceSelection(with: new) }.controlSize(.small) }
+                }
+                if let note = model.replaceNote, !model.busy {
+                    Text(note).font(.system(size: 11)).foregroundStyle(.secondary)
+                }
                 if model.copied && !model.busy {
                     Label(Language.pick("Copied to the clipboard", "У буфері"), systemImage: "checkmark").font(.system(size: 11)).foregroundStyle(.secondary)
                 }

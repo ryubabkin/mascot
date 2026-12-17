@@ -8,7 +8,7 @@ What the assistant says, when it moves, which scene it plays and when it speaks 
 
 ## Every change to your things takes a click
 
-Changing your files, sending a message, or running a command outside its sandbox asks on screen, and voice never approves: a misheard word must not be able to do anything. A few things run without a click because they only touch its own things (its stickers, timers, its own folder in your notes) or a Mac control you can undo; [privacy.md](privacy.md) lists them. Three tools that only show or look things up (`open_map`, `WebSearch`, `look_up`) also run without one while nothing private and no web page has been read in the conversation: asking for each map or search made talking to it tiresome, and they can't leak anything until something private has been read.
+Changing your files, sending a message, or running a command outside its sandbox asks on screen, and voice never approves: a misheard word must not be able to do anything. A few things run without a click because they only touch its own things (its stickers, timers, its own folder in your notes) or a Mac control you can undo; [privacy.md](privacy.md) lists them. Three tools that only show or look things up (`open_map`, `WebSearch`, `look_up`) also run without one, as web search does in Claude Code. They once asked after anything private had been read, but in one conversation that lives on that meant asking for nearly every search; a search's words may now carry private text to the search provider without a click.
 
 ## What it does, shows and says stay together
 
@@ -41,5 +41,13 @@ HolosTTS is the best Ukrainian voice that runs on the Mac. Its preset voices wer
 ## English and Ukrainian only
 
 The voices, the wake phrase, the date and time words and the instructions are written for these two languages. Adding a language means all of them, not a translation of the interface.
+
+## Replace by voice needs no click
+
+`replace_selection` is pre-approved (the maintainer's decision, 2026-12-17): "put it in place" said to Buddy is the instruction, as the Replace button is. It replaces only text read in that conversation, only where the same text is still selected in the same place and the app allows the change, and never through the clipboard. Words perhaps not meant for it, or a turn about something the app noticed, only offer the button. A web page read earlier in the conversation doesn't stop it: the user's own words in the request decide (the user's call, 2026-12-17).
+
+## Notes from before the origin index count as cloud
+
+Since 1.6.2 each note records which model wrote it, and cloud conversations see only cloud notes. Lines written before that have no record. They count as cloud (the maintainer's decision, 2026-12-17): each was given to every cloud conversation held since it was written, so for anyone who used the cloud nothing newly leaves the Mac, and a cloud user's Buddy keeps what it knew. An index that existed and is later lost or damaged leaves every line local.
 
 Back to the [README](../README.md).

@@ -1,8 +1,8 @@
 // The whole screen as the assistant's whiteboard: lines, arrows, circles, boxes, crosses, underlines, free-hand
 // paths and short labels, filled or not, drawn over everything, to explain or to draw a picture. The creature runs over, and
 // the marks begin once it is there; it wipes them off the same way (Errands.swift). Marks are data from the draw_marks tool, checked here; the layer never
-// takes a click, shows in screen sharing, and goes with Esc, after a
-// few minutes, or when another app comes to the front.
+// takes a click and hides while the screen is shared. Marks stay, on every display they were drawn on, until it
+// wipes them (a circle round a thing found is a pointer and fades by itself: Model.pointerCircles).
 import AppKit
 import ScreenCaptureKit
 import SwiftUI
@@ -61,15 +61,27 @@ struct Mark: Equatable {
 
 @MainActor final class Whiteboard: ObservableObject {
     // since: when its drawing began (nil: not yet); gone: when the creature began wiping it off (nil: not yet).
-    struct Drawn: Equatable { var mark: Mark; var since: Date?; var gone: Date? = nil; var id = 0 }
+    struct Drawn: Equatable { var mark: Mark; var since: Date?; var gone: Date? = nil; var id = 0; var display: NSRect = .zero; var displayID: UInt32? = nil }
     @Published private(set) var marks: [Drawn] = []
     private var nextID = 0
     // Wiped off by the creature's hands (what it changes it touches): they fade this long.
     static let wipeTime = 0.6
-    private(set) var screen: NSRect = .zero        // the display drawn on
+    private var latestDisplayID: UInt32?
+    var displays: () -> [(id: UInt32, frame: NSRect)] = {
+        Model.underTest ? [] : Whiteboard.actualDisplays()
+    }
+    private static func actualDisplays() -> [(id: UInt32, frame: NSRect)] {
+        NSScreen.screens.compactMap { screen in
+            guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { return nil }
+            return (id.uint32Value, screen.frame)
+        }
+    }
+    private var originalScreen: NSRect = .zero
+    var screen: NSRect { displays().first { $0.id == latestDisplayID }?.frame ?? originalScreen }        // the display drawn on
     private(set) var frontApp: String?             // the app in front when drawing began
-    private var panel: NSPanel?
-    private var keys: [Any] = []
+    private var panels: [(id: UInt32, display: NSRect, window: NSPanel)] = []
+    private(set) var hidden = false
+    private var trackedMarks = Set<Int>()
 
     var isEmpty: Bool { marks.isEmpty }
     // The marks still there, not being wiped off.
@@ -77,13 +89,26 @@ struct Mark: Equatable {
     var growing: Bool { marks.contains { d in d.since.map { Date().timeIntervalSince($0) < d.mark.drawing } ?? false || d.gone.map { Date().timeIntervalSince($0) < Self.wipeTime } ?? false } }
 
     // New marks, not drawn yet: each starts when begin(_:) is called for it.
-    // Returns how many of the oldest went to make room.
-    @discardableResult func add(_ new: [Mark], on display: NSRect, front: String?, now: Date = Date()) -> Int {
-        if marks.isEmpty || display != screen { marks = []; screen = display; frontApp = Self.other(front) }
-        let all = marks + new.map { m -> Drawn in nextID += 1; return Drawn(mark: m, since: nil, id: nextID) }
-        marks = Array(all.suffix(Mark.kept))
-        show()
-        return all.count - marks.count
+    // Returns the number of requested marks that did not fit.
+    @discardableResult func add(_ new: [Mark], on display: NSRect, front: String?, now: Date = Date(), replacing: Set<Int> = []) -> Int {
+        let retiring = marks.filter { $0.gone != nil || replacing.contains($0.id) }.count
+        let accepted = new.prefix(max(0, Mark.kept - (marks.count - retiring)))
+        let displayID = displays().first { $0.frame == display }?.id
+        var added: [Drawn] = []
+        for mark in accepted {
+            nextID += 1
+            added.append(Drawn(mark: mark, since: nil, id: nextID, display: display, displayID: displayID))
+        }
+        if !added.isEmpty {
+            originalScreen = display
+            latestDisplayID = displayID
+            frontApp = Self.other(front)
+            trackedMarks = Set(added.map(\.id))
+            detach()
+            marks += added
+            show()
+        }
+        return new.count - added.count
     }
     // The creature is there: these marks fade under its hands, and are gone once faded (the layer too, when none is left).
     func wipe(_ ids: Set<Int>, now: Date = Date()) {
@@ -94,7 +119,7 @@ struct Mark: Equatable {
     }
     func sweep(now: Date = Date()) {
         marks.removeAll { $0.gone.map { now.timeIntervalSince($0) >= Self.wipeTime } ?? false }
-        if marks.isEmpty { clear() }
+        if marks.isEmpty { clear() } else { show() }
     }
     func begin(id: Int, now: Date = Date()) { if let i = marks.firstIndex(where: { $0.id == id }) { begin(i, now: now) } }
     func begin(_ index: Int, now: Date = Date()) {
@@ -113,26 +138,34 @@ struct Mark: Equatable {
         return NSPoint(x: max(s.minX + 90, min(s.maxX - 90, tip.x - Self.pen.x)), y: max(s.minY, min(s.maxY - 180, tip.y - Self.pen.y)))
     }
     func clear() {
-        marks = []; frontApp = nil; following = nil
-        panel?.orderOut(nil); panel = nil
-        for k in keys { NSEvent.removeMonitor(k) }
-        keys = []
-    }
-    // Called from the model's tick: gone when another app comes to the front. No timer: they stay until
-    // the user says to clear them (clear_marks), presses Esc or moves on.
-    // The assistant's own typing window in front counts as no app: the marks belong to the one under it.
-    func tick(now: Date, front: String?) {
-        guard !marks.isEmpty else { return }
-        let app = Self.other(front)
-        if frontApp == nil { frontApp = app }
-        if app != nil && app != frontApp { clear(); return }
-        if following != nil, now.timeIntervalSince(lastFollowed) >= 1, !checking { lastFollowed = now; checkWindow() }
+        marks = []; frontApp = nil; trackedMarks = []
+        detach()
+        for entry in panels { entry.window.orderOut(nil) }
+        panels = []
     }
 
-    // Marks from a look belong to the window looked at: they move with it, and go when it closes or what
-    // it shows changes (a scroll, another page). Its look is a tiny grey picture of that window alone.
+    func setHidden(_ hidden: Bool) {
+        self.hidden = hidden
+        show()
+    }
+
+    func tick(now: Date, front: String?) {
+        guard !marks.isEmpty, !hidden else { return }
+        if following != nil, now.timeIntervalSince(lastFollowed) >= 1, !checking {
+            lastFollowed = now
+            checkWindow()
+        }
+    }
+
+    // Tracking belongs to the newest batch. Detaching keeps its last position.
     private var following: (id: CGWindowID, bounds: CGRect, print: [UInt8]?)?
+    private var trackingVersion = 0
     private var lastFollowed = Date.distantPast, checking = false
+    private func detach() {
+        trackingVersion += 1
+        following = nil
+        checking = false
+    }
     var isFollowing: Bool { following != nil }              // for tests
     var windowBounds: (CGWindowID) -> CGRect? = { id in
         (CGWindowListCopyWindowInfo(.optionIncludingWindow, id) as? [[String: Any]])?.first.flatMap { info in
@@ -140,61 +173,84 @@ struct Mark: Equatable {
     }
     var windowPrint: (CGWindowID) async -> [UInt8]? = { id in await Whiteboard.fingerprint(id) }
     func follow(_ window: CGWindowID?) {
-        guard let window, let bounds = windowBounds(window) else { following = nil; return }
+        detach()
+        guard let window, let bounds = windowBounds(window) else { return }
         following = (window, bounds, nil)
         checking = true
-        Task { let print = await windowPrint(window); if following?.id == window { following?.print = print }; checking = false }
+        let version = trackingVersion
+        Task {
+            let print = await windowPrint(window)
+            guard version == trackingVersion else { return }
+            following?.print = print
+            checking = false
+        }
     }
     func checkWindow() {
         guard let f = following else { return }
-        guard let now = windowBounds(f.id), now.width > 0 else { clear(); return }        // closed
+        guard let now = windowBounds(f.id), now.width > 0 else { detach(); return }
         if now.origin != f.bounds.origin, screen.width > 0 {                                // moved: the marks go with it
             let dx = (now.minX - f.bounds.minX) / screen.width, dy = (now.minY - f.bounds.minY) / screen.height
-            for i in marks.indices { marks[i].mark.points = marks[i].mark.points.map { CGPoint(x: $0.x + dx, y: $0.y + dy) } }
+            for i in marks.indices where trackedMarks.contains(marks[i].id) { marks[i].mark.points = marks[i].mark.points.map { CGPoint(x: $0.x + dx, y: $0.y + dy) } }
             following?.bounds = now
         }
         guard let before = f.print else { return }
         checking = true
+        let version = trackingVersion
         Task {
             let after = await windowPrint(f.id)
+            guard version == trackingVersion else { return }
             checking = false
             guard following?.id == f.id, let after, after.count == before.count else { return }
             let change = zip(before, after).map { abs(Int($0) - Int($1)) }.reduce(0, +) / max(1, after.count)
-            if change > 10 { clear() }                                                      // it shows something else now
+            if change > 10 { detach() }                                                      // it shows something else now
         }
     }
     nonisolated static func fingerprint(_ id: CGWindowID) async -> [UInt8]? {
         guard let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true),
               let window = content.windows.first(where: { $0.windowID == id }) else { return nil }
         let setup = SCStreamConfiguration(); setup.width = 32; setup.height = 24; setup.showsCursor = false
-        guard let image = try? await SCScreenshotManager.captureImage(contentFilter: SCContentFilter(desktopIndependentWindow: window), configuration: setup) else { return nil }
+        guard let image = try? await ScreenWatch.capturing({ try await SCScreenshotManager.captureImage(contentFilter: SCContentFilter(desktopIndependentWindow: window), configuration: setup) }) else { return nil }
         return ScreenLook.grey(image, origin: .zero, width: 32, height: 24)?.pixels
     }
     private static func other(_ app: String?) -> String? { app == Bundle.main.bundleIdentifier ? nil : app }
 
     var makesPanel = !Model.underTest              // tests that need the real layer turn it on
-    private func show() {
-        if panel == nil && makesPanel {
-            let p = NSPanel(contentRect: screen, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-            p.level = .floating                                 // above windows, below the mascot (.statusBar)
-            p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-            p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = false; p.hidesOnDeactivate = false
-            p.ignoresMouseEvents = true                         // always: it never takes a click
-            p.isReleasedWhenClosed = false
-            let host = NSHostingView(rootView: WhiteboardView(board: self))
-            host.sizingOptions = []
-            p.contentView = host
-            panel = p
-            // Esc clears it, wherever the keyboard is.
-            let esc: (NSEvent) -> Void = { [weak self] e in if e.keyCode == 53 { MainActor.assumeIsolated { self?.clear() } } }
-            if let g = NSEvent.addGlobalMonitorForEvents(matching: .keyDown, handler: esc) { keys.append(g) }
-            if let l = NSEvent.addLocalMonitorForEvents(matching: .keyDown, handler: { esc($0); return $0 }) { keys.append(l) }
+    func show() {
+        guard !hidden, makesPanel else {
+            for entry in panels { entry.window.orderOut(nil) }
+            return
         }
-        panel?.setFrame(screen, display: true)
-        panel?.orderFrontRegardless()
+        let available = Model.underTest ? Self.actualDisplays() : displays()
+        let visible = available.filter { display in
+            marks.contains { $0.displayID == display.id || ($0.displayID == nil && $0.display == display.frame) }
+        }
+        panels.removeAll { entry in
+            guard !visible.contains(where: { $0.frame == entry.display }) else { return false }
+            entry.window.orderOut(nil)
+            return true
+        }
+        for target in visible {
+            let display = target.frame
+            if let entry = panels.first(where: { $0.display == display }) {
+                if entry.id == target.id { entry.window.orderFrontRegardless(); continue }
+                entry.window.orderOut(nil)
+                panels.removeAll { $0.display == display }
+            }
+            let panel = NSPanel(contentRect: display, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+            panel.level = .floating
+            panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+            panel.isOpaque = false; panel.backgroundColor = .clear; panel.hasShadow = false; panel.hidesOnDeactivate = false
+            panel.ignoresMouseEvents = true
+            panel.isReleasedWhenClosed = false
+            let host = NSHostingView(rootView: WhiteboardView(board: self, display: display, displayID: target.id))
+            host.sizingOptions = []
+            panel.contentView = host
+            panels.append((target.id, display, panel))
+            panel.orderFrontRegardless()
+        }
     }
-    var panelIgnoresClicks: Bool? { panel?.ignoresMouseEvents }       // for tests
-    var hasPanel: Bool { panel != nil }
+    var panelIgnoresClicks: Bool? { panels.first?.window.ignoresMouseEvents }
+    var hasPanel: Bool { !panels.isEmpty }
 
     // A point given as fractions, on the screen in AppKit's coordinates (origin bottom left).
     func onScreen(_ p: CGPoint) -> NSPoint { NSPoint(x: screen.minX + p.x * screen.width, y: screen.maxY - p.y * screen.height) }
@@ -203,9 +259,14 @@ struct Mark: Equatable {
 // The marks, each drawn stroke by stroke over its drawing time. It only animates while one is growing.
 struct WhiteboardView: View {
     @ObservedObject var board: Whiteboard
+    var display: NSRect? = nil
+    var displayID: UInt32? = nil
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !board.growing)) { t in
-            Canvas { g, size in Self.draw(board.marks, in: &g, size: size, now: t.date) }
+            Canvas { g, size in Self.draw(board.marks.filter { mark in
+                if let id = mark.displayID { return id == displayID }
+                return display == nil || mark.display == display
+            }, in: &g, size: size, now: t.date) }
         }
         .ignoresSafeArea()
     }

@@ -30,6 +30,8 @@ const left = await player.film("octopus", "running", { dir: -1 }), right = await
 check("player: a scene is told which way it is running", JSON.stringify(left.frames) !== JSON.stringify(right.frames) && right.loop === true);
 check("player: what a scene is told is plain numbers and short words only", (await bake({ character: octopus, scene: scene("creature({}); if (given.dir !== 1 || given.bad !== undefined || given.code !== undefined) nothing.here()"), given: { dir: 1, bad: { a: 1 }, code: "x;y()" } })).frames.length === 30);
 const juggling = await player.film("octopus", "juggling");
+{ const sitting = await player.film("octopus", "sitting");      // its eyes may follow the pointer; busy scenes keep theirs (2026-12-17)
+  check("player: a calm scene says its eyes are free (sitting); a busy one doesn't (juggling)", sitting.looksAround === true && juggling.looksAround === false); }
 check("player: the creature is drawn every frame in its own colours", juggling.frames.every(f => f.some(c => c[5] === "#f07d6b") && f.some(c => c[5] === "#bf5440")));
 { const said = await player.describe("octopus"), of = n => said.find(s => s.name === n);
   check("player: every scene says what it shows, how long it is and when it fits, without being drawn", said.length === all.length && said.every(s => s.about && s.seconds >= 1 && s.seconds <= limits.seconds)

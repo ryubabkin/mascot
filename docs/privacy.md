@@ -24,7 +24,7 @@ What asks for a click, what is closed, what leaves the Mac, its notes about you 
 - **On the Mac:** Mac controls; timers and focus; opening apps and notes; how busy the Mac is.
 - **On the screen:** drawing on the screen; pointing at a thing by name; seeing the desktop and moving about on it; cards and views; starting a game.
 - **Lists and look-ups:** listing and stopping watches and follows; the weather; the usage summary; what's new; a random Street View.
-- **While the conversation is not private** and no web page has been read in it: maps, web searches and Wikipedia look-ups (search results alone don't count). After a look at the screen or a listen, look-ups stay free; maps, web searches and freed connector tools take a click.
+- **Maps, web searches and Wikipedia look-ups**, as web search is in Claude Code: a search's words go to the search provider without a click, also after something private was read. Freed connector tools still take a click once something private was read or the screen was seen.
 
 ## Private conversation
 
@@ -37,7 +37,7 @@ A conversation becomes private once it reads something private:
 - the screen;
 - the Mac's sound.
 
-While it is private, maps, searches and look-ups take a click (see [above](#without-a-click)), connector tools freed with **Always (it says it only reads)** ask again, and no [notes about you](#notes-about-you) are taken from it. It stays private until a [compaction](features.md#the-conversation-and-its-length) after the private read is past its last turns, also after a restart.
+While it is private, maps, searches and look-ups still run without a click (see [above](#without-a-click)), as web search does in Claude Code; connector tools freed with **Always (it says it only reads)** ask again, and no [notes about you](#notes-about-you) are taken from it. It stays private until a [compaction](features.md#the-conversation-and-its-length) after the private read is past its last turns, also after a restart.
 
 ## What is closed
 
@@ -106,10 +106,12 @@ While it is private, maps, searches and look-ups take a click (see [above](#with
 ## Notes about you
 
 - **One list** of short sentences in its own words, about what will matter again: plans with roughly when, people and who they are to you, how you like it to answer, remind and behave, what you asked it to remember. At most 40 lines of 200 characters, in a file in the data folder.
-- **Written at each compaction** of the conversation ([how compaction works](features.md#the-conversation-and-its-length)): the notes are rewritten as they should stand.
+- **Written at each compaction** of the conversation ([how compaction works](features.md#the-conversation-and-its-length)): the model can update notes from its own engine. Notes the local model wrote, and lines edited by hand since, stay out of cloud conversations and cloud cleanup; notes from before 1.6.2 count as cloud, as they already went there.
 - **Never from a [private conversation](#private-conversation)**, until a compaction after the private read is past its last turns, also after a restart.
 - **"Remember that …"** adds a line at once, after a click (none once you clicked **Always**).
-- **Tidied** once a day at most, when it has been quiet for a while: duplicates merged, plans long past dropped.
+- **Cloud notes are tidied** once a day at most after a quiet period.
+- **Memory files are closed to model tools.** The bridge reads them and gives each engine its permitted notes. Cloud tools also cannot read the local model profile or raw transcripts from a shared profile. Settings sends deletion requests through the same writer. While screen capture is detected, the Memory tab hides its contents.
+- **Share selected notes once** in **Settings → Memory → Ask with saved notes**. The preview shows which lines go with the question. The result comes from an isolated cloud request with tools and session persistence disabled.
 - **Not announced:** what it adds is neither shown nor said. **Settings → Memory** lists every line with **Delete**.
 - **Your usual pace:** how many requests come within ten minutes, the gaps between them, the hours you use it, and how often things happen around it.
   - Counts only, kept in the data folder; recent weeks count most (a half-life of about three weeks), and no usual range is given before 30 requests.

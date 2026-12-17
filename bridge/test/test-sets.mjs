@@ -5,8 +5,10 @@
 // groups asks it which group of tools a request needs; door runs that end to end in the conversation.
 // Tools in the sets have the design's short names; NAMES says which of the helper's tools count for each.
 // Nothing real is read: its own settings folder, no Claude Code rules of the user's, a throwaway vault.
-// Prints counts for each group, then one line of totals; exits 0 (a set's counts are a measure, not a pass).
+// Model judgements are scores. Incomplete runs and incorrect keyed answers fail separately.
 import "./isolate.mjs";
+import { saveNotes } from "../notes.mjs";
+import { completed, outcome } from "./outcomes.mjs";
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
@@ -38,22 +40,29 @@ const sets = which === "all" ? ["session", "claims", "meaning", "rhythm", "quick
 function lane(notes = []) {
   const work = mkdtempSync(join(scratch, "work-")), vault = join(work, "vault");
   mkdirSync(join(vault, ".obsidian"), { recursive: true }); mkdirSync(join(vault, "Assistant"));
-  writeFileSync(join(vault, "Assistant", "Memory.md"), notes.map(n => `- ${n}\n`).join(""));
+  const userFolder = join(work, "profile");
+  if (notes.length) saveNotes(userFolder, "cloud", notes);
   let events = [], done, firstAt = null, toolAt = null;
   const handle = createBridge(m => {
     events.push(m); if (m.type === "delta" && firstAt === null) firstAt = performance.now(); if (m.type === "tool" && toolAt === null) toolAt = performance.now();
     if (m.type === "permission") handle({ type: "permission", id: m.id, allow: false });
     if (m.type === "question") handle({ type: "answer", id: m.id, answers: Object.fromEntries(m.questions.map(q => [q.question, q.options[0].label])) });
     if (m.type === "app_tool") handle({ type: "app_result", id: m.id, ok: true, text: RESULTS[m.name] ?? "Done." });
-    if (m.type === "done" || m.type === "error") done?.(m);
-  }, { workdir: work, vault });
+    if (!m.aside && (m.type === "done" || m.type === "error")) done?.(m);
+  }, { userFolder, workdir: work, vault });
   const ask = async (text, language, overheard, status, warmMs = 0, files = undefined) => {
     await handle({ type: "new" });
     // As in the app: the conversation opens when the user calls, while they speak.
     if (warmMs) { await handle({ type: "warm" }); await new Promise(r => setTimeout(r, warmMs)); }
     events = []; firstAt = null; toolAt = null;
     const t0 = performance.now();
-    const end = await new Promise(resolve => { done = resolve; handle({ type: "user", text, language, overheard, status, ...(files ? { files } : {}) }); setTimeout(() => resolve({ type: "timeout" }), 180000); });
+    let timer;
+    const end = await new Promise((resolve, reject) => {
+      done = resolve;
+      timer = setTimeout(() => resolve({ type: "timeout" }), 180000);
+      Promise.resolve(handle({ type: "user", text, language, overheard, status, ...(files ? { files } : {}) })).catch(reject);
+    }).finally(() => { clearTimeout(timer); done = undefined; });
+    if (!completed(end)) failures++;
     const raw = events.filter(e => e.type === "delta").map(e => e.text).join("");
     const used = events.filter(e => e.type === "tool").map(e => e.name.replace(/^mcp__\w+__/, ""));
     return { end, raw, used, asked: events.some(e => e.type === "question"), stage: events.find(e => e.type === "stage") ?? null, ms: Math.round(performance.now() - t0), first: firstAt === null ? null : Math.round(firstAt - t0),
@@ -79,11 +88,7 @@ const grade = {
     const ok = { form: Boolean(tag), silent: silent === c.silent,
       tool: c.silent || (c.tool === null ? r.used.every(u => (c.tool_also ?? []).some(n => uses([u], n))) : uses(r.used, c.tool) || (c.tool_also ?? []).some(n => uses(r.used, n))),
       end: c.silent || (tag?.end === true) === c.end, scene: c.silent || c.scene === "any" || sceneOk(c.scene, (tag?.scene || "none").toLowerCase()), quiet: !c.silent || words === "" };
-    if (c.translation) {
-      const lines = words.toLowerCase().split(/\r?\n/).map(line => line.trim().replace(/[.!]$/, "")).filter(Boolean);
-      ok.translation = lines.length === c.translation.length && lines.every((line, i) => line === c.translation[i]);
-    }
-    return ok;
+    return { ...ok, ...outcome(c, words) };
   },
   // rhythm: the pace told as numbers; usual, it goes unmentioned; the same request again, it shows it knows.
   rhythm: (c, r) => {
@@ -115,7 +120,7 @@ const grade = {
 async function quicklane(set) {
   const { createJev, quickQuestions, quickDecision } = await import("../jev.mjs"), { quickLane } = await import("../mac-tools.mjs");
   const key = process.env.CA_JEV_KEY ?? "", cut = (await import("../jev.mjs")).quickSure;      // the cut-off the helper uses
-  if (!key) { console.log(`quicklane: ${set.cases.length} cases; runs only with CA_JEV_KEY set (each case is one call to TypeSafe)`); return; }
+  if (!key) { console.log(`SKIP quicklane: ${set.cases.length} cases; runs only with CA_JEV_KEY set (each case is one call to TypeSafe)`); return; }
   const jev = createJev(); jev.set({ on: true, key });
   const rows = [];
   for (const c of set.cases) {
@@ -140,7 +145,7 @@ async function quicklane(set) {
 // (tokens, no harm); "missed" leaves a needed group to the slow path (time). Only with CA_JEV_KEY, like quicklane.
 async function groups(set) {
   const key = process.env.CA_JEV_KEY ?? "";
-  if (!key) { console.log(`groups: ${set.cases.length} cases, asked twice; runs only with CA_JEV_KEY set (each case is one call to TypeSafe)`); return; }
+  if (!key) { console.log(`SKIP groups: ${set.cases.length} cases, asked twice; runs only with CA_JEV_KEY set (each case is one call to TypeSafe)`); return; }
   const { createJev, groupQuestion, top } = await import("../jev.mjs"), { activeGroups } = await import("../mac-tools.mjs");
   const jev = createJev(); jev.set({ on: true, key });
   // The groups as the helper asks them; a case expecting a group that is always loaded now (the board, the calendar, places,
@@ -171,7 +176,7 @@ async function groups(set) {
 // and the whole reply, and the tokens. Only with CA_JEV_KEY: each case is a cloud conversation and one call to TypeSafe.
 async function door(set) {
   const key = process.env.CA_JEV_KEY ?? "";
-  if (!key) { console.log(`door: ${set.cases.length} cases, twice (judge on, judge off); runs only with CA_JEV_KEY set (each case is a cloud conversation and one call to TypeSafe)`); return; }
+  if (!key) { console.log(`SKIP door: ${set.cases.length} cases, twice (judge on, judge off); runs only with CA_JEV_KEY set (each case is a cloud conversation and one call to TypeSafe)`); return; }
   const { toolGroups } = await import("../mac-tools.mjs"), grouped = Object.values(toolGroups).flatMap(g => g.tools);
   const median = v => { const x = v.filter(n => n !== null).sort((a, b) => a - b); return x.length ? x[x.length >> 1] : null; };
   for (const on of [true, false]) {
@@ -180,7 +185,7 @@ async function door(set) {
     const rows = [];
     for (const c of set.cases) {
       const r = await l.ask(c.text, c.lang), search = r.used.filter(u => u === "ToolSearch").length, u = r.end.usage ?? {};
-      const right = c.tool === null ? !r.used.some(n => grouped.includes(n)) : r.used.includes(c.tool);
+      const right = completed(r.end) && (c.tool === null ? !r.used.some(n => grouped.includes(n)) : r.used.includes(c.tool));
       rows.push({ c, r, right, search, u });
       console.log(`${c.id} ${right ? "ok  " : "MISS"} judge ${on ? "on " : "off"} group ${r.end.group ?? "-"}${r.end.given ? " given" : ""} door ${r.doors} search ${search} first ${r.first}ms all ${r.ms}ms in ${u.input ?? 0}+${u.cached ?? 0} cached <- ${c.text} [${r.used.join(", ")}]`);
     }
@@ -197,7 +202,7 @@ async function door(set) {
 // (the judge's own are not counted). Only with CA_JEV_KEY: each run is a cloud conversation and one call to TypeSafe.
 async function speed(set) {
   const key = process.env.CA_JEV_KEY ?? "";
-  if (!key) { console.log(`speed: ${set.cases.length} cases x ${set.repeat} x 2; runs only with CA_JEV_KEY set (each run is a cloud conversation and one call to TypeSafe)`); return; }
+  if (!key) { console.log(`SKIP speed: ${set.cases.length} cases x ${set.repeat} x 2; runs only with CA_JEV_KEY set (each run is a cloud conversation and one call to TypeSafe)`); return; }
   const lanes = {};
   for (const on of [true, false]) {
     const l = lanes[on] = lane();
@@ -207,7 +212,7 @@ async function speed(set) {
   if (only) set.cases = set.cases.filter(c => only.includes(c.id));      // a few cases again: node test-sets.mjs speed haiku s-en-05,s-en-09
   for (let r = 0; r < set.repeat; r++) for (const c of set.cases) for (const on of (r + set.cases.indexOf(c)) % 2 ? [false, true] : [true, false]) {
     const x = await lanes[on].ask(c.text, c.lang, undefined, undefined, set.warm_ms), u = x.end.usage ?? {};
-    const turns = 1 + x.used.length - x.reads, right = c.tool === null || x.used.includes(c.tool) || (c.quick && x.end.quick === c.quick);
+    const turns = 1 + x.used.length - x.reads, right = completed(x.end) && (c.tool === null || x.used.includes(c.tool) || (c.quick && x.end.quick === c.quick));
     rows.push({ c, on, x, u, turns, right });
     console.log(`${c.id} ${on ? "on " : "off"} ${right ? "ok  " : "MISS"}${x.end.quick ? " quick" : ""}${x.end.read ? " read" : ""} waited ${x.end.waited ?? "-"} tool ${x.tool ?? "-"} first ${x.first ?? "-"} all ${x.ms} turns<=${turns} in ${u.input ?? 0}+${u.cached ?? 0} out ${u.output ?? 0} [${x.used.join(", ")}]`);
   }
@@ -227,7 +232,7 @@ async function speed(set) {
 // leaves a needed read to the conversation (one more turn). A calendar day the lane doesn't fetch expects none.
 async function reads(set) {
   const key = process.env.CA_JEV_KEY ?? "";
-  if (!key) { console.log(`reads: ${set.cases.length} cases; runs only with CA_JEV_KEY set (each case is one call to TypeSafe)`); return; }
+  if (!key) { console.log(`SKIP reads: ${set.cases.length} cases; runs only with CA_JEV_KEY set (each case is one call to TypeSafe)`); return; }
   const { createJev, readQuestions, quickDecision } = await import("../jev.mjs"), { readLane } = await import("../mac-tools.mjs");
   const jev = createJev(); jev.set({ on: true, key });
   const questions = readQuestions(readLane), rows = [];
@@ -251,7 +256,7 @@ async function reads(set) {
 // Hard cases are counted apart. Like quicklane, only with CA_JEV_KEY (each case is one call to TypeSafe).
 async function judged(name, set, ask, right, show) {
   const key = process.env.CA_JEV_KEY ?? "";
-  if (!key) { console.log(`${name}: ${set.cases.length} cases; runs only with CA_JEV_KEY set (each case is one call to TypeSafe)`); return; }
+  if (!key) { console.log(`SKIP ${name}: ${set.cases.length} cases; runs only with CA_JEV_KEY set (each case is one call to TypeSafe)`); return; }
   const { createJev } = await import("../jev.mjs"), jev = createJev(); jev.set({ on: true, key });
   const rows = [];
   for (const c of set.cases) {
@@ -275,6 +280,7 @@ const judges = {
   },
 };
 
+let failures = 0;
 for (const name of sets) {
   const set = JSON.parse(readFileSync(join(here, "sets", `${name}.json`), "utf8"));
   if (name === "quicklane") { await quicklane(set); continue; }
@@ -283,22 +289,34 @@ for (const name of sets) {
   if (name === "door") { await door(set); continue; }
   if (name === "speed") { await speed(set); continue; }
   if (judges[name]) { await judges[name](set); continue; }
-  if (!grade[name]) { console.log(`${name}: ${set.cases.length} cases; the judge's set, not graded here`); continue; }
+  if (!grade[name]) throw new Error("No grader for " + name);
   const lanes = Array.from({ length: 4 }, () => lane(set.notes));
   for (const l of lanes) { await l.handle({ type: "engine", engine: "cloud" }); await l.handle({ type: "looks", on: true }); await l.handle({ type: "hears", on: true }); if (model) await l.handle({ type: "model", model }); }
   const todo = [...set.cases], rows = [];
   await Promise.all(lanes.map(async l => { for (let c; (c = todo.shift());) {
     const text = c.before ? `(Your last words to the user were: "${c.before}")\n\n${c.text}` : c.text;
     const files = c.files?.map(f => { const p = join(l.work, f); writeFileSync(p, circlePng()); return p; });
-    const r = await l.ask(text, c.lang, Boolean(c.before), c.status, 0, files), ok = r.end.type === "done" ? grade[name](c, r) : { ran: false }, all = Object.values(ok).every(Boolean);
+    const r = await l.ask(text, c.lang, Boolean(c.before), c.status, 0, files);
+    const ok = completed(r.end) ? grade[name](c, r) : { ran: false };
+    if (ok.translation === false || ok.calculation === false || ok.unit === false) failures++;
+    const all = Object.values(ok).every(Boolean);
     rows.push({ c, ok, all });
     console.log(`${c.id ?? ""} ${all ? "ok" : "MISS " + Object.keys(ok).filter(k => !ok[k]).join(",")} ${r.ms}ms used ${JSON.stringify(r.used)} <- ${c.text.slice(0, 70)}${all ? "" : " | stage " + JSON.stringify(r.stage ? { scene: r.stage.scene, end: r.stage.end, silent: r.stage.silent } : null) + " | said: " + r.raw.replace(/\s+/g, " ").slice(0, 120)}`);
   } }));
   for (const l of lanes) l.handle({ type: "new" });      // not "quit": that ends this whole process
   const group = c => c.kind ?? c.group, count = (rs, k) => `${rs.filter(r => k ? r.ok[k] : r.all).length}/${rs.length}`;
   console.log(`\n${name}${model ? " " + model : ""}: all right ${count(rows)}`);
-  for (const k of Object.keys(rows.find(r => Object.keys(r.ok).length > 1)?.ok ?? {})) console.log(`  ${k}: ${count(rows, k)}`);
+  for (const k of new Set(rows.flatMap(r => Object.keys(r.ok)))) {
+    const graded = rows.filter(r => Object.hasOwn(r.ok, k));
+    console.log(`  ${k}: ${count(graded, k)}`);
+  }
   for (const g of [...new Set(rows.map(r => group(r.c)))]) console.log(`  [${g}] ${count(rows.filter(r => group(r.c) === g))}`);
   for (const l of ["en", "uk"]) console.log(`  (${l}) ${count(rows.filter(r => r.c.lang === l))}`);
+  // A set fails below the pass rate agreed with the user and written in it; without one it gives scores only, and says so.
+  const rate = rows.filter(r => r.all).length / (rows.length || 1);
+  if (typeof set.passRate !== "number") console.log(`  NO AGREED RATE: ${name} gives scores only and cannot fail on wrong judgements`);
+  else if (rate < set.passRate) { failures++; console.log(`  FAIL ${name}: ${Math.round(rate * 100)}% all right, below the agreed ${Math.round(set.passRate * 100)}%`); }
+  else console.log(`  pass rate ${Math.round(rate * 100)}% (agreed ${Math.round(set.passRate * 100)}%)`);
 }
-process.exit(0);
+console.log(JSON.stringify({ failures }));
+process.exit(failures ? 1 : 0);

@@ -242,6 +242,24 @@ import EventKit
                     for i in 1...40 { clock.look(quiet, now: from.addingTimeInterval(3.025 + Double(i) * 0.025)) }  // one second of being stroked
                     check("a picture that stays is drawn a few times in three seconds; a change of mood is drawn at once and then as its film changes", idleFrames <= 4 && noticed && clock.mood == .petted && (10...30).contains(clock.frames - idleFrames - 1))
                 }
+                do {   // Eyes follow in idle and in a calm scene that says so (sitting), never in a busy one or another mood.
+                    let calm: [String: Any] = ["name": "sitting", "about": "", "when": "any", "fps": 15, "seconds": 4, "loop": true, "looksAround": true, "frames": (0..<60).map { _ in [["r", 0, 0, 1, 1, "#ffffff", 1]] }]
+                    var busy = calm; busy["name"] = "juggling"; busy["looksAround"] = false
+                    let f = Model(); f.films["octopus/sitting"] = Film(calm); f.films["octopus/juggling eyes=left"] = Film(busy)
+                    let parts = [f.eyesFree(.idle, scene: "idle"), f.eyesFree(.pastime, scene: "sitting"), !f.eyesFree(.pastime, scene: "juggling"), !f.eyesFree(.thinking, scene: "thinking"), !f.eyesFree(.pastime, scene: "kite")]
+                    check("eyes: free in idle and in a calm scene (sitting); not while juggling, thinking or in a scene it hasn't got \(parts)", !parts.contains(false))
+                }
+                do {   // A still idle picture: the pointer moving to another side is drawn at once, not when the film next changes.
+                    let still: [String: Any] = ["name": "idle", "about": "", "when": "any", "fps": 15, "seconds": 4, "loop": true, "frames": (0..<60).map { _ in [["r", 0, 0, 1, 1, "#ffffff", 1]] }]
+                    let watcher = Model(), clock = FrameClock(), from = Date().addingTimeInterval(100)
+                    watcher.films["octopus/idle"] = Film(still); watcher.filmFresh = ["octopus/idle"]; watcher.testSend = { _ in }
+                    watcher.creatureFrame = { CGRect(x: 500, y: 500, width: 160, height: 180) }
+                    var at = CGPoint(x: 100, y: 590); watcher.pointerAt = { at }
+                    clock.look(watcher, now: from); _ = clock.look(watcher, now: from.addingTimeInterval(0.025))
+                    let before = clock.frames
+                    at = CGPoint(x: 1200, y: 600); clock.look(watcher, now: from.addingTimeInterval(0.05))
+                    check("eyes: the pointer moving to the other side is drawn on the next tick, even while the idle picture stays", clock.frames == before + 1)
+                }
                 do {   // The facts in its status are facts only.
                     var sent: [[String: Any]] = []
                     let v = Model(); v.testSend = { sent.append($0) }; v.online = true
@@ -362,11 +380,20 @@ import EventKit
                           && MacState(battery: 7, onBattery: true, warning: 2).batteryText == "7 percent, on battery" && MacState(battery: 7, onBattery: true, warning: 2).warningText == ", macOS warns the battery is about to run out" && MacState(battery: 60, charging: true).batteryText == "60 percent, on the charger, charging")
                     check("weather: the sky in a word from the code", Weather.from(code: 63, temperature: 8, daytime: true).sky == "rain" && Weather.sky(0) == "clear" && Weather.sky(75) == "snow" && Weather.sky(96) == "thunderstorm" && Weather.sky(4) == ""
                           && Weather.from(code: 0, temperature: 28.6, daytime: false).words == "outside 29 °C, clear, dark")
-                    let first = MacReader().read(), second = MacReader.shared.read()
-                    var third = MacReader.shared.read()
-                    for _ in 0..<20 where third.busy == nil || third.diskTotal == nil { try? await Task.sleep(for: .milliseconds(100)); third = MacReader.shared.read() }      // the disk is read on another thread
-                    check("Mac state: the real Mac can be read; the processor's use needs a reading before", first.memoryTotal > 1 && first.cores > 0 && first.busy == nil && second.memoryUsed != nil && third.busy != nil && (third.diskTotal ?? 0) > 1)
-                    check("app names: from the bundle id; a helper is its app; WebKit is a web page", Sound.name(of: "com.apple.Music") == "Music" && Sound.name(of: "com.apple.Music.helper.Renderer") == "Music" && Sound.name(of: "com.apple.WebKit.GPU") == "a web page" && Sound.name(of: "org.example.nothing-here") == "nothing-here")
+                    let reader = MacReader(), first = reader.read()
+                    var latest = reader.read()
+                    for _ in 0..<20 where latest.busy == nil || latest.diskTotal == nil {
+                        try? await Task.sleep(for: .milliseconds(100))
+                        latest = reader.read()
+                    }
+                    check("Mac state: core count and installed memory are available", first.memoryTotal > 1 && first.cores > 0)
+                    check("Mac state: used memory is available", latest.memoryUsed != nil)
+                    check("Mac state: CPU load needs two samples", first.busy == nil && latest.busy != nil)
+                    check("Mac state: disk capacity is available", (latest.diskTotal ?? 0) > 1)
+                    check("app names: Music resolves in Launch Services", Sound.name(of: "com.apple.Music") == "Music")
+                    check("app names: a Music helper resolves to its app", Sound.name(of: "com.apple.Music.helper.Renderer") == "Music")
+                    check("app names: WebKit is a web page", Sound.name(of: "com.apple.WebKit.GPU") == "a web page")
+                    check("app names: missing apps fall back to a bundle component", Sound.name(of: "org.example.nothing-here") == "nothing-here")
 
                     let w = Model(); w.testDeliver = { _ in }
                     var state = mac, sounding: [Sound.App] = []

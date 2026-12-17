@@ -6,9 +6,10 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { readFileSync, existsSync } from "node:fs";
 import { createBridge, closedFolders, policy, userClosed, builtInTools } from "../bridge.mjs";
+import { freeTools } from "../policy.mjs";
 import * as bridgeModule from "../bridge.mjs";
 import { loadConfig, mergeConfig, isVault, dailyFolder, setupNote } from "../config.mjs";
-import { isClosed, spotlight, findApp, vaultSearch, preApproved, alwaysAsk, makeCard, createMacTools } from "../mac-tools.mjs";
+import { isClosed, spotlight, findApp, vaultSearch, preApproved, alwaysAsk, makeCard, createMacTools, planText, toolGroups as allGroups } from "../mac-tools.mjs";
 import { lookUp, allowedPicture, isRaster, makeView, searchURL } from "../web-tools.mjs";
 import { frontmatter, takeNote, remember, saveDocument, searchVault, ownWrite, trashOwn } from "../vault-tools.mjs";
 import { readNotes } from "../config.mjs";
@@ -128,7 +129,7 @@ symlinkSync(join(vault, "Outside"), join(vault, "LINKED"));
   // Not only shell rules: an allow rule for any tool asks here, and their default mode and extra folders stay behind.
   writeFileSync(forced, JSON.stringify({ permissions: { allow: ["Edit", "Write(~/x/**)", "WebFetch", "Read(~/elsewhere/**)", "NotebookEdit", "mcp__other__send", "mcp__mac__timer"], ask: ["Bash(git push:*)"],
     defaultMode: "bypassPermissions", additionalDirectories: ["~/elsewhere"] } }));
-  const wide = policy([], undefined, forced).permissions, own = wide.allow.filter(r => !preApproved.includes(r));
+  const wide = policy([], undefined, forced).permissions, own = wide.allow.filter(r => !preApproved.includes(r) && !freeTools.includes(r));      // web search is free, as in Claude Code
   check("policy: every allow rule of the user's asks here, whatever the tool", own.length === 0 && ["Edit", "Write(~/x/**)", "WebFetch", "Read(~/elsewhere/**)", "NotebookEdit", "mcp__other__send", "Bash(git push:*)"].every(r => wide.ask.includes(r))
     && wide.allow.includes("mcp__mac__timer") && !wide.ask.includes("mcp__mac__timer"), { own });
   // The builder inherits Claude Code's defaults: sandboxed commands without a click unless the user's settings
@@ -206,6 +207,18 @@ check("view: active tags are removed and size is limited", !/<(script|iframe|met
   check("each tool declares its activity; an unknown one is working, cards show none", activity("Read") === "reading" && activity("mcp__mac__search_notes") === "searching"
     && activity("mcp__mac__take_note") === "writing" && activity("WebSearch") === "browsing" && activity("Bash") === "working" && activity("mcp__mac__show_card") === "none"); }
 { const names = Object.keys(createMacTools({ askApp: async () => "", vault: tmpdir(), showCard: () => {}, obsidian: "/bin/echo" }).instance._registeredTools);
+  {   // The plan's limits in words, from Claude Code's /usage data (2026-12-17).
+    const now = new Date("2026-12-17T10:00:00Z");
+    const said = planText({ subscription_type: "max", rate_limits_available: true, rate_limits: {
+      five_hour: { utilization: 34.4, resets_at: "2026-12-17T12:15:00Z" }, seven_day: { utilization: 12, resets_at: "2026-12-20T10:00:00Z" },
+      seven_day_opus: null, model_scoped: [{ display_name: "Fable", utilization: 50, resets_at: null }], extra_usage: { is_enabled: false } } }, now);
+    check("plan_usage: each window's use and when it resets, per model too; nothing invented for what is missing",
+      said.includes("Plan: max.") && said.includes("5-hour limit: 34% used, resets in 2 h 15 min") && said.includes("Weekly limit: 12% used, resets in 3 d 0 h")
+      && said.includes("Weekly Fable: 50% used") && !said.includes("Opus") && !said.includes("Extra"), { said });
+    check("plan_usage: an API key, or no answer, is said plainly",
+      planText({ rate_limits_available: false, rate_limits: null }).includes("no plan limits") && planText(null).includes("can't be read"));
+    check("plan_usage is loaded with the mac group and free to use", allGroups.mac.tools.includes("plan_usage") && preApproved.includes("mcp__mac__plan_usage") && names.includes("plan_usage"));
+  }
   check("phrase-only abilities have tools, free as they were", ["local_weather", "usage_summary", "random_place", "builder"].every(n => names.includes(n) && preApproved.includes("mcp__mac__" + n)), names);
   check("wake-ups are the app's tool, without a click, not Claude Code's session-only scheduler", names.includes("wake_up") && preApproved.includes("mcp__mac__wake_up") && !builtInTools.some(t => /^Cron|ScheduleWakeup/.test(t))); }
 { const { activity } = await import("../mac-tools.mjs");
@@ -251,7 +264,7 @@ check("view: active tags are removed and size is limited", !/<(script|iframe|met
     && [...door.cases, ...JSON.parse(readFileSync(new URL("./sets/speed.json", import.meta.url), "utf8")).cases].every(c => c.group === null ? !all.includes(c.tool) : toolGroups[c.group]?.tools.includes(c.tool))); }
 check("event tools: the selection and the screenshot always ask", ["selected_text", "screenshot"].every(n => !preApproved.includes("mcp__mac__" + n) && alwaysAsk.has("mcp__mac__" + n)));
 check("remove_scene needs no click", preApproved.includes("mcp__mac__remove_scene"));
-check("approvals: neither web search (the app decides) nor reading pages is pre-approved", !preApproved.includes("WebSearch") && !preApproved.some(n => /WebFetch|Bash|Write|Edit/.test(n)));
+check("approvals: reading pages is not pre-approved; web search is allowed by the policy, as in Claude Code", !preApproved.includes("WebSearch") && !preApproved.some(n => /WebFetch|Bash|Write|Edit/.test(n)));
 check("approvals: apps and lookups run freely, changes always ask",
   ["open_app", "calendar_events", "reminders_list"].every(n => preApproved.includes("mcp__mac__" + n)) &&
   ["calendar_create_event", "reminder_create", "shortcut_run", "remember"].every(n => alwaysAsk.has("mcp__mac__" + n) && !preApproved.includes("mcp__mac__" + n)) &&

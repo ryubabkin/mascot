@@ -158,28 +158,26 @@ import EventKit
                 c.receive(["type": "tool", "name": "mcp__mac__open_map", "turn": c.turn]); c.receive(["type": "permission", "id": 7, "tool": "mcp__mac__open_map", "detail": "place: Lviv", "turn": c.turn])
                 check("Claude's map opens without a click when nothing private was read", c.approvals.isEmpty && answers.last?["allow"] as? Bool == true)
                 c.receive(["type": "tool", "name": "Read", "turn": c.turn]); c.receive(["type": "permission", "id": 8, "tool": "mcp__mac__open_map", "detail": "place: x", "turn": c.turn])
-                check("after something private was read, it takes a click", c.approvals.count == 1 && !answers.contains { $0["id"] as? Int == 8 })
+                check("after something private was read, a map still opens without a click", c.approvals.isEmpty && answers.contains { $0["id"] as? Int == 8 && $0["allow"] as? Bool == true })
                 c.approvals = []; c.receive(["type": "permission", "id": 9, "tool": "mcp__mac__look_up", "detail": "topic: x", "turn": c.turn])
-                check("a look-up in Wikipedia takes a click then too", c.approvals.count == 1 && !answers.contains { $0["id"] as? Int == 9 })
+                check("and a look-up in Wikipedia", c.approvals.isEmpty && answers.contains { $0["id"] as? Int == 9 && $0["allow"] as? Bool == true })
                 let unread = Model(); var freely: [[String: Any]] = []; unread.testSend = { freely.append($0) }
                 unread.input = "who is Bruce Lee"; unread.submit(); unread.receive(["type": "permission", "id": 12, "tool": "mcp__mac__look_up", "detail": "topic: Bruce Lee", "turn": unread.turn])
                 let paged = Model(); var after: [[String: Any]] = []; paged.testSend = { after.append($0) }
                 paged.input = "what does that page say"; paged.submit()
-                paged.receive(["type": "tool", "name": "WebSearch", "turn": paged.turn]); paged.receive(["type": "permission", "id": 20, "tool": "WebSearch", "detail": "query: a", "turn": paged.turn])
-                let searching = paged.approvals.isEmpty && after.last?["id"] as? Int == 20
                 paged.receive(["type": "tool", "name": "WebFetch", "turn": paged.turn])
-                for (id, tool) in [(21, "WebSearch"), (22, "mcp__mac__open_map"), (23, "mcp__mac__look_up")] { paged.receive(["type": "permission", "id": id, "tool": tool, "detail": "x", "turn": paged.turn]) }
-                check("search results alone leave searching free; after a web page was read, a search, a map and a look-up each take a click",
-                      searching && paged.approvals.count == 3 && !after.contains { ($0["id"] as? Int ?? 0) > 20 } && !paged.privateTalk)
+                for (id, tool) in [(22, "mcp__mac__open_map"), (23, "mcp__mac__look_up")] { paged.receive(["type": "permission", "id": id, "tool": tool, "detail": "x", "turn": paged.turn]) }
+                check("after a web page was read, a map and a look-up still run without a click",
+                      paged.approvals.isEmpty && [22, 23].allSatisfy { id in after.contains { $0["id"] as? Int == id && $0["allow"] as? Bool == true } } && !paged.privateTalk)
                 paged.forgetContext()
                 check("a new conversation starts free again", !paged.readPage)
                 // After a look at the screen: look-ups stay free; a map and a search ask; no notes are taken.
                 let looked = Model(); var seen: [[String: Any]] = []; looked.testSend = { seen.append($0) }
                 looked.input = "what is this on my screen"; looked.submit()
                 looked.receive(["type": "tool", "name": "mcp__mac__look_at_screen", "turn": looked.turn])
-                for (id, tool) in [(31, "mcp__mac__look_up"), (32, "WebSearch"), (33, "mcp__mac__open_map")] { looked.receive(["type": "permission", "id": id, "tool": tool, "detail": "x", "turn": looked.turn]) }
-                check("after a look, a look-up stays free while a search and a map take a click, and the helper is told it is private",
-                      seen.contains { $0["id"] as? Int == 31 && $0["allow"] as? Bool == true } && looked.approvals.count == 2 && !seen.contains { ($0["id"] as? Int ?? 0) > 31 }
+                for (id, tool) in [(31, "mcp__mac__look_up"), (33, "mcp__mac__open_map")] { looked.receive(["type": "permission", "id": id, "tool": tool, "detail": "x", "turn": looked.turn]) }
+                check("after a look, a look-up and a map stay free, and the helper is told it is private",
+                      [31, 33].allSatisfy { id in seen.contains { $0["id"] as? Int == id && $0["allow"] as? Bool == true } } && looked.approvals.isEmpty
                       && seen.contains { $0["type"] as? String == "private" } && looked.screenSeen && !looked.privateTalk)
                 looked.forgetContext()
                 check("and a new conversation starts free of it", !looked.screenSeen)
@@ -196,18 +194,18 @@ import EventKit
                 let heard = Model(); var told: [[String: Any]] = []; heard.testSend = { told.append($0) }
                 heard.input = "what did he just say"; heard.submit()
                 heard.receive(["type": "tool", "name": "mcp__mac__listen", "activity": "listening", "turn": heard.turn])
-                heard.receive(["type": "permission", "id": 41, "tool": "WebSearch", "detail": "x", "turn": heard.turn])
-                check("after a listen, the conversation is private for notes, and a search takes a click",
-                      heard.screenSeen && !heard.privateTalk && told.contains { $0["type"] as? String == "private" } && heard.approvals.count == 1)
+                heard.receive(["type": "permission", "id": 41, "tool": "mcp__mac__open_map", "detail": "x", "turn": heard.turn])
+                check("after a listen, the conversation is private for notes, and a map still opens without a click",
+                      heard.screenSeen && !heard.privateTalk && told.contains { $0["type"] as? String == "private" } && heard.approvals.isEmpty && told.contains { $0["id"] as? Int == 41 && $0["allow"] as? Bool == true })
                 check("and none while nothing private was read", unread.approvals.isEmpty && freely.last?["allow"] as? Bool == true && freely.last?["id"] as? Int == 12)
                 c.approvals = []; c.receive(["type": "permission", "id": 10, "tool": "WebSearch", "detail": "query: x", "turn": c.turn])
-                check("a web search after something private was read takes a click too", c.approvals.count == 1 && !answers.contains { $0["id"] as? Int == 10 })
+                check("a web search reaches the app only through the user's own ask rule, and then takes a click", c.approvals.count == 1 && !answers.contains { $0["id"] as? Int == 10 })
                 do {
                     var said: [[String: Any]] = []
                     let w = Model(); w.testSend = { said.append($0) }
                     w.input = "what's the euro rate"; w.submit()
                     w.receive(["type": "tool", "name": "WebSearch", "turn": w.turn]); w.receive(["type": "permission", "id": 11, "tool": "WebSearch", "detail": "query: euro rate", "turn": w.turn])
-                    check("a web search runs without a click while nothing private was read", w.approvals.isEmpty && said.last?["allow"] as? Bool == true)
+                    check("so even while nothing private was read, the user's own ask rule for it is kept", w.approvals.count == 1 && !said.contains { $0["id"] as? Int == 11 })
                 }
                 c.approvals = []; c.receive(["type": "permission", "id": 9, "tool": "mcp__mac__open_link", "detail": "url: x", "turn": c.turn])
                 check("other tools still take a click", c.approvals.count == 1)
@@ -344,31 +342,7 @@ import EventKit
                     let judgeOff = sent.last { $0["type"] as? String == "judge" }
                     check("the judge's key goes to the helper only while the switch is on", judgeOn?["on"] as? Bool == true && judgeOn?["key"] as? String == "k-test-1" && judgeOff?["on"] as? Bool == false && judgeOff?["key"] as? String == "")
                     g.reduceMotion = { false }
-                    var watched = true; g.screenShared = { watched }
-                    g.watchSharing(now: noon); g.watchSharing(now: noon.addingTimeInterval(1))
-                    let notYet = g.presenting
-                    g.watchSharing(now: noon.addingTimeInterval(3.5))
-                    check("a moment of watching is not a shared screen; three seconds of it hide the mascot and the stickers and hold what is unasked",
-                          !notYet && g.presenting && !BoardWall.shown && g.unaskedHold(now: noon) == "a shared screen")
-                    g.wake(now: noon.addingTimeInterval(4))
-                    let byPhrase = !g.presenting; g.watchSharing(now: noon.addingTimeInterval(5))
-                    check("called by the wake phrase it shows at once, and stays while the conversation lasts", byPhrase && !g.presenting && BoardWall.shown)
-                    g.awake = false; g.watchSharing(now: noon.addingTimeInterval(6))
-                    let hiddenAfter = g.presenting
-                    g.approvals = [Approval(id: 1, tool: "open_link", detail: "x", sessionRule: "", subagent: false, unsandboxed: false)]; g.watchSharing(now: noon.addingTimeInterval(7))
-                    check("once the conversation is over it hides again; a card waiting for a click shows it", hiddenAfter && !g.presenting); g.approvals = []
-                    g.watchSharing(now: noon.addingTimeInterval(8)); let hidAgain = g.presenting
-                    g.text = "The Mac is very hot."; g.urgent = true; g.watchSharing(now: noon.addingTimeInterval(8.3)); let shownUrgent = !g.presenting
-                    check("urgent: while it shows, the shared screen is still a border for anything else", g.unaskedHold(now: noon) == "a shared screen" && g.urgentGate(now: noon).silent && g.holdingAlerts)
-                    g.clicked(); g.watchSharing(now: noon.addingTimeInterval(8.6))
-                    check("urgent: it shows on a shared screen too, and one click closes it and it hides again", hidAgain && shownUrgent && !g.urgent && g.text.isEmpty && g.presenting)
-                    g.urgent = true; g.text = ""; g.finish()
-                    check("urgent: a turn that ended with nothing to show leaves no \"!\" behind", !g.urgent)
-                    watched = false; g.watchSharing(now: noon.addingTimeInterval(9))
-                    check("when the sharing ends it comes back", !g.presenting && BoardWall.shown)
-                    defaults(["quietFrom": 22, "quietTo": 7, "hideWhenShared": false]); watched = true
-                    g.watchSharing(now: noon.addingTimeInterval(10)); g.watchSharing(now: noon.addingTimeInterval(14))
-                    check("switched off in Settings, it never hides", !g.presenting); defaults(["quietFrom": 22, "quietTo": 7]); watched = false; g.watchSharing(now: noon.addingTimeInterval(15))
+                    // Shared displays have their own isolated group (--selftest-sharing).
                     check("no count of a day holds what it says unasked", (0..<40).allSatisfy { _ in g.mayGoUnasked(now: noon) })
                     g.online = true; g.input = "what's up"; g.submit()
                     let req = sent.last { $0["type"] as? String == "user" }
@@ -431,11 +405,10 @@ import EventKit
                     let v = Model(); v.testSend = { _ in }
                     let free = v.urgentGate(now: noon)
                     v.inCallNow = true; let call = v.urgentGate(now: noon); v.inCallNow = false
-                    v.presenting = true; let shared = v.urgentGate(now: noon); v.presenting = false
                     _ = v.startFocus(minutes: 25, now: noon); let focused = v.urgentGate(now: noon)
                     defaults(["quietFrom": 0, "quietTo": 0, "urgentAppear": false]); let off = v.urgentGate(now: noon)
-                    check("urgent: free goes as usual; a call, a shared screen and focus show it silently; switched off, focus holds it",
-                          free.held == nil && !free.silent && call.held == nil && call.silent && shared.held == nil && shared.silent && focused.held == nil && focused.silent && off.held == "focus" && !off.silent)
+                    check("urgent: free goes as usual; a call and focus show it silently; switched off, focus holds it",
+                          free.held == nil && !free.silent && call.held == nil && call.silent && focused.held == nil && focused.silent && off.held == "focus" && !off.silent)
                     // A reminder come due: the app's own card, under the "!" and not spoken within the borders; it gets through focus too.
                     defaults(["quietFrom": 22, "quietTo": 7])
                     var said: [String] = []; v.onAlert = { said.append($0) }
@@ -1459,18 +1432,20 @@ import EventKit
                           && (news?["state"] as? String ?? "").contains("speaking up: about every 15 min; you last spoke to the user not since the app started")
                           && Model.changeKinds.contains("pace") && !Model.unskippable.contains("pace"))
                     check("pace: not again until another pace has passed", !q.paceDue(now: paceAt.addingTimeInterval(14 * 60)) && q.paceDue(now: paceAt.addingTimeInterval(15 * 60)))
-                    let paceBefore = UserDefaults.standard.object(forKey: "pace"); UserDefaults.standard.set(180.0, forKey: "pace")
+                    // Isolate the initial reminder interval from ordinary news. A background
+                    // decision is only an opportunity to remind, never proof of delivery.
+                    let keptFacts = q.facts; q.facts = []
                     q.stickerDueUnstarted = []; let slow = !q.paceDue(now: paceAt.addingTimeInterval(61 * 60))
                     q.stickerDueUnstarted = ["#3 \"Call the plumber\""]; let hourly = !q.paceDue(now: paceAt.addingTimeInterval(59 * 60)) && q.paceWhy(now: paceAt.addingTimeInterval(60 * 60)) == "not started"
-                    let keptFacts = q.facts; q.facts = []; let emptyToo = q.paceWhy(now: paceAt.addingTimeInterval(60 * 60)) == "not started"
                     let presentBefore = q.userPresent; q.userPresent = { false }; let notAway = q.paceWhy(now: paceAt.addingTimeInterval(60 * 60)) == nil; q.userPresent = presentBefore
                     let aroundsNow = qs.filter { $0["type"] as? String == "around" }.count, nudgeAt = paceAt.addingTimeInterval(60 * 60)
                     q.lastWatch = nudgeAt; q.watchAround(now: nudgeAt)
                     let nudge = qs.filter { $0["type"] as? String == "around" }.count > aroundsNow ? qs.last { $0["type"] as? String == "around" } : nil
-                    q.facts = keptFacts; q.stickerDueUnstarted = []; UserDefaults.standard.set(paceBefore, forKey: "pace")
-                    check("pace: while a sticker due today is not started, a look comes at least once an hour however slow the pace, with nothing in the queue too, while the user is there; it names them and can't be skipped (a fixed rule)",
-                          slow && hourly && emptyToo && notAway && (nudge?["kinds"] as? [String])?.contains("not started") == true
-                          && (nudge?["change"] as? String ?? "").contains("not started: #3 \"Call the plumber\" (others' words)") && Model.unskippable.contains("not started") && Model.changeKinds.contains("not started"))
+                    q.facts = keptFacts; q.stickerDueUnstarted = []
+                    check("CHAR-145 the first due-task decision is hourly by default, only while present",
+                          slow && hourly && notAway)
+                    check("CHAR-145 the decision receives the actual overdue task even with no news",
+                          (nudge?["change"] as? String ?? "").contains("#3 \"Call the plumber\""))
                     q.userPresent = { false }; let away = q.paceDue(now: paceAt.addingTimeInterval(16 * 60)); q.userPresent = { true }
                     let quietHour = Calendar.current.component(.hour, from: paceAt.addingTimeInterval(16 * 60))
                     let keptForQuiet = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)

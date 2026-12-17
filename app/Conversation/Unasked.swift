@@ -1,4 +1,5 @@
 import AppKit
+import os
 
 // Part of the Model (Model.swift): the one gate for anything it says or does unasked. A border, not a
 // rule of behaviour: whether something is worth saying is the conversation's own judgement; this only says when
@@ -31,11 +32,12 @@ import AppKit
     // Urgent things: what the user asked to be told (a wake-up, a page watched, a reminder, a meeting;
     // a timer is an alarm and rings as before), and an answer of a look at macOS's warning that it marked urgent.
     // Within those borders they wait, unless "Appear if urgent" is on (on to begin
-    // with): then they appear, shown under a "!", not spoken, also on a shared screen; one click closes them.
+    // with): then they appear, shown under a "!", not spoken, on a private display; one click closes them.
     var urgentAppears: Bool { preference("urgentAppear", true) }
     // held: why it waits (told with the next request); silent: it appears under the "!", not spoken.
     func urgentGate(now: Date) -> (held: String?, silent: Bool) {
         guard let border = urgentBorder(now: now) else { return (nil, false) }
+        if presenting || sharedHolds { return (border, false) }
         return urgentAppears ? (nil, true) : (border, false)
     }
     // Asks the gate. There is no count of a day: how often it speaks up is its own
@@ -54,28 +56,26 @@ import AppKit
     }
     static let heldUnaskedKept = 6
 
-    // A shared or recorded screen (it must notice by itself). The
-    // window server says whether anything is watching the screen (checked once a second); a moment of its own
-    // captures (a look, a game's glance) is too short to count. While the screen is shared and the user is not
-    // talking to it, the mascot and the stickers hide and nothing unasked goes. Called in any way (the wake phrase,
-    // Fn, typing), or with an answer, a card or a question still open, it shows; once that is over it hides again.
-    // Settings can switch it off ("hideWhenShared"), for a Mac where something always watches the screen.
-    static let sharedAfter = 3.0
-    var hidesWhenShared: Bool { UserDefaults.standard.object(forKey: "hideWhenShared") as? Bool ?? true }
-    // The user is with it: called, talking, typing, or a card of theirs waits. An event turn of its own is not that.
-    var talking: Bool { awake || (busy && eventTurn != turn) || typing || speaking || ears.capturing || transcribing || (!(approvals.isEmpty && questions.isEmpty) && !urgent) || hiding != nil || chase != nil }
-    // Something urgent shows on a shared screen too, until a click; the screen stays a border meanwhile (sharedHolds).
-    var engaged: Bool { talking || busy || urgent || notices.contains(where: \.urgent) }
+    // The watcher only reports whether capture is active. Without display identity
+    // every overlay must stay hidden. Debounce restoration, never the initial hide.
+    static let sharingRecovery = 2.0
     func watchSharing(now: Date) {
-        if now.timeIntervalSince(sharingChecked) >= 1 {
-            sharingChecked = now
-            if hidesWhenShared && screenShared() { sharedSince = sharedSince ?? now } else { sharedSince = nil }
+        let watched = screenShared()
+        if watched && !sharedHolds && ScreenWatch.ownCapture(at: now) { return }      // its own picture, not a shared screen
+        if watched {
+            sharingClearSince = nil
+            sharedHolds = true
+            if !presenting { presenting = true }
+        } else if sharedHolds {
+            let clearSince = sharingClearSince ?? now
+            sharingClearSince = clearSince
+            if now.timeIntervalSince(clearSince) >= Self.sharingRecovery {
+                sharedHolds = false
+                presenting = false
+            }
         }
-        let shared = sharedSince.map { now.timeIntervalSince($0) >= Self.sharedAfter } ?? false
-        if sharedHolds != (shared && !talking) { sharedHolds = shared && !talking }
-        let hide = shared && !engaged
-        if presenting != hide { presenting = hide }
     }
+
 }
 
 // The window server's own answer to "is anything watching the screen?" (SkyLight, read without capturing anything
@@ -88,4 +88,15 @@ enum ScreenWatch {
     static func watched() -> Bool { present?() ?? false }
     // Whether this macOS still has it: if not, a shared screen goes unnoticed, and Settings says so.
     static var available: Bool { present != nil }
+    // Buddy's own still pictures (a look, a game's glance, a drawing's check on its window) are a watcher too: while
+    // one is taken, and a moment after, a watcher seen is its own, not a shared screen.
+    private static let own = OSAllocatedUnfairLock(initialState: (running: 0, until: Date.distantPast))
+    static let ownLingers = 0.6
+    static func capturing<T>(_ work: () async throws -> T) async rethrows -> T {
+        own.withLock { $0.running += 1 }
+        defer { own.withLock { $0.running -= 1 }; noteOwn(until: Date().addingTimeInterval(ownLingers)) }
+        return try await work()
+    }
+    static func noteOwn(until: Date) { own.withLock { $0.until = max($0.until, until) } }
+    static func ownCapture(at now: Date) -> Bool { own.withLock { $0.running > 0 || now < $0.until } }
 }

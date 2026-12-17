@@ -51,7 +51,7 @@ How to talk to Buddy and what you can ask of it. What it does by itself is in [o
 ### During calls and screen sharing
 
 - **In a call** (a calling app, or a browser using the microphone): no speech, chimes or sounds, no listening for "Hey Buddy", and alerts show as silent cards. Calling it by hand still works, and its answers then show without being spoken. It doesn't move by itself, but a scene you asked for still plays ("jump on one leg").
-- **Sharing or recording the screen:** after three seconds the mascot and the stickers hide, and nothing it would say or do by itself comes until the sharing ends. With **Appear if urgent** on, an urgent thing shows under a "!", not spoken, until a click. Call it (wake phrase, call key, typing) and it shows until the conversation is over. **Hide while the screen is shared** switches this off.
+- **Sharing or recording the screen:** When Buddy detects capture, it hides the mascot, stickers and drawings on all displays and holds unsolicited messages. Wake and urgent alerts respect the same limit. Overlays return after capture stops.
 - **Reduce motion** (macOS): it doesn't move about by itself: no scenes or gestures you didn't ask for, no running to where it acts.
 
 ### Moving between desktops and screens
@@ -108,7 +108,8 @@ It can quit an app or stop a background process you agree to: a card shows what 
 
 - **"This":** what "this" means is the conversation's judgement.
   - To translate a passage, select it in the foreground app, hold **Fn** and check for **Selected text** above the buttons. Say “Translate this into Ukrainian” and release Fn. The preview keeps the passage you selected even if the original app loses focus.
-  - If no preview appears, check **System Settings → Privacy & Security → Accessibility → Buddy**. Some apps do not expose their selection. Copy the passage yourself and ask Buddy to translate what you copied, or paste it into the typing line. Buddy never presses Copy on your behalf. The limit is 20,000 characters.
+  - If no preview appears, check **System Settings → Privacy & Security → Accessibility → Buddy**. Electron apps (Obsidian, Slack, VS Code) expose their selection only once asked: the first time you call Buddy over one, it asks that app to turn on its accessibility and reads again while you speak. In VS Code this may switch on its screen-reader mode. Some apps still don't expose a selection; copy the passage yourself and ask Buddy to translate what you copied, or paste it into the typing line. Buddy never presses Copy on your behalf. A selection longer than 20,000 characters is not cut short: Buddy says so and asks for a shorter one.
+  - After a translation or rewrite of a selection, Buddy can put the result in its place: it offers a **Replace** button under the answer, or replaces at once when you ask ("put it in place"). It replaces only where the same text is still selected and the app lets its text be changed from outside; otherwise it leaves the text as it was and says why, and the result stays on screen. Nothing goes through the clipboard. Some apps, Electron ones especially, may refuse.
   - When the selection is available but no preview was shown, the conversation can ask to read it with a tool. That requires a click.
   - A request typed or said while the selection or copied text is shown, or a button on that card, sends the text itself; above the answer it then says what it took ("Using the selected text (120 characters)").
   - With the quick judge on, a selection made while it isn't attending may wake it.

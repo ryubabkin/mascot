@@ -20,6 +20,7 @@ struct Film: Equatable {
     var enter = 0.0, exit = 0.0
     var body: Double { seconds - enter - exit }
     var about = "", when: [String] = [], occasions = ""      // a written scene says what it shows, when it fits and what it suits
+    var looksAround = false      // a calm scene whose eyes are free: they may follow the pointer while it plays
     private(set) var changes: [Bool] = []     // whether each frame differs from the one before it (the first: from the last)
 
     static let fps = 15.0, longest = 12.0, perFrame = 401, mostPoints = 40
@@ -51,7 +52,7 @@ struct Film: Equatable {
         let enter = (d["enter"] as? NSNumber)?.doubleValue ?? 0, exit = (d["exit"] as? NSNumber)?.doubleValue ?? 0
         if enter.isFinite, exit.isFinite, enter >= 0, exit >= 0, seconds - enter - exit >= 1 { self.enter = enter; self.exit = exit }
         name = String((d["name"] as? String ?? "").prefix(40)); self.seconds = seconds; loop = d["loop"] as? Bool ?? false; self.frames = frames
-        about = String((d["about"] as? String ?? "").prefix(200)); occasions = String((d["occasions"] as? String ?? "").prefix(200)); when = (d["when"] as? String ?? "").lowercased().split(whereSeparator: { $0 == " " || $0 == "," }).map(String.init)
+        about = String((d["about"] as? String ?? "").prefix(200)); occasions = String((d["occasions"] as? String ?? "").prefix(200)); looksAround = d["looksAround"] as? Bool ?? false; when = (d["when"] as? String ?? "").lowercased().split(whereSeparator: { $0 == " " || $0 == "," }).map(String.init)
         changes = frames.indices.map { frames[$0] != frames[$0 == 0 ? frames.count - 1 : $0 - 1] }
     }
 

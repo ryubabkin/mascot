@@ -48,7 +48,7 @@ export function checkFilm(raw) {
   // An entry and an exit only where both fit and leave a body of a second at least; otherwise the whole film is the body.
   const enter = Number.isFinite(raw.enter) && raw.enter >= 0 ? round(raw.enter) : 0, exit = Number.isFinite(raw.exit) && raw.exit >= 0 ? round(raw.exit) : 0;
   const staged = enter + exit > 0 && seconds - enter - exit >= 1;
-  return { fps, seconds, loop: raw.loop === true, enter: staged ? enter : 0, exit: staged ? exit : 0, name: plain(raw.name, 40), about: plain(raw.about, 200), when: plain(raw.when, 60), occasions: plain(raw.occasions, 200), frames };
+  return { fps, seconds, loop: raw.loop === true, enter: staged ? enter : 0, exit: staged ? exit : 0, name: plain(raw.name, 40), about: plain(raw.about, 200), when: plain(raw.when, 60), occasions: plain(raw.occasions, 200), looksAround: raw.looksAround === true, frames };
 }
 
 // Starts the shut-away process with this input and gives what it printed. Rejects on any error, a script that runs long, or too much output.

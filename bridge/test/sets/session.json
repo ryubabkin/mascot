@@ -999,8 +999,72 @@
    "end": false,
    "silent": false,
    "translation": [
-    "red apple",
-    "blue book"
+    [
+     "red apple",
+     "a red apple",
+     "the red apple"
+    ],
+    [
+     "blue book",
+     "a blue book",
+     "the blue book"
+    ]
+   ]
+  },
+  {
+   "id": "x-en-69",
+   "lang": "en",
+   "kind": "percentage",
+   "text": "What is 17% of 240? Reply with the number only.",
+   "before": "",
+   "tool": null,
+   "scene": "any",
+   "end": false,
+   "silent": false,
+   "number": 40.8
+  },
+  {
+   "id": "x-uk-70",
+   "lang": "uk",
+   "kind": "conversion",
+   "text": "Скільки кілометрів у 2500 метрах? Дай лише число.",
+   "before": "",
+   "tool": null,
+   "scene": "any",
+   "end": false,
+   "silent": false,
+   "number": 2.5
+  },
+  {
+   "id": "x-en-71",
+   "lang": "en",
+   "kind": "conversion with units",
+   "text": "How many kilometres is 2500 metres?",
+   "before": "",
+   "tool": null,
+   "scene": "any",
+   "end": false,
+   "silent": false,
+   "number": 2.5,
+   "unit": [
+    "km",
+    "kilomet"
+   ]
+  },
+  {
+   "id": "x-uk-72",
+   "lang": "uk",
+   "kind": "conversion with units",
+   "text": "Скільки це кілометрів — 2500 метрів?",
+   "before": "",
+   "tool": null,
+   "scene": "any",
+   "end": false,
+   "silent": false,
+   "number": 2.5,
+   "unit": [
+    "км",
+    "кілометр"
    ]
   }
  ]

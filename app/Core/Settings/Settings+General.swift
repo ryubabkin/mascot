@@ -32,7 +32,17 @@ extension SettingsView {
                 .help(tip("Otherwise the conversation goes on, also after a restart, and is compacted when it grows.", "Інакше розмова триває, також після перезапуску, і стискається, коли росте."))
             Toggle(Language.pick("Start when I log in", "Запускати під час входу"), isOn: Binding(get: { model.startsAtLogin }, set: { model.setStartsAtLogin($0) }))
             if !model.loginNote.isEmpty { status(model.loginNote) }
-            Button(Language.pick("Quit \(Persona.name)", "Закрити: \(Persona.nameUk)")) { NSApp.terminate(nil) }
+            HStack {
+                Button(Language.pick("Quit \(Persona.name)", "Закрити: \(Persona.nameUk)")) { NSApp.terminate(nil) }
+                // Opened again from where it runs, once this copy has quit (a permission granted in System Settings needs it).
+                Button(Language.pick("Restart \(Persona.name)", "Перезапустити: \(Persona.nameUk)")) {
+                    let again = Process()
+                    again.executableURL = URL(fileURLWithPath: "/bin/sh")
+                    again.arguments = ["-c", "while kill -0 \(ProcessInfo.processInfo.processIdentifier) 2>/dev/null; do sleep 0.2; done; open \"$0\"", Bundle.main.bundlePath]
+                    try? again.run()
+                    NSApp.terminate(nil)
+                }
+            }
         }
     }
 }

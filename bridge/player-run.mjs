@@ -102,5 +102,5 @@ for (let i = 0; i < Math.round(seconds * fps); i++) {
 }
 // Stages: seconds of entry at the start and of exit at the end; what is between is the body that goes round.
 const stage = part => +text(`String(+(scene.stages && scene.stages.${part}) || 0)`) || 0;
-const head = JSON.stringify({ fps, seconds, loop: text("String(scene.loop === true)") === "true", enter: stage("enter"), exit: stage("exit"), name: words("scene.name"), about: words("scene.about"), when: words("scene.when"), occasions: words("scene.occasions") });
+const head = JSON.stringify({ fps, seconds, loop: text("String(scene.loop === true)") === "true", enter: stage("enter"), exit: stage("exit"), name: words("scene.name"), about: words("scene.about"), when: words("scene.when"), occasions: words("scene.occasions"), looksAround: text("String(scene.looksAround === true)") === "true" });
 process.stdout.write(head.slice(0, -1) + ',"frames":[' + frames.join(",") + "]}");

@@ -112,7 +112,7 @@ import EventKit
     static func access(_ args: [String]) {
         if args.count == 3, args[1] == "--selftest-access" {
             Task { @MainActor in
-                try? "calendar access: \(MacTools.hasAccess(.event))\nreminders access: \(MacTools.hasAccess(.reminder))\naccessibility access: \(Selection.allowed())\n".write(toFile: args[2], atomically: true, encoding: .utf8)
+                try? "calendar access: \(MacTools.hasAccess(.event))\nreminders access: \(MacTools.hasAccess(.reminder))\naccessibility access: \(Selection.allowed())\nscreen access: \(ScreenLook.allowed)\n".write(toFile: args[2], atomically: true, encoding: .utf8)
                 exit(0)
             }
             RunLoop.main.run()
@@ -463,10 +463,10 @@ import EventKit
                 let painted = Mark.list([["kind": "path", "points": wiggle], ["kind": "line", "points": wiggle], ["kind": "box", "points": [[0.1, 0.1], [0.2, 0.2]], "fill": "#FFCC00"],
                                        ["kind": "line", "points": [[0.1, 0.1], [0.2, 0.2]], "fill": "#ffcc00"], ["kind": "path", "points": loop, "fill": "#00ff00"], ["kind": "path", "points": [[0.5, 0.5]]]])
                 let board = Whiteboard(), screenRect = NSRect(x: 0, y: 0, width: 1000, height: 800)
-                let firstGone = board.add(Array(repeating: painted[2], count: 150), on: screenRect, front: nil), laterGone = board.add(Array(repeating: painted[0], count: 60), on: screenRect, front: nil)
+                let firstDeclined = board.add(Array(repeating: painted[2], count: 150), on: screenRect, front: nil), laterDeclined = board.add(Array(repeating: painted[0], count: 60), on: screenRect, front: nil)
                 check("marks: a free-hand path keeps up to 64 points, other marks 4; a fill paints boxes, circles and paths only; a path closes on its start; 200 stay, the oldest going",
                       painted.count == 5 && painted[0].kind == .path && painted[0].points.count == Mark.pathPoints && painted[1].points.count == 4 && painted[2].fill == "#ffcc00" && painted[3].fill == nil
-                      && painted[4].closed && !painted[0].closed && painted[4].fill == "#00ff00" && painted[0].end == painted[0].points.last && firstGone == 0 && laterGone == 10 && board.marks.count == Mark.kept
+                      && painted[4].closed && !painted[0].closed && painted[4].fill == "#00ff00" && painted[0].end == painted[0].points.last && firstDeclined == 0 && laterDeclined == 10 && board.marks.count == Mark.kept
                       && Look.resolve([["kind": "path", "shape": "a"]], rects: ["a": CGRect(x: 0.1, y: 0.1, width: 0.2, height: 0.2)]).first?.closed == true)
 
                 // Apps never pictured: the shipped kinds by the start of their bundle id; the user's list replaces them.
@@ -515,12 +515,7 @@ import EventKit
                 m.receive(["type": "done", "ok": true, "stopped": false, "error": "", "turn": m.turn])
 
                 let t = Date()
-                m.whiteboard.tick(now: t, front: "com.example.notes")
-                m.whiteboard.tick(now: t, front: Bundle.main.bundleIdentifier)
-                let stays = !m.whiteboard.isEmpty
-                m.whiteboard.tick(now: t, front: "com.example.other")
-                check("the marks stay while the assistant's own window is in front, and go when another app is", stays && m.whiteboard.isEmpty)
-                m.whiteboard.add(marks, on: NSRect(x: 0, y: 0, width: 1000, height: 800), front: nil, now: t)
+                // Focus changes are covered without a window server in --selftest-drawings.
                 m.whiteboard.tick(now: t.addingTimeInterval(3600), front: nil)
                 let kept = !m.whiteboard.isEmpty && (m.status(now: t)["drawing"] ?? "").contains("clear_marks")
                 // The user's rule: it wipes its drawing off with its own hands. The marks stay until it is there,
@@ -585,6 +580,8 @@ import EventKit
                 let found = answers.first { $0["type"] as? String == "app_result" }?["text"] as? String ?? ""
                 check("find: it is looked for, circled, and told where, without opening anything", asked == ["Mail"] && found.contains("in the Dock, at the bottom, in the middle") && found.contains("circled")
                       && f.whiteboard.marks.first?.mark.kind == .circle && !answers.contains { $0["type"] as? String == "open" })
+                f.tick(now: Date().addingTimeInterval(Model.pointerLasts + 1))
+                check("find: the circle is a pointer, so it fades after a moment", f.whiteboard.marks.allSatisfy { $0.gone != nil } && f.pointerCircles.isEmpty)
                 f.findOnScreen = { _ in [] }; answers = []
                 f.receive(["type": "app_tool", "id": 5, "name": "find_on_screen", "args": ["name": "Nonexistent thing"], "turn": f.turn])
                 for _ in 0..<20 where !answers.contains(where: { $0["type"] as? String == "app_result" }) { try? await Task.sleep(for: .milliseconds(20)) }
@@ -664,7 +661,13 @@ import EventKit
                 l.takeLook = { nil }; said = []; l.input = "look once more"; l.submit(); l.eventTurn = l.turn
                 l.receive(["type": "permission", "id": 41, "tool": "mcp__mac__look_at_screen", "detail": "question: x", "sessionRule": "", "turn": l.turn])
                 for _ in 0..<20 where !said.contains(where: { $0["type"] as? String == "permission" }) { try? await Task.sleep(for: .milliseconds(20)) }
-                check("look: with no picture possible, it says why and asks nothing", l.approvals.isEmpty && (said.first { $0["type"] as? String == "permission" }?["reason"] as? String ?? "").contains("Screen Recording"))
+                check("look: with no picture possible, it says why and asks nothing", l.approvals.isEmpty && (said.first { $0["type"] as? String == "permission" }?["reason"] as? String ?? "").contains("refuses the assistant Screen Recording"))
+                l.receive(["type": "done", "ok": true, "stopped": false, "error": "", "turn": l.turn])
+                l.lookFailure = "SCStreamErrorDomain -3805"; said = []; l.input = "and once more"; l.submit(); l.eventTurn = l.turn
+                l.receive(["type": "permission", "id": 42, "tool": "mcp__mac__look_at_screen", "detail": "question: x", "sessionRule": "", "turn": l.turn])
+                for _ in 0..<20 where !said.contains(where: { $0["type"] as? String == "permission" }) { try? await Task.sleep(for: .milliseconds(20)) }
+                let otherWhy = said.first { $0["type"] as? String == "permission" }?["reason"] as? String ?? ""
+                check("look: a failure that is not the permission says what failed, never that access is missing", otherWhy.contains("-3805") && otherWhy.contains("not the cause") && !otherWhy.contains("refuses"))
                 let after = Set((try? FileManager.default.contentsOfDirectory(atPath: tmp.path)) ?? [])
                 check("look: no picture is written to disk", after.subtracting(before).allSatisfy { !$0.lowercased().hasSuffix(".jpg") && !$0.lowercased().hasSuffix(".jpeg") && !$0.lowercased().hasSuffix(".png") || $0 == "ca-whiteboard.png" })
 
@@ -766,21 +769,6 @@ import EventKit
                       Whisper.parts(in: ["segments": [["text": " Thank you.", "start": 0.0, "end": 1.0, "no_speech_prob": 0.1]]]).isEmpty
                       && Whisper.parts(in: ["segments": [["text": " [Music] la la", "start": 0.0, "end": 2.0, "no_speech_prob": 0.1], ["text": " noise", "start": 2.0, "end": 3.0, "no_speech_prob": 0.9]]]).map(\.text) == ["la la"])
 
-                // Marks from a look follow the window: moved, they move; closed or changed, they go.
-                let w = Whiteboard(); var bounds: CGRect? = CGRect(x: 100, y: 100, width: 400, height: 300); var shot: [UInt8] = Array(repeating: 100, count: 768)
-                w.windowBounds = { _ in bounds }; w.windowPrint = { _ in shot }
-                w.add([Mark(kind: .cross, points: [CGPoint(x: 0.2, y: 0.2)])], on: display, front: nil); w.follow(42)
-                for _ in 0..<20 where w.isFollowing && !w.isEmpty { try? await Task.sleep(for: .milliseconds(10)); break }
-                try? await Task.sleep(for: .milliseconds(50))
-                bounds = CGRect(x: 200, y: 180, width: 400, height: 300); w.checkWindow()
-                try? await Task.sleep(for: .milliseconds(50))
-                let moved = w.marks.first?.mark.points.first ?? .zero
-                shot = Array(repeating: 160, count: 768); w.checkWindow()
-                try? await Task.sleep(for: .milliseconds(80))
-                check("look: the marks move with the window, and go when it shows something else", abs(moved.x - 0.3) < 0.001 && abs(moved.y - 0.3) < 0.001 && w.isEmpty)
-                w.add([Mark(kind: .cross, points: [CGPoint(x: 0.2, y: 0.2)])], on: display, front: nil); shot = Array(repeating: 100, count: 768); bounds = CGRect(x: 0, y: 0, width: 10, height: 10); w.follow(43)
-                bounds = nil; w.checkWindow()
-                check("look: and when the window closes", w.isEmpty)
                 print("failures:", wrong); exit(wrong == 0 ? 0 : 1)
             }
             RunLoop.main.run()

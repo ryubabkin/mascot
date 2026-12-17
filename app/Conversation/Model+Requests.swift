@@ -49,7 +49,7 @@ extension Model {
     // Called by holding Fn or a double click on the mascot: open the microphone and
     // listen. While nothing is always listening, this is the only thing that opens it.
     func summon(now: Date = Date()) {
-        presenting = false; sharedHolds = false     // called: it shows at once, also on a shared screen (watchSharing)
+        watchSharing(now: now)
         yieldEvent()
         guard !busy, !ears.capturing, !transcribing else { return }
         if chase != nil { endChase() }
@@ -103,7 +103,7 @@ extension Model {
 
     func summonTyping(now: Date = Date()) {
         if typing { cancelTyping(); return }
-        presenting = false
+        watchSharing(now: now)
         yieldEvent()
         guard !busy, approvals.isEmpty, questions.isEmpty else { return }
         if chase != nil { endChase() }
@@ -131,7 +131,7 @@ extension Model {
 
     func wake(now: Date) {
         awake = true; heldTurn = false; awakeUntil = now.addingTimeInterval(followUp)
-        presenting = false; sharedHolds = false     // called by the wake phrase: it shows at once, also on a shared screen
+        watchSharing(now: now)
         warmSession()
         if testDeliver == nil { NSSound(named: "Tink")?.play() }
     }
@@ -150,7 +150,7 @@ extension Model {
     // Empties the cloud of the last answer.
     // Every path that clears the cloud is the user's own doing (a click, a wake, a dropped file, a request), so a remark
     // shown, not spoken, is seen by then; an event turn of its own drops it untold first (begin).
-    func clearAnswer() { if shownRemark != nil && unread { unread = false }; text = ""; hours = []; card = nil; failed = false; place = nil; link = nil; urgent = false; partsWaiting = [] }
+    func clearAnswer() { if shownRemark != nil && unread { unread = false }; text = ""; offeredReplacement = nil; replaceNote = nil; hours = []; card = nil; failed = false; place = nil; link = nil; urgent = false; partsWaiting = [] }
     // A reply in parts (<next/>, bridge/stage-filter.mjs; the morning briefing, a topic each): each later part waits until the
     // one before has been said, then takes the bubble and is said. Not spoken (typed, silent, speech off): one bubble.
     var partsSpoken: Bool { !silentTurn && !speaker.muted && (speaker.enabled || Self.underTest) }      // self-tests run with speech off
@@ -169,7 +169,7 @@ extension Model {
     static let afterSpeaking = 1.5
     func dropSpokenAnswer() {
         // Words with a link under them (show_link, or news its look told) stay for the click.
-        guard !busy, !speaking, !text.isEmpty, link == nil, !speaker.muted, !speaker.cutShort, !silentTurn, !unread, !urgent, card == nil, hours.isEmpty, approvals.isEmpty, questions.isEmpty, notices.isEmpty,
+        guard !busy, !speaking, !text.isEmpty, link == nil, offeredReplacement == nil, !speaker.muted, !speaker.cutShort, !silentTurn, !unread, !urgent, card == nil, hours.isEmpty, approvals.isEmpty, questions.isEmpty, notices.isEmpty,
               !typing, clip == nil, screenshot == nil, attachments.isEmpty, hiding == nil, chase == nil, !failed else { return }
         text = ""; link = nil; resultShownUntil = nil
     }
@@ -181,6 +181,21 @@ extension Model {
         guard !busy, !typed.trimmingCharacters(in: .whitespaces).isEmpty else { return }
         ears.endCapture(); input = typed; typing = false; typed = ""; quiet = true
         submit()
+    }
+
+    // Deliberately bypass the retry queue, clipboard, attachments and briefing.
+    func askOnce(_ question: String, notes: [String], openedAt: Int) {
+        let q = question.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty, openedAt == turn, engine == "cloud", online, !busy, !presenting else { return }
+        lastRequest = ""; lastCanHold = false; lastFiles = []
+        quiet = true; awake = true
+        begin(q, Language.pick("Thinking…", "Думаю…"))
+        requestPrivate = true
+        do {
+            try connect()
+            send(["type": "user", "turn": turn, "text": q, "language": Language.code,
+                  "private": true, "onceNotes": notes])
+        } catch { fail(error.localizedDescription) }
     }
 
     func submit() {
@@ -218,6 +233,8 @@ extension Model {
     // Sends to Claude (with the quick judge on, the helper may also do a simple action at once: bridge/jev.mjs).
     // canHold: a request said or typed as it is, which may wait for the connection; a button's action doesn't (its mode would be lost).
     func deliverRequest(_ q: String, canHold: Bool, counted: Bool = false, resent: Bool = false) {
+        defer { selectionUnread = nil }      // told once, with this request
+        offeredReplacement = nil
         lastRequest = q; lastCanHold = canHold || resent; lastFiles = attachments; clip = nil; screenshot = nil      // resent: a held one, which may be held again
         record(["event": "request", "engine": engine])
         // Checked before anything is marked as running.
@@ -312,7 +329,7 @@ extension Model {
                 return "\(c.number > 0 ? "#\(c.number) " : "")\(c.title) (\(c.state == "active" ? "in progress" : c.state)\(c.importance == "normal" ? "" : ", \(c.importance) importance")\(c.colour.isEmpty ? "" : ", \(c.colour)")\(c.due.isEmpty ? "" : ", due \(c.due)")\(more.isEmpty ? "" : ", " + more))"
             }.joined(separator: "; ")
         } else if boardMemory.quiet(on: now) { s["sticker reminders"] = "quiet for the rest of today, the user asked" }
-        if !whiteboard.showing.isEmpty { s["drawing"] = "your marks are on the screen now; \"clean up\" or \"clear that\" means them (clear_marks), not the stickers" }
+        if !whiteboard.hidden && !whiteboard.showing.isEmpty { s["drawing"] = "your marks are on the screen now; \"clean up\" or \"clear that\" means them (clear_marks), not the stickers" }
         if let coming = briefingComing(now: now) { s["morning briefing"] = coming }
         // A new scene it asked for and is still waiting for, so it knows one is on the way.
         if !drawingAsked.isEmpty { s["new scenes being drawn"] = drawingAsked.sorted { $0.key < $1.key }.map { "\"\($0.value.what)\", asked at \(Self.hourMinute.string(from: $0.value.at))" }.joined(separator: "; ") }
@@ -326,12 +343,19 @@ extension Model {
         }
         s.merge(recentFacts(now: now)) { a, _ in a }
         if !keptSeen.isEmpty { s["kept answers seen"] = "the last were seen after " + keptSeen.map { Self.minutes(Double($0)) }.joined(separator: ", ") }
+        // Whether the screen can be seen now, so an earlier failure (in the history or a summary) is never taken as lasting.
+        if UserDefaults.standard.bool(forKey: "lookAtScreen") {
+            s["screen access"] = screenAllowed() ? "allowed: look_at_screen can take a picture now" : "refused by macOS right now: ask the user to allow Buddy in System Settings, Privacy & Security, Screen & System Audio Recording, then restart it"
+        }
         // What "this" may mean: only that there is something, never what it says.
         if UserDefaults.standard.bool(forKey: "selectedText") {
             if !selectionAllowed() {
                 s["selection access"] = "Unavailable. For selected text ask the user to allow Buddy in macOS Privacy and Security, Accessibility."
-            } else if let n = reportedSelection()?.count, n > 0 {
+            } else if let n = reportedSelection()?.count, n > 0, n <= Clip.limit {
                 s["selection"] = "text is selected in another app, \(n) characters; selected_text reads it"
+            } else if let why = selectionUnread {
+                // Told with the request of this call only (deliverRequest clears it), never as "nothing is selected" (CORE-130).
+                s["selection"] = "the selection at this call couldn't be used (\(why)); if the user means it, say so and ask them to select a shorter passage"
             }
         }
         if let shot = screenshot ?? (now < recentShotUntil ? recentShot : nil), !shot.isEmpty { s["screenshot"] = "the user took one \(max(1, Int(now.timeIntervalSince(shotSeen)))) s ago; the screenshot tool gives its path" }
@@ -451,6 +475,9 @@ extension Model {
             // the last turns, which a compaction keeps word for word (then "ok" is false). Its size and summary stay shown.
             if flag("ok") { forgetRead() }
             record(["event": "compacted", "ok": flag("ok")])
+        case "memory_deleted":
+            memoryDeleteFailed = !flag("ok")
+            objectWillChange.send()
         case "noted":
             // What was added to its notes: silent; the lines are in Settings, under
             // "Memory", where they can be deleted.
@@ -585,6 +612,7 @@ extension Model {
             if let firstWords { line["first_ms"] = Int(firstWords.timeIntervalSince(turnStarted) * 1000) }
             for key in ["input", "cached", "output", "cost"] { if let n = use[key] as? NSNumber { line[key] = n } }
             // The judge's group for this request (names and numbers only): which, how sure, how long it waited, whether given.
+            if let state = m["judge"] as? String { judgeLast = (state == "ok", Date()) }     // for Settings: whether Jev answered when last asked
             if let group = m["group"] as? String { line["group"] = group; for key in ["sure", "waited", "given"] { if let n = m[key] as? NSNumber { line[key] = n } }; if let read = m["read"] as? String { line["read"] = read } }
             // Files attached to the request, and how many went inline: numbers only.
             for key in ["files", "inlined"] { if let n = m[key] as? NSNumber { line[key] = n } }
@@ -634,6 +662,11 @@ extension Model {
     // and restarts the transcriber now and then so its transcript stays small.
     func tick(now: Date = Date()) {
         watchSharing(now: now)
+        if pointerCircles.contains(where: { now >= $0.until }) {
+            let due = pointerCircles.filter { now >= $0.until }
+            pointerCircles.removeAll { now >= $0.until }
+            whiteboard.wipe(due.reduce(into: Set<Int>()) { $0.formUnion($1.ids) }, now: now)
+        }
         nextPart()
         sendHeld(now: now)
         // The quiet spell is counted from when she has finished working and talking.
@@ -688,9 +721,21 @@ extension Model {
         clearAnswer(); modelName = ""
         finish()
     }
+    func deleteMemory(_ line: String) {
+        memoryDeleteFailed = false
+        do {
+            try connect()
+            send(["type": "memory_delete", "line": line])
+        } catch {
+            memoryDeleteFailed = true
+        }
+    }
+
     func use(_ newEngine: String) {
         guard newEngine != engine, !busy else { return }
         engine = newEngine
+        heldUnasked = []; lookDone = []; hidingNews = []; lookStranger = false
+        lookAnswer = nil; lookFloor = aroundId + 1
         forgetContext(); startedFresh = Self.clock() + ", engine switch"
         UserDefaults.standard.set(newEngine, forKey: "engine")
         clearAnswer(); modelName = ""

@@ -209,14 +209,17 @@ struct SpeechFilter {
     static var ukrainianVoice: AVSpeechSynthesisVoice? {
         AVSpeechSynthesisVoice.speechVoices().filter { $0.language == "uk-UA" }.max { $0.quality.rawValue < $1.quality.rawValue }
     }
-    // By the letters most of it is written in: one name in the other script doesn't change the voice; even, or none, the setting.
+    // By the words most of it is written in: one name in the other script doesn't change the voice; even, or none, the setting.
+    // Words, not letters: English names are long ("Thinking Machines") and Ukrainian's small words short ("від", "з"),
+    // so counted by letters a Ukrainian clause full of names went to the English voice.
     // What stands in quotes (a meeting's or a file's title) is left out of the count: a Ukrainian sentence naming an English
     // title stays in the Ukrainian voice.
     static func speaksUkrainian(_ whole: String) -> Bool {
         let unquoted = whole.replacingOccurrences(of: #"«[^»]*»|"[^"]*"|“[^”]*”|„[^“”]*[“”]"#, with: " ", options: .regularExpression)
         let text = Language.isCyrillic(unquoted) || hasLatin(unquoted) ? unquoted : whole
-        let cyrillic = text.unicodeScalars.filter { (0x0400...0x04FF).contains($0.value) }.count
-        let latin = text.unicodeScalars.filter { $0.properties.isAlphabetic && $0.isASCII }.count
+        let words = text.split { !$0.isLetter && $0 != "'" && $0 != "ʼ" && $0 != "-" }
+        let cyrillic = words.filter { $0.unicodeScalars.contains { (0x0400...0x04FF).contains($0.value) } }.count
+        let latin = words.filter { $0.unicodeScalars.contains { $0.properties.isAlphabetic && $0.isASCII } && !$0.unicodeScalars.contains { (0x0400...0x04FF).contains($0.value) } }.count
         return cyrillic == latin ? Language.isUkrainian : cyrillic > latin
     }
     static func hasLatin(_ text: String) -> Bool { text.range(of: "\\p{Latin}", options: .regularExpression) != nil }
@@ -374,8 +377,13 @@ struct SpeechFilter {
                 queue.removeFirst()
                 if let p = Self.player(audio, engine: first.engine) {
                     p.delegate = self; p.volume = volume; player = p
-                    onSpoken?(first.engine, first.text)
-                    p.play()
+                    if p.play() {
+                        onSpoken?(first.engine, first.text)
+                    } else {
+                        // A rejected start never delivers a completion callback.
+                        player = nil
+                        sayWithApple(first.text)
+                    }
                 } else { sayWithApple(first.text) }
             } else if first.failed {
                 queue.removeFirst()

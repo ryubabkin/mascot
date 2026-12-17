@@ -50,6 +50,13 @@ check("stage: a scene that is no name is none", through('<stage scene="a/b; rm"/
 const p = policy([]).permissions;
 check("policy: no shell allow rule is inherited", !p.allow.some(a => a === "Bash" || a.startsWith("Bash(")));
 check("policy: the Obsidian CLI is not refused", !p.deny.some(d => d.startsWith("Bash(obsidian")));
+{ // Web search runs without a click, as in Claude Code; the user's own allow for it is not turned into "ask", their ask rule stays.
+  const dir = mkdtempSync(join(tmpdir(), "ca-ws-")), allowed = join(dir, "a.json"), asked = join(dir, "b.json");
+  writeFileSync(allowed, JSON.stringify({ permissions: { allow: ["WebSearch"] } })); writeFileSync(asked, JSON.stringify({ permissions: { ask: ["WebSearch"] } }));
+  const free = policy([], undefined, allowed).permissions, kept = policy([], undefined, asked).permissions;
+  check("policy: web search is allowed, not asked, and the user's own ask rule for it is kept",
+    p.allow.includes("WebSearch") && !p.ask.includes("WebSearch") && free.allow.includes("WebSearch") && !free.ask.includes("WebSearch") && kept.ask.includes("WebSearch"));
+}
 check("opening a file asks every time", alwaysAsk.has("mcp__mac__open_file"));
 let found = true; try { findApp("anything"); } catch (e) { found = false; }
 check("apps: an unknown name opens nothing", !found);
@@ -255,7 +262,7 @@ check("place: a lookup passes on places only", shown.length === 1 && shown[0].la
   await b({ type: "connectors", off: ["claude_ai_Gmail"] }); await wait(100);
   await b({ type: "user", text: "and now", turn: 3, connectorsOff: ["claude_ai_Gmail"] }); await wait(150);
   const sent = live.find(l => l[0] === "settings")?.[1]?.permissions;
-  check("connectors: switching one off changes the live session's rules, all of them sent again, and the conversation goes on", opened.length === before && sent?.deny.some(r => r.includes("Gmail")) && sent.ask.includes("WebSearch") && sent.deny.length > 1, { opened, live });
+  check("connectors: switching one off changes the live session's rules, all of them sent again, and the conversation goes on", opened.length === before && sent?.deny.some(r => r.includes("Gmail")) && sent.ask.includes("mcp__mac__use_tool") && !sent.ask.includes("WebSearch") && sent.deny.length > 1, { opened, live });
   await b({ type: "user", text: "again", turn: 4, connectorsOff: ["claude_ai_Gmail"] }); await wait(150);
   check("connectors: with no change nothing is sent again", opened.length === before && live.filter(l => l[0] === "settings").length === 1, { opened, live });
   await b({ type: "model", model: "opus" }); await wait(20);
@@ -1245,7 +1252,7 @@ rmSync(dir, { recursive: true, force: true });
     && Object.keys(g.calls[0].questions.group.criteria).includes("views"), g.calls[0]?.questions.group);
   check("judge's group: a sure group's tools come with the first request only, and the done says which, how sure, how long it waited",
     g.asked[0].startsWith("(More tools, available if this request needs them") && g.asked[0].includes("- watch_manage: ") && g.asked[0].includes('"which"') && !g.asked[1].includes("More tools, available")
-    && g.dones[0].group === "watching" && g.dones[0].given === 1 && g.dones[0].sure === 0.92 && g.dones[0].waited >= 30 && g.dones[1].given === 0, { asked: g.asked.map(a => a.slice(0, 80)), dones: g.dones });
+    && g.dones[0].group === "watching" && g.dones[0].judge === "ok" && g.dones[0].given === 1 && g.dones[0].sure === 0.92 && g.dones[0].waited >= 30 && g.dones[1].given === 0, { asked: g.asked.map(a => a.slice(0, 80)), dones: g.dones });
   check("judge's group: a tool run through the door is shown and logged as itself", g.out.filter(m => m.type === "tool").every(m => m.name === "mcp__mac__watch_manage" && m.door === true), g.out.filter(m => m.type === "tool"));
   const again = await run({ answers: sure, compactAfter: 0 });
   check("judge's group: after a compaction the group comes again", again.asked[1].startsWith("(More tools, available"), again.asked.map(a => a.slice(0, 60)));
@@ -1300,7 +1307,7 @@ rmSync(dir, { recursive: true, force: true });
     check("judge's group: values sent as JSON text are read before the card; values that are no object are refused without one",
       sentText.behavior === "allow" && sentText.updatedInput.values.url === "https://example.org/x" && textCards.length === 1 && textCards[0].detail === "url: https://example.org/x"
       && notObject.behavior === "deny", { sentText, notObject, textCards });
-    check("judge's group: the door is an ask rule, so no allow rule of any source skips its check", o.settings.permissions.ask.includes("mcp__mac__use_tool"), o.settings.permissions.ask);
+    check("judge's group: the door is an ask rule, so no allow rule of any source skips its check; web search is not one, as in Claude Code", o.settings.permissions.ask.includes("mcp__mac__use_tool") && !o.settings.permissions.ask.includes("WebSearch"), o.settings.permissions.ask);
     const door = o.mcpServers.mac.instance._registeredTools.use_tool;
     const notThere = await door.handler({ name: "focus", values: {} }), wrong = await door.handler({ name: "watch_manage", values: { action: 5 } });
     const asText = door.inputSchema.safeParse({ name: "watch_manage", values: '{"action":"list"}' });

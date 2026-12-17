@@ -1,5 +1,6 @@
 // node tts/test/test-ukrainian-text.mjs
-import { speakable, languageParts } from "../ukrainian-text.mjs";
+import { speakable } from "../ukrainian-text.mjs";
+import { ukrainianLetters, letters } from "../english-uk.mjs";
 const cases = [
   ["Зараз 07:46, вівторок, 1 грудня 2026.", "Зараз сім сорок шість, вівторок, перше грудня дві тисячі двадцять шостого року."],
   ["О 09:00 та о 17:05.", "О дев'ять нуль нуль та о сімнадцять нуль п'ять."],
@@ -18,17 +19,23 @@ let wrong = 0;
 for (const [text, want] of cases) { const got = speakable(text); if (got !== want) { wrong++; console.log("FAIL", text, "\n  got ", got, "\n  want", want); } }
 const left = ["5 з 10, 100-річчя, 3.14159, 12345678901, 24/7, 8:30-9:15"].map(speakable)[0];
 if (/\d/.test(left)) { wrong++; console.log("FAIL digits left:", left); }
-// English words inside Ukrainian go to the English voice; numbers between Ukrainian words stay Ukrainian (2026-12-10).
-const parts = t => languageParts(t).map(p => `${p.lang}:${p.text}`).join(" | ");
+// English words inside Ukrainian speech are spelled in Ukrainian letters by their English sound, said by the Ukrainian
+// voice (2026-12-17; before, they went to its English mode and sounded robotic). Numbers and units were spoken first.
 const mixed = [
-  ["О 10:00 у тебе Daily standup, а потім Design review з командою.", "uk:О 10:00 у тебе | en:Daily standup, | uk:а потім | en:Design review | uk:з командою."],
-  ["Оновлення iOS 26 beta вже вийшло.", "uk:Оновлення | en:iOS 26 beta | uk:вже вийшло."],
-  ["Зустріч Zoom о 15:30.", "uk:Зустріч | en:Zoom | uk:о 15:30."],
-  ["Сьогодні Standup 2 рази.", "uk:Сьогодні | en:Standup | uk:2 рази."],
-  ["Надворі 25°C, а завтра -3 °C.", "uk:Надворі 25°C, а завтра -3 °C."],
-  ["Без англійських слів.", "uk:Без англійських слів."],
+  ["О десятій у тебе Daily standup, а потім Design review.", "О десятій у тебе де́йлі сте́ндап, а потім діза́йн рівю́."],
+  ["Відкрий GitHub і Slack.", "Відкрий ґіт хаб і слек."],
+  ["Claude Code", "клод ко́уд"],
+  ["Google Chrome", "ґуґл кро́ум"],
+  ["Wi-Fi", "вай-фай"],
+  ["Без англійських слів.", "Без англійських слів."],
 ];
-for (const [text, want] of mixed) { const got = parts(text); if (got !== want) { wrong++; console.log("FAIL", text, "\n  got ", got, "\n  want", want); } }
-const total = cases.length + 1 + mixed.length;
+for (const [text, want] of mixed) { const got = await ukrainianLetters(text); if (got !== want) { wrong++; console.log("FAIL", text, "\n  got ", got, "\n  want", want); } }
+// A unit's Latin letter is spoken as a unit, not spelled as an English word: speakable() runs first in tts/speak.mjs.
+{ const got = await ukrainianLetters(speakable("Надворі 25°C.")); if (got !== "Надворі двадцять п'ять градусів.") { wrong++; console.log("FAIL units before letters:", got); } }
+// The stress mark goes on the stressed vowel, past an iotated one ("music"), and never on one syllable.
+for (const [ipa, want] of [["mjˈuːzɪk", "мю́зік"], ["slˈæk", "слек"], ["bˈeɪɾə", "бе́йта"], ["ɡˈuːɡəl", "ґуґл"]]) {
+  const got = letters(ipa); if (got !== want) { wrong++; console.log("FAIL letters", ipa, got, "want", want); }
+}
+const total = cases.length + 1 + mixed.length + 1 + 4;
 console.log(`${total - wrong} of ${total} ok`);
 process.exit(wrong ? 1 : 0);

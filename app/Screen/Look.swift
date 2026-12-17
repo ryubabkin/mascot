@@ -20,21 +20,32 @@ struct Look {
 
     static let longest = 1568.0
 
-    // Where the pointer is: that display, captured. Nil without Screen Recording access or on failure.
+    // Why the last picture could not be taken: nil after one that was, "no access" when macOS refuses Screen Recording,
+    // otherwise what failed (macOS's error, no text of the screen). Not every failure is a missing permission.
+    @MainActor static var failure: String?
+    static let noAccess = "no access"
+
+    // Where the pointer is: that display, captured. Nil without Screen Recording access or on failure (see failure).
     @MainActor static func take() async -> Look? {
+        failure = nil
         let pointer = NSEvent.mouseLocation
         guard let screen = NSScreen.screens.first(where: { $0.frame.contains(pointer) }) ?? NSScreen.main,
-              let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID,
-              ScreenLook.allowed, let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true),
-              let display = content.displays.first(where: { $0.displayID == number }) else { return nil }
+              let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID else { failure = "no display under the pointer"; return nil }
+        guard ScreenLook.allowed else { failure = noAccess; return nil }
+        let content: SCShareableContent
+        do { content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true) }
+        catch { failure = Self.said(error); return nil }
+        guard let display = content.displays.first(where: { $0.displayID == number }) else { failure = "the display was not found"; return nil }
         // Its own windows and those of the apps never pictured are left out.
         let hidden = PrivateApps.list
         let mine = content.applications.filter { $0.processID == ProcessInfo.processInfo.processIdentifier || PrivateApps.covers($0.bundleIdentifier, in: hidden) }
         let scale = min(1, longest / Double(max(display.width, display.height)))
         let setup = SCStreamConfiguration()
         setup.width = Int(Double(display.width) * scale); setup.height = Int(Double(display.height) * scale); setup.showsCursor = true
-        guard let image = try? await SCScreenshotManager.captureImage(contentFilter: SCContentFilter(display: display, excludingApplications: mine, exceptingWindows: []), configuration: setup),
-              let jpeg = NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [.compressionFactor: 0.8]) else { return nil }
+        let image: CGImage
+        do { image = try await ScreenWatch.capturing { try await SCScreenshotManager.captureImage(contentFilter: SCContentFilter(display: display, excludingApplications: mine, exceptingWindows: []), configuration: setup) } }
+        catch { failure = Self.said(error); return nil }
+        guard let jpeg = NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [.compressionFactor: 0.8]) else { failure = "the picture could not be encoded"; return nil }
 
         // The shapes: the front app's named controls on this display, then the longest lines.
         let front = NSWorkspace.shared.frontmostApplication, cgDisplay = CGDisplayBounds(number)
@@ -69,6 +80,13 @@ struct Look {
         return Look(jpeg: jpeg, preview: NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height)), display: screen.frame,
                     shapes: shapes, rects: rects, window: PrivateApps.covers(front?.bundleIdentifier, in: hidden) ? nil : window,
                     app: PrivateApps.covers(front?.bundleIdentifier, in: hidden) ? "a private app" : front?.localizedName ?? "the screen")
+    }
+
+    // macOS's error in a few words: its domain and code, and a refusal of Screen Recording as such.
+    static func said(_ error: Error) -> String {
+        let e = error as NSError
+        if e.domain == SCStreamErrorDomain, e.code == SCStreamError.userDeclined.rawValue { return noAccess }
+        return "\(e.domain) \(e.code)"
     }
 
     // A mark that names a shape is put on it exactly; one with points stays as it is.

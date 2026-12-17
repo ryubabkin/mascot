@@ -323,6 +323,12 @@ enum Desktops {
 
     // Reads the note when it has changed (or the day has), and brings the notes on the desktop in line.
     // The cards are read also while the board is hidden: the reminders still need them.
+    func hideForSharing() {
+        for (_, note) in notes { note.panel.orderOut(nil) }
+        for panel in leaving.values { panel.orderOut(nil) }
+        wasShown = false
+    }
+
     func refresh(now: Date = Date()) {
         let day = ISO8601DateFormatter.day.string(from: now)
         guard let file = Self.file else { if wasShown { show([], today: day, prune: false) }; wasShown = false; cards = []; return }
@@ -397,7 +403,7 @@ enum Desktops {
         placing = true
         NSAnimationContext.runAnimationGroup { $0.duration = 0; p.animator().setFrame(frame, display: true) }
         p.setFrame(frame, display: true); placing = false
-        p.orderFront(nil)
+        if Self.shown { p.orderFront(nil) }
     }
     func frame(of id: String) -> NSRect? {
         let f = notes[id]?.panel.frame ?? gone.removeValue(forKey: id)
@@ -454,7 +460,7 @@ enum Desktops {
             if carried[card.id] != nil { continue }           // in the creature's hands: it shows so once put down (release)
             panel.contentView = Self.picture(of: card, today: day, faded: faded(card))
             placing = true; panel.setFrame(frame, display: true); placing = false
-            panel.orderFront(nil)
+            if Self.shown { panel.orderFront(nil) }
         }
         today = day
         if prune { for id in places.keys where !ids.contains(id) { places[id] = nil } }

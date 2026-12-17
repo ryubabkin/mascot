@@ -46,9 +46,9 @@ The conversation's own tools (`bridge/mac-tools.mjs` and its neighbours). Everyd
 |---|---|
 | Always loaded | `draw_marks`, `start_task`, `hand_over`, `task_folders`, `builder`, `calendar_events`, `calendar_create_event`, `reminders_list`, `reminder_create`, `search_notes`, `take_note`, `remember`, `save_document`, `show_card`, `look_up`, `desktop`, `move`, `mac_control`, `local_weather`, `random_place`, `focus`, `timer`, `board_list`, `board_add`, `board_update`, `board_remove`, `board_reminders`, `look_at_screen` (when allowed), `listen` (when hearing is on), `clear_marks`, `open_map`, `show_link`, `open_link`, `open_file`, `open_note`, `open_app` |
 | watching | `watch_start`, `watch_manage`, `follow`, `follows`, `wake_up`, `briefing` |
-| mac | `system_status`, `quit_process`, `usage_summary`, `whats_new` |
+| mac | `system_status`, `quit_process`, `usage_summary`, `plan_usage`, `whats_new` |
 | scenes | `repertoire_list`, `repertoire_change`, `remove_scene`, `scene_rule` |
-| screen | `find_on_screen`, `screenshot`, `selected_text` |
+| screen | `find_on_screen`, `screenshot`, `selected_text`, `replace_selection` |
 | views | `render_view`, `start_game` |
 | files | `spotlight_search`, `shortcuts_list`, `shortcut_run`, `obsidian_links` (a vault with Obsidian's command-line tool), `move_note`, `delete_own` |
 
@@ -63,7 +63,7 @@ The player (`bridge/player.mjs`) runs a script in a separate Node process that c
 ### Some implementation details
 
 - **Street View:** the search runs out of sight: Google's own page is loaded in hidden windows inside the app (a few at once), first at the place, then on the nearest paths and roads (from Apple's walking directions), then in rings round it. Google's own photo nearest the place wins over someone's photosphere, and only that view opens, once, turned toward the place. The conversation is told how far the view is and which kind it is. A view found (or none) is remembered for a month: positions and view ids only. If Google's page doesn't answer out of sight, the tries open in the browser one by one. Chrome's tab is reused through a fixed script (`app/Places/StreetView.swift`).
-- **Drawing on the screen:** labels up to 40 characters, free-hand paths up to 64 points; up to 60 marks per call and 200 on the screen, the oldest dropped first (the conversation is told when they go). Where the mascot can't go (hiding, a game, a drag, Reduce motion), marks show at once. Drawing anew over a cleared screen, the old marks go as the new ones begin (`app/Screen/Whiteboard.swift`).
+- **Drawing on the screen:** labels up to 40 characters, free-hand paths up to 64 points; up to 60 marks per call and 200 across displays. At capacity Buddy declines additional marks and asks the user to make room. Where the mascot can't go (hiding, a game, a drag, Reduce motion), marks show at once. Drawing anew over a cleared screen, the old marks go as the new ones begin (`app/Screen/Whiteboard.swift`).
 - **Hand-over:** Terminal starts `claude` in the folder with the brief as its first message; the brief waits in `handover/` in the data folder only until Terminal reads it (an unread one goes after 10 minutes). The Claude app takes no first message, so one short headless turn starts the session with the brief (no tools, your user settings only, no project hooks or servers), and `claude --resume <id> --desktop` opens it there; if that fails, the started session is erased.
 - **Builder sandbox:** a sandboxed command runs without a click unless `sandbox.autoAllowBashIfSandboxed` is false in the user's Claude Code settings; a project whose own settings allow anything is refused. From the sandbox it can't write the copy's git link, `.claude` or `.mcp.json`, or the repository's git folder.
 - **Desktops:** which way you switched desktops, and naming the board's desktop, use undocumented macOS calls. If they stop working, the mascot plays its arrival where it stands and the board goes to the desktop showing when it is first drawn.

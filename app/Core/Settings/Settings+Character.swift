@@ -150,13 +150,12 @@ extension SettingsView {
                 .help(tip("Its looks around, the news it looks up for your follows, the checks through your connectors and the scenes it draws by itself. Spread evenly over the hours outside quiet hours, so the morning can't use up the evening. What you ask for is never counted here.",
                           "Його погляди довкола, новини, які він шукає за вашими стеженнями, перевірки через ваші конектори й сцени, які він малює сам. Розподілено рівно на години поза тихими, тож ранок не витратить вечір. Те, що ви просите, сюди не рахується."))
                 Toggle(Language.pick("Appear if urgent", "З'являтися, якщо терміново"), isOn: $urgentAppear)
-                    .help(tip("In quiet hours, a call, focus or while the screen is shared, what you asked to be told (a reminder, a meeting, a wake-up, a page it watches) and a warning from macOS it finds urgent still appear: shown under a big \"!\", not spoken. One click closes it. A timer rings as always. Off: wake-ups, pages and its warnings wait until you next speak to it; reminders and meetings come as before.",
-                              "У тихі години, під час дзвінка, фокусу чи показу екрана те, про що ви просили сказати (нагадування, зустріч, пробудження, сторінка, яку він стежить), і попередження macOS, яке він вважає терміновим, усе одно з'являються: під великим «!», без голосу. Один клік закриває. Таймер дзвонить як завжди. Вимкнено: пробудження, сторінки та його попередження чекають, доки ви знову звернетеся; нагадування й зустрічі приходять як раніше."))
-                Toggle(Language.pick("Hide while the screen is shared", "Ховатися, поки екран показують"), isOn: $hideWhenShared)
-                    .help(tip(ScreenWatch.available ? "Sharing or recording the screen hides it and its stickers after three seconds and holds what it would say by itself; called, it shows until the conversation is over. Off: for a Mac where something always watches the screen."
-                                                    : "This macOS doesn't say when the screen is shared, so it can't hide by itself.",
-                              ScreenWatch.available ? "Показ чи запис екрана ховає його й стікери через три секунди й притримує те, що він сказав би сам; покликаний, він показується до кінця розмови. Вимкніть, якщо щось завжди стежить за екраном."
-                                                    : "Ця macOS не каже, коли екран показують, тож сам він сховатися не може."))
+                    .help(tip("In quiet hours, a call or focus, what you asked to be told (a reminder, a meeting, a wake-up, a page it watches) and a warning from macOS it finds urgent still appear: shown under a big \"!\", not spoken. One click closes it. A timer rings as always. Off: wake-ups, pages and its warnings wait until you next speak to it; reminders and meetings come as before.",
+                              "У тихі години, під час дзвінка чи фокусу те, про що ви просили сказати (нагадування, зустріч, пробудження, сторінка, яку він стежить), і попередження macOS, яке він вважає терміновим, усе одно з'являються: під великим «!», без голосу. Один клік закриває. Таймер дзвонить як завжди. Вимкнено: пробудження, сторінки та його попередження чекають, доки ви знову звернетеся; нагадування й зустрічі приходять як раніше."))
+                Text(Language.pick(
+                    ScreenWatch.available ? "Buddy hides its overlays on all displays during detected screen sharing or recording." : "This macOS setup cannot detect screen sharing or recording.",
+                    ScreenWatch.available ? "Під час показу або запису екрана Buddy ховає свої накладки на всіх дисплеях." : "Ця конфігурація macOS не може виявити показ або запис екрана."
+                )).foregroundStyle(.secondary)
             }
         }
     }

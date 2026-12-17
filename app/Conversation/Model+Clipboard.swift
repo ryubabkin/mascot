@@ -91,14 +91,37 @@ import ServiceManagement
     // When called, show what is selected, so it's clear what "this" will mean. Nothing is sent.
     func showSelection() {
         guard !busy else { return }
+        replaceTarget = nil; offeredReplacement = nil      // a new call: only its own selection may be replaced
         // A new call must never reuse a previous selection when the current read fails.
         if clipSelected { clip = nil; clipSelected = false }
         guard attachments.isEmpty, UserDefaults.standard.bool(forKey: "selectedText") else { return }
+        selectionCall += 1; selectionUnread = nil
         guard selectionAllowed() else { record(["event": "selection", "outcome": "no accessibility"]); return }
-        guard let found = reportedSelection() else { record(["event": "selection", "outcome": "unavailable"]); return }
-        guard found.count <= Clip.limit else { record(["event": "selection", "outcome": "too long"]); return }
-        record(["event": "selection", "outcome": "preview"])
+        if let found = reportedSelection() { showSelected(found); return }
+        // An Electron app that was just asked for its accessibility builds it in a moment: read again while the user speaks.
+        guard wakeSelection() else { return }
+        let call = selectionCall
+        Task { @MainActor in
+            for _ in 0..<8 {
+                try? await Task.sleep(for: .milliseconds(100))
+                guard call == selectionCall, awake, !busy, clip == nil, attachments.isEmpty else { return }
+                if let found = reportedSelection() { showSelected(found, how: "after asking the app"); return }
+            }
+        }
+    }
+    private func showSelected(_ found: String, how: String = "reported") {
+        guard found.count <= Clip.limit else {
+            // Never cut short, never taken for nothing selected (CORE-130): said on screen, and told to the conversation.
+            record(["event": "selection", "outcome": "too long"])
+            selectionUnread = "too long: \(found.count) characters, over the \(Clip.limit) Buddy can take"
+            if text.isEmpty || !unread { text = Language.pick("The selected text is too long for me (over \(Clip.limit) characters). Select a shorter passage.",
+                                 "Виділений текст задовгий (понад \(Clip.limit) символів). Виділіть коротший уривок.")
+                resultShownUntil = Date().addingTimeInterval(10) }
+            return
+        }
+        record(["event": "selection", "outcome": "preview", "how": how])
         clip = found; clipSelected = true; screenshot = nil
+        replaceTarget = selectionTarget().flatMap { $0.text == found ? $0 : nil }
         clearAnswer()
     }
     static func describe(_ source: Source, characters: Int = 0) -> String {
@@ -169,5 +192,25 @@ import ServiceManagement
         screenshot = nil; recentShot = nil
         if !busy { clearAnswer(); unread = false }
         attachments = [path]
+    }
+
+    // Put a result in place of the selection it came from (the Replace button, or asked by voice): only where the
+    // same text is still selected, never through the clipboard. False with why when it was left as it was.
+    @discardableResult func replaceSelection(with new: String) -> (ok: Bool, why: String) {
+        guard let target = replaceTarget else {
+            replaceNote = Language.pick("There is nothing to replace any more: select the text and call me again.", "Замінювати вже нічого: виділіть текст і покличте мене знову.")
+            return (false, "There is no selection from this call to replace.")
+        }
+        // The result stays on screen whatever happens; only a note under it says how it went.
+        if let refusal = replaceInApp(target, new) {
+            record(["event": "replace", "outcome": refusal == .unconfirmed ? "unconfirmed" : "left"])
+            if refusal == .unconfirmed { replaceTarget = nil; offeredReplacement = nil }      // perhaps done: never twice
+            replaceNote = refusal.forUser
+            return (false, refusal.why)
+        }
+        record(["event": "replace", "outcome": "done"])
+        replaceTarget = nil; offeredReplacement = nil
+        replaceNote = Language.pick("Replaced in the app.", "Замінено в застосунку.")
+        return (true, "Replaced.")
     }
 }

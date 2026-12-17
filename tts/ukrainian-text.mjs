@@ -71,25 +71,3 @@ export function speakable(text) {
   });
   return s.replace(/\d+/g, n => spoken(n));
 }
-
-// A Ukrainian sentence with English words in it (a meeting's title, a product's name) cut where the language changes,
-// so the Ukrainian voice reads the English words in English rather than by Ukrainian letters.
-// A word is English when it has Latin letters and no Cyrillic; numbers and signs go with the words around
-// them: with English only between two English words ("iOS 26 beta"), else with the Ukrainian (whose digits are spoken).
-// Every part is a separate call to the voice, joined with the silence at its ends trimmed (tts/speak.mjs).
-export function languageParts(text) {
-  const tokens = String(text).split(/(\s+)/).filter(t => t !== "");
-  // A number with a unit ("25°C", "5GB", "°C") is a number: it stays with the words around it, so 25 °C is said whole.
-  const kind = t => /^\s+$/.test(t) ? "space" : /\p{Script=Cyrillic}/u.test(t) ? "uk" : /[\d°]/u.test(t) ? "none" : /\p{Script=Latin}/u.test(t) ? "en" : "none";
-  const kinds = tokens.map(kind);
-  const lettered = (i, step) => { for (let j = i + step; j >= 0 && j < kinds.length; j += step) if (kinds[j] === "uk" || kinds[j] === "en") return kinds[j]; return null; };
-  const parts = [];
-  tokens.forEach((t, i) => {
-    let k = kinds[i];
-    if (k === "none") k = lettered(i, -1) === "en" && lettered(i, 1) === "en" ? "en" : "uk";
-    if (k === "space") { if (parts.length) parts[parts.length - 1].text += t; return; }
-    if (parts.length && parts[parts.length - 1].lang === k) parts[parts.length - 1].text += t;
-    else parts.push({ lang: k, text: t });
-  });
-  return parts.map(p => ({ lang: p.lang, text: p.text.trim() })).filter(p => p.text);
-}

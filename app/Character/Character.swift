@@ -30,13 +30,19 @@ enum Sound {
     // A helper (com.google.Chrome.helper) counts as its app; WebKit's sound process plays for Safari or another app's page.
     @MainActor static func name(of bundle: String) -> String {
         if let known = names[bundle] { return known }
-        var parts = bundle.split(separator: ".").map(String.init), found: String?
+        var parts = bundle.split(separator: ".").map(String.init)
+        // Some helper identifiers exist even when Launch Services cannot see the enclosing app.
+        if let helper = parts.firstIndex(where: { $0.caseInsensitiveCompare("helper") == .orderedSame }), helper >= 2 {
+            parts.removeSubrange(helper...)
+        }
+        let fallback = parts.last ?? bundle
+        var found: String?
         while parts.count >= 2, found == nil {
             if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: parts.joined(separator: ".")) { found = url.deletingPathExtension().lastPathComponent }
             parts.removeLast()
         }
         if found == nil, bundle.lowercased().hasPrefix("com.apple.webkit") { found = "a web page" }
-        let name = found ?? String(bundle.split(separator: ".").last ?? Substring(bundle))
+        let name = found ?? fallback
         names[bundle] = name
         return name
     }

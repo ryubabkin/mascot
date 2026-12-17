@@ -175,7 +175,7 @@ enum ScreenLook {
             let setup = SCStreamConfiguration()
             setup.width = display.width; setup.height = display.height; setup.showsCursor = false
             let filter = SCContentFilter(display: display, excludingApplications: mine, exceptingWindows: [])
-            guard let image = try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: setup),
+            guard let image = try? await ScreenWatch.capturing({ try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: setup) }),
                   let picture = grey(image, origin: display.frame.origin, width: display.width, height: display.height) else { continue }
             out.append(picture)
         }

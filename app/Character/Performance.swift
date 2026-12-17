@@ -34,7 +34,7 @@ enum Stage {
     static let harmlessTools: Set<String> = ["mcp__mac__draw_marks", "mcp__mac__local_weather", "mcp__mac__random_place", "mcp__mac__clear_marks", "mcp__mac__find_on_screen", "WebSearch", "WebFetch", "ToolSearch", "mcp__mac__look_up", "mcp__mac__show_link", "mcp__mac__render_view", "mcp__mac__show_card",
         "mcp__mac__scene_rule", "mcp__mac__mac_control", "mcp__mac__focus", "mcp__mac__timer", "mcp__mac__open_map", "mcp__mac__task_folders", "mcp__mac__watch_manage", "mcp__mac__start_game", "mcp__mac__open_app"]
 
-    // What sends a few of the model's words out (a place, a search, a topic): free until something private was
-    // read in the conversation, then each takes a click.
-    static let freeUntilPrivate: Set<String> = ["mcp__mac__open_map", "WebSearch", "mcp__mac__look_up"]
+    // What sends a few of the model's words out (a place, a topic): free in the conversation itself, as web
+    // search is in Claude Code (that one never reaches the app unless the user's own ask rule sends it, then a card).
+    static let freeOut: Set<String> = ["mcp__mac__open_map", "mcp__mac__look_up"]
 }

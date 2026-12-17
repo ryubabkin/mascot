@@ -3,10 +3,20 @@
 import SwiftUI
 import AppKit
 
+final class MemoryForm: ObservableObject {
+    @Published var preview: MemoryPreview?
+}
+
+struct MemoryPreview: Identifiable {
+    let id = UUID()
+    let turn: Int
+    let lines: [String]
+}
+
 struct SettingsView: View {
+    @StateObject var memoryForm = MemoryForm()
     @ObservedObject var model: Model
     @AppStorage("judge") var judge = false
-    @AppStorage("hideWhenShared") var hideWhenShared = true
     @StateObject var judgeForm = JudgeForm()
     @StateObject var privateApps = PrivateAppsForm()
     @AppStorage("conversationModel") var conversationModel = "sonnet"
