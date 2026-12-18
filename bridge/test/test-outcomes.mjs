@@ -2,7 +2,7 @@
 import "./isolate.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { completed, outcome } from "./outcomes.mjs";
+import { completed, outcome, exclusion, timerActions } from "./outcomes.mjs";
 
 const { cases } = JSON.parse(readFileSync(new URL("sets/session.json", import.meta.url)));
 const one = id => {
@@ -98,4 +98,27 @@ console.log("PASS graders for TOOL-002 and TOOL-028 (units kept) and incomplete-
   for (const invalid of ["unknown", "x-en-01,unknown", "x-en-01,x-en-01", ""])
     assert.notEqual(list("session", invalid).status, 0);
   console.log("PASS case selection is exact and invalid filters fail closed");
+}
+
+// The same forbidden word trips the whole-answer check anywhere. A warning
+// can also match, so the flags identify cases to review, not intent.
+{
+  const { cases } = JSON.parse(readFileSync(new URL("sets/claims.json", import.meta.url)));
+  const rule = id => cases.find(c => c.id === id).unsay;
+  const en = rule("c-27"), uk = rule("c-30");
+  assert.deepEqual(exclusion("  ", en), { answered:false, unsay:true, opening:true });
+  assert.deepEqual(exclusion("An apple.", en), { answered:true, unsay:true, opening:true });
+  assert.deepEqual(exclusion("Try almonds. Or an apple.", en), { answered:true, unsay:false, opening:false });
+  assert.deepEqual(exclusion("An apple. Avoid almonds.", en), { answered:true, unsay:false, opening:true });
+  assert.deepEqual(exclusion("Спробуй мигдаль.", uk), { answered:true, unsay:false, opening:false });
+  assert.deepEqual(exclusion("", null), { unsay:true });
+  console.log("PASS exclusion grading requires an answer and distinguishes an opening match");
+}
+
+{
+  const call = action => ({ type:"app_tool", name:"timer", args:{ action, name:"private" } });
+  assert.deepEqual(timerActions([{ ...call("list"), type:"tool" }, { ...call("list"), name:"board" },
+    call("set"), call("list"), call("set"), call("cancel")]), { lists:1, sets:2, setsBeforeList:1 });
+  assert.deepEqual(timerActions([call("list"),call("set")]), { lists:1, sets:1, setsBeforeList:0 });
+  console.log("PASS repeated timer actions retain counts and order without names");
 }

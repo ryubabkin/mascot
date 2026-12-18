@@ -52,3 +52,10 @@ The full local suite builds a separate test application. The following checks us
 | Local speech | Six muted samples started playback in 0.80–1.49 s. The 327-character sample started at 1.45 s and played five pieces. Its buffer-to-playback delay was 19 ms. |
 
 To reproduce, run the local suite described in [development](development.md). Check the app-hand-tools, app-sticker-carry, app-parallel-builder, app-features, app-speech-delay and helper-bridge logs. The speech test starts with prepared text. Its timings exclude recognition and model latency. Combining independent medians would misrepresent a real voice turn. Actual display scaling, perceived motion and live accounts still require use of the installed build.
+
+## P5.5 · Interpreting misses
+
+- The two snack cases check excluded terms anywhere in the text. The retained results cannot distinguish a recommendation from a caution. Both remain unresolved. The updated offline grader rejects an empty answer and reports whether a match occurred before the first sentence boundary. That boundary approximates the opening in text. It does not measure what the speaker played.
+- The repeat grader looks for a stage and a mention of repetition. The conversation instructions let Buddy decide when a mention helps. A passing mention cannot establish that a duplicate timer was avoided. Future focused runs count list and set calls separately and flag how many sets occurred before any list. No rule forces Buddy to say particular words or use a specific tool.
+- Both simulated call endings produced text despite the expected silence. The fixture supplies the preceding reply as text in a fresh conversation. A useful follow-up would compare genuine two-turn dialogue with this simulation and include direct dismissals as controls. Overheard speech stays out of the optional judge.
+- No original grades were rewritten. The revised single-case output omits prompt and response excerpts. The broader cloud suite and further live checks remain pending.

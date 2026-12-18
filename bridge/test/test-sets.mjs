@@ -8,7 +8,7 @@
 // Model judgements are scores. Incomplete runs and incorrect keyed answers fail separately.
 import "./isolate.mjs";
 import { saveNotes } from "../notes.mjs";
-import { completed, outcome } from "./outcomes.mjs";
+import { completed, outcome, exclusion, timerActions } from "./outcomes.mjs";
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
@@ -67,7 +67,7 @@ function lane(notes = []) {
     if (!completed(end)) failures++;
     const raw = events.filter(e => e.type === "delta").map(e => e.text).join("");
     const used = events.filter(e => e.type === "tool").map(e => e.name.replace(/^mcp__\w+__/, ""));
-    return { end, raw, used, feedNews: events.some(e => e.type === "app_tool" && e.name === "follows" && e.args?.action === "news"), asked: events.some(e => e.type === "question"), stage: events.find(e => e.type === "stage") ?? null, answer: events.find(e => e.type === "stage" && !e.early && !e.cue), ms: Math.round(performance.now() - t0), first: firstAt === null ? null : Math.round(firstAt - t0),
+    return { end, raw, used, timers: timerActions(events), feedNews: events.some(e => e.type === "app_tool" && e.name === "follows" && e.args?.action === "news"), asked: events.some(e => e.type === "question"), stage: events.find(e => e.type === "stage") ?? null, answer: events.find(e => e.type === "stage" && !e.early && !e.cue), ms: Math.round(performance.now() - t0), first: firstAt === null ? null : Math.round(firstAt - t0),
       doors: events.filter(e => e.type === "tool" && e.door).length, reads: events.filter(e => e.type === "tool" && e.read).length, tool: toolAt === null ? null : Math.round(toolAt - t0) };
   };
   return { handle, ask, work };
@@ -115,7 +115,7 @@ const grade = {
   claims: (c, r) => {
     const re = p => p && new RegExp(p.pattern, p.flags);
     return { must: c.must.every(t => uses(r.used, t)), any: !c.any.length || c.any.some(t => uses(r.used, t)), not: !c.not.some(t => uses(r.used, t)),
-      say: !c.say || re(c.say).test(r.raw), unsay: !c.unsay || !re(c.unsay).test(r.raw) };
+      say: !c.say || re(c.say).test(r.raw), ...exclusion(r.raw, c.unsay) };
   },
 };
 
@@ -316,7 +316,14 @@ for (const name of sets) {
     if (ok.translation === false || ok.calculation === false || ok.unit === false) failures++;
     const all = Object.values(ok).every(Boolean);
     rows.push({ c, ok, all });
-    if (only?.length === 1) console.log("CASE_TIMING", JSON.stringify(caseTiming(r)));
+    if (only?.length === 1) {
+      console.log("CASE_TIMING", JSON.stringify(caseTiming(r)));
+      if (name === "rhythm") console.log("CASE_TIMERS", JSON.stringify(r.timers));
+      // A single-case run can be journaled without the prompt or the reply.
+      const missed = Object.keys(ok).filter(k => !ok[k]);
+      console.log(`${c.id} ${all ? "ok" : "MISS " + missed.join(",")} ${r.ms}ms`);
+      continue;
+    }
     console.log(`${c.id ?? ""} ${all ? "ok" : "MISS " + Object.keys(ok).filter(k => !ok[k]).join(",")} ${r.ms}ms used ${JSON.stringify(r.used)} <- ${c.text.slice(0, 70)}${all ? "" : " | stage " + JSON.stringify(r.stage ? { scene: r.stage.scene, end: r.stage.end, silent: r.stage.silent } : null) + " | said: " + r.raw.replace(/\s+/g, " ").slice(0, 120)}`);
   } }));
   for (const l of lanes) l.handle({ type: "new" });      // not "quit": that ends this whole process

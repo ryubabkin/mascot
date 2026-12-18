@@ -28,3 +28,25 @@ export function outcome(c, raw) {
   }
   return {};
 }
+
+// An exclusion alone cannot establish that a request received an answer.
+// The first sentence is a text diagnostic, independent of audio chunking.
+export function exclusion(raw, rule) {
+  if (!rule) return { unsay: true };
+  const blocked = new RegExp(rule.pattern, rule.flags);
+  const text = raw.trim(), match = blocked.exec(text);
+  return { answered: Boolean(text), unsay: !match,
+    opening: !match || /[.!?…。！？\n]/u.test(text.slice(0, match.index)) };
+}
+
+// Count actual requests to the simulated app, never tool names echoed in
+// text or a streamed tool notification. Do not infer intent from the order.
+export function timerActions(events) {
+  let lists = 0, sets = 0, setsBeforeList = 0;
+  for (const e of events) {
+    if (e.type !== "app_tool" || e.name !== "timer") continue;
+    if (e.args?.action === "list") lists++;
+    if (e.args?.action === "set") { sets++; if (!lists) setsBeforeList++; }
+  }
+  return { lists, sets, setsBeforeList };
+}
