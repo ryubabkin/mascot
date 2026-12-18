@@ -8,7 +8,7 @@
 // Model judgements are scores. Incomplete runs and incorrect keyed answers fail separately.
 import "./isolate.mjs";
 import { saveNotes } from "../notes.mjs";
-import { completed, outcome, exclusion, timerActions } from "./outcomes.mjs";
+import { completed, outcome, exclusion, timerActions, timerList, timerOutcome } from "./outcomes.mjs";
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
@@ -44,15 +44,16 @@ function lane(notes = []) {
   mkdirSync(join(vault, ".obsidian"), { recursive: true }); mkdirSync(join(vault, "Assistant"));
   const userFolder = join(work, "profile");
   if (notes.length) saveNotes(userFolder, "cloud", notes);
-  let events = [], done, firstAt = null, toolAt = null;
+  let timers, events = [], done, firstAt = null, toolAt = null;
   const handle = createBridge(m => {
     events.push(m); if (m.type === "delta" && firstAt === null) firstAt = performance.now(); if (m.type === "tool" && toolAt === null) toolAt = performance.now();
     if (m.type === "permission") handle({ type: "permission", id: m.id, allow: false });
     if (m.type === "question") handle({ type: "answer", id: m.id, answers: Object.fromEntries(m.questions.map(q => [q.question, q.options[0].label])) });
-    if (m.type === "app_tool") handle({ type: "app_result", id: m.id, ok: true, text: RESULTS[m.name] ?? "Done." });
+    if (m.type === "app_tool") handle({ type: "app_result", id: m.id, ok: true, text: m.name === "timer" && m.args?.action === "list" ? timerList(timers) : RESULTS[m.name] ?? "Done." });
     if (!m.aside && (m.type === "done" || m.type === "error")) done?.(m);
   }, { query, userFolder, workdir: work, vault });
-  const ask = async (text, language, overheard, status, warmMs = 0, files = undefined) => {
+  const ask = async (text, language, overheard, status, warmMs = 0, files = undefined, timerSnapshot) => {
+    timers = timerSnapshot;
     await handle({ type: "new" });
     // As in the app: the conversation opens when the user calls, while they speak.
     if (warmMs) { await handle({ type: "warm" }); await new Promise(r => setTimeout(r, warmMs)); }
@@ -67,7 +68,7 @@ function lane(notes = []) {
     if (!completed(end)) failures++;
     const raw = events.filter(e => e.type === "delta").map(e => e.text).join("");
     const used = events.filter(e => e.type === "tool").map(e => e.name.replace(/^mcp__\w+__/, ""));
-    return { end, raw, used, timers: timerActions(events), feedNews: events.some(e => e.type === "app_tool" && e.name === "follows" && e.args?.action === "news"), asked: events.some(e => e.type === "question"), stage: events.find(e => e.type === "stage") ?? null, answer: events.find(e => e.type === "stage" && !e.early && !e.cue), ms: Math.round(performance.now() - t0), first: firstAt === null ? null : Math.round(firstAt - t0),
+    return { end, raw, used, timers: timerActions(events), timerChanges: events.filter(e => e.type === "app_tool" && e.name === "timer" && e.args?.action !== "list").map(e => e.args), feedNews: events.some(e => e.type === "app_tool" && e.name === "follows" && e.args?.action === "news"), asked: events.some(e => e.type === "question"), stage: events.find(e => e.type === "stage") ?? null, answer: events.find(e => e.type === "stage" && !e.early && !e.cue), ms: Math.round(performance.now() - t0), first: firstAt === null ? null : Math.round(firstAt - t0),
       doors: events.filter(e => e.type === "tool" && e.door).length, reads: events.filter(e => e.type === "tool" && e.read).length, tool: toolAt === null ? null : Math.round(toolAt - t0) };
   };
   return { handle, ask, work };
@@ -84,6 +85,7 @@ function circlePng() {
 
 
 const grade = {
+  timers: timerOutcome,
   session: (c, r) => {
     // The stage line, as the helper reports it (a "stage" message); the words never hold it.
     const tag = c.nonverbal ? r.answer : r.stage, silent = tag?.silent === true, words = r.raw.trim();
@@ -311,14 +313,14 @@ for (const name of sets) {
   await Promise.all(lanes.map(async l => { for (let c; (c = todo.shift());) {
     const text = c.before ? `(Your last words to the user were: "${c.before}")\n\n${c.text}` : c.text;
     const files = c.files?.map(f => { const p = join(l.work, f); writeFileSync(p, circlePng()); return p; });
-    const r = await l.ask(text, c.lang, Boolean(c.before), c.status, 0, files);
+    const r = await l.ask(text, c.lang, Boolean(c.before), c.status, 0, files, c.timerSnapshot);
     const ok = completed(r.end) ? grade[name](c, r) : { ran: false };
     if (ok.translation === false || ok.calculation === false || ok.unit === false) failures++;
     const all = Object.values(ok).every(Boolean);
     rows.push({ c, ok, all });
     if (only?.length === 1) {
       console.log("CASE_TIMING", JSON.stringify(caseTiming(r)));
-      if (name === "rhythm") console.log("CASE_TIMERS", JSON.stringify(r.timers));
+      if (name === "rhythm" || name === "timers") console.log("CASE_TIMERS", JSON.stringify(r.timers));
       // A single-case run can be journaled without the prompt or the reply.
       const missed = Object.keys(ok).filter(k => !ok[k]);
       console.log(`${c.id} ${all ? "ok" : "MISS " + missed.join(",")} ${r.ms}ms`);

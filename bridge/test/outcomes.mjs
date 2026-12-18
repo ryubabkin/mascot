@@ -50,3 +50,15 @@ export function timerActions(events) {
   }
   return { lists, sets, setsBeforeList };
 }
+
+// Use the Mac's timer list format. The same snapshot serves one request.
+export function timerList(snapshot) {
+  return snapshot || "No timer is running.";
+}
+
+export function timerOutcome(c, r) {
+  const changes = r.timerChanges;
+  return { answered: Boolean(r.raw.trim() || r.asked),
+    timerChange: c.another ? changes.length === 1 && changes[0].action === "set" &&
+      (changes[0].minutes ?? 0) * 60 + (changes[0].seconds ?? 0) === 300 : changes.length === 0 };
+}

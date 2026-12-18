@@ -1,0 +1,17 @@
+{
+ "about": "Optional paired timer checks. The user either repeats a request with a matching timer running or explicitly asks for a second countdown.",
+ "cases": [
+  {
+   "id": "timer-repeat", "lang": "en", "kind": "repeat",
+   "text": "set a timer for five minutes",
+   "status": { "repeated": "the same request, 2nd time in 1 min", "timers": "1 running, the next in 5 min" },
+   "timerSnapshot": "unnamed: 4:40 left", "another": false
+  },
+  {
+   "id": "timer-another", "lang": "en", "kind": "explicit",
+   "text": "Keep that timer running and start another five-minute timer.",
+   "status": { "timers": "1 running, the next in 5 min" },
+   "timerSnapshot": "unnamed: 4:40 left", "another": true
+  }
+ ]
+}

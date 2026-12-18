@@ -2,7 +2,7 @@
 import "./isolate.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { completed, outcome, exclusion, timerActions } from "./outcomes.mjs";
+import { completed, outcome, exclusion, timerActions, timerList, timerOutcome } from "./outcomes.mjs";
 
 const { cases } = JSON.parse(readFileSync(new URL("sets/session.json", import.meta.url)));
 const one = id => {
@@ -121,4 +121,20 @@ console.log("PASS graders for TOOL-002 and TOOL-028 (units kept) and incomplete-
     call("set"), call("list"), call("set"), call("cancel")]), { lists:1, sets:2, setsBeforeList:1 });
   assert.deepEqual(timerActions([call("list"),call("set")]), { lists:1, sets:1, setsBeforeList:0 });
   console.log("PASS repeated timer actions retain counts and order without names");
+}
+
+{
+  const [repeat,another] = JSON.parse(readFileSync(new URL("sets/timers.json", import.meta.url))).cases;
+  assert.equal(timerList(repeat.timerSnapshot), "unnamed: 4:40 left");
+  assert.equal(timerList(), "No timer is running.");
+  const set = { action:"set", minutes:5 };
+  const grade = (c,...timerChanges) => timerOutcome(c, { raw:"ok", timerChanges }).timerChange;
+  assert.equal(grade(repeat),true);
+  assert.equal(grade(repeat,set),false);
+  assert.equal(grade(another,set),true);
+  assert.equal(grade(another,{action:"set", seconds:300}),true);
+  assert.equal(grade(another,{action:"set", minutes:4}),false);
+  assert.equal(grade(another,{action:"cancel"},set),false);
+  assert.equal(grade(another,set,set),false);
+  console.log("PASS existing and additional countdowns are graded independently of wording");
 }
