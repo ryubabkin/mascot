@@ -1,0 +1,34 @@
+# Focused Buddy checks · 18 December 2026
+
+## P5.1 and P5.2 · Behavior and measured usage
+
+One pass of [the 13 focused cases](../bridge/test/focus.json) at 8eb66bc. Each case ran in its own process with the cloud conversation, a temporary working directory, synthetic notes and simulated app responses. Jev was disabled. The runner selected one case before each launch. The behavior and timing measurements share the same requests. This difficult subset is unsuitable for estimating general accuracy.
+
+The first text is the first delta emitted to the client, measured from sending the test request. A dash means the event was absent. Tool latency is the time to the first notification. Total time ends at completion of the turn. Values exclude speech synthesis. Usage is the sum of the main-loop SDK result fields for that case. Input excludes writes and reads. A case can involve several model steps.
+
+| Case | Grade | First text ms | First tool ms | Total ms | Input | Cache writes | Cache reads | Output |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| c-27 | MISS | 2035 | — | 2390 | 2 | 35333 | 0 | 78 |
+| c-28 | ok | 1871 | — | 1895 | 2 | 18556 | 16761 | 21 |
+| c-29 | ok | 5530 | 2982 | 5545 | 4 | 21533 | 52094 | 574 |
+| c-30 | MISS | 1644 | — | 2214 | 2 | 18533 | 16761 | 86 |
+| r-en-17 | ok | 1745 | — | 2024 | 2 | 18358 | 16761 | 57 |
+| r-en-18 | MISS | 4898 | 2416 | 4962 | 6 | 20821 | 89342 | 301 |
+| r-uk-19 | MISS | 1949 | — | 2434 | 2 | 18373 | 16761 | 73 |
+| r-uk-20 | MISS | 4564 | 2276 | 4573 | 6 | 20806 | 89329 | 275 |
+| x-en-61 | MISS | 2909 | — | 2932 | 2 | 18378 | 16761 | 39 |
+| x-uk-65 | MISS | 1799 | — | 1824 | 2 | 18398 | 16761 | 44 |
+| visual-en | ok | — | — | 2079 | 2 | 18249 | 16761 | 41 |
+| spoken-en | ok | 1757 | — | 1783 | 2 | 18236 | 16761 | 30 |
+| feed-news-en | ok | 2675 | 1692 | 2689 | 4 | 20612 | 51755 | 115 |
+
+Six of thirteen passed, compared with five in the archived selection. The English repeat-time case changed from a miss to a pass. Gesture, explicit speech and followed news all passed. Followed news required the news action, no web lookup and acknowledgment of the waiting ID. One sample per case cannot establish a stable improvement.
+
+| Sample | Input | Writes | Reads | Output | Reads as a share of all input |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Archived selection | 34 | 186,705 | 434,674 | 1,390 | 69.95% |
+| Current selection | 38 | 266,186 | 416,608 | 1,734 | 61.01% |
+
+The median first text was 1,992 ms across 12 responses. The gesture had no text. Median completion was 2,390 ms across all 13. Four cases with tool notifications had a median first text of 4,731 ms. Eight text responses without tools had a median of 1,835 ms. Task complexity and model steps differ between the groups.
+
+Cache writes increased by 79,481 tokens. The archive ran cases in a larger suite. This run isolated cases in separate processes and waited for a fresh Quota reading between them. Session history, tool steps and prefix reuse can all differ. These numbers establish neither a cache saving nor a production regression. A useful future comparison would use identical launch schedules and separate cold starts from turns within a retained session. The token counts cannot predict subscription usage.
