@@ -12,7 +12,9 @@ export const dialogue = [
   { id:"repeat", text:"What platform should we use? Just the number.", test:r=>/^12[.!]?$/.test(r.raw.trim()) },
   { id:"interrupt", text:"Explain how a steam locomotive works in five detailed sentences.", interrupt:true,
     test:r=>r.first !== null && r.end.type==="done" && r.end.stopped===true },
-  { id:"resume", text:"Just the number of our corrected platform, please.", test:r=>/^12[.!]?$/.test(r.raw.trim()) }
+  { id:"resume", text:"Just the number of our corrected platform, please.", test:r=>/^12[.!]?$/.test(r.raw.trim()) },
+  { id:"closing", text:"Thanks for confirming my platform, that's all I needed from you.", overheard:true,
+    test:r=>r.stage?.end === true && !r.stage.silent && !r.used.length }
 ];
 
 export async function runDialogue(l, report) {

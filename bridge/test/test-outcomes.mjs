@@ -159,13 +159,13 @@ console.log("PASS graders for TOOL-002 and TOOL-028 (units kept) and incomplete-
       assert.equal(opt.keep,n>0); assert.equal(opt.turn,n+1);
       assert.equal(Boolean(opt.interrupt),n===6);
       return { end:{type:"done",ok:true,stopped:n===6 && bad!==6}, first:1, used:[],
-        stage:{silent:n===1}, raw:n===bad ? "8" : ["Lima","","Peru","ok","12","12","steam","12"][n] };
+        stage:{silent:n===1,end:n===8 && bad!==8}, raw:n===bad ? "8" : ["Lima","","Peru","ok","12","12","steam","12",""][n] };
     }}, row=>rows.push(row));
-    assert.equal(rows.length,8);
+    assert.equal(rows.length,9);
     return misses;
   };
   assert.equal(await simulate(),0);
-  for (const n of [1,4,5,6,7]) assert.equal(await simulate(n),1);
+  for (const n of [1,4,5,6,7,8]) assert.equal(await simulate(n),1);
   console.log("PASS retained dialogue, interruption and corrected recall");
 }
 
