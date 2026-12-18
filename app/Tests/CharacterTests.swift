@@ -952,7 +952,8 @@ import EventKit
                     check("look answer: a new scene it starts drawing by itself is marked unasked, to be paid from the day's allowance",
                           sent.last { $0["type"] as? String == "write_scene" }?["unasked"] as? Bool == true)
                     check("look answer: a new scene goes to the scene writer; nothing to draw, or a name it lacks, is nothing and is not told",
-                          sent.filter { $0["type"] as? String == "write_scene" }.map { $0["wanted"] as? String ?? "" } == ["spins an umbrella"] && r.lookDone.count == 2 && r.lookDone[1].hasSuffix("began drawing a new scene: spins an umbrella"))
+                          sent.filter { $0["type"] as? String == "write_scene" }.map { $0["wanted"] as? String ?? "" } == ["spins an umbrella"] && r.lookDone.count == 2 && r.lookDone[1].hasSuffix("began drawing a new scene for later: spins an umbrella"))
+                    let umbrella = r.performId
                     // In a turn of its own (an event) a new scene is unasked too; in an answer to the user it is not.
                     let drawnBefore = sent.count
                     r.awaiting = nil; r.busy = true; r.turn += 1; r.eventTurn = r.turn; r.take(stage: ["scene": "new", "what": "a spin"], now: day)
@@ -964,6 +965,9 @@ import EventKit
                     let request = sent.first { $0["looks"] != nil }
                     check("look answer: what its looks did goes with the next request, once", (request?["looks"] as? [String])?.count == 2 && r.lookDone.isEmpty)
                     r.receive(["type": "done", "ok": true, "turn": r.turn])
+                    check("a conversation can finish while the background drawing is pending", r.reflection?.id == umbrella && r.setAside[umbrella] == true)
+                    r.sceneArrived(id: umbrella, ["none": true, "interrupted": true], now: day)
+                    check("a stopped drawing releases its slot", r.reflection == nil && r.boredom.drawingResult == .interrupted)
                     r.lookDone = []; r.askPerformer("a twirl", asked: true, unasked: true, now: day)
                     r.receive(["type": "scene", "id": r.performId, "none": true, "spent": true])
                     check("scene: one not drawn because the day's tokens for now were spent is told to the conversation, and waited for no more",
@@ -971,19 +975,19 @@ import EventKit
                     // Scenes: a remark goes with a scene it has, or none, so nothing new is
                     // drawn with words; one drawn by itself is counted for the day; a full sketchbook needs one named to let go.
                     let writes = { sent.filter { $0["type"] as? String == "write_scene" }.count }, writesBefore = writes()
-                    UserDefaults.standard.removeObject(forKey: "scenesDrawn"); UserDefaults.standard.removeObject(forKey: "scenesDrawnDay")      // counted on the real clock, as scenes arrive
+                    UserDefaults.standard.removeObject(forKey: "scenesDrawn"); UserDefaults.standard.removeObject(forKey: "scenesDrawnDay")      // counted at acceptance on the simulated clock
                     r.lookDone = []; r.awaiting = nil; r.askedMood = nil; r.text = ""
                     r.applyLook(["type": "looked", "id": id, "scene": "new", "what": "a bow", "words": "Hello there."], now: day)
                     check("scenes: none is drawn at a look with words, and its next looks are told why", writes() == writesBefore && r.scenesText(now: day).contains("your last new scene was not begun: a new scene is drawn only at a look with no words"))
                     r.text = ""; r.resultShownUntil = nil; r.awaiting = nil; r.askedMood = nil
                     r.applyLook(["type": "looked", "id": id, "scene": "new", "what": "a bow"], now: day)
                     let begun = r.scenesText(now: day)
-                    r.receive(["type": "scene", "id": r.performId, "script": "scene = { }", "film": ["name": "bow", "about": "does a bow", "when": "any", "fps": 15, "seconds": 1, "frames": (0..<15).map { i in [["r", Double(i), 0, 1, 1, "#ffffff", 1]] }]])
+                    r.sceneArrived(id: r.performId, ["script": "scene = { }", "film": ["name": "bow", "about": "does a bow", "when": "any", "fps": 15, "seconds": 1, "frames": (0..<15).map { i in [["r", Double(i), 0, 1, 1, "#ffffff", 1]] }]], now: day)
                     check("scenes: one at a look with nothing to say is drawn, and each look is told how many it drew today, once it is there",
-                          writes() == writesBefore + 1 && begun.contains("drew 0 new") && !begun.contains("not begun") && r.scenesText(now: Date()).contains("drew 1 new by itself today") && r.scenesText(now: Date().addingTimeInterval(86_400)).contains("drew 0 new"))
+                          writes() == writesBefore + 1 && begun.contains("drew 0 new") && !begun.contains("not begun") && r.scenesText(now: day).contains("drew 1 new by itself today") && r.scenesText(now: day.addingTimeInterval(86_400)).contains("drew 0 new"))
                     r.awaiting = nil; r.performance = nil
-                    r.applyLook(["type": "looked", "id": id, "scene": "new", "what": "a hop"], now: day); r.receive(["type": "scene", "id": r.performId, "none": true])
-                    check("scenes: one that could not be drawn is not counted", writes() == writesBefore + 2 && r.scenesText(now: Date()).contains("drew 1 new by itself today"))
+                    r.applyLook(["type": "looked", "id": id, "scene": "new", "what": "a hop"], now: day); r.sceneArrived(id: r.performId, ["none": true], now: day)
+                    check("scenes: one that could not be drawn is not counted", writes() == writesBefore + 2 && r.scenesText(now: day).contains("drew 1 new by itself today"))
                     let fillerName = { (i: Int) in "filler " + String(UnicodeScalar(UInt8(97 + i / 26))) + String(UnicodeScalar(UInt8(97 + i % 26))) }
                     var filler = 0
                     while !r.book.full, filler < 200 { r.book.add(name: fillerName(filler), about: "", when: [], script: "x"); filler += 1 }
@@ -996,18 +1000,18 @@ import EventKit
                     r.awaiting = nil
                     r.applyLook(["type": "looked", "id": id, "scene": "new", "what": "a leap", "retire": fillerName(5)], now: day)
                     let leapId = r.performId
-                    r.receive(["type": "scene", "id": leapId, "script": "scene = { }", "tokens": 9000, "criticTokens": 3000,
-                               "film": ["name": "leap", "about": "does a leap", "when": "any", "fps": 15, "seconds": 1, "frames": (0..<15).map { i in [["r", Double(i), 0, 1, 1, "#ffffff", 1]] }]])
+                    r.sceneArrived(id: leapId, ["script": "scene = { }", "tokens": 9000, "criticTokens": 3000,
+                               "film": ["name": "leap", "about": "does a leap", "when": "any", "fps": 15, "seconds": 1, "frames": (0..<15).map { i in [["r", Double(i), 0, 1, 1, "#ffffff", 1]] }]], now: day)
                     check("scenes: one named to let go makes room for the new one, and its cost is told to later looks",
                           writes() == writesBefore + 3 && r.book.named(fillerName(5)) == nil && r.book.named(fillerName(0)) != nil && r.book.named("leap") != nil && r.book.made == Sketchbook.most
-                          && r.scenesText(now: day).contains("the last one drawn cost 12000 tokens") && r.scenesText(now: Date()).contains("drew 2 new") && r.sceneRetire.isEmpty)
+                          && r.scenesText(now: day).contains("the last one drawn cost 12000 tokens") && r.scenesText(now: day).contains("drew 2 new") && r.sceneRetire.isEmpty)
                     for i in 0..<filler { r.book.remove(fillerName(i)) }; r.book.remove("leap"); r.book.remove("bow"); r.lookDone = []; r.awaiting = nil; r.text = ""
                     // Design "Learning scenes from use": one asked for while another plays is drawn and kept, not thrown away; one
                     // of its own made scenes can be let go alone; each look is told how often each made scene has played.
                     let playingNow = (id: 4242, asked: true, at: day); r.awaiting = playingNow
                     r.applyLook(["type": "looked", "id": id, "scene": "new", "what": "a twirl"], now: day)
                     let asideId = r.performId, drawnAside = writes() == writesBefore + 4 && r.setAside[asideId] == true && r.awaiting?.id == 4242
-                    r.receive(["type": "scene", "id": asideId, "script": "scene = { }", "film": ["name": "twirl", "about": "does a twirl", "when": "any", "fps": 15, "seconds": 1, "frames": (0..<15).map { i in [["r", Double(i), 0, 1, 1, "#ffffff", 1]] }]])
+                    r.sceneArrived(id: asideId, ["script": "scene = { }", "film": ["name": "twirl", "about": "does a twirl", "when": "any", "fps": 15, "seconds": 1, "frames": (0..<15).map { i in [["r", Double(i), 0, 1, 1, "#ffffff", 1]] }]], now: day)
                     check("scenes: one asked for while another plays is drawn and kept for later, what plays is left alone, and its looks hear what became of it",
                           drawnAside && r.book.named("twirl") != nil && r.awaiting?.id == 4242 && r.lookDone.last?.hasSuffix("drew the new scene it began, kept as \"twirl\"") == true)
                     r.applyLook(["type": "looked", "id": id, "scene": "new", "what": "a hop"], now: day); let firstAside = r.performId
@@ -1016,7 +1020,7 @@ import EventKit
                     let asideLog = UsageLog(file: FileManager.default.temporaryDirectory.appending(path: "ca-aside-\(UUID().uuidString).jsonl")), logBefore = r.usageLog; r.usageLog = asideLog
                     let asideArgued = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
                     UserDefaults.standard.setVolatileDomain(asideArgued.merging(["debug": true]) { _, new in new }, forName: UserDefaults.argumentDomain)
-                    r.receive(["type": "scene", "id": firstAside, "none": true, "spent": true])
+                    r.sceneArrived(id: firstAside, ["none": true, "spent": true], now: day)
                     UserDefaults.standard.setVolatileDomain(asideArgued, forName: UserDefaults.argumentDomain); r.usageLog = logBefore
                     let spentLogged = asideLog.entries().contains { $0["event"] as? String == "performance" && $0["kind"] as? String == "allowance spent" }
                     r.applyLook(["type": "looked", "id": id, "scene": "new", "what": "a skip"], now: night)
@@ -1025,11 +1029,11 @@ import EventKit
                     r.awaiting = nil; r.book.played("twirl"); r.book.played("twirl")
                     check("scenes: each look is told how often each made scene has played", r.scenesText(now: day).contains("times each made scene has played: twirl 2"))
                     r.applyLook(["type": "looked", "id": id, "retire": "twirl"], now: day)
-                    let letGo = !r.book.kept.contains { $0.name == "twirl" } && r.book.scenes.contains { $0.name == "twirl" && $0.state == .rejected } && r.lookDone.last?.hasSuffix("let go of your scene \"twirl\"") == true
+                    let letGo = !r.book.kept.contains { $0.name == "twirl" } && !r.book.scenes.contains { $0.name == "twirl" } && r.lookDone.last?.hasSuffix("let go of your scene \"twirl\"") == true
                     r.applyLook(["type": "looked", "id": id, "retire": "no such scene"], now: day)
                     let refusedTold = r.scenesText(now: day).contains("\"no such scene\" can't be let go")
                     r.applyLook(["type": "looked", "id": id], now: day)
-                    check("scenes: a look may let one of its own go without drawing another, as the user's taking it out does; one it can't is told once",
+                    check("scenes: a look may let one of its own go without drawing another, without inventing a user rejection; one it can't is told once",
                           letGo && refusedTold && !r.scenesText(now: day).contains("can't be let go"))
                     Boredom.drawEvery = weekly
                     r.lookDone = []; r.sceneRefused = nil; r.letGoRefused = nil

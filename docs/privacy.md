@@ -82,7 +82,11 @@ A saved custom scene without a matching approval can send sample frames of the r
 
 For adaptive attention, ordinary Claude looks may include aggregate counts of recent voluntary updates and reactions under similar sound conditions. The app keeps the underlying temporary history in memory. Reset beside the speaking pace clears it. Existing saved wishes and learned notes are separate.
 
+For scene feedback, ordinary Claude looks may receive up to four recent sketchbook scene names with estimated reactions. Hints are held in memory for this session and used for up to six hours. Reset beside the speaking pace clears them. Saved learned notes remain separately editable. Per-character drawing limits store attempt dates and the last result category alongside the existing activity data.
+
 ### To TypeSafe (only with the quick judge on)
+
+After a sketchbook performance, the first eligible short request within a minute may also be classified for explicit feedback about that performance. The extra question implies recent playback. Jev gets the same request and no scene name, script, picture, learned notes or reaction history.
 
 For the first eligible short follow-up within two minutes of a voluntary update, an extra question in the same call asks if you explicitly want more or fewer interruptions. The question implies a recent update. Buddy sends no update contents, sound information or reaction history to Jev.
 

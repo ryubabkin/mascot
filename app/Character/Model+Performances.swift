@@ -150,6 +150,11 @@ import ServiceManagement
     var book: Sketchbook { sketchbook.open(CharacterPack.chosen.id); return sketchbook }
     // What the scene writer answered: a new scene with its film, or nothing.
     func sceneArrived(id: Int, _ m: [String: Any], now: Date = Date()) {
+        if reflection?.id == id {
+            syncBoredom()
+            expireReflection(now: now)
+            guard reflection?.id == id else { return }
+        }
         // One no longer to be played (another request came, a game began): it still goes into the sketchbook.
         let retire = sceneRetire.removeValue(forKey: id), byItself = drawingUnasked.remove(id) != nil
         // One the conversation asked for: it hears what became of it, whatever came between, so it can say so or try again.
@@ -162,7 +167,19 @@ import ServiceManagement
         // What one costs, for its looks: the last drawn, writer and critic together.
         if m["script"] != nil, let tokens = m["tokens"] as? Int { UserDefaults.standard.set(tokens + (m["criticTokens"] as? Int ?? 0), forKey: "sceneTokens") }
         if let asked = setAside.removeValue(forKey: id) {
-            let keptAs = asked ? keep(m, retire: retire) : nil, kept = keptAs != nil
+            let refused = m["blocked"] as? Bool == true || m["spent"] as? Bool == true || m["interrupted"] as? Bool == true
+            // The book may have filled or the named slot become protected while the critic worked.
+            let room = reflection?.id != id || !book.full || (retire.flatMap(book.named)?.uses.isEmpty == true)
+            let keptAs = asked && room && !refused ? keep(m, retire: retire) : nil, kept = keptAs != nil
+            if reflection?.id == id {
+                reflection = nil
+                if kept { boredom.lastDrawn = now; boredom.drawingResult = .kept }
+                else if m["blocked"] as? Bool == true { boredom.drawingResult = .blocked }
+                else if m["spent"] as? Bool == true { boredom.drawingResult = .spent }
+                else if m["interrupted"] as? Bool == true { boredom.drawingResult = .interrupted }
+                else { boredom.drawingResult = .failed }
+                saveBoredom(now: now, at: true)
+            }
             if kept, byItself { scenesDrawn(now: now) }
             if m["spent"] as? Bool != true { tell(keptAs.map { "is drawn and kept as \"\($0.name)\", not shown as something newer came first; name it to show it" } ?? failed()) }
             // One its look began while another scene played: its looks hear what became of it, as the conversation would.
@@ -241,6 +258,8 @@ import ServiceManagement
     // "counts": something it chose. "reactable": a stroke or shake right after it is told to the session as being about it.
     func perform(_ what: Performance, now: Date = Date(), counts: Bool = true, reactable: Bool? = nil) {
         guard what.scene != nil || what.mood != nil else { return }
+        if what.scene != nil { syncBoredom() }
+        sceneLearning.played(what.scene == nil || !(reactable ?? counts) ? nil : book.named(what.name), now: now)
         if reactable ?? counts { lastPerformance = (what, now.addingTimeInterval(what.duration)) }
         if let mood = what.mood { askedMood = (mood, what.name, now, now.addingTimeInterval(what.duration)); performance = nil }
         else { askedMood = nil; performance = what; performedSince = now }

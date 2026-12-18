@@ -56,11 +56,23 @@ import Foundation
     // The boredom of the character it is now, loaded once it is chosen, saved now and then and at each change of scene.
     // In a self-test it is on disk only for a test that asks (boredomOnDisk), so tests don't tire each other's scenes.
     static var boredomOnDisk = !Model.underTest
+    func expireReflection(now: Date) {
+        guard let work = reflection, boredomFor != CharacterPack.chosen.id || now.timeIntervalSince(work.began) >= 900 else { return }
+        setAside[work.id] = nil
+        sceneRetire[work.id] = nil
+        drawingUnasked.remove(work.id)
+        reflection = nil
+        boredom.drawingResult = .interrupted
+        saveBoredom(now: now, at: true)
+    }
     func syncBoredom() {
         let id = CharacterPack.chosen.id
         guard boredomFor != id else { return }
+        expireReflection(now: Date())
+        sceneLearning = SceneLearning()
         if !boredomFor.isEmpty, Self.boredomOnDisk { boredom.save(boredomFor) }
         boredom = Self.boredomOnDisk ? Boredom.load(id) : Boredom(); boredomFor = id
+        if boredom.drawingResult == .pending { boredom.drawingResult = .interrupted }
         boredAsked = false; boredLooked = false; handingOver = false      // the other character's set is not this one's
     }
     func saveBoredom(now: Date, at once: Bool = false) {
@@ -236,34 +248,41 @@ import Foundation
         // A new scene is drawn only at a look with nothing to say 
         // a remark goes with a scene it has, or none, so nothing waits. A full sketchbook needs one named to let go.
         syncBoredom()
-        let drawnAgo = boredom.lastDrawn.map { now.timeIntervalSince($0) } ?? .infinity
-        let notNew = gesture != "new" ? nil : spoken ? "a new scene is drawn only at a look with no words: with words, name one you have"
-: drawnAgo < Boredom.drawEvery ? "your looks draw a new scene at most once a week"
-            : book.full && !(retire.map(book.mayRetire) ?? false) ? "your scenes are full (\(Sketchbook.most)): name one of your own made scenes that no moment uses, with retire=" : nil
-        if gesture == "new" { sceneRefused = notNew }      // its next looks are told; the conversation isn't, as it can't act on it
-        if let notNew { record(["event": "look applied", "kind": "no gesture", "scene": "new", "why": spoken ? "with words" : drawnAgo < Boredom.drawEvery ? "weekly" : "full"]) }
-        // A new scene asked for while another plays is drawn now and kept for later, not thrown away:
-        // within the same borders as any gesture by itself, one such drawing at a time.
-        else if gesture == "new", playing, !what.isEmpty, mayGesture, !setAside.keys.contains(where: drawingUnasked.contains) {
-            askPerformer(what, asked: true, unasked: true, retire: book.full ? retire : nil, aside: true, now: now); boredom.lastDrawn = now; saveBoredom(now: now, at: true)
-            did.append("began drawing a new scene, kept for later as another scene is playing: \(what)")
-            record(["event": "look applied", "kind": "drawing aside", "scene": "new"])
+        expireReflection(now: now)
+        let delay = boredom.drawingDelay(now)
+        if gesture == "new" {
+            if spoken { sceneRefused = "a new scene is drawn only at a look with no words: with words, name one you have" }
+            else if reflection != nil { sceneRefused = "already drawing" }
+            else if delay > 0 { sceneRefused = "your looks keep a new scene at most once a week, with limited attempts" }
+            else if book.full && !(retire.map(book.mayRetire) ?? false) {
+                sceneRefused = "your scenes are full (\(Sketchbook.most)): name one of your own made scenes that no moment uses, with retire="
+            } else if !mayGesture || urgentNow || what.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                sceneRefused = "not a quiet opportunity to draw"
+            } else {
+                sceneRefused = nil
+                boredom.beganDrawing(now)
+                saveBoredom(now: now, at: true)
+                askPerformer(what, asked: true, unasked: true, retire: book.full ? retire : nil, aside: true, now: now)
+                reflection = (performId, now)
+                did.append("began drawing a new scene for later: \(what)")
+                record(["event": "look applied", "kind": "drawing aside", "scene": "new"])
+            }
         }
         else if !gesture.isEmpty {
             let why = playing ? "a scene playing" : mayGesture ? nil : waited ? "it waited for the user" : urgentNow ? (whyStill ?? "reduce motion") : whyStill ?? unaskedHold(now: now, moving: true) ?? "may not move"
             if why == nil, act(gesture, what: what, unasked: true, retire: book.full ? retire : nil, now: now) {
-                if gesture == "new", !urgentNow { mayGoUnasked(moving: true, now: now) }
-                if gesture == "new" { boredom.lastDrawn = now; saveBoredom(now: now, at: true) }
-                did.append(gesture == "new" ? "began drawing a new scene: \(what)" : "played your scene \"\(gesture)\"")
-                if gesture != "new" { playedGesture = gesture }
+                did.append("played your scene \"\(gesture)\"")
+                playedGesture = gesture
                 record(["event": "look applied", "kind": "gesture", "scene": logName(gesture)])
             } else { record(["event": "look applied", "kind": "no gesture", "scene": logName(gesture), "why": why ?? (gesture == "new" ? "nothing to draw" : "unknown scene")]) }
         }
         // Letting one of its own made scenes go, without drawing another: one no
         // moment of the app uses.
-        // As the user's taking one out does: the scene writer learns from it, and the conversation's list of scenes follows.
+        // Retiring a scene is Buddy's choice. Do not teach the writer that the user rejected it.
         if gesture != "new", let retire, !retire.isEmpty {
-            if book.kept.contains(where: { $0.name == retire }), removeSceneTool(["name": retire, "reason": "its looks let it go: the user did not welcome it, or it was no longer needed"]).0 {
+            if book.kept.contains(where: { $0.name == retire }), book.remove(retire) {
+                if performance?.name == retire { performance = nil }
+                sendPersona()
                 did.append("let go of your scene \"\(retire)\""); record(["event": "look applied", "kind": "let go"])
             } else { letGoRefused = "\"\(retire)\" can't be let go: it is not one of your own made scenes, or one of the app's moments uses it" }
         }
@@ -610,6 +629,7 @@ import Foundation
         s.append(("speaking up", paceText(now: now)))
         if let evidence = attention.summary(sound: soundSince != nil, now: now) { s.append(("attention", evidence)) }
         syncBoredom()
+        if let feedback = sceneLearning.summary(book.kept, now: now) { s.append(("recent scene feedback", feedback)) }
         if let recent = boredom.history.summary(for: drift, now: now) { s.append(("recent activity", recent)) }
         if let blocked = boredom.unavailable(drift ?? [], now: now) { s.append(("recovery", blocked)) }
         s.append(("your scenes", scenesText(now: now)))
@@ -640,8 +660,10 @@ import Foundation
         let plays = book.kept.sorted { $0.shown > $1.shown }.map { "\($0.name) \($0.shown)" }.joined(separator: ", ")
         // A fact the looks kept misreading: drawing is not moving, and nothing the user does stops it.
         syncBoredom()
-        let nextDraw = boredom.lastDrawn.map { $0.addingTimeInterval(Boredom.drawEvery).timeIntervalSince(now) } ?? 0
+        expireReflection(now: now)
+        let nextDraw = boredom.drawingDelay(now)
         return "\(book.made) of \(Sketchbook.most) made\(book.full ? " (full)" : ""); drew \(today) new by itself today; \(nextDraw > 0 ? "your looks may draw a new one again in \(Self.minutes(nextDraw))" : "your looks may draw a new one now (at most one a week)"); a new one is drawn in the background, unseen until it plays, and kept whatever the user does meanwhile"
+            + (boredom.drawingResult.map { "; last background drawing: \($0.rawValue)" } ?? "")
             + (plays.isEmpty ? "" : "; times each made scene has played: \(plays)")
             + (cost > 0 ? "; the last one drawn cost \(cost) tokens" : "") + (sceneRefused.map { "; your last new scene was not begun: \($0)" } ?? "") + (letGoRefused.map { "; \($0)" } ?? "")
     }

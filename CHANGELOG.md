@@ -7,6 +7,8 @@ tagged `v<version>`.
 
 ## Unreleased
 
+- Buddy can learn from reactions to a performance and quietly keep reviewed scenes for later. Failed drawings no longer use up the whole week by themselves. Retiring a scene no longer teaches Buddy that you disliked it.
+
 - Buddy can adapt the timing and voice of updates to recent interruptions and link opens. The optional quick judge can clarify explicit feedback in its existing call. Reset beside the speaking pace clears the session’s reactions.
 
 - Buddy can summarize related stories in one update. Completed playback or acknowledgment of a displayed message clears the covered items. Interrupted updates stay in the queue. Settings shows delivery status and individual source links.

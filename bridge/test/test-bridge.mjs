@@ -802,17 +802,23 @@ rmSync(dir, { recursive: true, force: true });
   };
   const ch = probabilities => ({ type: "choice", probabilities });
   const sure = { tool: ch({ volume: 0.97, none: 0.03 }), value_volume: ch({ up: 0.95, down: 0.05 }) };
+  const gesture = await run({ text: "I loved that gesture", msg: { sceneFeedback: true },
+    judge: { sceneFeedback: ch({ welcomed: .99 }), attention: ch({ less: .99 }) } });
+  check("visual feedback shares the short request without leaking a scene or inferring timing",
+    gesture.judgeCalls.length === 2 && gesture.judgeCalls[0].questions.sceneFeedback?.criteria.none &&
+    !gesture.judgeCalls[1].questions.sceneFeedback && JSON.stringify(gesture.judgeCalls[0].state) === JSON.stringify({ request: "I loved that gesture" }) &&
+    gesture.out.some(m => m.type === "attention" && m.sceneFeedback === "welcomed" && !m.choice && m.turn === 1));
   const feedback = await run({ text: "Please interrupt me less often", msg: { attention: true },
     judge: { attention: ch({ less: .97, none: .03 }) } });
   check("attention shares one judge call, sends only the request and returns one scoped hint",
     feedback.judgeCalls.length === 2 && feedback.judgeCalls[0].questions.attention?.criteria.none &&
     !feedback.judgeCalls[1].questions.attention && JSON.stringify(feedback.judgeCalls[0].state) === JSON.stringify({ request: "Please interrupt me less often" }) &&
     feedback.out.filter(m => m.type === "attention" && m.choice === "less" && m.turn === 1).length === 1);
-  const uncertain = await run({ text: "stop", msg: { attention: true }, judge: { attention: ch({ less: .75, none: .25 }) } });
+  const uncertain = await run({ text: "stop", msg: { attention: true, sceneFeedback: true }, judge: { attention: ch({ less: .75, none: .25 }), sceneFeedback: ch({ disliked: .85 }) } });
   check("ambiguous attention has no effect", !uncertain.out.some(m => m.type === "attention"));
-  const confidential = await run({ text: "private", msg: { attention: true, private: true }, judge: { attention: ch({ more: 1 }) } });
+  const confidential = await run({ text: "private", msg: { attention: true, sceneFeedback: true, private: true }, judge: { attention: ch({ more: 1 }) } });
   check("private text never reaches attention", confidential.judgeCalls.length === 1 && !confidential.out.some(m => m.type === "attention"));
-  const withoutJudge = await run({ text: "Fewer updates, please", msg: { attention: true },
+  const withoutJudge = await run({ text: "Fewer updates, please", msg: { attention: true, sceneFeedback: true },
     extra: { judgeGroups: false, jev: { ready: false, ask() { throw Error("disabled judge called"); } } } });
   const noAnswer = await run({ text: "Fewer updates, please", msg: { attention: true }, judge: null });
   check("disabled or unavailable attention judge leaves the normal conversation intact",

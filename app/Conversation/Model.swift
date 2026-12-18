@@ -255,6 +255,8 @@ import ServiceManagement
     var forUser: (perform: Int, film: Int)?        // the new or kept scene of a reply to the user's own request (movesForUser)
     var sceneRetire: [Int: String] = [:]
     var drawingAsked: [Int: (what: String, at: Date)] = [:]      // new scenes the conversation asked for, until each comes, whatever came between
+    var sceneLearning = SceneLearning()
+    var reflection: (id: Int, began: Date)?
     var drawingUnasked: Set<Int> = []     // scenes being written that its looks began by themselves, by id
     var drawingWaited: Set<Int> = []      // new scenes the user asked to see (wait="yes"), by id: it shows it is at work on them
     var letGoRefused: String?             // why its last look couldn't let a scene go, for its next looks

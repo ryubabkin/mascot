@@ -2,6 +2,79 @@ import Foundation
 
 // Self-tests (boredom: how tired its body is of each scene, Boredom.swift). Started by --selftest-boredom.
 @MainActor extension SelfTests {
+    static func reflection(_ args: [String]) {
+        guard args.count == 2, args[1] == "--selftest-reflection" else { return }
+        UserDefaults.standard.setVolatileDomain(["speak": false, "wake": false, "quietFrom": 0, "quietTo": 0], forName: UserDefaults.argumentDomain)
+        var wrong = 0
+        func check(_ name: String, _ ok: Bool) { print(ok ? "PASS" : "FAIL", name); if !ok { wrong += 1 } }
+        let m = Model(), now = Date().addingTimeInterval(120)
+        m.reduceMotion = { false }; m.userPresent = { true }
+        var writes = 0
+        m.testSend = { if $0["type"] as? String == "write_scene" { writes += 1 } }
+        let look: [String: Any] = ["id": m.aroundId, "kinds": ["own"], "scene": "new", "what": "folds paper"]
+        let frames: [[[Any]]] = (0..<15).map { i in [["r", Double(i), 0, 1, 1, "#ffffff", 1]] }
+        let film: [String: Any] = ["name": "fold", "about": "folds paper", "when": "any", "fps": 15, "seconds": 1, "frames": frames]
+        let success: [String: Any] = ["script": "scene = { }", "film": film]
+        m.applyLook(look, now: now, waited: true)
+        check("busy looks spend nothing", writes == 0 && m.boredom.drawingAttempts == nil)
+        m.applyLook(look, now: now)
+        let first = m.performId
+        m.applyLook(look, now: now)
+        check("one quiet writer and no foreground wait", writes == 1 && m.awaiting == nil && m.reflection?.id == first)
+        var blocked = success; blocked["blocked"] = true
+        m.sceneArrived(id: first, blocked, now: now)
+        check("a veto cannot keep even a supplied film", m.book.named("fold") == nil && m.boredom.lastDrawn == nil && m.boredom.drawingResult == .blocked)
+        let restored = try? JSONDecoder().decode(Boredom.self, from: JSONEncoder().encode(m.boredom))
+        let later = now.addingTimeInterval(86400)
+        check("failure survives restart with a bounded retry", restored?.drawingDelay(now) == 86400 && restored?.drawingDelay(later) == 0)
+        m.applyLook(look, now: now.addingTimeInterval(90))
+        check("no immediate retry", writes == 1)
+        m.applyLook(look, now: later)
+        let twice = m.boredom
+        check("two attempts exhaust this week's opportunities", writes == 2 && twice.drawingDelay(later) == 6 * 86400)
+        m.sceneArrived(id: first, success, now: later)
+        check("stale writer cannot take the new opportunity", m.book.named("fold") == nil && m.reflection != nil)
+        m.sceneArrived(id: m.performId, success, now: later)
+        check("only acceptance starts the full week and stays silent", m.boredom.lastDrawn == later &&
+              m.boredom.drawingDelay(later) == 7 * 86400 && m.book.named("fold")?.shown == 0 && m.performance == nil && m.text.isEmpty)
+        m.boredom = Boredom()
+        m.applyLook(look, now: later)
+        let lost = m.performId
+        m.sceneArrived(id: lost, success, now: later.addingTimeInterval(910))
+        check("lost responses release the writer and late results cannot revive it", m.reflection == nil && m.book.named("fold two") == nil && m.boredom.drawingResult == .interrupted)
+        guard let sketch = m.book.named("fold"), let rendered = Film(film) else { print("FAIL missing sketch"); exit(1) }
+        m.perform(Performance(name: sketch.name, scene: .init(script: sketch.script, film: rendered)), now: later)
+        check("one eligible follow-up per showing", m.sceneLearning.request(turn: 5, eligible: true, now: later) &&
+              !m.sceneLearning.request(turn: 6, eligible: true, now: later))
+        m.sceneLearning.feedback("disliked", turn: 6, now: later)
+        check("another turn cannot teach", m.sceneLearning.summary(m.book.kept, now: later) == nil)
+        m.sceneLearning.feedback("welcomed", turn: 5, now: later)
+        check("a reaction is tied to actual playback", m.aroundText(now: later).contains("fold likely welcomed"))
+        m.sceneLearning.played(sketch, now: later)
+        _ = m.sceneLearning.request(turn: 7, eligible: true, now: later)
+        m.sceneLearning.feedback("disliked", turn: 7, now: later)
+        check("a correction replaces the prior hint and expires", m.sceneLearning.summary(m.book.kept, now: later) == "fold likely disliked" &&
+              m.sceneLearning.summary(m.book.kept, now: later.addingTimeInterval(21601)) == nil)
+        m.sceneLearning.played(sketch, now: later)
+        check("private reactions stay out", !m.sceneLearning.request(turn: 8, eligible: false, now: later))
+        m.sceneLearning.played(sketch, now: later)
+        check("late reactions stay out", !m.sceneLearning.request(turn: 9, eligible: true, now: later.addingTimeInterval(61)))
+        _ = m.book.remove("fold")
+        check("deletion removes feedback", m.sceneLearning.summary(m.book.kept, now: later) == nil)
+        m.performance = nil
+        m.boredom = Boredom()
+        m.applyLook(look, now: later)
+        let pending = m.reflection?.id
+        for index in 0..<Sketchbook.most {
+            m.book.add(name: "paper " + String(UnicodeScalar(97 + index / 26)!) + String(UnicodeScalar(97 + index % 26)!), about: "paper", when: ["any"], script: "scene = { }")
+        }
+        let names = m.book.kept.map(\.name)
+        m.sceneArrived(id: pending ?? -1, success, now: later)
+        check("a book that filled during review cannot lose an unrelated scene",
+              pending != nil && m.book.full && m.book.kept.map(\.name) == names && m.boredom.lastDrawn == nil)
+        exit(wrong == 0 ? 0 : 1)
+    }
+
     static func boredom(_ args: [String]) {
         if args.count == 2, args[1] == "--selftest-boredom" {
             Task { @MainActor in
@@ -143,8 +216,8 @@ import Foundation
                 n.boredom.lastDrawn = later.addingTimeInterval(-8 * 24 * 3600)
                 n.applyLook(["id": n.aroundId, "kinds": ["own"], "scene": "new", "what": "a paper boat"], now: later.addingTimeInterval(1))
                 check("its looks draw a new scene at most once a week, and the state says when the next may be",
-                      refused?.contains("at most once a week") == true && n.boredom.lastDrawn == later.addingTimeInterval(1)
-                      && n.scenesText(now: later.addingTimeInterval(2)).contains("your looks may draw a new one again in 167 h"))
+                      refused?.contains("at most once a week") == true && n.boredom.drawingResult == .pending
+                      && n.scenesText(now: later.addingTimeInterval(2)).contains("your looks may draw a new one again in 23 h"))
                 print("failures:", wrong); exit(wrong == 0 ? 0 : 1)
             }
             RunLoop.main.run()

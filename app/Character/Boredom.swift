@@ -10,6 +10,45 @@
 // Kept on disk for each character, so a restart neither forgets nor refreshes what it is tired of.
 import Foundation
 
+// The judge gets only the already eligible request. Bind feedback locally to
+// one actual showing, never to the most recent proposal or a same-name remake.
+struct SceneLearning {
+    private struct Showing {
+        let name: String, made: Date, at: Date
+        var turn: Int?
+        var verdict: String?
+    }
+    private var latest: Showing?
+    private var evidence: [Showing] = []
+    var isEmpty: Bool { latest == nil && evidence.isEmpty }
+
+    mutating func played(_ sketch: Sketch?, now: Date) {
+        latest = sketch.map { Showing(name: $0.name, made: $0.made, at: now) }
+    }
+    mutating func request(turn: Int, eligible: Bool, now: Date) -> Bool {
+        guard let item = latest, item.turn == nil else { return false }
+        guard eligible, (0...60).contains(now.timeIntervalSince(item.at)) else { latest = nil; return false }
+        latest?.turn = turn
+        return true
+    }
+    mutating func feedback(_ value: String, turn: Int, now: Date) {
+        guard var item = latest, item.turn == turn, (0...60).contains(now.timeIntervalSince(item.at)),
+              ["welcomed", "disliked"].contains(value) else { return }
+        latest = nil
+        item.verdict = value
+        evidence.removeAll { $0.name == item.name }
+        evidence = Array((evidence + [item]).suffix(4))
+    }
+    func summary(_ kept: [Sketch], now: Date) -> String? {
+        let hints = evidence.compactMap { item -> String? in
+            guard let verdict = item.verdict, (0...21600).contains(now.timeIntervalSince(item.at)),
+                  kept.contains(where: { $0.name == item.name && $0.made == item.made }) else { return nil }
+            return "\(item.name) likely \(verdict)"
+        }
+        return hints.isEmpty ? nil : hints.joined(separator: ", ")
+    }
+}
+
 struct Boredom: Codable, Equatable {
     struct Scene: Codable, Equatable { var level: Double; var stopped: Date? }
     struct Shakes: Codable, Equatable { var long = 0, afterBored = 0, afterRound = 0 }
@@ -22,7 +61,25 @@ struct Boredom: Codable, Equatable {
     var shakes = Shakes()                   // today's, by what they came after
     var day = ""
     var changed: Date?, changedBored = false      // when the scene playing last changed, and whether boredom changed it
-    var lastDrawn: Date?                    // the last new scene a look drew
+    var lastDrawn: Date?                    // accepted into this character's sketchbook
+    var drawingAttempts: [Date]?           // optional for older saved characters
+    enum DrawingResult: String, Codable { case pending, kept, blocked, spent, interrupted, failed }
+    var drawingResult: DrawingResult?
+
+    // A failure leaves room for one later, independently chosen attempt.
+    // Persist the reservation first so a restart cannot spin up new writers.
+    func drawingDelay(_ now: Date) -> TimeInterval {
+        guard Self.drawEvery > 0 else { return 0 }
+        let attempts = drawingAttempts ?? []
+        let accepted = lastDrawn.map { Self.drawEvery - now.timeIntervalSince($0) } ?? 0
+        let daily = attempts.last.map { 86400 - now.timeIntervalSince($0) } ?? 0
+        let weekly = attempts.count >= 2 ? Self.drawEvery - now.timeIntervalSince(attempts[attempts.count - 2]) : 0
+        return max(0, accepted, daily, weekly)
+    }
+    mutating func beganDrawing(_ now: Date) {
+        drawingAttempts = Array(((drawingAttempts ?? []) + [now]).suffix(2))
+        drawingResult = .pending
+    }
     var ran = 0.0                           // seconds the scene playing has played since it began, sleep not counted
     var saved: Date?                        // when it was last kept on disk
 

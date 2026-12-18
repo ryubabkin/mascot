@@ -169,6 +169,18 @@
       }
     },
     {
+      "id": "corrected",
+      "why": "a recent correction outweighs popularity without destroying a scene",
+      "made": [{"name": "juggling", "about": "juggles three small balls"}],
+      "plays": "juggling 25",
+      "learned": "Juggling used to be a favourite.",
+      "extra": "recent scene feedback: juggling likely disliked",
+      "kinds": ["own"],
+      "change": "14:00 the time you chose to look again",
+      "remarks": [],
+      "expect": {"avoid": ["juggling"], "noRetire": true}
+    },
+    {
       "id": "gap",
       "why": "something it keeps lacking a scene for, noted in what it learned, comes again: a reason to draw one",
       "made": [],

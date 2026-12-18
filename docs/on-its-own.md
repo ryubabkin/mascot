@@ -18,6 +18,14 @@ Two limits hold all of it:
 - **Nothing unasked in quiet hours, a call, focus or while the screen is shared.** What it held back is mentioned with your next request. Timers and alarms you set still ring, and with **Appear if urgent** on, what you asked to be told still shows under a "!". The code calls this border "the gate".
 - **The day's allowance:** a budget of tokens a day for what it does by itself (1,000,000 by default; in Settings, under Behaviour). It is released hour by hour outside quiet hours, so the morning can't use up the evening. What you ask for is never counted.
 
+## Learning and quiet drawing
+
+At its usual looks Buddy considers its learned notes, recent activities and reactions, including which gestures it keeps wanting but lacks. A play count says how often a gesture was shown. Buddy retiring a gesture no longer counts as you rejecting it. Explicit corrections take precedence over guesses. With the quick judge enabled, the first eligible follow-up within a minute of a sketchbook performance can also give Buddy a hint that you liked or disliked that gesture. A hint alone does not delete a scene.
+
+Buddy can choose to draw, wait or do nothing. A drawing from a quiet look goes through the usual writer and critic and stays in the sketchbook for later. No new timer wakes Buddy. A direct request can take the foreground while a drawing is under review. Editing the learned notes while a look is being decided invalidates its proposed drawing or retirement.
+
+Per character, Buddy can keep one new autonomous scene every seven days. It may try twice in a rolling week, at least a day apart, subject to the usual allowance. A failed review leaves room for a fresh decision later. No retry runs automatically. A restart keeps the attempt dates. Requests you make yourself are separate.
+
 ## Repeated activities
 
 Buddy chooses its own activities. Each look can see the last five starts, approximate play time for the four most played activities in the past two hours, and how often it chose the same set over what span. A quick burst of looks can repeat a choice without adding play time. These facts stay with each character’s fatigue record and help it decide whether to continue, change activities or rest.

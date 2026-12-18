@@ -29,7 +29,7 @@ const around = createAround({
       if (id === 1 || id === 4) yield await new Promise(resolve => { release = resolve; });
       else if (id === 2) {
         writeFileSync(lookNotesFile(folder), "");
-        yield result('<stage silent="yes" then="kite" learned="Likes rain."/>');
+        yield result('<stage silent="yes" then="kite" scene="new" what="rain" retire="kite" learned="Likes rain."/>');
       } else yield result('<stage silent="yes" then="???"/>');
     }
   }
@@ -42,6 +42,7 @@ await first;
 assert.equal(answers[0].error, "timeout");
 assert.deepEqual(answers[1].then, ["kite"]);
 assert.equal(answers[1].noted, false);
+assert.ok(!answers[1].scene && !answers[1].retire && !answers[1].what);
 assert.equal(readLookNotes(folder), "");
 release(result('<stage learned="Late result."/>'));
 await look(3);

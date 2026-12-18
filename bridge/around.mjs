@@ -137,7 +137,7 @@ export function createAround({ query, options, system, parts = () => ({}), scene
     if (a.while) { const tied = Object.fromEntries(Object.entries(a.while).filter(([n]) => a.then?.includes(n))); a = Object.keys(tied).length ? { ...a, while: tied } : (({ while: _, ...rest }) => rest)(a); }
     dropped = out; return a;
   }
-  const remembered = (m, a) => `${m.change.slice(0, 5)} ${m.kinds.join(", ")}: you ${[a.urgent ? "marked it urgent" : "", a.scene ? `played ${a.scene}` : "", a.words ? (a.shown ? "requested display" : "requested speech") : "",
+  const remembered = (m, a) => `${m.change.slice(0, 5)} ${m.kinds.join(", ")}: you ${[a.urgent ? "marked it urgent" : "", a.scene === "new" ? "proposed a drawing" : a.scene ? `requested ${a.scene}` : "", a.words ? (a.shown ? "requested display" : "requested speech") : "",
     a.look === null ? "no time to look again" : `look=${a.look}`,
     a.meeting !== undefined ? `meeting=${a.meeting}` : "", a.remind ? "remind=yes" : "", a.tell ? `selected #${a.tell}` : "", a.pace ? `pace=${a.pace}` : "", a.wear ? `wear="${a.wear.join(", ")}"` : "", a.wearNew ? `asked for a new thing to wear: ${a.wearNew}` : ""].filter(Boolean).join(", ")}`;
 
@@ -161,21 +161,22 @@ export function createAround({ query, options, system, parts = () => ({}), scene
       if (parsed) notesCut = false;      // told: a look that failed is told again
       if (!parsed) throw new Error(r.ok ? "no stage line" : r.error || "failed");
       exchanges = exchanges.filter(e => !told.has(e)); lastAt = [...m.change.matchAll(/(?:^|; )(\d\d:\d\d) /g)].at(-1)?.[1] ?? lastAt; dropped = [];      // told: only now (a change's own text may hold "; ")
+      const changed = revision === undefined || notesRevision(folder) !== revision;
+      if (changed) {
+        // Deleted evidence cannot authorize a new drawing or retirement.
+        if (parsed.scene === "new") { delete parsed.scene; delete parsed.what; }
+        delete parsed.retire;
+        s.close(); session = null;
+      }
       const a = known(parsed), words = a.silent ? "" : a.words.slice(0, 1000);
       record = [...record, remembered(m, { ...a, words })].slice(-12);
       let noted = false;
-      if (a.learned !== undefined) {
-        if (revision === undefined || notesRevision(folder) !== revision) {
-          // The user edited memory while this answer was in flight. Keep their edit,
-          // apply the unrelated choices and start fresh without the stale sentences.
-          s.close(); session = null;
-        } else {
+      if (a.learned !== undefined && !changed) {
           try {
             writeLookNotes(folder, a.learned);
             noted = true; s.learned = readLookNotes(folder);
             notesCut = a.learned.replace(/\s+/g, " ").trim().length > lookNotesMost;
           } catch (e) { log(`looks: ${e.message}`); }
-        }
       }
       const { learned, silent, words: _, ...chosen } = a;
       answer({ type: "looked", id: m.id, kinds: m.kinds, ...chosen, words, noted, dropped: dropped.length, usage: { tokens, ms: Date.now() - started } });

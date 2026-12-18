@@ -40,6 +40,7 @@ import EventKit
         preferences(args)
         sharing(args)
         attention(args)
+        reflection(args)
         newsQueue(args)
         drawings(args)
         rehearsal(args)

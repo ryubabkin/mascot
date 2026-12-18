@@ -297,6 +297,7 @@ extension Model {
                   "connectorsOff": Connectors.off, "overheard": overheardNext, "private": requestPrivate]
             let eligible = canHold && !privateTalk && !requestPrivate && !overheardNext && !resent && lastFiles.isEmpty && online && engine == "cloud"
             if attention.request(turn: turn, eligible: eligible, now: Date()) { request["attention"] = true }
+            if sceneLearning.request(turn: turn, eligible: eligible, now: Date()) { request["sceneFeedback"] = true }
             let position = speaker.playback.take()
             if canHold && !privateTalk && !overheardNext && !resent {
                 request["playback"] = position
@@ -522,6 +523,7 @@ extension Model {
         }
         if string("type") == "attention", let request = m["turn"] as? Int {
             attention.feedback(string("choice"), turn: request, now: Date())
+            sceneLearning.feedback(string("sceneFeedback"), turn: request, now: Date())
             return
         }
         // Trouble beside the request doesn't end it.

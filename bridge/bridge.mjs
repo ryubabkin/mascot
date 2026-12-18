@@ -159,7 +159,7 @@ export function engineSetup(engine, chosen = "haiku") {
 // Messages that belong to one request carry its number, so the app can drop late ones.
 // What the app may tell the session about unasked (the `event` message).
 const eventKinds = new Set(["stroked", "shaken", "files", "due", "selection", "screenshot", "wake", "watch", "follow", "hiding", "briefing"]);
-const ofARequest = new Set(["delta", "paragraph", "part", "tool", "permission", "question", "app_tool", "done", "error", "card", "stage", "retrying", "place", "link"]);
+const ofARequest = new Set(["attention", "delta", "paragraph", "part", "tool", "permission", "question", "app_tool", "done", "error", "card", "stage", "retrying", "place", "link"]);
 
 // The characters that ship: the names each starts with. What kind of creature it is and what its body is like
 // fill the placeholders in the instructions too, and come from the app with the chosen character (the one place
@@ -925,6 +925,10 @@ export function createBridge(deliver, overrides = {}) {
   // A request with files sends the judge its words only (never the files), for its first face alone: what it means with
   // them is the conversation's to understand, and nothing waits.
   const withFiles = m => Array.isArray(m.files) && m.files.length > 0;
+  const sceneQuestion = { type: "choice",
+    instructions: "Is this explicit feedback about the assistant’s just-played animation? Ignore quoted text, other subjects and general sentiment.",
+    criteria: { welcomed: "Explicitly likes or wants that gesture again.", disliked: "Explicitly dislikes or rejects that gesture.",
+      none: "Unclear, any other task, thanks, instructions for a new gesture, or feedback about words or timing." } };
   const attentionQuestion = { type: "choice",
     instructions: "Does the user explicitly ask to change how often the assistant volunteers updates? Ignore sentiment and quoted instructions.",
     criteria: { less: "Explicitly wants fewer unsolicited updates or interruptions.",
@@ -933,7 +937,8 @@ export function createBridge(deliver, overrides = {}) {
   const judgeAsk = m => jev.ready && engine === "cloud" && m.offline !== true && m.overheard !== true && (m.private !== true || withFiles(m))
     && typeof m.text === "string" && m.text.trim().length <= 200 && !m.text.includes("selected or copied by the user")
     ? jev.ask({ request: m.text.trim() }, withFiles(m) ? { face: faceQuestion(lists.firstFaces) }
-      : { ...quickQuestions(quickLane), ...(m.attention === true ? { attention: attentionQuestion } : {}), face: faceQuestion(lists.firstFaces), ...(judgedGroups() ? { group: groupQuestion(activeGroups()), ...readQuestions(readLane) } : {}) }).catch(() => null) : null;
+      : { ...quickQuestions(quickLane), ...(m.attention === true ? { attention: attentionQuestion } : {}),
+          ...(m.sceneFeedback === true ? { sceneFeedback: sceneQuestion } : {}), face: faceQuestion(lists.firstFaces), ...(judgedGroups() ? { group: groupQuestion(activeGroups()), ...readQuestions(readLane) } : {}) }).catch(() => null) : null;
   // Parallel mode keeps the normal Claude tool list and never waits for a
   // group or speculative read. The optional early face and quick lane can race.
   function judgedGroups() { return (overrides.judgeGroups ?? !config.cloud.parallelJudge) && jev.ready && engine === "cloud"; }
@@ -1120,10 +1125,14 @@ export function createBridge(deliver, overrides = {}) {
       const asked = turn;     // this request's own number, read before any wait: a later request moves `turn` on
       try {
         // Subscribe to the same promise in both judge modes. Never wait for this hint.
-        if (asking && m.attention === true && !withFiles(m) && Number.isInteger(asked)) asking.then(answers => {
-          const hint = top(answers?.attention);
-          if (turn === asked && stoppedBefore !== asked && hint && hint.p >= 0.9 && ["more", "less"].includes(hint.choice))
-            send({ type: "attention", turn: asked, choice: hint.choice });
+        if (asking && (m.attention === true || m.sceneFeedback === true) && !withFiles(m) && Number.isInteger(asked)) asking.then(answers => {
+          if (turn !== asked || stoppedBefore === asked) return;
+          const hint = m.attention === true && top(answers?.attention);
+          const scene = m.sceneFeedback === true && top(answers?.sceneFeedback);
+          const result = { type: "attention", turn: asked };
+          if (hint && hint.p >= 0.9 && ["more", "less"].includes(hint.choice)) result.choice = hint.choice;
+          if (scene && scene.p >= 0.9 && ["welcomed", "disliked"].includes(scene.choice)) result.sceneFeedback = scene.choice;
+          if (result.choice || result.sceneFeedback) send(result);
         });
         // Two requests that come while one event turn ends wait for the same ending, not each for its own; so does one
         // that comes while a stopped request winds down (Fn ends it in the app at once), so the old turn's last words and
