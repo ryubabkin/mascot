@@ -47,7 +47,12 @@ import EventKit
                 let wall = BoardWall(); wall.inView = { _ in false }; wall.onHomeNow = { true }
                 final class Spot { var p = NSPoint(x: 300, y: 200) }
                 let model = Model(); model.testSend = { _ in }; model.userPresent = { true }; model.reduceMotion = { false }; model.arrivedAt = .distantPast
-                let feet = Spot(), legs = Errands(model: model, anchor: { feet.p }, move: { feet.p = $0 })
+                let ink: [String: Any] = ["fps": 15, "seconds": 1, "penTip": [16.0, 4.0],
+                    "frames": Array(repeating: [["r", 16, 4, 1, 1, "#222222", 1] as [Any]], count: 15)]
+                let key = CharacterPack.chosen.id + "/penning"
+                model.films[key] = Film(ink); model.filmFresh.insert(key)
+                var hold = false
+                let feet = Spot(), legs = Errands(model: model, anchor: { feet.p }, move: { if !hold { feet.p = $0 } })
                 legs.length = { _ in 0.6 }
                 let screenOf: (NSRect) -> NSRect = { _ in NSScreen.main?.visibleFrame ?? .zero }
                 var endings = 0
@@ -72,6 +77,20 @@ import EventKit
                 var newWriting = false, newWrittenAbove = false
                 for _ in 0..<100 where !newWriting { try? await Task.sleep(for: .milliseconds(20)); newWriting = held.map { !($0.contentView is DraggablePicture) && $0.contentView?.subviews.count == 2 } ?? false
                     if newWriting { newWrittenAbove = held?.level.rawValue == NSWindow.Level.statusBar.rawValue - 1 } }
+                var contact = false, frozen = false
+                for _ in 0..<100 {
+                    try? await Task.sleep(for: .milliseconds(15))
+                    guard let panel = held, let clip = panel.contentView?.subviews.last, let tool = model.heldTool,
+                          let tip = tool.tip, clip.frame.minX > 10, clip.frame.minX < panel.frame.width - 10 else { continue }
+                    let edge = clip.frame.minX
+                    contact = tool.kind == .pencil && abs(feet.p.x + (tool.left ? -tip.x : tip.x) - panel.frame.minX - edge) < 0.01
+                    hold = true
+                    try? await Task.sleep(for: .milliseconds(130))
+                    frozen = clip.frame.minX == edge
+                    hold = false
+                    break
+                }
+                check("sticker reveal follows the actual pencil and freezes with the body", contact && frozen)
                 await waitDone()
                 let placed = wall.places["aaaa1"].map { NSRect(x: $0[0], y: $0[1], width: BoardWall.window.width, height: BoardWall.window.height) }
                 let down = held.map { same($0.frame, placed) && $0.level == BoardWall.level && $0.contentView is DraggablePicture && $0.alphaValue == 1 } ?? false
@@ -204,8 +223,8 @@ import EventKit
                       staged && overStaged?.kind == .changed && tookOver && overOlder != nil && wentAnyway)
                 check("refused for a reason of the app's (Reduce motion), the reply's own scene goes on", refusedStill != nil && sceneKept)
                 // With no scene there ("none") it still stands while it writes: the note isn't written by itself.
-                let noScene = overOlder?.acts(scene: "none", seconds: 0, writing: 0.6).last?.linger, withScene = overOlder?.acts(scene: "penning", seconds: nil, writing: 0.6).last?.linger
-                check("a changed sticker with no scene there: it stays for the writing; with a scene, the scene is its time there", noScene == 0.6 && withScene == 0)
+                let noScene = overOlder?.acts(scene: "none", seconds: 0, writing: 0.6).last?.writing?.seconds, withScene = overOlder?.acts(scene: "penning", seconds: nil, writing: 0.6).last?.writing?.seconds
+                check("a changed sticker with no scene there: it stays for the writing; with a scene, the scene is its time there", noScene == 0.6 && withScene == 0.6)
                 board("## New\n\n- [ ] Book tickets ^bbbb2\n"); wall.refresh(); try? await Task.sleep(for: .seconds(BoardWall.claimFor + 0.3))
 
                 // No act claims it (a change made in Obsidian): it just shows, and a removed one just goes.

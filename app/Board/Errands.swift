@@ -43,6 +43,11 @@ import Combine
         let stillThere: () async -> Bool
         let reached: () -> Void
     }
+    struct Writing {
+        let seconds: Double
+        let frame: () -> CGRect?
+        let reveal: (CGFloat) -> Void
+    }
     struct Act {
         var pointing: PointJob?
         var strokes: [Int] = []
@@ -51,6 +56,7 @@ import Combine
         var erasing: Bool { eraseRevision != nil }
         var at: NSPoint; var scene: String; var seconds: Double? = nil
         var carrying: ((NSPoint, Int) -> Void)? = nil, arrived: (() -> Void)? = nil, linger: Double = 0
+        var writing: Writing?
     }
 
     private let model: Model
@@ -122,6 +128,7 @@ import Combine
     // A sticker's errand: behind the sticker errands under way, in the order asked. How many are before it (0: it sets
     // off now, and `began` is called then too); nil when it stays (ended at once).
     @discardableResult func join(_ acts: [Act], ended: (() -> Void)? = nil, began: (() -> Void)? = nil) -> Int? {
+        if acts.contains(where: { $0.writing != nil }) { _ = model.pencilFilm() }
         // Rehearse the whole pickup-to-release sequence before lifting anything.
         let frames = model.whiteboard.displays().map(\.frame)
         var from = anchor()
@@ -432,6 +439,11 @@ import Combine
                 scene = t; await t.value; scene = nil
                 guard errand == generation, !t.isCancelled else { continue }
             }
+            if let writing = act.writing {
+                await write(writing, errand: errand, revision: revision)
+                guard generation == errand, revision == model.desktopRevision, !stopped, !interrupted else { continue }
+                if act.scene == "penning" { continue }
+            }
             if queue.isEmpty { await play(act.scene, for: act.seconds, errand: errand) }
         }
         settle(false); finish(); endLine(); joinable = false
@@ -546,6 +558,39 @@ import Combine
             }
             if act.erasing { board.wipe([plan.drawn.id]) }
             lift()
+        }
+    }
+
+    // Move one visible pencil across the actual panel. The clip reads the
+    // resulting grip position, including mirroring at the left edge.
+    private func write(_ writing: Writing, errand: Int, revision: Int) async {
+        guard let frame = writing.frame(), let film = model.pencilFilm(), let tip = film.contactTip,
+              model.shows(.penning), let display = NSScreen.screens.first(where: { $0.frame.contains(frame) })?.frame else { return }
+        let left = frame.minX - tip.x < display.minX
+        let offset = left ? -tip.x : tip.x
+        let y = max(display.minY, frame.midY - tip.y)
+        func active() -> Bool {
+            !interrupted && !stopped && generation == errand && revision == model.desktopRevision &&
+            !model.reduceMotion() && writing.frame() == frame && model.heldTool?.fits(model) == true
+        }
+        model.heldTool = HeldTool(.pencil, model: model)
+        defer { putAway() }
+        await walk(to: CGPoint(x: frame.minX - offset, y: y), errand: errand)
+        guard active(), var tool = model.heldTool else { return }
+        tool.left = left; tool.display = display; tool.pose = film.frames[0]; tool.tip = tip
+        model.heldTool = tool; model.errandMood = .penning
+        var progress = 0.0, last = ProcessInfo.processInfo.systemUptime
+        while active() {
+            let now = ProcessInfo.processInfo.systemUptime
+            progress = min(1, progress + min(0.05, now - last) / max(0.5, writing.seconds))
+            last = now
+            move(CGPoint(x: frame.minX + progress * frame.width - offset, y: y))
+            guard active() else { return }
+            let reached = anchor().x + offset
+            writing.reveal(reached)
+            if abs(reached - frame.maxX) < 0.01 { break }
+            progress = max(0, min(1, (reached - frame.minX) / frame.width))
+            try? await Task.sleep(for: .milliseconds(33))
         }
     }
 

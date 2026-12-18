@@ -12,7 +12,8 @@ import AppKit
     private let board: BoardWall, token: Int, behind: Bool      // behind: another errand on this note has it now
     private let screen: (NSRect) -> NSRect           // the visible part of the screen a frame is on
     private let stands: () -> (NSPoint, Int)          // where the creature stands now, and which way it faces
-    private var reveal: Timer?, done = false, fadeFrom: NSPoint?
+    private var done = false, fadeFrom: NSPoint?
+    private weak var clip: NSView?
 
     static let held = 0.35                            // its size in the creature's hands, of the note's own
     static let lift = 0.3                             // seconds to pick it up or put it down
@@ -47,19 +48,23 @@ import AppKit
         }
         let pickUp: () -> Void = { [weak self] in self?.lift() }
         let follow: (NSPoint, Int) -> Void = { [weak self] at, dir in self?.follow(at, dir) }
-        // No scene there ("none"): it still stands while it writes, so the note is written by it, not by itself.
-        let writes = seconds == 0 ? writing : 0
+        let write = Errands.Writing(seconds: writing, frame: { [weak self] in
+            guard let self, !self.done, BoardWall.shown else { return nil }
+            return self.change.panel.frame
+        }, reveal: { [weak self] x in self?.reveal(to: x) })
         switch kind {
-        case .added:
-            // It appears in its hands, blank.
-            return [.init(at: Errands.beside(change.to!, on: screen(change.to!)), scene: scene, seconds: seconds, carrying: follow,
-                          arrived: { [weak self] in self?.putDown(writing: writing) }, linger: Self.lift + writes)]
-        case .changed:
-            return [.init(at: Errands.beside(change.to!, on: screen(change.to!)), scene: scene, seconds: seconds, arrived: { [weak self] in self?.write(for: writing) }, linger: writes)]
-        case .moved:
-            return [.init(at: Errands.beside(change.from!, on: screen(change.from!)), scene: "", seconds: 0, arrived: pickUp, linger: Self.lift),
-                    .init(at: Errands.beside(change.to!, on: screen(change.to!)), scene: scene, seconds: seconds, carrying: follow,
-                          arrived: { [weak self] in self?.putDown(writing: writing) }, linger: Self.lift + writes)]
+        case .added, .moved, .changed:
+            guard let target = change.to else { return [] }
+            let carried = kind != .changed
+            var steps: [Errands.Act] = []
+            if kind == .moved, let from = change.from {
+                steps.append(.init(at: Errands.beside(from, on: screen(from)), scene: "", seconds: 0, arrived: pickUp, linger: Self.lift))
+            }
+            steps.append(.init(at: Errands.beside(target, on: screen(target)), scene: scene, seconds: seconds,
+                               carrying: carried ? follow : nil, arrived: { [weak self] in
+                                   if carried { self?.putDown() } else { self?.prepareWriting() }
+                               }, linger: carried ? Self.lift : 0, writing: write))
+            return steps
         case .removed:
             let from = change.from!
             return [.init(at: Errands.beside(from, on: screen(from)), scene: "", seconds: 0, arrived: pickUp, linger: Self.lift),
@@ -118,13 +123,13 @@ import AppKit
             change.panel.alphaValue = max(0, min(1, left / whole))
         }
     }
-    private func putDown(writing: Double) {
+    private func putDown() {
         guard !done, BoardWall.shown, let to = change.to else { return finish() }
         NSAnimationContext.runAnimationGroup({ $0.duration = Self.lift * 0.8; change.panel.animator().setFrame(to, display: true) },
-                                             completionHandler: { [weak self] in MainActor.assumeIsolated { guard let self, !self.done else { return }; self.write(for: writing) } })
+                                             completionHandler: { [weak self] in MainActor.assumeIsolated { guard let self, !self.done else { return }; self.prepareWriting() } })
     }
     // The writing: the new picture shows from the left as the old one (or the blank paper) gives way, over the scene.
-    private func write(for seconds: Double) {
+    private func prepareWriting() {
         guard !done, let before = change.before, let after = change.after else { return finish() }
         let size = BoardWall.window, box = NSView(frame: NSRect(origin: .zero, size: size)), clip = NSView(frame: box.bounds)
         change.panel.contentView = NSView(); before.removeFromSuperview(); after.removeFromSuperview()
@@ -132,23 +137,22 @@ import AppKit
         clip.wantsLayer = true; clip.layer?.masksToBounds = true
         box.addSubview(after); clip.addSubview(before); box.addSubview(clip)
         change.panel.contentView = box
-        let began = Date(), length = max(0.5, seconds)
-        reveal = Timer.scheduledTimer(withTimeInterval: 1.0 / 30, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                let p = min(1, Date().timeIntervalSince(began) / length)
-                clip.frame = NSRect(x: size.width * p, y: 0, width: size.width * (1 - p), height: size.height)
-                before.frame.origin.x = -size.width * p
-                if p >= 1 { self.finish() }
-            }
-        }
+        self.clip = clip
     }
-    // Release the real note on interruption. No reveal timer outlives the grip.
+    // The tip is in screen coordinates. A stalled or lifted pen reveals nothing.
+    private func reveal(to x: CGFloat) {
+        guard !done, let clip, let before = change.before else { return }
+        let width = change.panel.frame.width
+        let offset = max(0, min(width, x - change.panel.frame.minX))
+        clip.frame = NSRect(x: offset, y: 0, width: width - offset, height: BoardWall.window.height)
+        before.frame.origin.x = -offset
+    }
+    // Release the actual note on interruption.
     func ended() { finish() }
     // However it ends: the note as the board has it now, where the board has it (a removed one gone).
     func finish() {
         guard !done else { return }
-        done = true; reveal?.invalidate(); reveal = nil
+        done = true; clip = nil
         change.panel.alphaValue = 1; lower()
         if kind == .removed, board.carried[id]?.count ?? 0 <= 1 { change.panel.orderOut(nil) }      // not from another errand's hands
         board.release(id, token: token, panel: change.panel)
