@@ -124,3 +124,25 @@ The retained dialogue verified short-term recall after correction and interrupti
 Cleanup now counts distinct lines before deciding whether the proposal preserves enough notes. Learned notes from looks are replaced in one rename. A failed update does not truncate the previous file. The retention threshold measures quantity. It cannot detect paraphrases that reverse a preference.
 
 Background looks draw on recent observations and their own learned notes, separately from conversation memory. The app can decline to draw during speech, when busy, while cooling down, or when the book is full. With debug logging enabled, reflection rows now distinguish these outcomes from a writer starting and from the final result. They contain a timestamp, event and fixed category only. A saved scene may never be played. Reviewing how useful it was requires evidence of actual use and feedback.
+
+### P7.7 · Full regression on 18 December 2026
+
+The standalone local run passed 70 checks. Running `sh check.sh --cloud` against f438048 repeated those checks and passed eight more, for 78 passed and 0 failed. Two additional groups report scores separately. A green run does not imply every judgment was correct.
+
+| Synthetic evaluation | Result | Observation |
+| --- | ---: | --- |
+| Session | 62/78 | Form 78/78, tool 76/78, scene 68/78, silence 72/78. Criteria overlap. |
+| Claims | 34/36 | c-19 answered without a map or Wikipedia. In c-30 the reply explicitly excluded nuts. The word match still counted it as a miss. |
+| Meaning | 14/14 | Includes files and opening requests. |
+| Rhythm | 16/20 | Repeated situations scored 1/4. |
+| Background looks | 15/18 criteria | Missed recording positive feedback and both criteria for a new scene. Related news and video during music passed. |
+| Quick actions | 97/97 | All 14 quick requests completed. No incorrect actions observed. |
+| Mood | 67/68 clear, 8/8 hard | One clear miss. |
+| Wake | 32/32 clear, 4/10 hard | Review ambiguous examples before changing thresholds. |
+| Tool groups and reads | 112/122 and 59/60 | Top choice only. |
+
+In the broader 13-case tool comparison the judge selected the expected tool in 11 cases with the judge enabled versus 12 without. Median first word was 3,091 versus 3,146 ms. Median completion was 3,315 versus 3,803 ms. The much smaller first-word gain than in P7.4 argues for measuring by task before changing defaults.
+
+The cloud run reported 249 main-loop results with 786 uncached input tokens, 1,983,393 cache writes, 10,740,298 cache reads and 42,723 output tokens. These counters exclude other work and do not measure subscription usage. The test harness checked local Quota snapshots before requests and monitored the 90% cutoff during the run. Snapshots can lag.
+
+The signed app launched and remained running through the suite. Synthetic prompts and simulated services leave real microphone timing, physical interactions and the usefulness of learned scenes for hands-on review.
