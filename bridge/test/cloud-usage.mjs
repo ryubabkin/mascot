@@ -61,3 +61,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   }
   console.log("USAGE reported main-loop tokens only", JSON.stringify(all));
 }
+
+// A silent answer has no first delta. Keep that separate from an immediate reply.
+export function caseTiming({ first, tool, ms }) {
+  const time = n => Number.isSafeInteger(n) && n >= 0 ? n : null;
+  return { first: time(first), tool: time(tool), total: time(ms) };
+}

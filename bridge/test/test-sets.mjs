@@ -20,7 +20,7 @@ const scratch = mkdtempSync(join(tmpdir(), "ca-sets-"));
 process.env.CA_USER_FOLDER ??= join(scratch, "user"); process.env.CA_CLAUDE_SETTINGS ??= join(scratch, "no-settings.json");
 mkdirSync(process.env.CA_USER_FOLDER, { recursive: true });
 const { createBridge } = await import("../bridge.mjs");
-import { query } from "./cloud-usage.mjs";
+import { query, caseTiming } from "./cloud-usage.mjs";
 process.on("exit", () => rmSync(scratch, { recursive: true, force: true }));
 
 const NAMES = { wikipedia: ["look_up"], web_search: ["WebSearch", "WebFetch"], timer: ["timer"], note: ["take_note"], board_add: ["board_add"], board_list: ["board_list"],
@@ -316,6 +316,7 @@ for (const name of sets) {
     if (ok.translation === false || ok.calculation === false || ok.unit === false) failures++;
     const all = Object.values(ok).every(Boolean);
     rows.push({ c, ok, all });
+    if (only?.length === 1) console.log("CASE_TIMING", JSON.stringify(caseTiming(r)));
     console.log(`${c.id ?? ""} ${all ? "ok" : "MISS " + Object.keys(ok).filter(k => !ok[k]).join(",")} ${r.ms}ms used ${JSON.stringify(r.used)} <- ${c.text.slice(0, 70)}${all ? "" : " | stage " + JSON.stringify(r.stage ? { scene: r.stage.scene, end: r.stage.end, silent: r.stage.silent } : null) + " | said: " + r.raw.replace(/\s+/g, " ").slice(0, 120)}`);
   } }));
   for (const l of lanes) l.handle({ type: "new" });      // not "quit": that ends this whole process

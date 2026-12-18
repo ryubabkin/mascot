@@ -44,7 +44,9 @@ console.log("PASS graders for TOOL-002 and TOOL-028 (units kept) and incomplete-
 // An SDK session can return several results. Input, cache writes and reads are
 // disjoint. A missing report is visible, not a claim of free usage.
 {
-  const { measured, totals } = await import("./cloud-usage.mjs");
+  const { measured, totals, caseTiming } = await import("./cloud-usage.mjs");
+  assert.deepEqual(caseTiming({ first: 0, ms: 902, raw: "private" }), { first: 0, tool: null, total: 902 });
+  assert.deepEqual(caseTiming({ first: null, tool: 51, ms: 95 }), { first: null, tool: 51, total: 95 });
   const rows = [], args = { prompt: "private fixture" };
   const first = { type: "result", usage: { input_tokens: 11, cache_creation_input_tokens: 30,
     cache_read_input_tokens: 401, output_tokens: 9, extra: "private fixture" } };
