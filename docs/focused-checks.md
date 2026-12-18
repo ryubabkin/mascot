@@ -89,3 +89,30 @@ The second pass had six text responses with a median time to first delta of 2,07
 Five interleaved local replays per version used a simulated 35 ms judge, 250 ms SDK startup and 180 ms calendar read. Median time to readiness fell from 475 to 292 ms. Each replay opened one session, performed one read and submitted one prompt containing the result. The SDK can start while an approved advance read is underway. Stop and supersession checks still precede prompt submission. A stopped cold read can leave an idle session open. A warm session or a request without grouped advance reads has no corresponding startup savings. Live latency with Jev enabled remains unmeasured.
 
 The full offline suite passed all 70 groups. The full cloud suite remains pending before release.
+
+## P7 · Retained conversations and routing
+
+The optional `dialogue` study uses a single synthetic conversation, including a correction, an overheard call ending and an interruption on the first streamed text. All eight turns passed in the December 18 run. The final turn recovered the corrected platform after the interruption. Direct speech and silence were judged separately. No live microphone or speaker was involved.
+
+The `cache-pairs` study uses two temporary folders and swaps their roles halfway. Each block seeds one retained session. Fresh and retained lanes then receive matching arithmetic questions in alternating order. All ten answers were correct. The two seed turns are excluded below. A fresh session can reuse provider cache entries.
+
+| Four replies each | Median first text | Uncached input | Writes | Reads | Output |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Fresh session | 1,796.5 ms | 8 | 36,613 | 101,401 | 84 |
+| Retained session | 998.5 ms | 12 | 4,672 | 142,550 | 84 |
+
+Retaining history reduced writes by 87% and increased reads by 41%. It did not eliminate the initial context. This study does not separate session startup from provider caching. No changes to the tools or instructions were made to shrink the prefix. A smaller prefix should be tested against these same cases plus tool discovery, privacy and character behavior before removing instructions.
+
+### Jev comparison
+
+Thirty interleaved requests, three per condition and case. Claude and Jev were live, each new session warmed for three seconds, and Mac actions used simulated services. Timing includes test instrumentation and local Quota checks. It excludes transcription and playback.
+
+| Case | First text with Jev | Without Jev | Tool checks with / without |
+| --- | ---: | ---: | --- |
+| Add sticker | 2,684 ms | 2,626 ms | 3/3 and 3/3 |
+| Calendar | 1,668 ms | 2,484 ms | 3/3 and 3/3 |
+| Watch download | 4,211 ms | 4,658 ms | 2/3 and 3/3 |
+| Joke | 1,690 ms | 1,352 ms | 3/3 and 3/3 |
+| Volume | 299 ms | 2,203 ms | 3/3 and 3/3 |
+
+Overall first-text medians were 1,697 and 2,626 ms. The expected watch tool was absent once with Jev on. A quick volume change can avoid a Claude turn entirely. Ordinary conversation can pay the extra judge wait without gaining a tool result. The case mix, cache state and small sample matter. Keep the existing fallback and defaults.

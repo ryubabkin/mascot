@@ -48,3 +48,8 @@ export async function cachePairs(lanes,report) {
   }
   return misses;
 }
+
+export function medianTime(values) {
+  const times=values.filter(x=>Number.isFinite(x) && x>=0).sort((a,b)=>a-b);
+  return times.length ? (times[(times.length-1)>>1]+times[times.length>>1])/2 : "-";
+}

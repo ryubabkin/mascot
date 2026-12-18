@@ -227,7 +227,7 @@ async function speed(set) {
     rows.push({ c, on, x, u, turns, right });
     console.log(`${c.id} ${on ? "on " : "off"} ${right ? "ok  " : "MISS"}${x.end.quick ? " quick" : ""}${x.end.read ? " read" : ""} waited ${x.end.waited ?? "-"} tool ${x.tool ?? "-"} first ${x.first ?? "-"} all ${x.ms} turns<=${turns} in ${u.input ?? 0}+${u.cached ?? 0} out ${u.output ?? 0} [${x.used.join(", ")}]`);
   }
-  const med = v => { const a = v.filter(n => n != null).sort((p, q) => p - q); return a.length ? a[a.length >> 1] : "-"; };
+  const { medianTime: med } = await import("./studies.mjs");
   const tok = list => Math.round(list.reduce((n, r) => n + (r.u.input ?? 0) + (r.u.output ?? 0) + (r.u.cached ?? 0) / 10, 0) / Math.max(1, list.length));
   console.log("\nspeed, medians (ms from the request; tokens to Claude per request, cache reads at a tenth):");
   for (const kind of [...new Set(set.cases.map(c => c.kind)), "all"]) for (const on of [true, false]) {

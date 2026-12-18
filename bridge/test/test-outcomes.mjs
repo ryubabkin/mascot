@@ -180,3 +180,11 @@ console.log("PASS graders for TOOL-002 and TOOL-028 (units kept) and incomplete-
   assert.deepEqual(rows.filter(r=>r.mode==="fresh").map(r=>r.n),rows.filter(r=>r.mode==="retained").map(r=>r.n));
   console.log("PASS matched prompts, counterbalanced order and separate seeds");
 }
+
+{
+  const { medianTime } = await import("./studies.mjs");
+  assert.equal(medianTime([null,undefined]),"-");
+  assert.equal(medianTime([2,0,4]),2);
+  assert.equal(medianTime([5,null,0,8,4]),4.5);
+  console.log("PASS timing medians include zero and exclude missing observations");
+}
