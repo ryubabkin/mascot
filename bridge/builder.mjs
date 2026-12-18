@@ -184,6 +184,7 @@ const sessionKept = (projects, id) => { try { return readdirSync(projects).some(
 // Each worker owns its SDK session, approval map and worktree. Reserve the
 // project before asynchronous setup, including the time spent creating a copy.
 export function createBuilder(options) {
+  const owner = options.owner ?? (() => undefined);
   const roots = [options.copies, options.copies + "-parallel"];
   const slots = roots.map((root, index) => {
     const slot = { current: null, revision: Symbol() };
@@ -211,7 +212,7 @@ export function createBuilder(options) {
   const overlap = (a, b) => within(a, b) || within(b, a);
   return {
     busy: () => active().length > 0,
-    tasks: folders => active().filter(s => !folders || folders.includes(s.current.folder))
+    tasks: folders => active().filter(s => s.current.owner === owner() && (!folders || folders.includes(s.current.folder)))
       .map(({ current, worker }) => ({ id: current.id, project: basename(current.folder), waiting: worker.waiting() })),
     // Opaque, process-local reference. Never put session IDs or worktree paths on the card.
     continuation(project, folders) {
@@ -232,6 +233,7 @@ export function createBuilder(options) {
     },
     resumable: folders => remembered(folders).map(s => s.worker.lastTask()),
     async start(args, folders, approved, current = () => true) {
+      const account = owner();
       let selected, revision;
       if (args.follow_up) {
         const kept = remembered(approved ? folders : undefined);
@@ -247,7 +249,7 @@ export function createBuilder(options) {
       const common = await git(["rev-parse", "--path-format=absolute", "--git-common-dir"], folder).then(p => realpathSync(p)).catch(() => null);
       const committed = common && await git(["rev-parse", "--verify", "HEAD"], folder).catch(() => null);
       if (selected && (selected.revision !== revision || selected.worker.lastFolder() !== folder)) throw new Error("The earlier task changed. Check the folders again.");
-      if (!current()) throw new Error("That request ended.");
+      if (!current() || account !== owner()) throw new Error("That request ended.");
       const running = active();
       if (running.some(s => overlap(folder, s.current.folder) || (common && common === s.current.common)))
         throw new Error("Overlapping projects run one at a time. Wait for the other task to finish.");
@@ -257,11 +259,11 @@ export function createBuilder(options) {
         throw new Error("Parallel tasks need separate Git copies. Run this task on its own.");
       const slot = selected ?? match(folder) ?? slots.find(s => !s.current);
       if (slot.current) throw new Error("This project runs one task at a time.");
-      const task = { id: randomUUID().slice(0, 8), folder, common, committed };
+      const task = { owner: account, id: randomUUID().slice(0, 8), folder, common, committed };
       slot.revision = Symbol();
       slot.current = task;
       try {
-        const result = await slot.worker.start(args, folders, () => current() && slot.current === task &&
+        const result = await slot.worker.start(args, folders, () => account === owner() && current() && slot.current === task &&
           (active().length === 1 || !options.constrained?.()), () => active().length === 1);
         return { ...result, taskId: task.id };
       } catch (error) {
@@ -275,11 +277,11 @@ export function createBuilder(options) {
       return slot?.worker.stop() ?? false;
     },
     stopAll() { for (const slot of active()) slot.worker.stop(); },
-    reply(m) { return slots.some(s => (!m.taskId || s.current?.id === m.taskId) && s.worker.reply(m)); },
+    reply(m) { return slots.some(s => s.current?.owner === owner() && (!m.taskId || s.current?.id === m.taskId) && s.worker.reply(m)); },
   };
 }
 
-function createWorker({ query, send, setup, models, limits, closed, copies, nextId, keptFile = null, sessions = null }) {
+function createWorker({ query, send, owner = () => undefined, setup, models, limits, closed, copies, nextId, keptFile = null, sessions = null }) {
   let job = null;
   const projectsDir = () => typeof sessions === "function" ? sessions() : sessions ?? join(setup(null).env.CLAUDE_CONFIG_DIR ?? join(home, ".claude"), "projects");
   // The kept file is read back with care: only a copy under the builder's own folder of copies is taken.
@@ -300,6 +302,8 @@ function createWorker({ query, send, setup, models, limits, closed, copies, next
   // record goes only once the file is gone: one that can't be removed now is tried again later.
   const forget = () => {
     if (!last) return true;
+    // Never remove a different account's SDK history on this account's behalf.
+    if (last.owner !== owner()) return false;
     let dir; try { dir = projectsDir(); } catch (e) { process.stderr.write(`builder: no sessions folder: ${e.message}\n`); return false; }
     const id = last.id;
     eraseSession(dir, id); setTimeout(() => eraseSession(dir, id), 4000).unref?.();
@@ -312,7 +316,7 @@ function createWorker({ query, send, setup, models, limits, closed, copies, next
   const keep = mine => {
     if (!mine.copy || !mine.sessionId || !keptFile) return;
     if (last && last.id !== mine.sessionId && !forget()) process.stderr.write("builder: an earlier task's session file could not be removed\n");
-    last = { id: mine.sessionId, folder: mine.folder, copy: mine.copy }; saveLast();
+    last = { id: mine.sessionId, owner: mine.owner, folder: mine.folder, copy: mine.copy }; saveLast();
   };
   try {
     if (keptFile && existsSync(keptFile)) {
@@ -403,7 +407,7 @@ function createWorker({ query, send, setup, models, limits, closed, copies, next
   // The last task can be gone on with: its copy is still there, its folder still the builder's, and Claude Code still has its session.
   function followable(folders) {
     sweep();
-    if (!last) throw new Error("The builder has no earlier task in a separate copy to go on with: start a new task.");
+    if (!last || last.owner !== owner()) throw new Error("The builder has no earlier task in a separate copy to go on with: start a new task.");
     const name = basename(last.folder);
     if (!folders.includes(last.folder)) throw new Error(`${name} is no longer one of the builder's folders, so its last task can't be gone on with.`);
     projectFolder(last.folder, closed());
@@ -427,8 +431,8 @@ function createWorker({ query, send, setup, models, limits, closed, copies, next
     busy: () => job !== null,
     waiting: () => pending.size > 0,
     // The project of the task a follow-up would go on with, or null.
-    lastFolder: () => { sweep(); return last?.folder; },
-    lastTask: () => { sweep(); return last ? basename(last.folder) : null; },
+    lastFolder: () => { sweep(); return last?.owner === owner() ? last?.folder : undefined; },
+    lastTask: () => { sweep(); return last && last.owner === owner() ? basename(last.folder) : null; },
     // Resolves once the work has begun; the rest is reported as it happens.
     async start({ task, project, model = "sonnet", follow_up: followUp = false }, folders, canStart, allowDirect) {
       if (job) throw new Error("The builder is already working on a task: one at a time.");
@@ -443,13 +447,13 @@ function createWorker({ query, send, setup, models, limits, closed, copies, next
         if (risky) throw new Error(`The builder doesn't go on in ${basename(was.folder)}: in its copy ${risky}, which would run outside the sandbox without a click.`);
         if (job) throw new Error("The builder is already working on a task: one at a time.");
         if (!canStart()) throw new Error("Wait for the other task to finish.");
-        return begin(job = { folder: was.folder, model, copy: was.copy, q: null, resume: was.id, sessionId: was.id }, text);
+        return begin(job = { owner: was.owner, folder: was.folder, model, copy: was.copy, q: null, resume: was.id, sessionId: was.id }, text);
       }
       const folder = projectFolder(pickProject(project, folders), closed());
       const risky = await runsByItself(folder);
       if (risky) throw new Error(`The builder doesn't work in ${basename(folder)}: ${risky}, which would run its edits outside the sandbox without a click.`);
       if (job) throw new Error("The builder is already working on a task: one at a time.");
-      const mine = job = { folder, model, copy: null, q: null };
+      const mine = job = { owner: owner(), folder, model, copy: null, q: null };
       try {
         // To the second for reading, plus a few random letters so two tasks never share a name.
         const stamp = new Date().toISOString().replace(/\D/g, "").slice(0, 14) + "-" + Math.random().toString(36).slice(2, 6);

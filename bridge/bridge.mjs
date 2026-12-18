@@ -348,8 +348,11 @@ export function createBridge(deliver, overrides = {}) {
   const sessionAdvisor = () => engine === "cloud" ? advisorFor(chosenModel, talkAdvisor, config.builder.models) : null;
   let off = [], readOnly = new Set(), listed = "";   // connectors: switched off, and the tools that only read
   const copies = overrides.copies ?? join(userFolder, "builds");
+  // Reuse the existing one-minute plan observation. Until verified, a task
+  // belongs only to this helper process (Symbols never serialize to JSON).
+  let builderOwner = Symbol();
   const builder = overrides.builder ?? (overrides.createBuilder ?? createBuilder)({
-    query: overrides.query ?? query, send: m => deliver(m), models: config.builder.models, limits: config.builder, copies, nextId: () => nextId++,
+    query: overrides.query ?? query, send: m => deliver(m), models: config.builder.models, limits: config.builder, copies, owner: () => builderOwner, nextId: () => nextId++,
     closed: () => closedList(), constrained: () => builderConstrained,
     // A test with a stand-in for Claude has no session files, and must not look in the real folder.
     keptFile: overrides.keptFile ?? null, sessions: overrides.sessions ?? (overrides.query ? "" : () => join(engineSetup("cloud").env.CLAUDE_CONFIG_DIR ?? `${home}/.claude`, "projects")),
@@ -442,7 +445,7 @@ export function createBridge(deliver, overrides = {}) {
       }
       catch (e) { return { behavior: "deny", message: e.message }; }
     }
-    const turn = turnAbort, scope = session;
+    const turn = turnAbort, scope = session, account = builderOwner;
     let target;
     if (name === "mcp__mac__start_task" && input.follow_up === true) {
       if (engine !== "cloud") return { behavior: "deny", message: "The builder works only on the cloud engine." };
@@ -467,6 +470,8 @@ export function createBridge(deliver, overrides = {}) {
     // Where it opens is the user's click, never the conversation's word.
     const { where: _said, ...asked } = input;
     // A new completion while the card waits must never retarget a follow-up.
+    if (name === "mcp__mac__start_task" && account !== builderOwner)
+      return { behavior: "deny", message: "The account changed. Check task_folders again." };
     if (target && reply.allow) {
       if (scope !== session || turn !== turnAbort || turn.signal.aborted || signal?.aborted)
         return { behavior: "deny", message: "That request ended." };
@@ -1174,8 +1179,17 @@ export function createBridge(deliver, overrides = {}) {
       if (engine !== "cloud") return;
       const live = session?.q;
       const sample = await monitor.sample(live);
-      if (sample !== undefined && engine === "cloud" && session?.q === live)
+      if (sample !== undefined && engine === "cloud" && session?.q === live) {
+        if (sample?.scope && sample.scope !== builderOwner &&
+            (typeof builderOwner === "string" || !builder.busy())) {
+          // Retire pending approvals before changing identity. A timeout or
+          // missing reading is not evidence of an account change.
+          followUps.clear();
+          if (builder.busy()) builder.stopAll?.();
+          builderOwner = sample.scope;
+        }
         deliver({ type: "plan_sample", id: m.id, ...sample });
+      }
       return;
     }
     if (m.type === "memory_delete") {

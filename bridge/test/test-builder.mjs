@@ -326,7 +326,9 @@ try {
     // Simulate two persisted SDK sessions, a helper restart and a named follow-up.
     const sessions = join(base, "pair-sessions"), kept = join(base, "pair.json"), resumed = [];
     mkdirSync(join(sessions, "fixture"), { recursive: true });
+    let owner = "profileA";
     const makePair = () => createBuilder({
+      owner: () => owner,
       query: ({ options }) => ({ async *[Symbol.asyncIterator]() {
         const sid = options.resume ?? options.sessionId;
         if (options.resume) resumed.push([options.resume, options.cwd]);
@@ -344,6 +346,10 @@ try {
     const ambiguous = await live.start({ follow_up: true, task: "again" }, folders).then(() => false, e => /Name the project/.test(e.message));
     const target = [kept, kept + ".parallel"].map(path => JSON.parse(readFileSync(path))).find(record => record.folder === other);
     check("two remembered tasks require a named follow-up after restart", live.lastTask() === null && ambiguous && live.resumable().length === 2);
+    owner = "profileB";
+    const blocked = await live.start({ project: "Other", task: "continue", follow_up: true }, folders).then(() => false, () => true);
+    check("another account cannot discover or resume either persisted worker", blocked && live.resumable(folders).length === 0 && !live.lastTask("Demo", folders));
+    owner = "profileA";
     const ticket = live.continuation(undefined, [other]);
     check("after a folder is removed only the allowed copy can resume", ticket.project === "Other" && live.resumable([other]).join() === "Other");
     const again = { follow_up: true, task: "again", project: "Other" };

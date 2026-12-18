@@ -30,6 +30,24 @@ export async function planCases(check, createBridge) {
   await b({ type: "plan_check", id: "b" });
   check("plan idle probe has no tools or session file", !options?.persistSession && options?.tools.length === 0 &&
     got.some(m => m.type === "plan_sample" && m.id === "b" && m.used === 95));
+  let busy = false, stops = 0, owner, identity = account;
+  const scoped = createBridge(() => {}, { instructions: "test", connectorChecks: [],
+    createBuilder: options => {
+      owner = options.owner;
+      return { busy: () => busy, stopAll: () => { stops++; busy = false; } };
+    },
+    query: () => ({ ...fake, close() {}, accountInfo: async () => identity }) });
+  const tick = () => scoped({ type: "plan_check", id: "scope" });
+  await tick();
+  const initial = owner();
+  busy = true;
+  await tick();
+  identity = {};
+  await tick();
+  check("unchanged and unavailable plan samples leave tasks alone", owner() === initial && stops === 0 && initial === sample.scope);
+  identity = { ...account, organization: "another" };
+  await tick();
+  check("a verified account change retires both workers and their cards", stops === 1 && owner() !== initial);
   await b({ type: "engine", engine: "local" });
   await b({ type: "plan_check", id: "c" });
   check("local mode drops idle probe, no prompts", closes === 1 && !prompts && !got.some(m => m.id === "c"));
