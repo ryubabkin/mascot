@@ -3,7 +3,7 @@
 # one PASS or FAIL line each. The installed app is not touched or restarted.
 #   sh check.sh           app self-tests and the helper's tests without a model (one of them asks
 #                         Wikipedia about a public topic, so it needs the network)
-#   sh check.sh --iteration  fast offline grading, case selection and cache replay only
+#   sh check.sh --iteration  fast offline grading, case selection cache replay and timing only
 #   sh check.sh --cloud   also the helper's tests against cloud Claude (uses the default profile), and
 #                         the judgement sets (bridge/test/test-sets.mjs)
 # Run it in a normal terminal: inside a sandbox the clipboard, sound and temporary-file tests fail.
@@ -14,6 +14,7 @@ src=$(cd "$(dirname "$0")" && pwd)
 iteration() {
   run 30 helper-outcomes node test/test-outcomes.mjs
   run 15 helper-cache node test/test-cache.mjs
+  run 15 helper-latency node "$src/tools/latency.mjs" --selftest
 }
 suites() {
   for t in keys preferences sharing plan news-queue attention reflection drawings hand-tools rehearsal wardrobe selection moods boredom conversation tools reliability cards notices chase chase-window quick incremental hearing \
