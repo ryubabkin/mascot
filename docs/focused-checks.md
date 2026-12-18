@@ -38,3 +38,17 @@ Cache writes increased by 79,481 tokens. The archive ran cases in a larger suite
 The app now records the first foreground tool notification and first delta on the same monotonic clock as the first phrase and playback, when debug logging is enabled. The [local timing report](development.md) excludes unpaired samples, subagent notifications and later tools from the tool-to-delta measurement. Historical logs cannot reconstruct this ordering.
 
 The judge and scene inventory already run concurrently when a decision is needed. A speculative read before a decision could access unnecessary data. Starting a second model path on every request could increase token use. Keep both off until the new measurements show which turns would benefit. Inspect compaction separately because it can overlap other work. No new inference, screen access or speech script was introduced.
+
+## P5.4 · Temporary macOS build
+
+The full local suite builds a separate test application. The following checks use simulated input and temporary storage. Live Claude and Jev are absent from these tests.
+
+| Check | Result |
+| --- | --- |
+| Hand tools | The hand reached the stroke before ink changed. Stopping preserved untouched ink. Replacement waited for erasure, and a Space change cancelled contact. |
+| Sticker edits | A pause held both the pencil and the reveal boundary. Interrupting an edit restored the saved board state. The pencil sweeps horizontally across text. |
+| Parallel tasks | The conversation continued while two simulated workers ran. Stop addressed only the selected task. Each report opened from its own notification. |
+| Briefing | A ready briefing joined the first eligible request. Quick actions, overheard speech and local requests left it pending. |
+| Local speech | Six muted samples started playback in 0.80–1.49 s. The 327-character sample started at 1.45 s and played five pieces. Its buffer-to-playback delay was 19 ms. |
+
+To reproduce, run the local suite described in [development](development.md). Check the app-hand-tools, app-sticker-carry, app-parallel-builder, app-features, app-speech-delay and helper-bridge logs. The speech test starts with prepared text. Its timings exclude recognition and model latency. Combining independent medians would misrepresent a real voice turn. Actual display scaling, perceived motion and live accounts still require use of the installed build.
