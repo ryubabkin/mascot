@@ -4,10 +4,12 @@ import Foundation
 @MainActor extension SelfTests {
     static func reflection(_ args: [String]) {
         guard args.count == 2, args[1] == "--selftest-reflection" else { return }
-        UserDefaults.standard.setVolatileDomain(["speak": false, "wake": false, "quietFrom": 0, "quietTo": 0], forName: UserDefaults.argumentDomain)
+        UserDefaults.standard.setVolatileDomain(["debug": true, "speak": false, "wake": false, "quietFrom": 0, "quietTo": 0], forName: UserDefaults.argumentDomain)
         var wrong = 0
         func check(_ name: String, _ ok: Bool) { print(ok ? "PASS" : "FAIL", name); if !ok { wrong += 1 } }
         let m = Model(), now = Date().addingTimeInterval(120)
+        let log = UsageLog(file: FileManager.default.temporaryDirectory.appending(path: "reflection-\(UUID().uuidString).jsonl"))
+        m.usageLog = log
         m.reduceMotion = { false }; m.userPresent = { true }
         var writes = 0
         m.testSend = { if $0["type"] as? String == "write_scene" { writes += 1 } }
@@ -42,6 +44,12 @@ import Foundation
         let lost = m.performId
         m.sceneArrived(id: lost, success, now: later.addingTimeInterval(910))
         check("lost responses release the writer and late results cannot revive it", m.reflection == nil && m.book.named("fold two") == nil && m.boredom.drawingResult == .interrupted)
+        let outcomes = log.entries().filter { $0["event"] as? String == "reflection" }
+        check("reflection logs decisions and endings once without scene content",
+              outcomes.compactMap { $0["kind"] as? String } == ["unavailable", "pending", "drawing", "blocked", "cooldown", "pending", "kept", "pending", "interrupted"] &&
+              outcomes.allSatisfy { Set($0.keys) == ["time", "event", "kind"] })
+        m.usageLog = nil
+        try? FileManager.default.removeItem(at: log.file)
         guard let sketch = m.book.named("fold"), let rendered = Film(film) else { print("FAIL missing sketch"); exit(1) }
         m.perform(Performance(name: sketch.name, scene: .init(script: sketch.script, film: rendered)), now: later)
         check("one eligible follow-up per showing", m.sceneLearning.request(turn: 5, eligible: true, now: later) &&

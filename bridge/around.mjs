@@ -10,7 +10,8 @@
 // time (one that comes meanwhile is joined to the next, so no change is lost); the session's size: past it, the next
 // look starts a fresh session given a record of the recent looks, written here. What it has learned about how the user
 // takes it is its own few sentences, kept in looks.md beside its notes.
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, renameSync, rmSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { splitLook } from "./stage-filter.mjs";
 import { createAllowance } from "./allowance.mjs";
@@ -51,7 +52,11 @@ export function readLookNotes(folder) { return notesText(notesRevision(folder));
 function writeLookNotes(folder, text) {
   const lines = text.replace(/\s+/g, " ").trim().slice(0, lookNotesMost).split(/(?<=[.!?])\s+/).map(l => l.trim()).filter(l => l.length >= 4);      // what is read back is what is kept
   mkdirSync(folder, { recursive: true });
-  writeFileSync(lookNotesFile(folder), lines.length ? lines.join("\n") + "\n" : "", { mode: 0o600 });
+  const tmp = join(folder, ".looks-" + randomUUID() + ".tmp");
+  try {
+    writeFileSync(tmp, lines.length ? lines.join("\n") + "\n" : "", { flag:"wx", mode:0o600 });
+    renameSync(tmp, lookNotesFile(folder));
+  } finally { rmSync(tmp, { force:true }); }
 }
 
 // query: the SDK's; options(system): the session's options; system(): its instructions now; scenes(): the names of its
@@ -61,7 +66,7 @@ function writeLookNotes(folder, text) {
 export function createAround({ query, options, system, inventory = () => null, parts = () => ({}), scenes = () => null, worn = () => null, folder, answer: tell, size = 12000, patience = 30000, daily = 600000, allowance, now = () => new Date(), log = () => {} }) {
   const purse = allowance ?? (({ left, ...a }) => ({ ...a, left: a.dayLeft, may: () => a.dayLeft() > 0 }))(createAllowance({ folder, daily, now, log }));
   let session = null, running = false, waiting = null, missed = null, record = [], exchanges = [], lastSpent = null, lastAt = null, dropped = [], notesCut = false;
-  const answer = m => { try { tell(m); } catch (e) { log(`looks: ${e.message}`); } };
+  const answer = m => { try { tell(m); } catch { log("looks: could not deliver look"); } };
 
 
   function open(text) {
@@ -224,7 +229,7 @@ export function createAround({ query, options, system, inventory = () => null, p
             writeLookNotes(folder, a.learned);
             noted = true; s.learned = readLookNotes(folder);
             notesCut = a.learned.replace(/\s+/g, " ").trim().length > lookNotesMost;
-          } catch (e) { log(`looks: ${e.message}`); }
+          } catch { log("looks: could not save learned notes"); }
       }
       const { learned, silent, words: _, ...chosen } = a;
       answer({ type: "looked", id: m.id, kinds: m.kinds, ...chosen, words, noted, dropped: dropped.length, usage: { ...metrics, tokens, ms: Date.now() - started } });
@@ -239,7 +244,7 @@ export function createAround({ query, options, system, inventory = () => null, p
   async function drain() {
     running = true;
     try { while (waiting) { const m = waiting; waiting = null; await run(m); } }
-    catch (e) { log(`looks: ${e.message}`); }
+    catch { log("looks: could not complete look"); }
     finally { running = false; }
   }
 

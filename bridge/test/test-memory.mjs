@@ -242,5 +242,20 @@ check("An unrepresentable older file survives a write attempt", refused && readF
   await localTidy;
   check("tidy now: with the local engine nothing goes to Claude", !reached && events.findLast(e => e.type === "memory_tidied")?.error === "local");
 }
+{
+  const { takeTidy } = await import("../tidy.mjs");
+  const before = ["One note.", "Two notes.", "Three notes.", "Four notes."];
+  check("duplicates cannot defeat the minimum retained count",
+    takeTidy(before,"One note.\n- One note.") === null &&
+    takeTidy(before,"One note.\nTwo notes.\nOne note.").length === 2);
+  const out=[], failing = createBridge(m=>out.push(m), { userFolder:folder, tidier:async()=>{throw Error("private fixture");} });
+  const write=process.stderr.write;
+  let error="";
+  try {
+    process.stderr.write = line=>{error+=line;return true;};
+    await failing({type:"memory_tidy"});
+  } finally {process.stderr.write=write;}
+  check("cleanup failures omit the model message",out.at(-1)?.error==="failed" && error.includes("tidy now: failed") && !error.includes("private fixture"));
+}
 console.log(JSON.stringify({ failures }));
 process.exit(failures ? 1 : 0);

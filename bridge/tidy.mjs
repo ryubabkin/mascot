@@ -11,7 +11,8 @@ ${readFileSync(here("../assistant/prompts/COMPACT.md"), "utf8").split("\n\n").sl
 Merge lines that say the same thing. Drop a plan only once its time has clearly passed. Never invent anything, and keep every line that says the user asked you to remember it.`;
 
 export function takeTidy(before, answer) {
-  const after = cleanNotes(String(answer ?? "").replace(/^\s*-\s*/gm, ""));
+  // saveNotes removes duplicates. Count the lines that would actually survive.
+  const after = [...new Set(cleanNotes(String(answer ?? "").replace(/^\s*-\s*/gm, "")))];
   if (!after.length || after.length * 2 < before.length) return null;
   return after;
 }

@@ -116,3 +116,11 @@ Thirty interleaved requests, three per condition and case. Claude and Jev were l
 | Volume | 299 ms | 2,203 ms | 3/3 and 3/3 |
 
 Overall first-text medians were 1,697 and 2,626 ms. The expected watch tool was absent once with Jev on. A quick volume change can avoid a Claude turn entirely. Ordinary conversation can pay the extra judge wait without gaining a tool result. The case mix, cache state and small sample matter. Keep the existing fallback and defaults.
+
+### P7.5 · Memory and reflection
+
+The retained dialogue verified short-term recall after correction and interruption. It did not measure long-term memory accuracy. In a synthetic Ukrainian case the strict exclusion detector fired after the first sentence, and the optional Jev evaluator classified the mention as a caution. In the English case the lexical check passed and Jev abstained. Six controlled examples, including retractions, were classified correctly. This small calibration cannot certify safety. An optional single-case run can request a second opinion with `--review-advice` after the case ID, limited to c-27 and c-30 and requiring the test key. This sends the synthetic reply to Jev. The original score stays visible.
+
+Cleanup now counts distinct lines before deciding whether the proposal preserves enough notes. Learned notes from looks are replaced in one rename. A failed update does not truncate the previous file. The retention threshold measures quantity. It cannot detect paraphrases that reverse a preference.
+
+Background looks draw on recent observations and their own learned notes, separately from conversation memory. The app can decline to draw during speech, when busy, while cooling down, or when the book is full. With debug logging enabled, reflection rows now distinguish these outcomes from a writer starting and from the final result. They contain a timestamp, event and fixed category only. A saved scene may never be played. Reviewing how useful it was requires evidence of actual use and feedback.

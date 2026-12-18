@@ -1,14 +1,14 @@
 // Replay a changing inventory with an in-memory model and a temporary allowance.
 import "./isolate.mjs";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync, linkSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createAround } from "../around.mjs";
 
 const folder = mkdtempSync(join(tmpdir(), "buddy-cache-"));
 const prompts = [], results = [], systems = [];
-let compact = false, rules = "rules", scenes = "- dancing", clothing = "hat", large = false;
+let learned = "", compact = false, rules = "rules", scenes = "- dancing", clothing = "hat", large = false;
 const around = createAround({
   folder, system: () => rules, inventory: () => ({ scenes, clothing }),
   options: system => ({ system }), answer: m => results.push(m),
@@ -18,7 +18,7 @@ const around = createAround({
       for await (const m of prompt) {
         prompts.push(m.message.content);
         if (compact) yield { type: "system", subtype: "compact_boundary" };
-        yield { type: "result", subtype: "success", result: '<stage silent="yes" look="30"/>',
+        yield { type: "result", subtype: "success", result: `<stage silent="yes" look="30" ${learned}/>`,
           usage: { input_tokens: 20, cache_creation_input_tokens: 60,
             cache_read_input_tokens: large ? 20000 : 100, output_tokens: 10 } };
       }
@@ -73,6 +73,15 @@ try {
   compact = false;
   const restored = await step("reuse", update());
   assert.ok(restored.includes(facts[4]) && restored.includes("Current scenes"));
+  const notes = join(folder,"looks.md"), previous = join(folder,"previous");
+  writeFileSync(notes,"Earlier preference.\n");
+  linkSync(notes,previous);
+  learned = 'learned="Likes quiet mornings."';
+  await step("reuse");
+  assert.equal(readFileSync(previous,"utf8"),"Earlier preference.\n");
+  assert.equal(readFileSync(notes,"utf8"),"Likes quiet mornings.\n");
+  assert.equal(statSync(notes).mode & 0o777,0o600);
+  console.log("PASS learned notes replace the previous file privately");
   console.log("PASS cache replay, replacement, rollover and usage");
 } finally {
   around.close();

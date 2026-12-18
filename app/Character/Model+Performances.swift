@@ -178,6 +178,7 @@ import ServiceManagement
                 else if m["spent"] as? Bool == true { boredom.drawingResult = .spent }
                 else if m["interrupted"] as? Bool == true { boredom.drawingResult = .interrupted }
                 else { boredom.drawingResult = .failed }
+                if let result = boredom.drawingResult { record(["event": "reflection", "kind": result.rawValue]) }
                 saveBoredom(now: now, at: true)
             }
             if kept, byItself { scenesDrawn(now: now) }

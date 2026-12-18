@@ -944,7 +944,7 @@ export function createBridge(deliver, overrides = {}) {
       if (!after || engine !== "cloud" || JSON.stringify(notesFor(notesHome, "cloud")) !== was) return;
       saveNotes(notesHome, "cloud", after);
       lastTidy.notes = JSON.stringify(after);
-    } catch (e) { process.stderr.write(`tidy: ${e.message}\n`); }
+    } catch { process.stderr.write("tidy: failed\n"); }
   }
   // The character's own confirmation lines: written when idle, on the cloud, again only when the character
   // or the occasions changed, and tried once per run for each.
@@ -1213,7 +1213,7 @@ export function createBridge(deliver, overrides = {}) {
       try {
         const after = await tidier(before);
         deliver(after ? { type: "memory_tidied", before, after } : { type: "memory_tidied", error: "too_much" });
-      } catch (e) { process.stderr.write(`tidy now: ${e.message}\n`); deliver({ type: "memory_tidied", error: "failed" }); }
+      } catch { process.stderr.write("tidy now: failed\n"); deliver({ type: "memory_tidied", error: "failed" }); }
       return;
     }
     // Saved only as shown: not if the notes changed meanwhile (a conversation noted something, a line was deleted).

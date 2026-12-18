@@ -68,6 +68,7 @@ import Foundation
         drawingUnasked.remove(work.id)
         reflection = nil
         boredom.drawingResult = .interrupted
+        record(["event": "reflection", "kind": "interrupted"])
         saveBoredom(now: now, at: true)
     }
     func syncBoredom() {
@@ -256,16 +257,21 @@ import Foundation
         expireReflection(now: now)
         let delay = boredom.drawingDelay(now)
         if gesture == "new" {
-            if spoken { sceneRefused = "a new scene is drawn only at a look with no words: with words, name one you have" }
-            else if reflection != nil { sceneRefused = "already drawing" }
-            else if delay > 0 { sceneRefused = "your looks keep a new scene at most once a week, with limited attempts" }
+            func decline(_ kind: String, _ message: String) {
+                sceneRefused = message
+                record(["event": "reflection", "kind": kind])
+            }
+            if spoken { decline("speaking", "a new scene is drawn only at a look with no words: with words, name one you have") }
+            else if reflection != nil { decline("drawing", "already drawing") }
+            else if delay > 0 { decline("cooldown", "your looks keep a new scene at most once a week, with limited attempts") }
             else if book.full && !(retire.map(book.mayRetire) ?? false) {
-                sceneRefused = "your scenes are full (\(Sketchbook.most)): name one of your own made scenes that no moment uses, with retire="
+                decline("full", "your scenes are full (\(Sketchbook.most)): name one of your own made scenes that no moment uses, with retire=")
             } else if !mayGesture || urgentNow || what.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                sceneRefused = "not a quiet opportunity to draw"
+                decline("unavailable", "not a quiet opportunity to draw")
             } else {
                 sceneRefused = nil
                 boredom.beganDrawing(now)
+                record(["event": "reflection", "kind": "pending"])
                 saveBoredom(now: now, at: true)
                 askPerformer(what, asked: true, unasked: true, retire: book.full ? retire : nil, aside: true, now: now)
                 reflection = (performId, now)
