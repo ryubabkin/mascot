@@ -31,7 +31,7 @@ import ServiceManagement
     func earsShow(_ words: String) { input = words }
     func earsCapturing(_ on: Bool) { listening = on }
     func earsTranscribing(_ on: Bool) { transcribing = on }
-    func earsHeard(_ words: String, now: Date) { accept(words, now: now) }
+    func earsHeard(_ words: String, now: Date, voiceEnd: TimeInterval?) { accept(words, now: now, voiceEnd: voiceEnd) }
     func earsNeedSpeechModel() { needsSpeechModel = true }
     func earsTook(whisper milliseconds: Int) { record(["event": "whisper", "ms": milliseconds]) }
     func earsDropped(_ why: String) { record(["event": "heard", "outcome": why]) }
@@ -57,7 +57,7 @@ import ServiceManagement
         if clipSelected { clip = nil; clipSelected = false }     // an old selection isn't kept around
         ears.reopen()
     }
-    func accept(_ said: String, now: Date) {
+    func accept(_ said: String, now: Date, voiceEnd: TimeInterval? = nil) {
         if WakePhrase.isStop(said) {
             heldRequest = nil       // a request on hold is called off too
             record(["event": "heard", "outcome": "stop"])
@@ -71,7 +71,7 @@ import ServiceManagement
             if busy && testDeliver == nil { record(["event": "heard", "outcome": "busy"]) }      // submit() takes nothing while it works
             untilBeforeHeard = awakeUntil; awakeUntil = now.addingTimeInterval(followUp)
             overheardNext = !calledNow; calledNow = false
-            if let testDeliver { input = ""; testDeliver(said) } else { input = said; submit() }
+            if let testDeliver { input = ""; testDeliver(said) } else { input = said; submit(voiceEnd: voiceEnd) }
             overheardNext = false          // taken by the request, or answered here without one
         }
         ears.refresh()

@@ -20,7 +20,10 @@ async function report(lines, date) {
     if (!e || typeof e.time !== "string") continue;
     if (e.event === "request") {
       current = Number.isSafeInteger(e.turn) && day(e.time) === date ? { turn: e.turn } : null;
-      if (current) rows.push(current);
+      if (current) {
+        if (timing(e.voice_to_request_ms)) current.voice_to_request_ms = e.voice_to_request_ms;
+        rows.push(current);
+      }
       continue;
     }
     if (!current || e.turn !== current.turn) continue;
@@ -49,6 +52,9 @@ async function report(lines, date) {
   const before = spoken.filter(r => r.tool < r.delta);
   measure("delta_to_phrase", spoken.map(r => r.phrase - r.delta));
   measure("tool_to_delta", before.map(r => r.delta - r.tool));
+  const voice = paired.filter(r => timing(r.voice_to_request_ms));
+  measure("voice_to_request", voice.map(r => r.voice_to_request_ms));
+  measure("voice_to_playback", voice.map(r => r.voice_to_request_ms + r.playback));
   measure("playback", paired.map(r => r.playback));
   measure("phrase_to_playback", paired.map(r => r.playback - r.phrase));
   const buffered = paired.filter(r => r.phrase <= r.buffer && r.buffer <= r.playback);
@@ -68,7 +74,7 @@ if (process.argv[2] === "--selftest") {
     { event:"request", turn:1 }, { event:"latency", turn:1, kind:"playback", ms:8000 },
     { event:"request", turn:2 }, { event:"latency", turn:1, kind:"phrase", ms:25 },
     { event:"latency", turn:1, kind:"playback", ms:140 },
-    { event:"request", turn:1 }, { event:"latency", turn:1, kind:"phrase", ms:6000 },
+    { event:"request", turn:1, voice_to_request_ms:1300 }, { event:"latency", turn:1, kind:"phrase", ms:6000 },
     { event:"tool", ms:100 }, { event:"latency", turn:1, kind:"tool", ms:1050 },
     { event:"latency", turn:1, kind:"tool", ms:2040 }, { event:"latency", turn:1, kind:"delta", ms:5700 },
     { event:"latency", turn:1, kind:"phrase", ms:6200 }, { event:"latency", turn:1, kind:"buffer", ms:6600 },
@@ -76,6 +82,10 @@ if (process.argv[2] === "--selftest") {
     { event:"latency", turn:1, kind:"playback", ms:6700 },
   ];
   const r = await report(["bad", ...data.map(e => JSON.stringify({ time, ...e, text:"secret" }))], day(time));
+  assert.deepEqual(r.phases.voice_to_playback, { n:1, median:8000, max:8000 });
+  assert.equal(r.phases.voice_to_request.median,1300);
+  const typed = await report(data.map(e => JSON.stringify({ ...e, time, voice_to_request_ms:"1300" })), day(time));
+  assert.equal(typed.phases.voice_to_playback,undefined);
   assert.deepEqual([r.requests,r.paired,r.noPlayback,r.unpairedPlayback],[3,1,1,1]);
   assert.deepEqual([r.phases.stage_filter.median,r.phases.phrase_to_buffer.max,r.phases.buffer_to_playback.max],[100,600,100]);
   assert.ok(r.slow.length === 1 && r.slow[0].compacted && r.slow[0].afterPhrase === 700);

@@ -218,7 +218,8 @@ extension Model {
         } catch { fail(error.localizedDescription) }
     }
 
-    func submit() {
+    func submit() { submit(voiceEnd: nil) }
+    func submit(voiceEnd: TimeInterval?) {
         let q = input.trimmingCharacters(in: .whitespacesAndNewlines)
         if !q.isEmpty { yieldEvent() }
         guard !q.isEmpty, !busy else { return }
@@ -235,7 +236,7 @@ extension Model {
         if clipShown, !overheardNext, engine != "cloud" || online, askAboutClip(q) { return }
         // A shortcut, or the conversation. "Stop" is the other shortcut, taken where speech is heard (WakePhrase.isStop).
         if attachments.isEmpty, let words = VoiceNote.parse(q) { saveNote(q, words); return }
-        deliverRequest(q, canHold: attachments.isEmpty)
+        deliverRequest(q, canHold: attachments.isEmpty, voiceEnd: voiceEnd)
     }
 
     // MARK: Maps
@@ -253,7 +254,7 @@ extension Model {
 
     // Sends to Claude (with the quick judge on, the helper may also do a simple action at once: bridge/jev.mjs).
     // canHold: a request said or typed as it is, which may wait for the connection; a button's action doesn't (its mode would be lost).
-    func deliverRequest(_ q: String, canHold: Bool, counted: Bool = false, resent: Bool = false) {
+    func deliverRequest(_ q: String, canHold: Bool, counted: Bool = false, resent: Bool = false, voiceEnd: TimeInterval? = nil) {
         defer { selectionUnread = nil }      // told once, with this request
         offeredReplacement = nil
         lastRequest = q; lastCanHold = canHold || resent; lastFiles = attachments; clip = nil; screenshot = nil      // resent: a held one, which may be held again
@@ -268,9 +269,14 @@ extension Model {
             rhythm.request(at: Date()); rhythmChanged()
         }
         begin(q, freshPending ? Self.freshLine : "On it...")
-        record(["event": "request", "engine": engine, "turn": turn])
+        let start = ProcessInfo.processInfo.systemUptime
+        var requestLog: [String: Any] = ["event": "request", "engine": engine, "turn": turn]
+        if UsageLog.enabled, let voiceEnd, voiceEnd >= 0, voiceEnd <= start {
+            requestLog["voice_to_request_ms"] = Int((start - voiceEnd) * 1000)
+        }
+        record(requestLog)
         if UsageLog.enabled {
-            let id = turn, start = ProcessInfo.processInfo.systemUptime
+            let id = turn
             speaker.onPhase = { [weak self] phase in
                 guard let self, self.turn == id else { return }
                 let ms = Int((ProcessInfo.processInfo.systemUptime - start) * 1000)

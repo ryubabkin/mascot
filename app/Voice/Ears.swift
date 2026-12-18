@@ -20,7 +20,7 @@ import AVFoundation
     func earsShow(_ words: String)          // the words so far
     func earsCapturing(_ on: Bool)          // something is being said
     func earsTranscribing(_ on: Bool)       // Whisper is writing it down
-    func earsHeard(_ words: String, now: Date)   // a complete utterance, perhaps empty
+    func earsHeard(_ words: String, now: Date, voiceEnd: TimeInterval?)   // a complete utterance, perhaps empty
     func earsOpened()                       // the microphone has just opened
     func earsNeedSpeechModel()
     func earsTook(whisper milliseconds: Int)
@@ -287,6 +287,12 @@ import AVFoundation
 
     // What was said is complete: ask Whisper what it was, if it's there.
     private func deliver(now: Date) {
+        // Estimate the last voiced frame before ending capture. Never retain audio for timing.
+        var voiceEnd: TimeInterval?
+        if UsageLog.enabled, capturing, let v = voiceSince(captureMark), v.heard > 0,
+           v.quiet.isFinite, v.quiet >= 0 {
+            voiceEnd = ProcessInfo.processInfo.systemUptime - v.quiet
+        }
         let said = command, woke = openedByWake
         let sound = secondOpinion() ? takeAudio(captureMark) : nil
         let reuse: Task<String?, Never>?
@@ -298,7 +304,7 @@ import AVFoundation
         } else { reuse = nil }
         endCapture(); reopenWanted = true
         listenMark = audioMark(0)            // this sound is used up
-        guard let sound else { owner?.earsHeard(said, now: now); return }
+        guard let sound else { owner?.earsHeard(said, now: now, voiceEnd: voiceEnd); return }
         hearing += 1; blind = said.isEmpty
         let mine = hearing
         setTranscribing(true)
@@ -315,7 +321,7 @@ import AVFoundation
             if said.isEmpty && Whisper.isPhantom(words) { words = "" }
             if let better, woke { words = WakePhrase.afterWake(better) }
             owner?.earsShow(words)
-            owner?.earsHeard(words, now: Date())
+            owner?.earsHeard(words, now: Date(), voiceEnd: voiceEnd)
         }
     }
 }

@@ -642,6 +642,14 @@ extension SelfTests {
                     timing.testSend = { _ in }
                     let events = UsageLog(file: folder.appending(path: "timings.jsonl"))
                     timing.usageLog = events
+                    let spoken = Model()
+                    spoken.usageLog = events; spoken.testSend = { _ in }; spoken.awake = true
+                    spoken.ears.voiceSince = { _ in (1.5, 1.25) }
+                    spoken.ears.secondOpinion = { false }
+                    spoken.take("Private example", now: Date()); spoken.ears.finishUtterance()
+                    let voice = events.entries().first { $0["event"] as? String == "request" }
+                    check("debug: last voiced frame includes the quiet tail without a recording",
+                          (voice?["voice_to_request_ms"] as? Int ?? -1) >= 1250)
                     timing.input = "Private example"
                     timing.submit()
                     let number = timing.turn
@@ -657,6 +665,9 @@ extension SelfTests {
                     for phase in ["buffer", "playback", "cue", "cue"] { timing.speaker.phase(phase) }
                     await settle()
                     let rows = events.entries()
+                    check("debug: typed requests never inherit voice timing",
+                          rows.last(where: { $0["event"] as? String == "request" })?["voice_to_request_ms"] == nil &&
+                          UsageLog.clean(["voice_to_request_ms":"private"]).isEmpty)
                     let timed = rows.filter { $0["event"] as? String == "latency" }
                     check("debug: late playback and cue keep the originating turn after done",
                           timed.compactMap { $0["kind"] as? String } == ["delta", "tool", "phrase", "buffer", "playback", "cue"] &&

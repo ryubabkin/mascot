@@ -22,7 +22,7 @@ struct UsageLog: Sendable {
 
     // Only these fields are written, whatever is passed in; text fields are short names.
     private static let words: Set<String> = ["event", "kind", "engine", "model", "tool", "service", "outcome", "scene", "then", "face", "why", "detail", "skip", "group", "read", "next", "by"]
-    private static let numbers: Set<String> = ["turn", "compact_ms", "ms", "first_ms", "sdk_text_ms", "visible_ms", "created", "judge_ms", "prefetch_ms", "input", "output", "cached", "cost", "tokens", "turns", "minutes", "ok", "allowed", "auto", "rest", "times", "round", "sure", "waited", "given", "look", "urgent", "chars", "noted", "dropped", "apps", "files", "inlined",
+    private static let numbers: Set<String> = ["turn", "voice_to_request_ms", "compact_ms", "ms", "first_ms", "sdk_text_ms", "visible_ms", "created", "judge_ms", "prefetch_ms", "input", "output", "cached", "cost", "tokens", "turns", "minutes", "ok", "allowed", "auto", "rest", "times", "round", "sure", "waited", "given", "look", "urgent", "chars", "noted", "dropped", "apps", "files", "inlined",
                                                      "total", "prompt", "builtin", "mac", "connectors", "mcp_text", "deferred", "skills", "memory", "messages"]
 
     static func clean(_ fields: [String: Any]) -> [String: Any] {
