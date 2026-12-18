@@ -88,14 +88,18 @@ export function parseLook(attributes) {
   const hearText = long(attributes, "hear", 20), hear = hearText === undefined || !hearText.trim() ? NaN : Number(hearText.trim());      // seconds a new sound must play before it wakes it
   const paceText = long(attributes, "pace", 20), pace = paceText === undefined || !paceText.trim() ? NaN : Number(paceText.trim());      // how often it speaks up, in minutes
   const revisit = Number(long(attributes, "revisit", 20));
-  const tellText = long(attributes, "tell", 20), tell = /^\s*#?(\d{1,9})\s*$/.exec(tellText ?? "")?.[1];      // what waited that its words tell
+  // A single number stays backward compatible. A summary may cover up to one preview.
+  const tellText = long(attributes, "tell", 64)?.trim() ?? "";
+  const ids = /^#?[1-9]\d{0,8}(?:\s*,\s*#?[1-9]\d{0,8}){0,4}$/.test(tellText)
+    ? [...new Set(tellText.split(",").map(s => Number(s.trim().replace(/^#/, ""))))] : [];
+  const tell = ids.length === 1 ? ids[0] : undefined;
   const skip = [...new Set((long(attributes, "skip", 200) ?? "").split(",").map(k => k.toLowerCase().replace(/[^a-z ]/g, " ").replace(/\s+/g, " ").trim()).filter(Boolean))].slice(0, 10);
   // retire: one of its own scenes to let go: with scene="new" when the sketchbook is full, or on its own.
   const retire = nameOf(attr(attributes, "retire")).replace(/^.*[0-9].*$|^(\S+ ){4,}.*$/, "");      // as the app names its scenes: no digits, at most four words
   return { silent: attr(attributes, "silent") === "yes", scene, face: faceOf(attributes), ...(scene === "new" ? { what: plain(attr(attributes, "what"), 120) } : {}),
     ...(retire ? { retire } : {}), ...(then ? { then } : {}), ...(then && Object.keys(lasts).length ? { lasts } : {}), ...(Object.keys(tied).length ? { while: tied } : {}), ...(Number.isFinite(rest) && rest >= 0 ? { rest } : {}), look: Number.isFinite(minutes) && minutes >= 0 ? minutes : null,
     ...(attr(attributes, "urgent") === "yes" ? { urgent: true } : {}), ...(attr(attributes, "voice") === "no" ? { shown: true } : {}), ...(learnedText !== undefined ? { learned: plain(learnedText, 2000) } : {}),      // read whole here; the stated border is lookNotesMost (around.mjs), which tells the look when it is over
-    ...(why ? { why } : {}), ...(skip.length ? { skip } : {}), ...(Number.isFinite(hear) && hear >= 0 ? { hear: Math.min(hear, 3600) } : {}), ...(Number.isFinite(meeting) && meeting >= 0 ? { meeting } : {}), ...(attr(attributes, "remind") === "yes" ? { remind: true } : {}), ...(tell ? { tell: Number(tell) } : {}), ...(tell && Number.isFinite(revisit) && revisit > 0 ? { revisit: Math.max(5, Math.min(60, revisit)) } : {}), ...(Number.isFinite(pace) && pace > 0 ? { pace: Math.min(pace, 24 * 60) } : {}), ...wardrobe(attributes) };
+    ...(why ? { why } : {}), ...(skip.length ? { skip } : {}), ...(Number.isFinite(hear) && hear >= 0 ? { hear: Math.min(hear, 3600) } : {}), ...(Number.isFinite(meeting) && meeting >= 0 ? { meeting } : {}), ...(attr(attributes, "remind") === "yes" ? { remind: true } : {}), ...(tell ? { tell } : ids.length ? { tell: ids } : {}), ...(tell && Number.isFinite(revisit) && revisit > 0 ? { revisit: Math.max(5, Math.min(60, revisit)) } : {}), ...(Number.isFinite(pace) && pace > 0 ? { pace: Math.min(pace, 24 * 60) } : {}), ...wardrobe(attributes) };
 }
 // The answer split into its line and the words after it; null when it does not begin with the line.
 export function splitLook(text) {

@@ -110,7 +110,9 @@ import EventKit
     static func voice(_ args: [String]) {
         if args.count == 2, args[1] == "--selftest-voice" {
             Task { @MainActor in
-                let s = Speaker(); s.volume = 0
+                let model = Model(), at = Date()
+                let s = model.speaker; s.volume = 0
+                model.facts = [1, 2, 3].map { Fact(n: $0, category: "feed", source: "Test", text: "Episode", added: at) }
                 var wrong = 0, spoken: [String] = []
                 func check(_ name: String, _ ok: Bool) {
                     print(ok ? "PASS" : "FAIL", name)
@@ -121,7 +123,8 @@ import EventKit
                     log.append(engine); spoken.append(text)
                     print(String(format: "  %5.1f s  %@  (%d chars) %@", Date().timeIntervalSince(started), engine, text.count, String(text.prefix(50))))
                 }
-                s.onChange = { states.append($0) }
+                let changed = s.onChange
+                s.onChange = { changed?($0); states.append($0) }
                 func wait(_ limit: Double) async {
                     let until = Date().addingTimeInterval(limit)
                     repeat { try? await Task.sleep(for: .milliseconds(200)) } while states.last == true && Date() < until
@@ -129,6 +132,7 @@ import EventKit
                 print("three sentences:"); started = Date(); s.warmUp()
                 var cues = 0
                 s.playback.begin()
+                model.pendingNews = NewsDelivery(numbers: [1, 2], fromLook: true, audio: s.audioProgress)
                 s.feed("First sentence.")
                 s.cueNextPhrase { cues += 1 }
                 s.feed("Here is the second one. And the third.")
@@ -139,6 +143,7 @@ import EventKit
                 print("  speaking states:", states, "| engines:", log)
                 check("audio starts for every sentence in order", spoken == ["First sentence.", "Here is the second one.", "And the third."])
                 check("the queue reports playback finished", states.last == false)
+                check("one completed audio update delivers both stories", model.facts.prefix(2).allSatisfy { $0.delivery == .spoken } && model.pendingNews == nil)
                 s.stop()
                 check("completion follows the last real audio callback", s.playback.take() == ["completed": "And the third."])
                 let sizes = Speaker.pieces(String(repeating: "this clause goes on, ", count: 30)).map(\.count)
@@ -151,8 +156,10 @@ import EventKit
                 s.cueNextPhrase { cues += 1 }
                 s.feed("This gesture should be cancelled.")
                 s.flush()
+                model.pendingNews = NewsDelivery(numbers: [3], fromLook: true, audio: s.audioProgress)
                 let beforeStop = log.count
                 s.stop(); try? await Task.sleep(for: .seconds(4))
+                check("interrupting real playback leaves the story untold", model.facts.last?.delivery == .interrupted && model.facts.last?.told == nil)
                 check("stop remembers the audible piece alone", s.playback.take()?["partial"] == spoken.last && beforeStop == 1)
                 print("  sentences started:", log.count, "| speaking now:", states.last ?? false)
                 check("stop prevents further starts and gestures", cues == 1 && beforeStop > 0 && log.count == beforeStop && states.last == false)

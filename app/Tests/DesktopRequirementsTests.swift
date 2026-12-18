@@ -57,6 +57,171 @@ extension SelfTests {
         exit(wrong == 0 ? 0 : 1)
     }
 
+    static func attention(_ args: [String]) {
+        guard args.count == 2, args[1] == "--selftest-attention" else { return }
+        UserDefaults.standard.setVolatileDomain(["speak": false, "wake": false, "boardReminders": "on", "quietFrom": 0, "quietTo": 0], forName: UserDefaults.argumentDomain)
+        var wrong = 0
+        func check(_ name: String, _ ok: Bool) {
+            print(ok ? "PASS" : "FAIL", name)
+            if !ok { wrong += 1 }
+        }
+        let now = Date(), model = Model()
+        var history = AttentionHistory()
+        for _ in 0..<26 {
+            history.offered(shown: false, sound: true, now: now)
+            history.react(.stopped, now: now)
+            history.react(.opened, now: now)
+        }
+        check("attention counts stops once in the same context and expires",
+              history.summary(sound: true, now: now) == "recent offers with sound on, 24 spoken, 0 shown; the user manually stopped your speech 24 time(s)" &&
+              history.summary(sound: false, now: now) == nil &&
+              history.summary(sound: true, now: now.addingTimeInterval(21601)) == nil)
+        check("only the next direct turn may clarify", history.request(turn: 7, eligible: true, now: now) &&
+              !history.request(turn: 8, eligible: true, now: now))
+        history.feedback("less", turn: 8, now: now)
+        history.feedback("more", turn: 7, now: now)
+        history.feedback("less", turn: 7, now: now)
+        check("explicit feedback replaces one click", history.summary(sound: true, now: now)?.hasSuffix("stopped your speech 23 time(s), likely asked for more interruptions 1 time(s)") == true)
+        history.offered(shown: true, sound: false, now: now)
+        history.closed()
+        history.react(.opened, now: now)
+        check("private turn consumes the opportunity", !history.request(turn: 9, eligible: false, now: now) &&
+              !history.request(turn: 10, eligible: true, now: now))
+        history.feedback("less", turn: 9, now: now)
+        check("automatic closing and private feedback are neutral", history.summary(sound: false, now: now) == nil)
+        history.offered(shown: true, sound: false, now: now)
+        history.react(.opened, now: now.addingTimeInterval(121))
+        check("late action has no meaning", history.summary(sound: false, now: now) == nil)
+        history.react(.opened, now: now)
+        check("link interest is distinct", history.summary(sound: false, now: now)?.hasSuffix("opened a link 1 time(s)") == true)
+        model.attention.offered(shown: false, sound: false, now: now)
+        model.speaking = true
+        model.clicked()
+        model.speaking = false
+        check("deliberate interruption reaches the look", model.aroundText(now: now).contains("stopped your speech 1"))
+        _ = model.attention.request(turn: model.turn, eligible: true, now: now)
+        let feedback: [String: Any] = ["type": "attention", "turn": model.turn, "choice": "less"]
+        model.receive(feedback)
+        check("judge hint reaches the look", model.aroundText(now: now).contains("likely asked for fewer interruptions 1"))
+        model.attention = AttentionHistory()
+        model.receive(feedback)
+        check("reset discards pending feedback", model.attention.isEmpty && !model.aroundText(now: now).contains("attention:"))
+        let fallback = Model()
+        fallback.testSend = { _ in }
+        fallback.attention.offered(shown: false, sound: false, now: now)
+        fallback.attention.react(.stopped, now: now)
+        let saved = UserDefaults.standard.stringArray(forKey: "paceWishes")
+        fallback.paceWish("Fewer updates please", now: now)
+        let state = fallback.aroundText(now: now)
+        UserDefaults.standard.set(saved, forKey: "paceWishes")
+        check("without a judge response the look still sees stops and explicit wishes",
+              state.contains("stopped your speech 1") && state.contains("Fewer updates please"))
+        var submitted = false
+        fallback.testSend = { m in if m["type"] as? String == "user" { submitted = m["attention"] as? Bool == true } }
+        fallback.deliverRequest("Fewer updates please", canHold: true)
+        check("a recent offer enables the extra question on a direct request", submitted)
+        exit(wrong == 0 ? 0 : 1)
+    }
+
+    static func newsQueue(_ args: [String]) {
+        guard args.count == 2, args[1] == "--selftest-news-queue" else { return }
+        UserDefaults.standard.setVolatileDomain(["speak": false, "wake": false, "boardReminders": "on", "quietFrom": 0, "quietTo": 0], forName: UserDefaults.argumentDomain)
+        var wrong = 0
+        func check(_ name: String, _ ok: Bool) {
+            print(ok ? "PASS" : "FAIL", name)
+            if !ok { wrong += 1 }
+        }
+        let now = Date(), model = Model()
+        model.facts = [
+            Fact(n: 1, category: "feed", source: "Test", text: "Waiting", added: now),
+            Fact(n: 2, category: "task", source: "Test", text: "Later", added: now, told: now, revisitMinutes: 15),
+            Fact(n: 3, category: "feed", source: "Test", text: "Done", added: now, told: now),
+            Fact(n: 4, category: "feed", source: "Test", text: "Private item", added: now.addingTimeInterval(-180000))]
+        let before = model.facts, s = model.newsSnapshot(now: now)
+        check("four distinct states and no acknowledgement on inspection", s.waiting.map(\.n) == [1] &&
+              s.postponed.map(\.n) == [2] && s.delivered.map(\.n) == [3] && s.expired.map(\.n) == [4] &&
+              model.facts == before && model.listedNews == nil && !model.readPage)
+        model.pruneFacts(now: now)
+        let later = model.newsSnapshot(now: now.addingTimeInterval(900))
+        check("a reminder re-enters once at its deadline; expired history has no content",
+              later.waiting.map(\.n) == [1,2] && later.postponed.isEmpty && later.expired.map(\.n) == [4] &&
+              !String(describing: later.expired).contains("Private item"))
+        model.presenting = true
+        let hidden = model.newsSnapshot(now: now)
+        check("capture redacts every queue section", hidden.waiting.isEmpty && hidden.postponed.isEmpty && hidden.delivered.isEmpty && hidden.expired.isEmpty)
+        model.presenting = false
+        let grouped = Model()
+        grouped.testSend = { _ in }
+        grouped.userPresent = { true }
+        grouped.facts = [
+            Fact(n: 1, category: "feed", source: "Workshop", text: "Part 1", link: "https://example.com/one", added: now),
+            Fact(n: 2, category: "feed", source: "Workshop", text: "Part 2", link: "https://example.com/two", added: now),
+            Fact(n: 3, category: "sticker due", source: "Board", text: "Call", added: now),
+            Fact(n: 4, category: "topic", source: "Weather", text: "Rain", added: now)]
+        grouped.watchAround(now: now)
+        let id = grouped.aroundId
+        grouped.facts.append(Fact(n: 5, category: "feed", source: "Workshop", text: "Late", added: now))
+        check("a group is limited to visible news, never late arrivals or a bundled reminder",
+              grouped.lookItems([2, 1], id: id, now: now).map(\.n) == [2, 1] &&
+              grouped.lookItems([1, 5], id: id, now: now).isEmpty && grouped.lookItems([1, 3], id: id, now: now).isEmpty &&
+              grouped.lookItems([1, 1], id: id, now: now).isEmpty && grouped.lookItems([1, 2], id: id + 1, now: now).isEmpty)
+        let reply: [String: Any] = ["id": id, "words": "Two parts of a new tutorial.", "tell": [2, 1], "shown": true]
+        grouped.applyLook(reply, now: now)
+        check("display alone is not a receipt; the first link is under the grouped message",
+              grouped.pendingNews?.numbers == [2, 1] && grouped.link?.lastPathComponent == "two" && grouped.facts.allSatisfy { $0.told == nil })
+        grouped.clicked()
+        check("a grouped display records one neutral acknowledgement",
+              grouped.attention.summary(sound: false, now: Date())?.contains("acknowledged a message 1") == true)
+        check("one click acknowledges exactly the covered stories and keeps both sources",
+              grouped.facts.filter { $0.delivery == .acknowledged && !$0.link.isEmpty }.map(\.n) == [1, 2] &&
+              grouped.facts.dropFirst(2).allSatisfy { $0.told == nil } && grouped.lookItems([2, 1], id: id, now: now).isEmpty)
+        grouped.pendingNews = NewsDelivery(numbers: [4, 5], fromLook: true, audio: AudioProgress())
+        grouped.newsAudioEnded(AudioProgress(finished: 1, failed: 1), stopped: false, now: now)
+        check("a failed audio piece leaves the whole summary available",
+              grouped.facts.suffix(2).allSatisfy { $0.delivery == .interrupted && $0.available(now) })
+        grouped.pendingNews = NewsDelivery(numbers: [4, 5], fromLook: true, audio: AudioProgress())
+        grouped.partsWaiting = ["The second item."]
+        grouped.newsAudioEnded(AudioProgress(finished: 1), stopped: false, now: now)
+        let stillPlaying = grouped.pendingNews != nil && grouped.facts.last?.told == nil
+        grouped.partsWaiting = []
+        grouped.newsAudioEnded(AudioProgress(finished: 2), stopped: false, now: now)
+        check("a gap between parts cannot acknowledge the rest", stillPlaying && grouped.facts.suffix(2).allSatisfy { $0.delivery == .spoken })
+
+        let r = Model()
+        r.engine = "cloud"; r.online = true
+        var sent = 0
+        r.testSend = { if $0["type"] as? String == "around" { sent += 1 } }
+        r.watchAround(now: now)
+        let first = r.aroundId
+        r.noteLookResult(["id": first, "none": true, "reason": "error", "error": "429 private"], now: now)
+        r.noteLookResult(["id": first, "words": "late"], now: now)
+        check("rate limit is a fixed label and a duplicate cannot reset it",
+              r.lookHealth.resume == now.addingTimeInterval(300) && r.lookHealth.recent.first?.outcome == "rate limit" &&
+              !String(describing: r.lookHealth).contains("private"))
+        r.aroundPending = (0...50).map { AroundChange("own", "change \($0)") }
+        r.watchAround(now: now.addingTimeInterval(299))
+        check("no background call during the wait; pending changes bounded", sent == 1 && r.aroundPending.count == Model.pendingKept)
+        r.watchAround(now: now.addingTimeInterval(300))
+        check("the next eligible look combines waiting changes", sent == 2 && r.aroundPending.isEmpty)
+        r.noteLookResult(["id": r.aroundId, "none": true, "reason": "error", "error": "rate limit"], now: now.addingTimeInterval(300))
+        check("repeated failure doubles the wait", r.lookHealth.resume == now.addingTimeInterval(900))
+        r.aroundPending = [AroundChange("heat", "warning")]
+        r.watchAround(now: now.addingTimeInterval(301))
+        check("a macOS warning can still reach a look", sent == 3)
+        r.receive(["type": "looked", "id": r.aroundId, "words": ""])
+        check("even a silent success clears backoff", r.lookHealth.resume == nil && r.lookHealth.failures == 0 && r.lookHealth.recent.first?.outcome == "silent")
+        var history = LookHealth()
+        for i in 1...20 { history.receive(id: i, outcome: "error", failure: "network", now: now) }
+        check("history and delay stay bounded", history.recent.count == 12 && history.resume == now.addingTimeInterval(1800))
+        for (failure, delay) in [("auth", 900.0), ("network", 60), ("overloaded", 120), ("timeout", 60)] {
+            var h = LookHealth()
+            h.receive(id: 1, outcome: "error", failure: failure, now: now)
+            check(failure + " initial delay", h.resume == now.addingTimeInterval(delay))
+        }
+        print("failures:", wrong)
+        exit(wrong == 0 ? 0 : 1)
+    }
+
     static func sharing(_ args: [String]) {
         guard args.count == 2, args[1] == "--selftest-sharing" else { return }
         UserDefaults.standard.setVolatileDomain(["speak": false, "wake": false, "quietFrom": 0,

@@ -7,6 +7,12 @@ tagged `v<version>`.
 
 ## Unreleased
 
+- Buddy can adapt the timing and voice of updates to recent interruptions and link opens. The optional quick judge can clarify explicit feedback in its existing call. Reset beside the speaking pace clears the session’s reactions.
+
+- Buddy can summarize related stories in one update. Completed playback or acknowledgment of a displayed message clears the covered items. Interrupted updates stay in the queue. Settings shows delivery status and individual source links.
+
+- Inspect waiting news, returning reminders, delivered items, expirations and recent look outcomes in **Settings → Follows → News queue**. Failed background looks now wait longer between attempts without delaying your requests.
+
 - A due sticker or task takes a break after Buddy mentions it. Buddy can shorten the usual hour for urgent items. Returning reminders go behind unheard news. Asking about a channel no longer clears unrelated items.
 
 - Buddy checks your follows first for news from your channels. A look can see an older video even when several stickers are due. Failed looks now record a short error category in both logs without copying the error message.

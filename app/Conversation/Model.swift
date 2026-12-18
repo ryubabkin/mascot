@@ -55,15 +55,13 @@ import ServiceManagement
     @Published var unread = false {             // a slow answer stays until it has been seen
         didSet {
             if oldValue && !unread, let at = keptAt { keptSeen = Array((keptSeen + [max(0, Int(Date().timeIntervalSince(at)))]).suffix(5)); keptAt = nil }
-            if oldValue && !unread, let r = shownRemark { shownRemark = nil; remarkSeen(r, now: Date()) }      // only the user clears it
         }
     }
     // Whether the reply's stage line asked to keep it until seen (nil: it didn't say); when the last kept one was kept,
     // and how many seconds the last few took to be seen: told with each request, for its judgement.
     var keepMarked: Bool?, keptAt: Date?, keptSeen: [Int] = []
-    // A look's words shown, not spoken (voice="no"): told only once the user has seen them ,
-    // that is once they click it or talk to it, which clears it.
-    var shownRemark: (words: String, tell: Int?, revisit: Double?)?
+    @Published var pendingNews: NewsDelivery?
+    var newsPreviews: [Int: Set<Int>] = [:]
     var waitingNotices: [Notice] = []
     // Meetings and reminders already announced, with when: kept on disk so a relaunch doesn't announce
     // them again, and forgotten after two days.
@@ -167,8 +165,10 @@ import ServiceManagement
     // What waits to be told (Queue.swift): the facts, their file, the last number given, and the categories of those
     // come in since the last look (a change its looks are told of).
     @Published var facts: [Fact] = []
+    @Published var expiredNews: [ExpiredNews] = []
+    @Published var lookHealth = LookHealth()
     var factFile: URL?, factNumber = 0, factsNew: [String] = []
-    var listedNews: (turn: Int, waiting: Set<Int>)?
+    var listedNews: (turn: Int, waiting: Set<Int>, audio: AudioProgress)?
     // Looks whose state showed others' words (what waits to be told), and whether what its looks did since the last
     // request may carry them: then the free tools ask with that request, as after a page (kept apart from readPage,
     // which a compaction clears before the request goes).
@@ -177,6 +177,7 @@ import ServiceManagement
     // and its last few remarks with what the user did after each (stroked, shook, spoke), for its looks.
     var lastRemark: Date?, paceWokeAt: Date?
     var remarks: [Remark] = []
+    @Published var attention = AttentionHistory()
     var followFile: URL?
     var followsLooking: Set<UUID> = []
     var followLookup: (id: Int, follows: [UUID], at: Date)?      // the topics being looked up now (bridge/follow.mjs)
@@ -523,6 +524,7 @@ import ServiceManagement
     init() {
         speaker.onChange = { [unowned self] in
             speaking = $0; if !$0 && !speaker.hushed { spokeAt = Date() }
+            if !$0 { newsAudioEnded(speaker.audioProgress, stopped: speaker.hushed, now: Date()) }
             if $0, let shown = expression { expression = (shown.face, max(shown.until, Date().addingTimeInterval(Expression.afterSaying))) }   // it stays while the line begins
         }   // a hushed answer stays to be read
         ears.owner = self

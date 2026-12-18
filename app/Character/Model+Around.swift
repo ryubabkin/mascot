@@ -141,6 +141,23 @@ import Foundation
     func madeTold(_ what: String, now: Date) { lookDone = Array((lookDone + ["\(Self.hourMinute.string(from: now)), \(what)"]).suffix(6)) }
     // The holiday calendars the user ticked (Settings), by id.
     static var holidayCalendars: Set<String> { Set((UserDefaults.standard.string(forKey: "holidayCalendars") ?? "").split(separator: "\n").map(String.init)) }
+    func noteLookResult(_ m: [String: Any], now: Date) {
+        guard let id = m["id"] as? Int, id >= lookFloor, id >= lookApplied, id <= aroundId else { return }
+        if m["none"] as? Bool == true {
+            switch m["reason"] as? String {
+            case "error":
+                let category = Self.lookFailure(m["error"] as? String ?? "")
+                lookHealth.receive(id: id, outcome: "error", failure: category.isEmpty ? "other" : category, now: now)
+            case "cap", "local":
+                lookHealth.receive(id: id, outcome: m["reason"] as? String ?? "local", failure: nil, now: now)
+            default: break
+            }
+        } else {
+            let silent = (m["words"] as? String ?? "").isEmpty
+            lookHealth.receive(id: id, outcome: silent ? "silent" : "words", failure: nil, now: now)
+        }
+    }
+
     func applyLook(_ m: [String: Any], now: Date = Date(), waited: Bool = false) {
         // Looks answer in the order they went out. One answered while a newer look is still out is applied all the same
         // (its tokens are spent, and the newer one follows); only one older than what was applied, or than another
@@ -256,28 +273,28 @@ import Foundation
         if !words.isEmpty, briefingAhead(now: now), !(m["kinds"] as? [String] ?? []).contains(where: Self.warningKinds.contains) {
             record(["event": "look applied", "kind": "words dropped", "why": "the briefing first", "chars": words.count]); words = ""
         }
-        let shown = m["shown"] as? Bool == true && !urgentNow, tellN = (m["tell"] as? NSNumber)?.intValue
-        let revisit = (m["revisit"] as? NSNumber)?.doubleValue
+        let items = lookItems(m["tell"], id: id, now: now)
+        // A late or invalid selection must not repeat a delivered story, or borrow
+        // the privileged path reserved for a macOS warning.
+        if m["tell"] != nil && (items.isEmpty || urgentNow) { words = "" }
+        let shown = !urgentNow && (m["shown"] as? Bool == true || (!items.isEmpty && !speaker.enabled))
+        let before = speaker.audioProgress
         let said = !words.isEmpty && (urgentNow ? sayUrgently(words, now: now) : sayLooking(words, waited: waited, because: because, spoken: !shown, now: now))
-        if said, shown {
-            // Shown, not spoken: it counts as told once the user has seen it (remarkSeen).
-            shownRemark = (words, tellN, revisit); link = tellN.flatMap { n in facts.first { $0.n == n && $0.available(now) } }.flatMap { URL(string: $0.link) }
-            did.append("showed in your cloud, not spoken, told once the user sees it: \"\(words)\"")
-        } else if said { did.append(urgentNow ? "said, marked urgent: \"\(words)\"" : "said: \"\(words)\"") }
-        // A blocked attempt leaves the item waiting. Silent cards count only when seen.
-        // A look shown others' words may carry them in its words or its why, told or not (tell=): the next request treats them as a page's.
-        if strangerLooks.contains(m["id"] as? Int ?? -1), !words.isEmpty || !why.isEmpty { lookStranger = true }
-        var toldFact: Fact?
-        if said, !shown, let n = tellN, let f = factTold(n, said: !urgentNow, now: now, revisit: revisit) {
-            toldFact = f
-            did.append("told #\(n), from \(f.source)")
-            record(["event": "look applied", "kind": "told", "detail": f.category])
+        if strangerLooks.contains(id), !words.isEmpty || !why.isEmpty { lookStranger = true }
+        if said && !urgentNow {
+            attention.offered(shown: shown || !speaker.enabled, sound: soundSince != nil, now: now)
         }
-        // Words that reached the user are a remark: its pace counts from it, and what the user does next is told with it.
-        // A gesture with them is part of the same remark; one without words is kept on its own, to see what the user does after it.
-        if said, !shown {
-            remarked((toldFact.map { "you told #\($0.n) (\($0.category))" } ?? "you spoke (\(words.count) characters)") + (playedGesture.map { ", playing your scene \"\($0)\"" } ?? ""), link: toldFact?.link ?? "", now: now)
-            record(["event": "remark", "kind": toldFact?.category ?? "own", "tokens": (m["usage"] as? [String: Any])?["tokens"] as? Int ?? 0])
+        if said && (shown || !items.isEmpty) {
+            if items.contains(where: \.stranger) { readPage = true; lookStranger = true }
+            let revisit = items.count == 1 ? (m["revisit"] as? NSNumber)?.doubleValue : nil
+            pendingNews = NewsDelivery(numbers: items.map(\.n), fromLook: true, revisit: revisit, audio: shown ? nil : before)
+            link = items.first.flatMap { $0.link.isEmpty ? nil : URL(string: $0.link) }
+            did.append(shown ? "showed in your cloud, not spoken, awaiting acknowledgement" : "started a spoken update")
+            if !shown && !speaking { newsAudioEnded(speaker.audioProgress, stopped: false, now: now) }
+        } else if said {
+            did.append(urgentNow ? "said, marked urgent: \"\(words)\"" : "said: \"\(words)\"")
+            remarked("you spoke (\(words.count) characters)" + (playedGesture.map { ", playing your scene \"\($0)\"" } ?? ""), now: now)
+            record(["event": "remark", "kind": "own", "tokens": (m["usage"] as? [String: Any])?["tokens"] as? Int ?? 0])
         } else if let playedGesture { actedOut("played your scene \"\(playedGesture)\"", now: now) }
         // How often it speaks up when something waits: its own choice (pace=, minutes), kept across restarts.
         if let pace = (m["pace"] as? NSNumber)?.doubleValue, pace.isFinite, pace > 0, Self.paceKept(pace) != Self.pace {
@@ -314,12 +331,6 @@ import Foundation
         silentTurn = false; text = words; link = nil
         if spoken { resultShownUntil = now.addingTimeInterval(Self.readingTime); speaker.say(words, always: true) } else { unread = true }      // not keptAt: that times answers kept until seen
         return true
-    }
-    // A look's words shown, not spoken, have been seen (the user clicked it or talked to it): now they are told.
-    func remarkSeen(_ r: (words: String, tell: Int?, revisit: Double?), now: Date) {
-        let f = r.tell.flatMap { factTold($0, said: false, now: now, revisit: r.revisit) }
-        remarked(f.map { "you told #\($0.n) (\($0.category)), shown and seen" } ?? "you showed words (\(r.words.count) characters), seen", link: f?.link ?? "", now: now)
-        record(["event": "remark", "kind": f?.category ?? "own", "detail": "seen"])
     }
     // Why the body may not move now, by name: the borders in mayMove. Nil: it may.
     var whyStill: String? {
@@ -512,6 +523,14 @@ import Foundation
         if let next = nextLook, now >= next { nextLook = nil; changes.append(.init("own", "the time you chose to look again")) }
         // Each change keeps the time it happened, so a look that waited says when.
         aroundPending += stamped(changes, now)
+        // The helper already keeps the failed look. Merge subsequent changes at the
+        // next eligible sense, without a retry timer or a burst of catch-up calls.
+        if let until = lookHealth.resume, now < until,
+           !aroundPending.contains(where: { Self.warningKinds.contains($0.kind) }) {
+            if aroundPending.count > Self.pendingKept { aroundPending = Array(aroundPending.suffix(Self.pendingKept)) }
+            if !aroundPending.isEmpty { lookNote("waits", why: "backoff") }
+            return
+        }
         if !aroundPending.isEmpty && lookWaits { lookNote("waits", why: whyBusy) }
         guard !aroundPending.isEmpty, !lookWaits else { return }
         // What its last look chose not to be woken by waits for its next look: the time it chose, or a change it didn't
@@ -539,11 +558,17 @@ import Foundation
         for c in told where c.kind != "own" && c.kind != "pace" && !c.counted && !counting.contains(c.kind) { counting.append(c.kind) }
         for k in counting { rhythm.happened(k, at: now) }; rhythmChanged()
         meetingAsked = nextMeeting(now: now).map(Notices.noticeId) ?? ""
-        if Fact.preview(waitingFacts(now: now)).contains(where: \.stranger) { strangerLooks = Array((strangerLooks + [aroundId]).suffix(8)) }
         var fields = aroundState(now: now)
         if !often.isEmpty { fields.append(("how often these come", often)) }
+        let state = Self.packedState(fields)
+        newsPreviews = newsPreviews.filter { $0.key > aroundId - 8 }
+        if let line = fields.first(where: { $0.key == "waiting to be told" }), state.contains("waiting to be told: " + line.value) {
+            let preview = Fact.preview(waitingFacts(now: now))
+            newsPreviews[aroundId] = Set(preview.map(\.n))
+            if preview.contains(where: \.stranger) { strangerLooks = Array((strangerLooks + [aroundId]).suffix(8)) }
+        }
         send(["type": "around", "id": aroundId, "kinds": kinds, "change": told.map(\.text).joined(separator: "; "),
-              "state": Self.packedState(fields), "language": Language.code])
+              "state": state, "language": Language.code])
     }
     private func stamped(_ changes: [AroundChange], _ now: Date) -> [AroundChange] { changes.map { var c = $0; c.text = "\(Self.hourMinute.string(from: now)) \($0.text)"; return c } }
     static let hourMinute: DateFormatter = { let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "HH:mm"; return f }()
@@ -583,6 +608,7 @@ import Foundation
         }
         if let waiting = waitingText(now: now) { s.append(("waiting to be told", waiting)) }
         s.append(("speaking up", paceText(now: now)))
+        if let evidence = attention.summary(sound: soundSince != nil, now: now) { s.append(("attention", evidence)) }
         syncBoredom()
         if let recent = boredom.history.summary(for: drift, now: now) { s.append(("recent activity", recent)) }
         if let blocked = boredom.unavailable(drift ?? [], now: now) { s.append(("recovery", blocked)) }

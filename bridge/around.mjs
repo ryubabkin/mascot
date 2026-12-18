@@ -137,9 +137,9 @@ export function createAround({ query, options, system, parts = () => ({}), scene
     if (a.while) { const tied = Object.fromEntries(Object.entries(a.while).filter(([n]) => a.then?.includes(n))); a = Object.keys(tied).length ? { ...a, while: tied } : (({ while: _, ...rest }) => rest)(a); }
     dropped = out; return a;
   }
-  const remembered = (m, a) => `${m.change.slice(0, 5)} ${m.kinds.join(", ")}: you ${[a.urgent ? "marked it urgent" : "", a.scene ? `played ${a.scene}` : "", a.words ? (a.shown ? "showed words, not spoken (told once seen)" : "spoke") : "",
+  const remembered = (m, a) => `${m.change.slice(0, 5)} ${m.kinds.join(", ")}: you ${[a.urgent ? "marked it urgent" : "", a.scene ? `played ${a.scene}` : "", a.words ? (a.shown ? "requested display" : "requested speech") : "",
     a.look === null ? "no time to look again" : `look=${a.look}`,
-    a.meeting !== undefined ? `meeting=${a.meeting}` : "", a.remind ? "remind=yes" : "", a.tell ? `told #${a.tell}` : "", a.pace ? `pace=${a.pace}` : "", a.wear ? `wear="${a.wear.join(", ")}"` : "", a.wearNew ? `asked for a new thing to wear: ${a.wearNew}` : ""].filter(Boolean).join(", ")}`;
+    a.meeting !== undefined ? `meeting=${a.meeting}` : "", a.remind ? "remind=yes" : "", a.tell ? `selected #${a.tell}` : "", a.pace ? `pace=${a.pace}` : "", a.wear ? `wear="${a.wear.join(", ")}"` : "", a.wearNew ? `asked for a new thing to wear: ${a.wearNew}` : ""].filter(Boolean).join(", ")}`;
 
   // A look that could not be had (past the cap, or failed) is not lost: what changed goes with the next one.
   async function run(m) {

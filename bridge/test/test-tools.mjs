@@ -354,11 +354,11 @@ await turn("scene rule: a rule for its scenes goes to scene_rule, which asks", "
   check("view: a drawn diagram appears without asking (a card, or marks on the screen)", (card?.kind === "view" || drewOnScreen) && !events.some(e => e.type === "permission"),
     { shown: drewOnScreen ? "on the screen" : card?.kind, timing: { view: shown, done: (Date.now() - started) / 1000 }, size: card?.html.length });
 }
-// A note "on the board" is a sticker to move, not a request to write in the daily note. A made-up board with two stickers.
+// A note "on the board" is a sticker to move, not a request to write in the daily note. Each phrasing gets a different unfinished sticker so the second request is not a repeat.
 const boardFile = join(vault, loadConfig().board ?? "Board.md");
 mkdirSync(join(boardFile, ".."), { recursive: true });
-writeFileSync(boardFile, "## Todo\n\n- [ ] Quarterly report #4 ^aaaa11\n- [ ] Water the plants #5 ^bbbb22\n\n## Doing\n\n## Done\n");
-for (const [what, said] of [["Ukrainian", "Нотатка 4 на борді вже виконана"], ["Ukrainian, with the word sticker", "Стікер 4 виконаний"], ["English", "Note 5 on the board is done now"]])
+writeFileSync(boardFile, "## Todo\n\n- [ ] Quarterly report #4 ^aaaa11\n- [ ] Water the plants #5 ^bbbb22\n- [ ] Buy paper #6 ^cccc33\n\n## Doing\n\n## Done\n");
+for (const [what, said] of [["Ukrainian", "Нотатка 4 на борді вже виконана"], ["Ukrainian, with the word sticker", "Стікер 6 виконаний"], ["English", "Note 5 on the board is done now"]])
   await turn(`board: ${what}, a numbered note that is done is moved, and nothing goes into the daily note`, said,
     r => events.some(e => e.type === "tool" && /board_update/.test(e.name)) && !r.asked.some(a => /take_note/.test(a.tool)) && !events.some(e => e.type === "tool" && /take_note/.test(e.name)));
 writeFileSync(boardFile, "## Todo\n\n- [ ] Water the tomatoes #colour/green #1 ^aaaa21\n- [ ] Prune the roses #colour/green #2 ^aaaa22\n- [ ] Quarterly report #colour/blue #3 ^aaaa23\n\n## Doing\n\n## Done\n");

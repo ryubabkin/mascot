@@ -35,6 +35,8 @@ import ServiceManagement
     }
     func openShownLink(now: Date = Date()) {
         guard let wanted = link else { return }
+        if !buddyHidden { attention.react(.opened, now: now) }
+        acknowledgeNews(now: now)
         link = nil; speaker.stop()
         if let last = remarks.last, !last.link.isEmpty, last.link == wanted.absoluteString { reacted("opened its link", now: now) }
         record(["event": "service", "service": "link opened"])

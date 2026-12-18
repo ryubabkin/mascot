@@ -802,6 +802,21 @@ rmSync(dir, { recursive: true, force: true });
   };
   const ch = probabilities => ({ type: "choice", probabilities });
   const sure = { tool: ch({ volume: 0.97, none: 0.03 }), value_volume: ch({ up: 0.95, down: 0.05 }) };
+  const feedback = await run({ text: "Please interrupt me less often", msg: { attention: true },
+    judge: { attention: ch({ less: .97, none: .03 }) } });
+  check("attention shares one judge call, sends only the request and returns one scoped hint",
+    feedback.judgeCalls.length === 2 && feedback.judgeCalls[0].questions.attention?.criteria.none &&
+    !feedback.judgeCalls[1].questions.attention && JSON.stringify(feedback.judgeCalls[0].state) === JSON.stringify({ request: "Please interrupt me less often" }) &&
+    feedback.out.filter(m => m.type === "attention" && m.choice === "less" && m.turn === 1).length === 1);
+  const uncertain = await run({ text: "stop", msg: { attention: true }, judge: { attention: ch({ less: .75, none: .25 }) } });
+  check("ambiguous attention has no effect", !uncertain.out.some(m => m.type === "attention"));
+  const confidential = await run({ text: "private", msg: { attention: true, private: true }, judge: { attention: ch({ more: 1 }) } });
+  check("private text never reaches attention", confidential.judgeCalls.length === 1 && !confidential.out.some(m => m.type === "attention"));
+  const withoutJudge = await run({ text: "Fewer updates, please", msg: { attention: true },
+    extra: { judgeGroups: false, jev: { ready: false, ask() { throw Error("disabled judge called"); } } } });
+  const noAnswer = await run({ text: "Fewer updates, please", msg: { attention: true }, judge: null });
+  check("disabled or unavailable attention judge leaves the normal conversation intact",
+    [withoutJudge, noAnswer].every(r => r.done?.ok && r.words && !r.out.some(m => m.type === "attention")));
   const visualReply = await run({ judge: sure, judgeMs: 250, replyMs: 450,
     firstWords: '<stage scene="nodding" face="happy" reply="gesture" alt="Yes."/>' });
   check("a completed gesture wins over a late quick action and stray text",
@@ -1040,6 +1055,11 @@ rmSync(dir, { recursive: true, force: true });
   check("look: then, rest, look and learned are read; then keeps up to three known names", a.silent && a.scene === "wave" && JSON.stringify(a.then) === '["dancing","sleeping","reading"]' && a.rest === 0 && a.look === 12.5
     && splitLook('<stage silent="yes" urgent="yes"/>').urgent === true && splitLook('<stage silent="yes" urgent="no"/>').urgent === undefined
     && splitLook('<stage silent="yes" then="sitting" rest="soon"/>').rest === undefined && splitLook('<stage silent="yes" then="sitting" rest="-5"/>').rest === undefined && splitLook('<stage silent="yes" then="sitting" rest="45"/>').rest === 45 && a.learned === "Likes quiet mornings. Shakes mean less.", a);
+  const batch = splitLook('<stage tell="#12, 14,12" revisit="10" voice="no"/>Two episodes.');
+  check("look: a summary preserves order and names each item once, with no reminder delay",
+    batch.tell?.join() === "12,14" && batch.shown && batch.revisit === undefined && batch.words === "Two episodes.");
+  check("look: malformed groups or more than a preview cannot acknowledge news",
+    ["0", "2,", "2,bad", "3,-2", "1,2,3,4,5,6"].every(v => splitLook('<stage tell="' + v + '"/>').tell === undefined));
   const told = splitLook('<stage tell="12" why="a post they follow"/>\nA new post on the blog.');
   check("look: tell= is the number of what waited that its words tell; anything else is none",
     told.tell === 12 && told.words === "A new post on the blog." && splitLook('<stage tell="#7"/>').tell === 7 && splitLook('<stage tell="seven"/>').tell === undefined
@@ -1132,7 +1152,7 @@ rmSync(dir, { recursive: true, force: true });
   await around.look(look(3, ["shook"], "14:08 the user shook you"));
   check("look: the record a fresh session is told leaves out what its body did and what it skipped (it chose them again)", !/then=|skip=/.test(prompts[2].text.split(".)")[0]), prompts[2]);
   check("look: past its size the next look starts a fresh session, told a record of the looks and what it learned", opened === 2 && prompts[2].session === 2
-    && prompts[2].text.startsWith('(Your earlier looks, as a record: 14:02 sound: you look=5, told #4, pace=20; 14:07 own: you look=5, told #4, pace=20.)')
+    && prompts[2].text.startsWith('(Your earlier looks, as a record: 14:02 sound: you look=5, selected #4, pace=20; 14:07 own: you look=5, selected #4, pace=20.)')
     && prompts[2].text.includes("(What you wrote you have learned about how this user takes you: The user likes music. A shake means: less, for now.)"), prompts[2]);
   writeFileSync(join(folder, "looks.md"), "A shake means: less, for now.\n");
   await around.look(look(4, ["own"], "14:40 the time you chose to look again"));

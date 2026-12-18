@@ -39,6 +39,8 @@ import EventKit
         chaseWindow(args)
         preferences(args)
         sharing(args)
+        attention(args)
+        newsQueue(args)
         drawings(args)
         rehearsal(args)
         wardrobe(args)

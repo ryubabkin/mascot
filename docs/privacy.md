@@ -80,7 +80,11 @@ A saved custom scene without a matching approval can send sample frames of the r
 | The files of a project the builder works on | The builder's model | While the builder works, in its own copy |
 | The brief of a hand-over, shown whole on its card | Claude Code, your own | When you click Terminal or the Claude app on its card |
 
+For adaptive attention, ordinary Claude looks may include aggregate counts of recent voluntary updates and reactions under similar sound conditions. The app keeps the underlying temporary history in memory. Reset beside the speaking pace clears it. Existing saved wishes and learned notes are separate.
+
 ### To TypeSafe (only with the quick judge on)
+
+For the first eligible short follow-up within two minutes of a voluntary update, an extra question in the same call asks if you explicitly want more or fewer interruptions. The question implies a recent update. Buddy sends no update contents, sound information or reaction history to Jev.
 
 | What | When |
 |---|---|
@@ -104,6 +108,7 @@ A saved custom scene without a matching approval can send sample frames of the r
 
 ### What stays on the Mac
 
+- **News queue** in Settings reads Buddy’s existing local queue. The queue view is hidden during detected sharing or recording, even when Buddy is visible. An item can store a playback, acknowledgment or interruption label. Pending playback counters stay in memory and contain no audio or transcript. A short history of expired items and recent background looks stays in memory until quit. It contains timestamps, numbers and fixed categories, without expired titles, reply text or raw errors. Opening the view makes no model request.
 - **Hide Buddy while screen sharing** is on by default. Detection covers sharing and recording, with the same setting for all displays. When off, viewers may see the open conversation, typed input, attachments and approval requests. Check what is open before sharing and turn hiding back on after a demo. The preference persists across launches. Stickers, drawings and unsolicited alerts stay hidden during detected capture. If detection is unavailable the switch is disabled and Buddy cannot automatically hide.
 - **Start Whisper during pauses** is off by default. When enabled, Buddy may start one local recognition pass during an existing capture. It opens no extra microphone session. Only the final request can reach the conversation or its tools. Continuing after a pause can cause a second local pass.
 - **Speech and sound:** speech recognition, Whisper, the sound classifier and the voices run on the Mac. Sound is never written to disk: what you say and what the Mac plays stay in memory, and what it says reaches the app through a pipe. The app writes no transcript and logs no words.

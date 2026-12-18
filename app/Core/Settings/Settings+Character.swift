@@ -141,7 +141,8 @@ extension SettingsView {
                     HStack {
                         Text(Language.pick("about every \(Model.minutesText(pace > 0 ? Model.paceKept(pace) : Model.paceDefault))", "приблизно раз на \(Model.minutesText(pace > 0 ? Model.paceKept(pace) : Model.paceDefault).replacingOccurrences(of: "min", with: "хв"))"))
                             .foregroundStyle(.secondary)
-                        Button(Language.pick("Reset", "Скинути")) { pace = 0 }.disabled(pace == 0)
+                        Button(Language.pick("Reset", "Скинути")) { pace = 0; model.attention = AttentionHistory() }.disabled(pace == 0 && model.attention.isEmpty)
+                            .help(Language.pick("Reset the pace and forget this session’s attention signals", "Скинути темп і забути реакції цього сеансу"))
                     }
                 }
                 .help(tip("Its own choice, from how you take it: more often when you answer or stroke it, less when you shake it or let it be, and more often when much waits. Reset starts again from every 15 minutes.",

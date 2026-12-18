@@ -73,9 +73,24 @@ One queue in the data folder holds news and your own things, in this order:
   - "Remind me less", "every two hours" or "more often today" reach its looks around as your words, and it sets its pace by them.
   - While a sticker due today or overdue is not started, a look around comes at least once an hour, however slow the pace; that too can be changed in words.
   - Settings shows the pace, with **Reset**.
+- Buddy can combine related feed or topic entries from one look into a short update, such as two parts of a tutorial. The first entry supplies the link under the message. Individual links remain in the queue. A reminder stays separate.
 - Whether now is a good moment, which one to tell and in what words is its judgement at a look around. A told item's link shows as a button under the words, and those words stay after being spoken until you click or something else comes.
-- "What else is on your list?", "any news?" or "what was that news?" goes down all that waits, then what was told lately. Looking at the list leaves it intact. A successful reply can mark the specific items it covered. If it omits an item number, that item stays in the queue and Buddy might mention it again.
+- "What else is on your list?", "any news?" or "what was that news?" goes down all that waits, then what was told lately. Looking at the list leaves it intact. A successful reply identifies the entries it covered. They leave the active queue after playback completes or you acknowledge the displayed answer. If it omits an item number, that item stays in the queue and Buddy might mention it again.
 - After Buddy tells you about a due sticker or task, it leaves the queue for an hour. Buddy can choose a shorter wait down to five minutes when urgency rises. A changed due sticker can come back immediately. A resolved sticker drops out. Returning reminders follow unheard items. The wait sets eligibility and never forces speech.
+
+### Adapting to interruptions
+
+Buddy remembers up to 24 voluntary updates for six hours or until quit. A click to stop speech, a click acknowledging a message and opening a link are different signals. Only actions within two minutes count. At its usual looks Buddy sees counts for the current sound conditions and can choose to wait, show a message silently or change its pace. A stop alone says little about why you clicked. Your stated wishes take priority. Reset beside the pace clears these signals along with the pace.
+
+With the quick judge on, the first eligible short follow-up can clarify whether you explicitly asked for more or fewer interruptions. This uses the same request as the initial face. When the judge is off or unsure, Claude still handles your request, can save a pace wish and sees local counts at the next look.
+
+### Inspecting the queue
+
+In **Settings → Follows → News queue**, expand a group to see what is waiting, when a postponed reminder becomes eligible again, or which items Buddy marked as delivered. Waiting items appear in queue order. Reading this view never acknowledges anything. **Expired** shows up to 20 unheard items by number, category and expiry time. **Recent looks** shows the last 12 background decisions or failures. A reply can be held before it reaches you, and a silent decision is a successful look.
+
+**Speaking** means playback is pending or active. **Spoken** means the audio finished. It cannot confirm you heard it. **Displayed** means the answer is waiting for your acknowledgment. Dismissing the message with a click, opening its link or addressing Buddy again acknowledges it. An automatic replacement, a stopped voice or an audio failure leaves the update waiting. If Buddy was interrupted halfway through a group, you may hear the whole group again. Opening Settings does not acknowledge a message.
+
+When background looks fail, Buddy holds subsequent changes and sends them together at the next eligible opportunity. The initial delay is one minute for network problems, timeouts and other errors, two minutes for overload, five minutes for a rate limit and fifteen minutes for sign-in trouble. Consecutive failures double the delay up to 30 minutes. A successful look clears the wait. A new macOS warning may bypass it. This adds no polling or scheduled model requests. The displayed time is the earliest ordinary look, not a promise to speak then. A sign-in problem may require you to sign back in to Claude Code.
 
 ## Morning briefing
 

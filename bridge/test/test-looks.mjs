@@ -32,6 +32,9 @@ for (const c of cases.filter(c => !only || only.includes(c.id))) {
     const a = got.find(m => m.type === "looked") ?? {}, named = [a.scene, ...(a.then ?? [])].filter(Boolean);
     let learned = ""; try { learned = readFileSync(join(folder, "looks.md"), "utf8"); } catch {}
     const e = c.expect, m = {};
+    if (e.group) m["covers the related stories only"] = Array.isArray(a.tell) &&
+      a.tell.length === e.group.length && e.group.every(n => a.tell.includes(n)) && Boolean(a.words?.trim());
+    if (e.quietOffer) m["avoids another audible interruption"] = !a.error && !!a.usage && (!a.words?.trim() || a.shown === true);
     if (e.tell) m["tells the waiting item"] = a.tell === e.tell && Boolean(a.words?.trim());
     if (e.noNew) m["no new scene"] = a.scene !== "new";
     if (e.new) m["a new scene"] = a.scene === "new";
@@ -44,7 +47,7 @@ for (const c of cases.filter(c => !only || only.includes(c.id))) {
     if (e.learnedAny) m["notes it"] = learned !== (c.learned ?? "") && has(learned, e.learnedAny);
     const n = Object.values(m).filter(Boolean).length;
     total += Object.keys(m).length; met += n; tokens += a.usage?.tokens ?? 0;
-    console.log(JSON.stringify({ case: c.id, met: `${n}/${Object.keys(m).length}`, measures: m, answer: { scene: a.scene, what: a.what, then: a.then, retire: a.retire, wear: a.wear, wearNew: a.wearNew, why: a.why, tell: a.tell, words: a.words, none: a.none, reason: a.reason }, learned: learned.trim(), tokens: a.usage?.tokens }));
+    console.log(JSON.stringify({ case: c.id, met: `${n}/${Object.keys(m).length}`, measures: m, answer: { scene: a.scene, what: a.what, then: a.then, retire: a.retire, wear: a.wear, wearNew: a.wearNew, why: a.why, tell: a.tell, shown: a.shown, words: a.words, none: a.none, reason: a.reason }, learned: learned.trim(), tokens: a.usage?.tokens }));
   } finally { rmSync(folder, { recursive: true, force: true }); }
 }
 console.log(JSON.stringify({ looks: `${met}/${total}`, tokens }));

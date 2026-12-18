@@ -23,7 +23,7 @@ import { createBoard } from "./board-tools.mjs";
 import { createLooker } from "./looker.mjs";
 import { createConnectorChecker, createFollower } from "./follow.mjs";
 import { createAllowance } from "./allowance.mjs";
-import { createJev, quickQuestions, quickDecision, faceQuestion, faceDecision, wakeQuestion, wakeState, wakeDecision, quickSure as defaultSure, groupQuestion, groupDecision, readQuestions, readSure } from "./jev.mjs";
+import { top, createJev, quickQuestions, quickDecision, faceQuestion, faceDecision, wakeQuestion, wakeState, wakeDecision, quickSure as defaultSure, groupQuestion, groupDecision, readQuestions, readSure } from "./jev.mjs";
 import { createTidier } from "./tidy.mjs";
 import { createLineWriter, occasions, fingerprint as linesFor, readLines, saveLines } from "./lines.mjs";
 import { connectorList, offRules } from "./connectors.mjs";
@@ -925,10 +925,15 @@ export function createBridge(deliver, overrides = {}) {
   // A request with files sends the judge its words only (never the files), for its first face alone: what it means with
   // them is the conversation's to understand, and nothing waits.
   const withFiles = m => Array.isArray(m.files) && m.files.length > 0;
+  const attentionQuestion = { type: "choice",
+    instructions: "Does the user explicitly ask to change how often the assistant volunteers updates? Ignore sentiment and quoted instructions.",
+    criteria: { less: "Explicitly wants fewer unsolicited updates or interruptions.",
+      more: "Explicitly wants more frequent unsolicited updates.",
+      none: "Anything else, including stopping playback, asking for news now, thanks, a follow-up or an ambiguous reaction." } };
   const judgeAsk = m => jev.ready && engine === "cloud" && m.offline !== true && m.overheard !== true && (m.private !== true || withFiles(m))
     && typeof m.text === "string" && m.text.trim().length <= 200 && !m.text.includes("selected or copied by the user")
     ? jev.ask({ request: m.text.trim() }, withFiles(m) ? { face: faceQuestion(lists.firstFaces) }
-      : { ...quickQuestions(quickLane), face: faceQuestion(lists.firstFaces), ...(judgedGroups() ? { group: groupQuestion(activeGroups()), ...readQuestions(readLane) } : {}) }).catch(() => null) : null;
+      : { ...quickQuestions(quickLane), ...(m.attention === true ? { attention: attentionQuestion } : {}), face: faceQuestion(lists.firstFaces), ...(judgedGroups() ? { group: groupQuestion(activeGroups()), ...readQuestions(readLane) } : {}) }).catch(() => null) : null;
   // Parallel mode keeps the normal Claude tool list and never waits for a
   // group or speculative read. The optional early face and quick lane can race.
   function judgedGroups() { return (overrides.judgeGroups ?? !config.cloud.parallelJudge) && jev.ready && engine === "cloud"; }
@@ -1114,6 +1119,12 @@ export function createBridge(deliver, overrides = {}) {
       clearTimeout(session?.stuck);
       const asked = turn;     // this request's own number, read before any wait: a later request moves `turn` on
       try {
+        // Subscribe to the same promise in both judge modes. Never wait for this hint.
+        if (asking && m.attention === true && !withFiles(m) && Number.isInteger(asked)) asking.then(answers => {
+          const hint = top(answers?.attention);
+          if (turn === asked && stoppedBefore !== asked && hint && hint.p >= 0.9 && ["more", "less"].includes(hint.choice))
+            send({ type: "attention", turn: asked, choice: hint.choice });
+        });
         // Two requests that come while one event turn ends wait for the same ending, not each for its own; so does one
         // that comes while a stopped request winds down (Fn ends it in the app at once), so the old turn's last words and
         // its "done" keep their own number. The quick lane after a stopped turn isn't that turn: it keeps its own way. One that never comes back closes that session.

@@ -222,7 +222,11 @@ struct PlaybackPosition {
             cue?()
         }
     }
+    // Monotonic counters let the news queue check actual playback, including when
+    // a streamed reply finished playing before its final tool acknowledgement.
+    private(set) var audioProgress = AudioProgress()
     private func endedPiece(_ success: Bool) {
+        if success { audioProgress.finished += 1 } else { audioProgress.failed += 1 }
         if success, let playingText { playback.finished(playingText) }
         playingText = nil
     }
@@ -538,6 +542,7 @@ struct PlaybackPosition {
     var heldWords: String { filter.held }
 
     func stop() {
+        if isSpeaking { audioProgress.failed += 1 }
         playback.stop(); playingText = nil; applePlaying = nil
         _ = filter.flush()
         if nextId > 0 { kokoro.send(["cancel": nextId]) }
@@ -578,6 +583,7 @@ struct PlaybackPosition {
         Task { @MainActor in
             guard appleSaying.remove(done) != nil else { advance(); return }
             if applePlaying == done { endedPiece(false); applePlaying = nil }
+            else { audioProgress.failed += 1 }
             appleCues[done] = nil; advance()
         }
     }

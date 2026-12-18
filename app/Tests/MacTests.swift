@@ -5,7 +5,13 @@ import WebKit
 import EventKit
 
 // Self-tests (Mac controls, timers, the builder and other features). Each is started by its own flag; see SelfTests.run.
-@MainActor extension SelfTests {
+@MainActor private extension Model {
+    @discardableResult func factTold(_ n: Int, said: Bool, now: Date, revisit: Double? = nil) -> Fact? {
+        recordDelivery(NewsDelivery(numbers: [n], fromLook: true, revisit: revisit), said ? .spoken : .acknowledged, now: now).first
+    }
+}
+
+extension SelfTests {
     // "--selftest-controls": Mac controls and focus. Nothing on the Mac is changed.
     static func controls(_ args: [String]) {
         if args.count == 2, args[1] == "--selftest-controls" {
@@ -1632,15 +1638,17 @@ import EventKit
                               board.waitingFacts(now: noon.addingTimeInterval(7200)).isEmpty)
                     }
                     q.readPage = false; q.paceWokeAt = nil      // the test goes back in time: the pace look above is not before this remark
+                    q.newsPreviews[q.aroundId] = [1, 2, 3]
                     q.applyLook(["type": "looked", "id": q.aroundId, "kinds": ["news"], "words": "A new post on the blog.", "tell": 2], now: at)
+                    q.acknowledgeNews(now: at)
                     check("queue: a look's words that tell one (tell=) take it off what waits, with its link under the words; others' words now reach the conversation",
                           q.text == "A new post on the blog." && q.link?.absoluteString == "https://example.com/p" && q.facts.first { $0.n == 2 }?.told == at && !q.waitingFacts(now: at).contains { $0.n == 2 }
                           && q.readPage && q.lookDone.last?.contains("told #2, from Blog") == true)
                     check("pace: words that reach the user are a remark: the pace counts from it, and the state says so",
-                          q.lastRemark == at && q.remarks.last?.what == "you told #2 (feed)" && q.paceText(now: at.addingTimeInterval(120)).contains("you last spoke to the user 2 min ago; your last remarks and scenes: 2 min ago you told #2 (feed), then nothing from the user so far")
+                          q.lastRemark == at && q.remarks.last?.what == "you told #2 (feed), shown and seen" && q.paceText(now: at.addingTimeInterval(120)).contains("you last spoke to the user 2 min ago; your last remarks and scenes: 2 min ago you told #2 (feed), shown and seen, then nothing from the user so far")
                           && !q.paceDue(now: at.addingTimeInterval(14 * 60)) && q.paceDue(now: at.addingTimeInterval(15 * 60)) == false)
                     let rightAfter = Model(); rightAfter.loadRemarks()
-                    check("pace: a remark is kept across a restart as soon as it is made", rightAfter.remarks.last?.what == "you told #2 (feed)")
+                    check("pace: a remark is kept across a restart as soon as it is made", rightAfter.remarks.last?.what == "you told #2 (feed), shown and seen")
                     let bubbleText = q.text; q.text = ""
                     check("pace: once the words are gone from the cloud, the pace counts from the remark", !q.paceDue(now: at.addingTimeInterval(14 * 60)) && q.paceDue(now: at.addingTimeInterval(15 * 60)))
                     q.text = bubbleText
@@ -1648,7 +1656,7 @@ import EventKit
                     q.openLink = { _ in }; q.openShownLink(now: at.addingTimeInterval(130))
                     let reloadedRemarks = Model(); reloadedRemarks.loadRemarks()
                     check("pace: what the user did after a remark is told with it, and how long after; kept across a restart",
-                          q.paceText(now: at.addingTimeInterval(60)).contains("you told #2 (feed), then stroked under a minute after, opened its link 2 min after")
+                          q.paceText(now: at.addingTimeInterval(60)).contains("you told #2 (feed), shown and seen, then stroked under a minute after, opened its link 2 min after")
                           && reloadedRemarks.remarks.map { "\($0.what) \($0.after) \($0.link) \(Int($0.at.timeIntervalSince1970))" } == q.remarks.map { "\($0.what) \($0.after) \($0.link) \(Int($0.at.timeIntervalSince1970))" } && reloadedRemarks.lastRemark.map { abs($0.timeIntervalSince(at)) < 1 } == true)
                     // Words shown, not spoken (voice="no"), are told only once seen.
                     do {
@@ -1656,23 +1664,26 @@ import EventKit
                         let at2 = Date(), remarkBefore = sq.lastRemark
                         sq.addFact("topic", from: "AI", "Model 9 released", now: at2); let n9 = sq.facts.last?.n ?? -1
                         sq.resultShownUntil = nil
+                        sq.newsPreviews[sq.aroundId] = [n9]
                         sq.applyLook(["type": "looked", "id": sq.aroundId, "kinds": ["news"], "words": "Model 9 is out.", "tell": n9, "shown": true], now: at2)
                         let shownNotTold = sq.text == "Model 9 is out." && sq.unread && sq.resultShownUntil == nil && sq.waitingFacts(now: at2).contains { $0.n == n9 }
                             && sq.lastRemark == remarkBefore && sq.lookDone.last?.contains("not spoken") == true
                         sq.clicked()
-                        let toldOnceSeen = !sq.unread && sq.facts.first { $0.n == n9 }?.told != nil && sq.lastRemark != remarkBefore && sq.remarks.last?.what.contains("seen") == true && sq.shownRemark == nil
-                        // Any clearing by the user (a wake, a dropped file) is seen too; an event turn of its own taking the cloud is not.
+                        let toldOnceSeen = !sq.unread && sq.facts.first { $0.n == n9 }?.told != nil && sq.lastRemark != remarkBefore && sq.remarks.last?.what.contains("seen") == true && sq.pendingNews == nil
+                        // Clearing the bubble without a user action does not acknowledge it.
                         let keptStats = sq.keptSeen
                         sq.addFact("topic", from: "AI", "Model 10 released", now: at2); let n10 = sq.facts.last?.n ?? -1
+                        sq.newsPreviews[sq.aroundId] = [n10]
                         sq.applyLook(["type": "looked", "id": sq.aroundId, "kinds": ["news"], "words": "Model 10 is out.", "tell": n10, "shown": true], now: at2)
                         sq.clearAnswer()
-                        let wipedSeen = !sq.unread && sq.facts.first { $0.n == n10 }?.told != nil
+                        let wipedUnseen = !sq.unread && sq.facts.first { $0.n == n10 }?.delivery == .interrupted
                         sq.addFact("topic", from: "AI", "Model 11 released", now: at2); let n11 = sq.facts.last?.n ?? -1
+                        sq.newsPreviews[sq.aroundId] = [n11]
                         sq.applyLook(["type": "looked", "id": sq.aroundId, "kinds": ["news"], "words": "Model 11 is out.", "tell": n11, "shown": true], now: at2)
                         sq.turn += 1; sq.eventTurn = sq.turn; sq.receive(["type": "delta", "turn": sq.turn, "text": "By the way"])
-                        let eventUntold = sq.shownRemark == nil && sq.facts.first { $0.n == n11 }?.told == nil && sq.waitingFacts(now: at2).contains { $0.n == n11 }
-                        check("a look's words shown, not spoken: they stay until seen and only then count as told; any clearing by the user is seen, its own turn taking the cloud is not",
-                              shownNotTold && toldOnceSeen && wipedSeen && eventUntold && sq.keptSeen == keptStats)
+                        let eventUntold = sq.pendingNews == nil && sq.facts.first { $0.n == n11 }?.told == nil && sq.waitingFacts(now: at2).contains { $0.n == n11 }
+                        check("a look's words shown, not spoken: they stay until seen and only then count as told; automatic clearing and a background turn leave it untold",
+                              shownNotTold && toldOnceSeen && wipedUnseen && eventUntold && sq.keptSeen == keptStats)
                         sq.text = ""
                     }
                     q.applyLook(["type": "looked", "id": q.aroundId, "kinds": ["own"], "pace": 1e300], now: at.addingTimeInterval(35))
@@ -1686,6 +1697,7 @@ import EventKit
                     q.applyLook(["type": "looked", "id": q.aroundId, "kinds": ["own"], "tell": 3], now: at)
                     q.applyLook(["type": "looked", "id": q.aroundId, "kinds": ["own"], "words": "Something.", "tell": 99], now: at)
                     check("queue: tell= without words, or of nothing waiting, tells nothing", q.waitingFacts(now: at).contains { $0.n == 3 })
+                    q.newsPreviews[q.aroundId] = [1, 3]
                     q.text = ""; q.link = nil; q.unread = true
                     q.applyLook(["type": "looked", "id": q.aroundId, "kinds": ["own"], "words": "The Oscar nominations are out.", "tell": 1], now: at)
                     check("queue: a held attempt leaves the item waiting and shows no link", q.waitingFacts(now: at).contains { $0.n == 1 } && q.link == nil
@@ -1703,6 +1715,8 @@ import EventKit
                         chat.facts.append(Fact(n: 3, category: "feed", source: "Blog", text: "Late", added: now))
                         chat.busy = true; chat.text = "Item 2 is out."
                         chat.receive(["type": "done", "turn": chat.turn, "ok": true, "told": [2, 2, 3]])
+                        check("a typed response needs acknowledgement", chat.pendingNews?.numbers == [2] && chat.facts.allSatisfy { $0.told == nil })
+                        chat.clicked()
                         let left = chat.waitingFacts(now: Date()).map(\.n)
                         chat.turn += 1; _ = chat.factsList(now: Date())
                         chat.busy = true; chat.text = "Item 1"; chat.receive(["type": "done", "turn": chat.turn, "ok": true, "stopped": true, "told": [1]])
@@ -1768,7 +1782,9 @@ import EventKit
                     check("own: one started is still due, no longer \"not started\", and no hourly nudge is owed; one put off waits no more",
                           own["a"]?.text.contains("not started") == false && own["a"]?.category == "sticker due" && o.stickerDueUnstarted.isEmpty && own["b"] == nil)
                     let cFact = own["c"]!.n
+                    o.newsPreviews[o.aroundId] = [cFact]
                     o.applyLook(["type": "looked", "id": o.aroundId, "kinds": ["own"], "words": "The fence is still waiting for you.", "tell": cFact], now: o0.addingTimeInterval(130))
+                    o.acknowledgeNews(now: o0.addingTimeInterval(130))
                     o.queueBoard(cards, now: o0.addingTimeInterval(140))
                     let toldStays = !o.facts.contains { $0.told == nil && $0.stickerId == "c" }
                     let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: o0))!.addingTimeInterval(9 * 3600)

@@ -37,10 +37,10 @@ extension Model {
         if transcribing { sleep(); return }
         if clip != nil { clip = nil; typed = ""; return }
         if screenshot != nil { dismissScreenshot(); return }
-        if unread && !busy { unread = false; speaker.stop(); sleep(); return }
+        if unread && !busy { if !buddyHidden { attention.react(.acknowledged, now: Date()) }; acknowledgeNews(now: Date()); unread = false; speaker.stop(); sleep(); return }
         if ears.capturing { ears.finishUtterance() }
         else if busy { stop() }
-        else if speaking { hush() }
+        else if speaking { if !buddyHidden { attention.react(.stopped, now: Date()) }; hush() }
         else if let answer = nonverbal, let asked = askedMood, asked.began == answer.began, asked.until > Date() { endNonverbal() }
         else if awake { sleep() }
         else if !text.isEmpty || !hours.isEmpty || card != nil { clearAnswer() }
@@ -55,6 +55,7 @@ extension Model {
         guard !busy, !ears.capturing, !transcribing else { return }
         if chase != nil { endChase() }
         if hiding != nil { stopHiding() }
+        acknowledgeNews(now: now)
         speaker.stop()                       // never listen to herself
         quiet = false; speaker.muted = false; typing = false; typed = ""; heldTurn = false; calledNow = true
         if !awake { clearAnswer(); unread = false }
@@ -109,6 +110,7 @@ extension Model {
         guard !busy, approvals.isEmpty, questions.isEmpty else { return }
         if chase != nil { endChase() }
         if hiding != nil { stopHiding() }
+        acknowledgeNews(now: now)
         speaker.stop(); ears.endCapture(); input = ""; ears.forget()
         // Within a conversation the last answer stays above the line.
         if !awake { clearAnswer(); unread = false }
@@ -151,7 +153,7 @@ extension Model {
     // Empties the cloud of the last answer.
     // Every path that clears the cloud is the user's own doing (a click, a wake, a dropped file, a request), so a remark
     // shown, not spoken, is seen by then; an event turn of its own drops it untold first (begin).
-    func clearAnswer() { if shownRemark != nil && unread { unread = false }; text = ""; offeredReplacement = nil; replaceNote = nil; hours = []; card = nil; failed = false; place = nil; link = nil; urgent = false; partsWaiting = [] }
+    func clearAnswer() { attention.closed(); if pendingNews != nil { settleNews(.interrupted, now: Date()); unread = false }; text = ""; offeredReplacement = nil; replaceNote = nil; hours = []; card = nil; failed = false; place = nil; link = nil; urgent = false; partsWaiting = [] }
     // A reply in parts (<next/>, bridge/stage-filter.mjs; the morning briefing, a topic each): each later part waits until the
     // one before has been said, then takes the bubble and is said. Not spoken (typed, silent, speech off): one bubble.
     var partsSpoken: Bool { !silentTurn && !speaker.muted && (speaker.enabled || Self.underTest) }      // self-tests run with speech off
@@ -220,6 +222,7 @@ extension Model {
         let q = input.trimmingCharacters(in: .whitespacesAndNewlines)
         if !q.isEmpty { yieldEvent() }
         guard !q.isEmpty, !busy else { return }
+        acknowledgeNews(now: Date())
         input = ""
         // A request keeps the conversation open; the cloud closes when it goes back to sleep.
         awake = true; awakeUntil = Date().addingTimeInterval(followUp)
@@ -292,6 +295,8 @@ extension Model {
                   "offline": !online, "files": lastFiles, "body": preference("performances", true), "status": status(now: Date()),
                   "projects": BuilderFolders.all, "builderConstrained": builderConstrained, "builderModel": BuilderFolders.model, "builderAdvisor": BuilderFolders.advisor, "held": heldUnasked, "looks": lookDone,
                   "connectorsOff": Connectors.off, "overheard": overheardNext, "private": requestPrivate]
+            let eligible = canHold && !privateTalk && !requestPrivate && !overheardNext && !resent && lastFiles.isEmpty && online && engine == "cloud"
+            if attention.request(turn: turn, eligible: eligible, now: Date()) { request["attention"] = true }
             let position = speaker.playback.take()
             if canHold && !privateTalk && !overheardNext && !resent {
                 request["playback"] = position
@@ -512,9 +517,12 @@ extension Model {
             if type == "tool" { usedPrivately(string("name")) }      // a turn that reads something and says nothing yet still has read it
             guard acts else { return }
             if ears.capturing || transcribing || speaking { yieldEvent(); if type == "app_tool" { send(["type": "app_result", "id": id, "ok": false, "text": "The user is talking."]) }; if ["permission", "question"].contains(type) { send(["type": "permission", "id": id, "allow": false, "session": false]) }; return }
-            shownRemark = nil      // its own turn takes the cloud: a remark shown there and not yet seen stays untold
             begin("", "", fresh: false)
             if urgentEvent == from { urgentEvent = nil; silentTurn = true; urgent = true }
+        }
+        if string("type") == "attention", let request = m["turn"] as? Int {
+            attention.feedback(string("choice"), turn: request, now: Date())
+            return
         }
         // Trouble beside the request doesn't end it.
         if string("type") == "error" && flag("aside") && busy { return }
@@ -632,6 +640,7 @@ extension Model {
             // What its own work spent from the day's allowance, by part; the log's time gives the hour.
             record(["event": "spent", "kind": string("part"), "tokens": m["tokens"] as? Int ?? 0])
         case "looked":
+            noteLookResult(m, now: Date())
             // A look's answer: logged as names and numbers, then applied.
             let usage = m["usage"] as? [String: Any]
             // What it chose: names and numbers only (its words by their length).
@@ -698,15 +707,16 @@ extension Model {
             if ignoreDone { ignoreDone = false; listedNews = nil; return }
             if flag("ok") && !flag("stopped") && !silentReply {
                 lastAnswered = Date()
-                if eventTurn == nil, !text.isEmpty, let told = m["told"] as? [Int] { finishNews(told, now: Date()) }
             }
-            listedNews = nil
+            defer { listedNews = nil }
             if eventTurn == nil && !silentReply { spokeSinceLook = true; spokeToUser(now: Date()) }      // a look follows the user's request
             if !busy && flag("stopped") { return }
             // A board note named in the answer ("by the way ...") counts as mentioned today.
             let said = text.lowercased()
             for card in boardCards() where card.state != "resolved" && card.title.count >= 4 && said.contains(card.title.lowercased()) { boardMemory.memory[card.id]?.mentioned = Date() }
             if flag("stopped") { speaker.stop() } else { speaker.flush() }
+            if flag("ok"), !flag("stopped"), !silentReply, eventTurn == nil, !text.isEmpty,
+               let told = m["told"] as? [Int] { finishNews(told, now: Date()) }
             if flag("stopped") { text += (text.isEmpty ? "" : "\n\n") + "(stopped)"; finish() }
             else if !flag("ok") {
                 let slow = Date().timeIntervalSince(turnStarted) >= Notices.longTask

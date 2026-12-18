@@ -196,6 +196,19 @@ import EventKit
                 }
                 var tabFits: [String] = []
                 for t in ["briefing", "follows", "memory", "settings"] { UserDefaults.standard.set(t, forKey: "settingsTab"); await pause(); tabFits.append("\(t) \(Int(w.contentLayoutRect.height))\(fits() ? "" : " NO")") }
+                let sampleTime = Date()
+                m.facts = [
+                    Fact(n: 1, category: "feed", source: "Tiny Machines", text: "Building a clock from paper", added: sampleTime),
+                    Fact(n: 2, category: "task", source: "Workshop", text: "Order paper", added: sampleTime, told: sampleTime)]
+                m.lookHealth.receive(id: 1, outcome: "error", failure: "network", now: sampleTime)
+                UserDefaults.standard.set("newsQueue,newsWaiting,newsLater,newsLooks", forKey: "settingsOpen")
+                UserDefaults.standard.set("follows", forKey: "settingsTab"); await pause()
+                picture(w, "queue")
+                check("expanded news queue fits the Follows tab", fits())
+                m.presenting = true; await pause(); picture(w, "queue-private")
+                m.presenting = false; m.facts = []; m.lookHealth = LookHealth()
+                UserDefaults.standard.set("", forKey: "settingsOpen")
+                UserDefaults.standard.set("settings", forKey: "settingsTab"); await pause()
                 UserDefaults.standard.removeObject(forKey: "settingsTab")
                 check("folded, then another tab: the window fits each tab it shows (\(Int(shortHeight)) pt folded; \(tabFits.joined(separator: ", ")); \(beforeViews))", !tabFits.joined().contains("NO") && tabFits[0] != "briefing \(Int(shortHeight))")
                 check("folded again, it is short again (\(Int(w.contentLayoutRect.height)) pt)", abs(w.contentLayoutRect.height - folded) < 2)
