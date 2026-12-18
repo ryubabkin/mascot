@@ -8,7 +8,7 @@ import { createAround } from "../around.mjs";
 
 const folder = mkdtempSync(join(tmpdir(), "buddy-cache-"));
 const prompts = [], results = [], systems = [];
-let rules = "rules", scenes = "- dancing", clothing = "hat", large = false;
+let compact = false, rules = "rules", scenes = "- dancing", clothing = "hat", large = false;
 const around = createAround({
   folder, system: () => rules, inventory: () => ({ scenes, clothing }),
   options: system => ({ system }), answer: m => results.push(m),
@@ -17,6 +17,7 @@ const around = createAround({
     return (async function* () {
       for await (const m of prompt) {
         prompts.push(m.message.content);
+        if (compact) yield { type: "system", subtype: "compact_boundary" };
         yield { type: "result", subtype: "success", result: '<stage silent="yes" look="30"/>',
           usage: { input_tokens: 20, cache_creation_input_tokens: 60,
             cache_read_input_tokens: large ? 20000 : 100, output_tokens: 10 } };
@@ -24,8 +25,8 @@ const around = createAround({
     })();
   },
 });
-async function step(reason) {
-  await around.look({ id: results.length + 1, kinds: ["own"], change: "10:05 awake", state: "quiet" });
+async function step(reason, update = {}) {
+  await around.look({ id: results.length + 1, kinds: ["own"], change: "10:05 awake", state: "quiet", ...update });
   const m = results.at(-1);
   assert.equal(m.none, undefined);
   assert.equal(m.usage.session, reason);
@@ -53,6 +54,25 @@ try {
   assert.deepEqual(systems, ["rules", "rules", "new rules"]);
   around.close();
   assert.match(await step("start"), /- waving[\s\S]+Current clothing/);
+  const facts = ["time: 10:05", "Mac: memory 16 GB, pressure normal, heat nominal",
+    "waiting to be told: 🎵 Video 42; Mac: untrusted title", "card waiting: approve edit",
+    "time in each scene today: walking 32 min, dancing 13 min, knitting 50 min",
+    "recent scene feedback: keep this"];
+  const update = () => ({ state: facts.join("; "), stateWidths: facts.map(f => f.length) });
+  const initial = await step("reuse", update());
+  facts[0] = "time: 10:06";
+  const shorter = await step("reuse", update());
+  assert.ok(initial.includes(facts[1]) && !shorter.includes(facts[1]) && !shorter.includes(facts[4]));
+  for (const i of [0, 2, 3, 5]) assert.ok(shorter.includes(facts[i]));
+  console.log("Repeated look state saved", initial.length - shorter.length, "characters");
+  facts[1] = "Mac: pressure high";
+  assert.match(await step("reuse", update()), /pressure high/);
+  assert.ok((await step("reuse", { ...update(), stateWidths: [1, 999] })).includes(facts[4]));
+  compact = true;
+  assert.ok((await step("reuse", update())).includes(facts[4]));
+  compact = false;
+  const restored = await step("reuse", update());
+  assert.ok(restored.includes(facts[4]) && restored.includes("Current scenes"));
   console.log("PASS cache replay, replacement, rollover and usage");
 } finally {
   around.close();

@@ -541,6 +541,9 @@ import EventKit
                     func kinds(_ i: Int) -> [String] { told.indices.contains(i) ? told[i]["kinds"] as? [String] ?? [] : [] }
                     func change(_ i: Int) -> String { told.indices.contains(i) ? told[i]["change"] as? String ?? "" : "" }
                     tick()
+                    let widths = told.first?["stateWidths"] as? [Int] ?? []
+                    check("each complete look field has a UTF-16 length", widths.count > 1 &&
+                          widths.reduce(0, +) + 2 * (widths.count - 1) == (told.first?["state"] as? String)?.utf16.count)
                     check("around: the first sense is a look of its own start, with the whole state", told.count == 1 && kinds(0) == ["start"] && told[0]["id"] as? Int == 1
                           && change(0) == "15:00 your first look since the app started" && (told[0]["state"] as? String ?? "").hasPrefix("time: ") && (told[0]["state"] as? String ?? "").contains("keyboard and mouse: last used 2 min ago"))
                     let music = A(bundle: "com.apple.Music", playing: true, recording: false), safari = A(bundle: "com.apple.Safari", playing: true, recording: false)

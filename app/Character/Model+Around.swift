@@ -590,7 +590,7 @@ import Foundation
         meetingAsked = nextMeeting(now: now).map(Notices.noticeId) ?? ""
         var fields = aroundState(now: now)
         if !often.isEmpty { fields.append(("how often these come", often)) }
-        let state = Self.packedState(fields)
+        let lines = Self.packedLines(fields), state = lines.joined(separator: "; ")
         newsPreviews = newsPreviews.filter { $0.key > aroundId - 8 }
         if let line = fields.first(where: { $0.key == "waiting to be told" }), state.contains("waiting to be told: " + line.value) {
             let preview = Fact.preview(waitingFacts(now: now))
@@ -598,7 +598,7 @@ import Foundation
             if preview.contains(where: \.stranger) { strangerLooks = Array((strangerLooks + [aroundId]).suffix(8)) }
         }
         send(["type": "around", "id": aroundId, "kinds": kinds, "change": told.map(\.text).joined(separator: "; "),
-              "state": state, "language": Language.code])
+              "state": state, "stateWidths": lines.map { $0.utf16.count }, "language": Language.code])
     }
     private func stamped(_ changes: [AroundChange], _ now: Date) -> [AroundChange] { changes.map { var c = $0; c.text = "\(Self.hourMinute.string(from: now)) \($0.text)"; return c } }
     static let hourMinute: DateFormatter = { let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "HH:mm"; return f }()
@@ -699,9 +699,12 @@ import Foundation
     // Node caps state at 4,000 UTF-16 units. Keep whole fields, in their original order,
     // reserving space for current constraints and feedback before long descriptions.
     static func packedState(_ fields: [(key: String, value: String)]) -> String {
+        packedLines(fields).joined(separator: "; ")
+    }
+    private static func packedLines(_ fields: [(key: String, value: String)]) -> [String] {
         let lines = fields.map { "\($0.key): \($0.value)" }
         let full = lines.joined(separator: "; ")
-        guard full.utf16.count > 4000 else { return full }
+        guard full.utf16.count > 4000 else { return lines }
         let priority = ["time", "battery", "sound", "focus", "morning briefing", "card waiting", "next meeting",
                         "your body", "your then", "recovery", "recent activity", "boredom", "the user's touches by scene",
                         "speaking up", "waiting to be told"]
@@ -711,7 +714,7 @@ import Foundation
             let cost = lines[i].utf16.count + 2
             if cost <= left { keep.insert(i); left -= cost }
         }
-        return (lines.indices.filter(keep.contains).map { lines[$0] } + ["omitted fields: \(lines.count - keep.count)"]).joined(separator: "; ")
+        return lines.indices.filter(keep.contains).map { lines[$0] } + ["omitted fields: \(lines.count - keep.count)"]
     }
     func aroundText(now: Date) -> String { Self.packedState(aroundState(now: now)) }
 }
