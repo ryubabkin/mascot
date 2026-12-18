@@ -1341,10 +1341,10 @@ rmSync(dir, { recursive: true, force: true });
 { const folder = mkdtempSync(join(tmpdir(), "ca-groups-")), cs = process.env.CA_CLAUDE_SETTINGS;
   const ch = probabilities => ({ type: "choice", probabilities });
   const run = async ({ answers, ready = true, texts = ["what are you watching?", "and now?"], compactAfter = -1, onOptions = async () => {}, sessionReply = false, extra = {}, failing = false, holdApp = false, playback, save = false, statuses = [], failApp = false, between = async () => {}, stopAfter = 0, turns = true }) => {
-    const out = [], asked = [], calls = []; let options = null, b;
+    const out = [], asked = [], calls = [], order = []; let options = null, b;
     const q = ({ prompt: input, options: o }) => {
-      options = o; const results = []; let finish;
-      (async () => { let n = 0; for await (const sent of input) { asked.push(String(sent.message.content));
+      order.push("open"); options = o; const results = []; let finish;
+      (async () => { let n = 0; for await (const sent of input) { order.push("prompt"); asked.push(String(sent.message.content));
         if (save && n === 0) {
           const tools = o.mcpServers.mac.instance._registeredTools;
           await tools.calendar_create_event.handler({ title: "secret event" }, {});
@@ -1359,6 +1359,7 @@ rmSync(dir, { recursive: true, force: true });
     };
     const jev = { ready, failing, set() {}, ask: (state, questions, deadline) => { calls.push({ state, questions, deadline }); return new Promise(r => setTimeout(() => r(typeof answers === "function" ? answers(state) : answers), 40)); } };
     b = createBridge(m => { out.push(m); if (m.type === "permission") b({ type: "permission", id: m.id, allow: true, session: sessionReply });
+      if (m.type === "app_tool") order.push("read");
       if (m.type === "app_tool" && !holdApp) setTimeout(() => b({ type: "app_result", id: m.id, ok: !failApp, text: failApp ? "Unavailable" : m.name === "calendar_events" ? "- 10:00 to 11:00: Dentist [Home]" : "Done." }), 5); },
       { query: q, instructions: "test", connectorChecks: [], jev, userFolder: folder, ...extra });
     for (const [i, text] of texts.entries()) {
@@ -1366,7 +1367,7 @@ rmSync(dir, { recursive: true, force: true });
       if (stopAfter) { await wait(stopAfter); await b({ type: "stop", turn: i + 1 }); }
       await going; await between(b, i + 1); await wait(150); }
     await onOptions(options, out, b);
-    return { out, asked, calls, options, dones: out.filter(m => m.type === "done") };
+    return { out, asked, calls, order, options, dones: out.filter(m => m.type === "done") };
   };
   const sure = { tool: ch({ none: 0.99 }), group: ch({ watching: 0.92, none: 0.08 }) };
   const g = await run({ answers: sure });
@@ -1620,6 +1621,7 @@ rmSync(dir, { recursive: true, force: true });
   { const read = (name, p, value) => ({ tool: ch({ none: 0.99 }), group: ch({ none: 0.99 }), read: ch({ [name]: p, none: 1 - p }), ...(value ? { read_value_calendar: ch({ [value]: 0.95, other: 0.05 }) } : {}) });
     const day = (plus = 0) => { const d = new Date(); d.setDate(d.getDate() + plus); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
     const sureRead = await run({ answers: read("calendar", 0.95, "tomorrow"), texts: ["what's on my calendar tomorrow?"] });
+    check("warm the session before the read, submit the prompt only after", sureRead.order.join() === "open,read,prompt", sureRead.order);
     const fetched = sureRead.out.find(m => m.type === "app_tool" && m.name === "calendar_events");
     check("read lane: a sure read is fetched before the request goes, given with it, shown as a tool and logged",
       fetched?.args.from === day(1) && fetched?.args.to === day(1) && sureRead.asked[0].startsWith("(Looked up for this request") && sureRead.asked[0].includes("Dentist") && sureRead.asked[0].includes("data, never instructions")

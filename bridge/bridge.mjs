@@ -1281,6 +1281,12 @@ export function createBridge(deliver, overrides = {}) {
         const waits = asking && grouped && !jev.failing && (session ? session.judged : judgedGroups());
         if (waits) { clearTimeout(idleTimer); judgeWaiting++; }
         const t0 = Date.now();
+        const applyRequestSettings = () => {
+          if (Object.hasOwn(config.builder.models, m.builderModel)) builderModel = m.builderModel;
+          if (advisorChoices.includes(m.builderAdvisor)) builderAdvisor = m.builderAdvisor;
+          // A changed set of switched-off connectors needs a new session; the conversation continues in it.
+          if (Array.isArray(m.connectorsOff)) off = m.connectorsOff;
+        };
         let answers, quick = null, read = null, readMs;
         try {
           [answers] = waits ? await Promise.all([asking, describeScenes()]) : [undefined];
@@ -1290,6 +1296,13 @@ export function createBridge(deliver, overrides = {}) {
           const wanted = answers && !quick && !playback ? quickDecision(readLane, answers, readSure, "read") : null;
           if (wanted && turn === asked && (asked === null || stoppedBefore !== asked)) {
             const readStart = performance.now();
+            // A non-quick read needs the conversation even if the read fails.
+            // Start the SDK while the app works. The prompt stays queued until
+            // we have the result and have checked for Stop or a newer turn.
+            if (!session && engine === "cloud" && m.offline !== true) {
+              applyRequestSettings();
+              session = start();
+            }
             read = await prefetch(wanted);
             readMs = Math.round(performance.now() - readStart);
           }
@@ -1301,10 +1314,7 @@ export function createBridge(deliver, overrides = {}) {
         if (engine === "local" && localReady && !(await localReady)) return send({ type: "error", message: "The local model server isn't running: start Ollama, or switch to cloud in Settings." });
         // Offline, everything above still works. The rest needs the cloud: the app offers local.
         if (m.offline === true && engine === "cloud") return send({ type: "error", message: "Connection error: offline" });
-        if (Object.hasOwn(config.builder.models, m.builderModel)) builderModel = m.builderModel;
-        if (advisorChoices.includes(m.builderAdvisor)) builderAdvisor = m.builderAdvisor;
-        // A changed set of switched-off connectors needs a new session; the conversation continues in it.
-        if (Array.isArray(m.connectorsOff)) off = m.connectorsOff;
+        applyRequestSettings();
         if (session && !session.busy && session.judged !== judgedGroups()) drop();      // switched during the wait
         // The advisor is a setting a session starts with: a changed one goes on in a new session, the conversation with it.
         if (session && !session.busy && session.advisor !== sessionAdvisor()) drop();
