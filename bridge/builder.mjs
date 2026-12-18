@@ -195,8 +195,14 @@ export function createBuilder(options) {
       send(message) {
         const task = slot.current;
         if (!task) return;
-        if (message.event === "started") task.copy = message.copy;
-        if (["done", "failed", "stopped"].includes(message.event)) slot.current = null;
+        if (message.event === "started") { slot.outcome = null; task.copy = message.copy; }
+        if (["done", "failed", "stopped"].includes(message.event)) {
+          // Only the terminal event and references survive. The title, summary
+          // and files belong to the report opened in the app.
+          slot.outcome = { id: task.id, folder: task.folder, event: message.event,
+            owner: task.owner, conversation: task.conversation };
+          slot.current = null;
+        }
         options.send({ ...message, taskId: task.id, project: basename(task.folder) });
       },
     });
@@ -214,6 +220,9 @@ export function createBuilder(options) {
     busy: () => active().length > 0,
     tasks: folders => active().filter(s => s.current.owner === owner() && (!folders || folders.includes(s.current.folder)))
       .map(({ current, worker }) => ({ id: current.id, project: basename(current.folder), waiting: worker.waiting() })),
+    outcomes: folders => slots.flatMap(({ outcome: o }) =>
+      o && o.owner === owner() && o.conversation === options.conversation?.() && folders.includes(o.folder)
+        ? [{ id: o.id, project: basename(o.folder), status: o.event }] : []),
     // Opaque, process-local reference. Never put session IDs or worktree paths on the card.
     continuation(project, folders) {
       const kept = remembered(folders);
@@ -233,7 +242,7 @@ export function createBuilder(options) {
     },
     resumable: folders => remembered(folders).map(s => s.worker.lastTask()),
     async start(args, folders, approved, current = () => true) {
-      const account = owner();
+      const account = owner(), conversation = options.conversation?.();
       let selected, revision;
       if (args.follow_up) {
         const kept = remembered(approved ? folders : undefined);
@@ -259,7 +268,7 @@ export function createBuilder(options) {
         throw new Error("Parallel tasks need separate Git copies. Run this task on its own.");
       const slot = selected ?? match(folder) ?? slots.find(s => !s.current);
       if (slot.current) throw new Error("This project runs one task at a time.");
-      const task = { owner: account, id: randomUUID().slice(0, 8), folder, common, committed };
+      const task = { owner: account, conversation, id: randomUUID().slice(0, 8), folder, common, committed };
       slot.revision = Symbol();
       slot.current = task;
       try {

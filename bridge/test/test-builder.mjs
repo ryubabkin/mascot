@@ -279,7 +279,7 @@ try {
       const local = (...args) => execFileSync("/usr/bin/git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...args], { cwd: folder });
       local("init", "-q"); local("commit", "--allow-empty", "-qm", "base");
     }
-    let pressure = false;
+    let pressure = false, conversation = Symbol();
     const pair = createBuilder({
       query: ({ prompt, options }) => ({ async *[Symbol.asyncIterator]() {
         const reply = await options.canUseTool("AskUserQuestion", { questions: [{ question: "Which?" }] });
@@ -291,7 +291,7 @@ try {
         return { env: {}, claude: "claude", settings: builderPolicy(own, [sibling], join(outside, "none.json"), copy) };
       },
       models: { sonnet: "s" }, limits: { maxTurns: 5, maxBudgetUsd: 1 }, copies: join(base, "pair"), closed: () => [],
-      constrained: () => pressure, nextId: () => id++, send: m => events.push(m),
+      conversation: () => conversation, constrained: () => pressure, nextId: () => id++, send: m => events.push(m),
     });
     const start = project => pair.start({ project, task: project }, folders);
     const refused = (project, why) => start(project).then(() => false, e => why.test(e.message));
@@ -318,6 +318,12 @@ try {
     check("late result from A is ignored, B alone finishes with B's answer",
       resolved.some(([p,r]) => p === "Demo" && r === "deny") && resolved.some(([p,r,v]) => p === "Other" && r === "allow" && v === "blue")
       && reports.length === 1 && reports[0].taskId === b.taskId && reports[0].summary === "result Other" && !pair.busy());
+    const recent = pair.outcomes(folders);
+    check("bounded receipts preserve task IDs and exclude all report text",
+      recent.length === 2 && recent.some(o => o.id === a.taskId && o.status === "stopped") &&
+      JSON.stringify(pair.outcomes([other])) === JSON.stringify([{ id: b.taskId, project: "Other", status: "done" }]));
+    conversation = Symbol();
+    check("a new conversation has no prior outcome text or IDs", pair.outcomes(folders).length === 0);
     const simultaneous = await Promise.all([start("Demo"), start("Other")]);
     check("simultaneous starts reserve different workers", new Set(simultaneous.map(t => t.taskId)).size === 2 && pair.tasks().length === 2);
     pair.stopAll();

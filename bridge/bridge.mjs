@@ -268,6 +268,7 @@ export function createBridge(deliver, overrides = {}) {
   const ownScenes = () => described.list.filter(d => !(persona.removed ?? []).includes(d.name));
   const sceneLines = () => [...ownScenes().map(d => [d.name, d.about, d.when, d.moment, d.occasions]), ...kept.map(k => [k.name, k.about, "", "", k.occasions])]
     .map(([n, about, when, moment, occasions]) => `- ${n}: ${about || n}${occasions ? ` (suits: ${occasions})` : ""}${when && when !== "any" ? ` (fits: ${when})` : ""}${moment ? ` (the app also plays it by itself, for: ${moment})` : ""}`).join("\n") || "- (none yet)";
+  let builderConversation = Symbol();
   let looksOn = false;                       // Settings, looking at the screen when asked: off by default
   let hearsOn = false;                       // Settings, hearing what the Mac plays when asked: off by default
   if (stateFile) {
@@ -283,7 +284,7 @@ export function createBridge(deliver, overrides = {}) {
   }
   // The conversation is over: nothing goes on from it. Its file stays, as Claude Code keeps it (its own clean-up removes
   // it after cleanupPeriodDays).
-  function forget() { resumeId = null; talkPrivate = false; doorGiven = false; quickNotes = []; notesClosed = false; privateNext = false; privateSince = null; markedSince = null; }
+  function forget() { builderConversation = Symbol(); resumeId = null; talkPrivate = false; doorGiven = false; quickNotes = []; notesClosed = false; privateNext = false; privateSince = null; markedSince = null; }
   function save() {
     if (!stateFile) return;
     try {
@@ -352,7 +353,7 @@ export function createBridge(deliver, overrides = {}) {
   // belongs only to this helper process (Symbols never serialize to JSON).
   let builderOwner = Symbol();
   const builder = overrides.builder ?? (overrides.createBuilder ?? createBuilder)({
-    query: overrides.query ?? query, send: m => deliver(m), models: config.builder.models, limits: config.builder, copies, owner: () => builderOwner, nextId: () => nextId++,
+    query: overrides.query ?? query, send: m => deliver(m), models: config.builder.models, limits: config.builder, copies, owner: () => builderOwner, conversation: () => builderConversation, nextId: () => nextId++,
     closed: () => closedList(), constrained: () => builderConstrained,
     // A test with a stand-in for Claude has no session files, and must not look in the real folder.
     keptFile: overrides.keptFile ?? null, sessions: overrides.sessions ?? (overrides.query ? "" : () => join(engineSetup("cloud").env.CLAUDE_CONFIG_DIR ?? `${home}/.claude`, "projects")),
@@ -656,7 +657,7 @@ export function createBridge(deliver, overrides = {}) {
       taskStatus: () => {
         if (s !== session || engine !== "cloud") throw new Error("Builder status is unavailable in this conversation.");
         const resumable = builder.resumable?.(projects) ?? [];
-        return { projects, tasks: builder.tasks?.(projects), last: resumable[0], resumable, constrained: builderConstrained };
+        return { projects, tasks: builder.tasks?.(projects), outcomes: builder.outcomes?.(projects), last: resumable[0], resumable, constrained: builderConstrained };
       },
       handOver: async args => {
         const folder = projectFolder(pickProject(args.folder, projects), closedList());
@@ -1187,6 +1188,7 @@ export function createBridge(deliver, overrides = {}) {
           followUps.clear();
           if (builder.busy()) builder.stopAll?.();
           builderOwner = sample.scope;
+          builderConversation = Symbol();
         }
         deliver({ type: "plan_sample", id: m.id, ...sample });
       }
