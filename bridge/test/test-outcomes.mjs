@@ -168,3 +168,15 @@ console.log("PASS graders for TOOL-002 and TOOL-028 (units kept) and incomplete-
   for (const n of [1,4,5,6,7]) assert.equal(await simulate(n),1);
   console.log("PASS retained dialogue, interruption and corrected recall");
 }
+
+{
+  const { cachePairs } = await import("./studies.mjs");
+  const rows=[], calls=[];
+  assert.equal(await cachePairs([0,1].map(id=>({ask:async (text,...args)=>{
+    calls.push([id,args.at(-1).keep]);
+    return {raw:String(Number(text.match(/\d+/)[0])+2),used:[],end:{type:"done",ok:true}};
+  }})),row=>rows.push(row)),0);
+  assert.deepEqual(calls,[[0,false],[1,false],[0,true],[0,true],[1,false],[1,false],[0,false],[1,true],[1,true],[0,false]]);
+  assert.deepEqual(rows.filter(r=>r.mode==="fresh").map(r=>r.n),rows.filter(r=>r.mode==="retained").map(r=>r.n));
+  console.log("PASS matched prompts, counterbalanced order and separate seeds");
+}

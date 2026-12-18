@@ -293,6 +293,15 @@ const judges = {
 
 let failures = 0;
 for (const name of sets) {
+  if (name === "cache-pairs") {
+    if (only) throw Error("Select the complete comparison");
+    const { cachePairs } = await import("./studies.mjs");
+    const lanes=[lane(),lane()];
+    for (const l of lanes) await l.handle({type:"engine",engine:"cloud"});
+    failures += await cachePairs(lanes,row=>console.log("STUDY",JSON.stringify(row)));
+    for (const l of lanes) await l.handle({type:"new"});
+    continue;
+  }
   if (name === "dialogue") {
     if (only) throw Error("The study needs a complete conversation");
     const { runDialogue } = await import("./studies.mjs");

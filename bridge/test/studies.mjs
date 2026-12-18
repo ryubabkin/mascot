@@ -27,3 +27,24 @@ export async function runDialogue(l, report) {
   }
   return misses;
 }
+
+// Two lanes have independent working folders. Alternate which lane keeps
+// history on the second block. Keep warm-up rows out of the paired samples.
+export async function cachePairs(lanes,report) {
+  let misses=0;
+  for (const block of [0,1]) {
+    const keep=lanes[block], fresh=lanes[1-block];
+    const sample=async (l,mode,n)=>{
+      const r=await l.ask(`What is ${n} plus 2? Just the number.`,"en",false,undefined,0,undefined,undefined,{keep:mode==="retained"});
+      const ok=completed(r.end) && r.raw.trim().replace(/[.!]$/,"")===String(n+2) && r.used.length===0;
+      report({block,mode,n,ok,...caseTiming(r)});
+      if(!ok)misses++;
+    };
+    await sample(keep,"seed",10+block);
+    for (const n of [23+block*10,26+block*10]) {
+      const pair=[[fresh,"fresh"],[keep,"retained"]];
+      for(const [lane, mode] of (n%2 ? pair : pair.reverse()))await sample(lane,mode,n);
+    }
+  }
+  return misses;
+}
