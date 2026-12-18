@@ -740,8 +740,7 @@ export function createBridge(deliver, overrides = {}) {
         const names = projects.map(p => basename(p).replace(/[^\p{L}\p{N} ._-]/gu, " ").slice(0, 60)), folders = engine === "cloud" ? names.join(", ") : "";
         const building = folders !== (this.lastFolders ?? "") ? (folders ? ` Builder folders now: ${folders}.` : " No builder folders now.") : "";
         this.lastFolders = folders;
-        const heard = overheard === true ? " Heard while listening after your answer. Nobody called you by name." +
-          (engine === "cloud" ? ' Decide who is addressed from the whole utterance before acting. A farewell within a call to someone else does not dismiss you. For another addressee or uncertain speech use only <stage silent="yes"/> without a gesture or tool. A clear follow-up or dismissal addressed to you is a direct reply.' : "") : "";
+        const heard = overheard === true && engine !== "cloud" ? " Heard while listening after your answer. Nobody called you by name." : "";
         // Selection can change without changing its length. Repeat the source hint even
         // when status deltas omit it. Never copy selected content into this hint.
         const selection = overheard || note ? ""
@@ -1343,7 +1342,11 @@ export function createBridge(deliver, overrides = {}) {
           .map(([kind, counts]) => kind + " " + counts.confirmed + " confirmed, " + counts.unknown + " unconfirmed").join(". ");
         const receipts = saves ? "(Previous save requests: " + saves + ". Do not repeat confirmed saves. Verify unconfirmed ones before retrying.)\n\n" : "";
         session.saves = m.private || m.overheard || withFiles(m) || privateNext || talkPrivate || session.private ? null : {};
-        session.push(selfChange(session) + troubleNote() + quickNotes.join("") + toolsNote + (read?.note ?? "") + heldText(m.held) + briefed + lookedText(m.looks) + receipts + playback + m.text, m.language, m.files, m.body, m.status, m.overheard); session.asked = String(m.text ?? ""); session.askedPrivate = m.private === true || m.overheard === true;
+        // Keep the possible utterance separate from receipts and status.
+        const request = m.overheard === true && engine === "cloud"
+          ? `(Open microphone after your reply. Nobody called you by name. Transcript = ${JSON.stringify(m.text)}.\nDecide privately whether the speaker is talking to you. Consider who could participate in the exchange. For another addressee or uncertain speech, return exactly <stage silent="yes"/> and stop. Only respond to a direct follow-up or dismissal addressed to you.)`
+          : m.text;
+        session.push(selfChange(session) + troubleNote() + quickNotes.join("") + toolsNote + (read?.note ?? "") + heldText(m.held) + briefed + lookedText(m.looks) + receipts + playback + request, m.language, m.files, m.body, m.status, m.overheard); session.asked = String(m.text ?? ""); session.askedPrivate = m.private === true || m.overheard === true;
         if (privateNext || m.private === true) { session.private = true; privateRead(); privateNext = false; }
         quickNotes = [];
         save();
