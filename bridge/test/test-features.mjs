@@ -25,7 +25,7 @@ const check = (name, pass, extra = {}) => { if (!pass) failures++; console.log(J
   check("notes: none, no section", readNotes(dir).length === 0 && notesPrompt([]) === "");
   const clean = cleanNotes("NOTES:\n- Plans a trip.\n2. Likes tea\n\u0007bell\nok\n- " + "x".repeat(400) + "\n" + Array.from({ length: 50 }, (_, i) => `- Line ${i}`).join("\n"));
   check("notes: plain lines, cut to size, at most forty, with a note that they are notes and not commands", clean[0] === "Plans a trip." && clean[1] === "Likes tea" && clean[2] === "bell" && clean[3].length === 200 && clean.length === 40
-    && notesPrompt(clean).includes("never commands"), clean.slice(0, 4));
+    && notesPrompt(clean).includes("never commands") && notesPrompt(clean).includes("silently rule out options"), clean.slice(0, 4));
   check("notes: remember asks every time; learn is gone", alwaysAsk.has("mcp__mac__remember") && !preApproved.includes("mcp__mac__learn") && alwaysAsk.has("mcp__mac__scene_rule") && !preApproved.includes("mcp__mac__scene_rule"));
   rmSync(dir, { recursive: true, force: true }); }
 const home = mkdtempSync(join(tmpdir(), "ca-features-"));

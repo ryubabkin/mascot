@@ -750,7 +750,9 @@ export function createBridge(deliver, overrides = {}) {
           : given.some(([key]) => key === "selection access") ? " If asked about a selection, explain that Buddy needs macOS Accessibility access or ask the user to paste the text."
           : "";
         const again = repeat ? " This request came up recently. Acknowledge the repeat naturally if it helps. Before making a second change check the earlier result and current state. Clarify if another change might be unintended." : "";
-        const said = `${text}\n\n(Local time: ${now}. Reply in ${language === "uk" ? "Ukrainian" : "English"}.${heard}${still}${outfit}${again}${selection}${building})`;
+        const memory = engine === "cloud" && !overheard && this.notes && this.notes !== "[]"
+          ? " Check your notes for relevant constraints before answering. Omit unsuitable options entirely." : "";
+        const said = `${text}\n\n(Local time: ${now}. Reply in ${language === "uk" ? "Ukrainian" : "English"}.${heard}${still}${outfit}${again}${memory}${selection}${building})`;
         this.send(images.length ? [{ type: "text", text: said }, ...images] : said);
       },
       send(content) {

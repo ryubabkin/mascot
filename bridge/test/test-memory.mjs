@@ -137,6 +137,8 @@ handle = open();
 const resumed = await ask("cloud", "Continue our calculation.");
 check("TOOL-123 restarted cloud session sees cloud facts only", resumed.resume === expectedResume
   && contains(resumed, "azurite") && !["marigold", "periwinkle", "saffron", "violet"].some(s => contains(resumed, s)));
+check("notes cue follows cloud visibility without copying facts into the request",
+  !cloud.text.includes("Check your notes") && resumed.text.includes("Check your notes") && !resumed.text.includes("azurite"));
 const cloudHook = latestHooks.PostCompact[0].hooks[0];
 const local = await ask("local", "What colour did I choose?");
 check("CORE-073 returning to local restores all facts", ["marigold", "periwinkle", "saffron", "violet", "azurite"].every(s => contains(local, s)));
