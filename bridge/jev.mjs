@@ -8,7 +8,8 @@ export const jevUrl = "https://api.typesafe.ai/v1/systemone";
 export const stateMost = 1000;          // characters of state at most, as JSON
 
 export function createJev({ fetch = globalThis.fetch, url = jevUrl, model = "jev-latest", timeoutMs = 800 } = {}) {
-  let key = "", on = false, failing = false;
+  let key = "", on = false, failing = false, latest = 0;
+  const pending = new Set();
   const kinds = new Set(["choice", "noul", "score"]);
   // An answer is used only if it came back with its question's own type and plain numbers.
   const fits = (asked, got) => {
@@ -26,8 +27,12 @@ export function createJev({ fetch = globalThis.fetch, url = jevUrl, model = "jev
   return {
     // From the app: the switch and the key. An empty key, or the switch off: no calls at all.
     set(next) {
-      if (typeof next.on === "boolean") on = next.on;
-      if (typeof next.key === "string") key = next.key.trim();
+      const enabled = typeof next.on === "boolean" ? next.on : on;
+      const credential = typeof next.key === "string" ? next.key.trim() : key;
+      if (enabled === on && credential === key) return;
+      on = enabled; key = credential; failing = false; latest++;
+      for (const request of pending) request.abort();
+      pending.clear();
     },
     get ready() { return on && key.length > 0; },
     // The last call got no reply (an error, a timeout, a bad body): who would wait for the next one doesn't.
@@ -39,19 +44,26 @@ export function createJev({ fetch = globalThis.fetch, url = jevUrl, model = "jev
       if (!ids.length || !ids.every(id => kinds.has(questions[id]?.type))) return null;
       // "A short text of each request" (Settings): a longer state is not sent at all.
       if (JSON.stringify(state ?? null).length > stateMost) return null;
+      const sequence = ++latest;
       const stop = new AbortController(), timer = setTimeout(() => stop.abort(), Math.min(timeoutMs, deadlineMs));
+      pending.add(stop);
+      let valid = false;
       try {
         const r = await fetch(url, {
           method: "POST", signal: stop.signal,
           headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
           body: JSON.stringify({ model, state, questions }),
         });
-        if (!r.ok) { failing = true; return null; }
+        if (!r.ok || stop.signal.aborted) return null;
         const answers = (await r.json())?.answers, kept = ids.filter(id => fits(questions[id], answers?.[id]));
-        if (stop.signal.aborted) { failing = true; return null; }
-        failing = false;
-        return kept.length ? Object.fromEntries(kept.map(id => [id, answers[id]])) : null;
-      } catch { failing = true; return null; } finally { clearTimeout(timer); }
+        if (stop.signal.aborted || !kept.length) return null;
+        valid = true;
+        return Object.fromEntries(kept.map(id => [id, answers[id]]));
+      } catch { return null; } finally {
+        clearTimeout(timer);
+        pending.delete(stop);
+        if (sequence === latest) failing = !valid;
+      }
     },
   };
 }

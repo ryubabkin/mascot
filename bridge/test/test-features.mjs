@@ -322,6 +322,25 @@ try {
     const got = await jev.ask({ request: "louder" }, questions);
     check("judge: one call with every question; the key only in the header", got?.tool.choice === "volume" && got.yes.noul === 0.97 && seen.length === 1 && seen[0].auth === "Bearer k-123"
       && Object.keys(seen[0].body.questions).join() === "tool,yes" && seen[0].body.model === "jev-latest" && !JSON.stringify(seen[0].body).includes("k-123") && top(got.tool).choice === "volume" && top(got.tool).p === 0.95, { got, seen });
+    // A delayed transport can ignore cancellation. Re-enabling with the same
+    // credential must still invalidate the answer from before the switch.
+    const waiting = [];
+    const slow = createJev({ fetch: (_, { signal }) => new Promise(resolve => waiting.push({ signal,
+      reply: (body = good) => resolve({ ok: true, json: async () => body }) })) });
+    slow.set({ on: true, key: "one" });
+    const old = slow.ask({}, questions);
+    slow.set({ on: false }); slow.set({ on: true });
+    waiting[0].reply();
+    check("a disabled judge cannot deliver an action after re-enabling", waiting[0].signal.aborted && await old === null && !slow.failing);
+    const rotated = slow.ask({}, questions);
+    slow.set({ key: "two" }); waiting[1].reply();
+    check("a credential change cancels outstanding decisions", waiting[1].signal.aborted && await rotated === null);
+    const early = slow.ask({}, questions), late = slow.ask({}, questions);
+    slow.set({ on: true, key: " two " }); waiting[3].reply({ answers: {} });
+    const missing = await late;
+    waiting[2].reply();
+    check("invalid results bypass blocking waits, late success cannot reset health",
+      missing === null && (await early)?.tool?.choice === "volume" && slow.failing);
     const wrong = [
       () => ({ status: 401, body: { detail: "no" } }), () => ({ status: 200, body: { answers: { tool: good.answers.tool } } }),
       () => ({ status: 200, body: { answers: { ...good.answers, tool: { ...good.answers.tool, choice: "shutdown" } } } }),
