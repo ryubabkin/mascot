@@ -457,9 +457,9 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
             guard let runner = self?.errands else { done(false); return }
             runner.point(target, display: display, seconds: seconds, stillThere: verify, done: done)
         }
-        model.drawMarks = { [unowned self] new, scene, seconds, given in
+        model.drawMarks = { [unowned self] new, replacing, scene, seconds, given in
             guard let errands else { given(); return "" }
-            return errands.draw(new, scene: scene, seconds: seconds, begin: given)
+            return errands.draw(new, replacing: replacing, scene: scene, seconds: seconds, begin: given)
         }
         model.wipeMarks = { [unowned self] at, scene, seconds, given in
             errands?.wipe(at: at, scene: scene, seconds: seconds, arrived: given)

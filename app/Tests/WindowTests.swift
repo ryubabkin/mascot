@@ -520,7 +520,7 @@ import EventKit
                         }
                     }
                     defer { contact.cancel() }
-                    tracing.drawMarks = { runner.draw($0, scene: $1, seconds: $2, begin: $3) }
+                    tracing.drawMarks = { runner.draw($0, replacing: $1, scene: $2, seconds: $3, begin: $4) }
                     tracing.drawOnScreen([line, ellipse], on: display, act: ("none", 0))
                     let started = !runner.idle
                     let until = Date().addingTimeInterval(8)
@@ -580,7 +580,7 @@ import EventKit
                 form.save(shipped)
 
                 var sent: [[String: Any]] = [], drawn: [[Int]] = [], acts: [String] = []
-                let m = Model(); m.testSend = { sent.append($0) }; var arrivals: [() -> Void] = []; m.drawMarks = { new, scene, seconds, arrived in drawn.append(new); acts.append("\(scene) \(seconds ?? -1)"); arrivals.append(arrived); return "You walk there." }
+                let m = Model(); m.testSend = { sent.append($0) }; var arrivals: [() -> Void] = []; m.drawMarks = { new, _, scene, seconds, arrived in drawn.append(new); acts.append("\(scene) \(seconds ?? -1)"); arrivals.append(arrived); return "You walk there." }
                 m.drawingScreen = { NSRect(x: 0, y: 0, width: 1000, height: 800) }
                 m.input = "explain how a request reaches you"; m.submit()
                 m.receive(["type": "app_tool", "id": 3, "name": "draw_marks", "args": ["marks": [["kind": "box", "points": [[0.1, 0.1], [0.3, 0.2]]], ["kind": "arrow", "points": [[0.3, 0.15], [0.6, 0.15]]], ["kind": "nonsense"]], "scene": "Writing", "seconds": 3], "turn": m.turn])
@@ -688,7 +688,7 @@ import EventKit
                 let ring = Mark.around(CGRect(x: 480, y: 10, width: 40, height: 40), on: CGRect(x: 0, y: 0, width: 1000, height: 800))
                 check("find: the circle goes round the thing, in the screen's fractions from the top", ring.kind == .circle && abs(ring.points[0].x - 0.47) < 0.001 && abs(ring.points[1].y - 1) < 0.001 && abs(ring.points[0].y - 0.925) < 0.001)
                 var asked: [String] = []
-                let f = Model(); var answers: [[String: Any]] = []; f.testSend = { answers.append($0) }; f.drawMarks = { _, _, _, arrived in arrived(); return "" }
+                let f = Model(); var answers: [[String: Any]] = []; f.testSend = { answers.append($0) }; f.drawMarks = { _, _, _, _, arrived in arrived(); return "" }
                 f.findScreens = { [CGRect(x: 0, y: 0, width: 1000, height: 800)] }
                 f.findOnScreen = { asked.append($0); return [FoundElement(name: "Mail", role: "DockItem", app: "Dock", frame: CGRect(x: 480, y: 10, width: 40, height: 40), place: "in the Dock")] }
                 f.input = "help me find the mail icon"; f.submit()
@@ -725,7 +725,7 @@ import EventKit
                 let tiny = NSImage(size: NSSize(width: 8, height: 8)), display = CGRect(x: 0, y: 0, width: 1000, height: 800)
                 let sample = Look(jpeg: Data([0xFF, 0xD8, 0xFF, 0xD9]), preview: tiny, display: display, shapes: [["id": "E1", "what": "button \"Export\"", "x0": 0.4, "y0": 0.1, "x1": 0.5, "y1": 0.15]],
                                   rects: ["E1": CGRect(x: 0.4, y: 0.1, width: 0.1, height: 0.05)], window: nil, app: "Notes")
-                let l = Model(); var said: [[String: Any]] = []; l.testSend = { said.append($0) }; l.drawMarks = { _, _, _, arrived in arrived(); return "" }
+                let l = Model(); var said: [[String: Any]] = []; l.testSend = { said.append($0) }; l.drawMarks = { _, _, _, _, arrived in arrived(); return "" }
                 var taken = 0
                 l.takeLook = { taken += 1; return sample }
                 @MainActor func permissionSent() -> [String: Any]? { said.last { $0["type"] as? String == "permission" } }

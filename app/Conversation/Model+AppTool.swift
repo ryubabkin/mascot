@@ -237,9 +237,9 @@ extension Model {
                 send(["type": "app_result", "id": id, "ok": false, "text": "No usable marks or display. Nothing was drawn or erased."]); return
             }
             // The old drawing is wiped off as the new one begins, once it is there.
-            let before = whiteboard.marks.count
+            let before = Set(whiteboard.marks.map(\.id))
             let acted = drawOnScreen(marks, on: display, act: actOf(args), wiping: clear ? Set(whiteboard.showing.map(\.id)) : [])
-            let accepted = whiteboard.marks.count - before, left = given - marks.count
+            let accepted = whiteboard.marks.filter { !before.contains($0.id) }.count, left = given - marks.count
             let outcome = accepted == 0 ? "No new marks were drawn." : "Accepted \(accepted) mark\(accepted == 1 ? "" : "s"). Check drawing status for visible ink."
             send(["type": "app_result", "id": id, "ok": accepted > 0, "text": outcome
                   + (left > 0 ? " \(left) left out: unknown kind, or points not from 0 to 1." : "") + (acted.isEmpty ? "" : " " + acted)])

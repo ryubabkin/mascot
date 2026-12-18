@@ -520,6 +520,26 @@ extension SelfTests {
             measure.cancel()
             check("a new wipe resumes at the remaining endpoint and releases the hand", board.showing.isEmpty && error < 0.01 && m.heldTool == nil)
             m.wipeMarks = nil
+            board.clear()
+            m.drawMarks = { runner.draw($0, replacing: $1, scene: $2, seconds: $3, begin: $4) }
+            board.add([line], on: display, front: nil)
+            let original = board.marks[0].id
+            board.begin(id: original)
+            board.finishTracing([original])
+            let replacement = Mark(kind: .line, points: [CGPoint(x: 0.25, y: 0.7), CGPoint(x: 0.65, y: 0.7)])
+            m.drawOnScreen([replacement], on: display, act: ("none", 0), wiping: [original])
+            let until = Date() + 3
+            while board.marks.first?.progress == 1 && Date() < until { try? await Task.sleep(for: .milliseconds(10)) }
+            let stayed = board.marks.first?.id == original && board.marks.first?.gone == nil && board.marks.last?.since == nil
+            runner.stop()
+            await waitForIdle()
+            check("a cancelled replacement keeps the untouched segment and drops new ink",
+                  stayed && board.marks.count == 1 && board.marks.first?.id == original && (board.marks.first?.progress ?? 1) < 1)
+            m.drawOnScreen([replacement], on: display, act: ("none", 0), wiping: [original])
+            await waitForIdle()
+            check("replacement takes the pencil only after the hand has cleared the original",
+                  board.showing.count == 1 && board.showing.first?.mark == replacement && board.showing.first?.progress == 1)
+            board.clear()
             exit(failures == 0 ? 0 : 1)
         }
         RunLoop.main.run()
@@ -575,7 +595,7 @@ extension SelfTests {
                 samples += 1
             }
             defer { contact.cancel() }
-            m.drawMarks = { runner.draw($0, scene: $1, seconds: $2, begin: $3) }
+            m.drawMarks = { runner.draw($0, replacing: $1, scene: $2, seconds: $3, begin: $4) }
             var bounds = CGRect(x: 20, y: 20, width: 700, height: 500)
             board.geometry = { _ in Whiteboard.Geometry(owner: 7, bounds: bounds) }
             m.drawOnScreen([line], on: display, act: ("none", 0)); board.follow(42)

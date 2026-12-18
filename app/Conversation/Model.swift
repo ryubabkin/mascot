@@ -465,7 +465,7 @@ import ServiceManagement
     var lookingAs: [Mood] = []      // visible looks and listens under way (Look.swift), the latest last
     var errandScene: (mood: Mood, since: Date)?     // the act's scene, from its start (again each time it plays again)
     let whiteboard = Whiteboard()   // what it has drawn over the screen (Whiteboard.swift)
-    var drawMarks: ((_ new: [Int], _ scene: String, _ seconds: Double?, _ arrived: @escaping () -> Void) -> String)?      // the window walks it to the new marks, which begin once it is there
+    var drawMarks: ((_ new: [Int], _ replacing: Set<Int>, _ scene: String, _ seconds: Double?, _ arrived: @escaping () -> Void) -> String)?      // the window walks it to the new marks, which begin once it is there
     var wipeMarks: ((_ at: CGPoint, _ scene: String, _ seconds: Double?, _ arrived: @escaping () -> Void) -> String?)?      // the same, to wipe its drawing off
     var actAtSticker: ((_ id: String, _ scene: String, _ seconds: Double?) -> String)?  // the window walks it to a board tool's sticker
     var drawingScreen: () -> NSRect? = { NSScreen.main?.frame }   // the display it stands on

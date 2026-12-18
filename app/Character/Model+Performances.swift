@@ -438,7 +438,7 @@ import ServiceManagement
         let ids = new.map { whiteboard.marks[$0].id }
         let begin = { [weak self] in guard let self else { return }; self.whiteboard.wipe(wiping); for id in ids { self.whiteboard.begin(id: id) } }
         guard let drawMarks else { begin(); return room }
-        return room + drawMarks(new, act.scene, act.seconds, begin)
+        return room + drawMarks(new, wiping, act.scene, act.seconds, begin)
     }
     // Target actual ink, even when the centre of several marks is blank.
     func wipeScreen(act: (scene: String, seconds: Double?)) -> String? {

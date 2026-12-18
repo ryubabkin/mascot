@@ -46,6 +46,7 @@ import Combine
     struct Act {
         var pointing: PointJob?
         var strokes: [Int] = []
+        var requiresCleared: Set<Int> = []
         var eraseRevision: Int? = nil
         var erasing: Bool { eraseRevision != nil }
         var at: NSPoint; var scene: String; var seconds: Double? = nil
@@ -208,7 +209,7 @@ import Combine
 
     // The drawing itself always needs the pencil. The tool can choose an extra gesture
     // after the strokes, including none, independently of tracing.
-    func draw(_ indices: [Int], scene: String, seconds: Double?, begin: @escaping () -> Void) -> String {
+    func draw(_ indices: [Int], replacing: Set<Int> = [], scene: String, seconds: Double?, begin: @escaping () -> Void) -> String {
         let board = model.whiteboard
         let marks = indices.compactMap { board.marks.indices.contains($0) ? board.marks[$0] : nil }
         guard let first = marks.first else { begin(); return "" }
@@ -230,15 +231,29 @@ import Combine
             board.finishTracing(Set(act.strokes))
             return stays(change: true)
         }
+        // A replacement owns the body until erasure finishes. If stopped before
+        // first pencil contact, discard the queued replacement, preserving remaining ink.
+        let old = replacing.isEmpty ? [] : board.showing.filter { replacing.contains($0.id) }
+        if let route = wipeRoute(old, scene: "none", seconds: 0) {
+            let ids = Set(act.strokes)
+            var replacement = act
+            replacement.requiresCleared = replacing
+            guard go(route + [replacement], change: true, ended: { [weak self] in
+                guard !began else { return }
+                board.cancelUnstarted(ids)
+                self?.drawings.removeAll { $0.strokes == act.strokes }
+            }) else { return "The drawing could not be replaced now." }
+            drawings.removeAll { !replacing.isDisjoint(with: $0.strokes) }
+            drawings.append(replacement)
+            return "Queued a hand wipe before drawing the replacement."
+        }
         drawings.append(act)
         if interrupted { return "Drawing paused until you can move again." }
         return goTold(act, change: true)
     }
 
-    // Only arrival erases ink. An errand also ends on cancellation or replacement.
-    func wipe(at point: CGPoint, scene: String, seconds: Double?, arrived: @escaping () -> Void) -> String? {
-        if model.reduceMotion() { arrived(); return "Cleared with Reduce Motion on." }
-        let board = model.whiteboard, marks = board.showing
+    private func wipeRoute(_ marks: [Whiteboard.Drawn], scene: String, seconds: Double?) -> [Act]? {
+        let board = model.whiteboard
         let ink = marks.filter { ($0.progress ?? 0) > 0 }
         // Walk separately to each mark so crossing displays uses the normal route.
         // A stopped wipe leaves a shorter stroke, never a drawing to auto-resume.
@@ -252,6 +267,16 @@ import Combine
                 acts.append(Act(strokes: [mark.id], eraseRevision: stroke.revision, at: start,
                                 scene: last ? scene : "none", seconds: last ? seconds : 0))
             }
+            return acts
+        }
+        return nil
+    }
+
+    // Only arrival erases ink. An errand also ends on cancellation or replacement.
+    func wipe(at point: CGPoint, scene: String, seconds: Double?, arrived: @escaping () -> Void) -> String? {
+        if model.reduceMotion() { arrived(); return "Cleared with Reduce Motion on." }
+        let board = model.whiteboard, marks = board.showing
+        if let acts = wipeRoute(marks, scene: scene, seconds: seconds) {
             guard go(acts, change: true) else { return nil }
             let ids = Set(marks.map(\.id))
             drawings.removeAll { !ids.isDisjoint(with: $0.strokes) }
@@ -343,6 +368,9 @@ import Combine
             if model.reduceMotion() && joinable { break }
             if !act.strokes.isEmpty, !act.strokes.allSatisfy({ model.whiteboard.live($0) != nil }) { continue }
             let revision = model.desktopRevision
+            if !act.requiresCleared.isEmpty && model.whiteboard.marks.contains(where: {
+                act.requiresCleared.contains($0.id) && $0.gone == nil && ($0.progress ?? 0) > 0
+            }) { queue = []; continue }
             if let revision = act.eraseRevision, revision != model.whiteboard.geometryRevision { queue = []; continue }
             let kind: HandTool? = act.pointing != nil || act.erasing ? .hand : act.strokes.isEmpty ? nil : .pencil
             if let kind { model.heldTool = HeldTool(kind, model: model) }
