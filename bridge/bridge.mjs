@@ -728,7 +728,8 @@ export function createBridge(deliver, overrides = {}) {
         // Only what changed since the last request of this conversation (to save tokens): each status stays in the
         // history and is re-read by every later step. In full again after a compaction or in a new session.
         const was = this.lastStatus, kept = Object.fromEntries(facts.map(f => [f.slice(0, f.indexOf(":")), f]));
-        const changed = facts.filter(f => !was || was[f.slice(0, f.indexOf(":"))] !== f), gone = was ? Object.keys(was).filter(k => k !== "\u0000board" && !(k in kept)) : [];
+        const repeat = !overheard && engine === "cloud" && facts.some(f => f.startsWith("repeated: "));
+        const changed = facts.filter(f => (repeat && /^(repeated|timers): /.test(f)) || !was || was[f.slice(0, f.indexOf(":"))] !== f), gone = was ? Object.keys(was).filter(k => k !== "\u0000board" && !(k in kept)) : [];
         const boardNew = !was || was["\u0000board"] !== board;
         this.lastStatus = { ...kept, "\u0000board": board };
         const before = was && Object.keys(was).some(k => k !== "\u0000board");
@@ -749,7 +750,8 @@ export function createBridge(deliver, overrides = {}) {
           : given.some(([key]) => key === "selection") ? " For a request about selected text, use selected_text with selection before looking at the screen. If unreadable, ask for the passage."
           : given.some(([key]) => key === "selection access") ? " If asked about a selection, explain that Buddy needs macOS Accessibility access or ask the user to paste the text."
           : "";
-        const said = `${text}\n\n(Local time: ${now}. Reply in ${language === "uk" ? "Ukrainian" : "English"}.${heard}${still}${outfit}${selection}${building})`;
+        const again = repeat ? " This request came up recently. Acknowledge the repeat naturally if it helps. Before making a second change check the earlier result and current state. Clarify if another change might be unintended." : "";
+        const said = `${text}\n\n(Local time: ${now}. Reply in ${language === "uk" ? "Ukrainian" : "English"}.${heard}${still}${outfit}${again}${selection}${building})`;
         this.send(images.length ? [{ type: "text", text: said }, ...images] : said);
       },
       send(content) {

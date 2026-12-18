@@ -441,6 +441,13 @@ check("a request started right after a stop is not ended by that stop's timer", 
   await b({ type: "user", text: "translate this", turn: 28, status: { "selection access": "Unavailable" } }); await wait(20);
   check("a blocked selection explains the permission instead of guessing", told[8]?.includes("macOS Accessibility access"));
 
+  for (const turn of [41,42,43]) {
+    await b({ type:"user", text:"same", turn, status:turn === 43 ? { timers:"one" } : { repeated:"twice", timers:"one" } });
+    await wait(20);
+  }
+  check("unchanged timer state accompanies repeats and the hint expires",
+    told.slice(-3,-1).every(t => t.includes("timers: one") && t.includes("repeated: twice") && t.includes("earlier result and current state")) &&
+    !told.at(-1).includes("earlier result and current state"));
 }
 
 {
