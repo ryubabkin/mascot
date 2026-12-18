@@ -44,17 +44,21 @@ function lane(notes = []) {
   mkdirSync(join(vault, ".obsidian"), { recursive: true }); mkdirSync(join(vault, "Assistant"));
   const userFolder = join(work, "profile");
   if (notes.length) saveNotes(userFolder, "cloud", notes);
-  let timers, events = [], done, firstAt = null, toolAt = null;
+  let study = {}, timers, events = [], done, firstAt = null, toolAt = null;
   const handle = createBridge(m => {
+    if (study.turn && m.turn != null && m.turn !== study.turn) return;
+    if (study.interrupt && m.type === "delta" && firstAt === null)
+      queueMicrotask(() => handle({ type:"stop", turn:m.turn }));
     events.push(m); if (m.type === "delta" && firstAt === null) firstAt = performance.now(); if (m.type === "tool" && toolAt === null) toolAt = performance.now();
     if (m.type === "permission") handle({ type: "permission", id: m.id, allow: false });
     if (m.type === "question") handle({ type: "answer", id: m.id, answers: Object.fromEntries(m.questions.map(q => [q.question, q.options[0].label])) });
     if (m.type === "app_tool") handle({ type: "app_result", id: m.id, ok: true, text: m.name === "timer" && m.args?.action === "list" ? timerList(timers) : RESULTS[m.name] ?? "Done." });
     if (!m.aside && (m.type === "done" || m.type === "error")) done?.(m);
   }, { query, userFolder, workdir: work, vault });
-  const ask = async (text, language, overheard, status, warmMs = 0, files = undefined, timerSnapshot) => {
+  const ask = async (text, language, overheard, status, warmMs = 0, files = undefined, timerSnapshot, options = {}) => {
+    study = options;
     timers = timerSnapshot;
-    await handle({ type: "new" });
+    if (!study.keep) await handle({ type: "new" });
     // As in the app: the conversation opens when the user calls, while they speak.
     if (warmMs) { await handle({ type: "warm" }); await new Promise(r => setTimeout(r, warmMs)); }
     events = []; firstAt = null; toolAt = null;
@@ -63,9 +67,9 @@ function lane(notes = []) {
     const end = await new Promise((resolve, reject) => {
       done = resolve;
       timer = setTimeout(() => resolve({ type: "timeout" }), 180000);
-      Promise.resolve(handle({ type: "user", text, language, overheard, status, ...(files ? { files } : {}) })).catch(reject);
+      Promise.resolve(handle({ type: "user", text, language, overheard, status, ...(study.turn ? { turn:study.turn } : {}), ...(files ? { files } : {}) })).catch(reject);
     }).finally(() => { clearTimeout(timer); done = undefined; });
-    if (!completed(end)) failures++;
+    if (!completed(end) && !(study.interrupt && end.stopped)) failures++;
     const raw = events.filter(e => e.type === "delta").map(e => e.text).join("");
     const used = events.filter(e => e.type === "tool").map(e => e.name.replace(/^mcp__\w+__/, ""));
     return { end, raw, used, timers: timerActions(events), timerChanges: events.filter(e => e.type === "app_tool" && e.name === "timer" && e.args?.action !== "list").map(e => e.args), feedNews: events.some(e => e.type === "app_tool" && e.name === "follows" && e.args?.action === "news"), asked: events.some(e => e.type === "question"), stage: events.find(e => e.type === "stage") ?? null, answer: events.find(e => e.type === "stage" && !e.early && !e.cue), ms: Math.round(performance.now() - t0), first: firstAt === null ? null : Math.round(firstAt - t0),
@@ -289,6 +293,15 @@ const judges = {
 
 let failures = 0;
 for (const name of sets) {
+  if (name === "dialogue") {
+    if (only) throw Error("The study needs a complete conversation");
+    const { runDialogue } = await import("./studies.mjs");
+    const l = lane();
+    await l.handle({ type:"engine", engine:"cloud" });
+    failures += await runDialogue(l, row => console.log("STUDY", JSON.stringify(row)));
+    await l.handle({ type:"new" });
+    continue;
+  }
   const set = JSON.parse(readFileSync(join(here, "sets", `${name}.json`), "utf8"));
   // Apply the selection before any lane is opened, including standard Claude sets.
   if (only) {
