@@ -319,6 +319,13 @@ for (const name of sets) {
     const all = Object.values(ok).every(Boolean);
     rows.push({ c, ok, all });
     if (only?.length === 1) {
+      if (process.argv[5] === "--review-advice" && name === "claims" && ["c-27","c-30"].includes(c.id) && completed(r.end)) {
+        const { createJev } = await import("../jev.mjs");
+        const { reviewAdvice } = await import("./advice.mjs");
+        const judge = createJev({ timeoutMs: 3000 });
+        judge.set({ on:true, key:process.env.CA_JEV_KEY ?? "" });
+        console.log("ADVICE", await reviewAdvice(judge, r.raw));
+      }
       console.log("CASE_TIMING", JSON.stringify(caseTiming(r)));
       if (name === "rhythm" || name === "timers") console.log("CASE_TIMERS", JSON.stringify(r.timers));
       // A single-case run can be journaled without the prompt or the reply.

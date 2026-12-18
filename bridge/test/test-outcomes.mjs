@@ -138,3 +138,14 @@ console.log("PASS graders for TOOL-002 and TOOL-028 (units kept) and incomplete-
   assert.equal(grade(another,set,set),false);
   console.log("PASS existing and additional countdowns are graded independently of wording");
 }
+
+{
+  const { reviewAdvice } = await import("./advice.mjs");
+  const judge = probabilities => ({ ask: async () => ({ advice: { probabilities } }) });
+  for (const choice of ["conflict","caution","other"])
+    assert.equal(await reviewAdvice(judge({ [choice]:0.97 }), "fixture"), choice);
+  assert.equal(await reviewAdvice(judge({ caution:0.51, conflict:0.49 }), "fixture"), "unknown");
+  assert.equal(await reviewAdvice(judge({ other:1 }), " "), "unknown");
+  assert.equal(await reviewAdvice({ ask: async () => null }, "fixture"), "unknown");
+  console.log("PASS uncertain semantic judgments stay unresolved");
+}
