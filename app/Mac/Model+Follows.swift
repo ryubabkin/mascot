@@ -56,6 +56,8 @@ import Foundation
     // The list is small and saved often; a page's words (up to 2 MB) are a file of their own beside it, written only when
     // they change, and gone with the follow.
     func followsChanged() {
+        let active = Set(follows.map(\.id))
+        feedValidators = feedValidators.filter { active.contains($0.key) }
         guard let followFile else { return }
         let folder = Self.pageFolder(followFile)
         for f in follows where pageBaselineChanged.contains(f.id) {
@@ -287,11 +289,28 @@ import Foundation
         followsLooking.insert(f.id)
         record(["event": "service", "service": "followed feed"])
         Task {
-            let text = try? await fetchRaw(url)
+            var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
+            request.httpShouldHandleCookies = false
+            let validator = feedValidators[f.id].flatMap { $0.source == url ? $0 : nil }
+            if let validator { request.setValue(validator.value, forHTTPHeaderField: validator.header) }
+            let result = try? await fetchFeed(request)
             followsLooking.remove(f.id)
-            guard let i = follows.firstIndex(where: { $0.id == f.id }) else { return }     // stopped meanwhile
+            guard let i = follows.firstIndex(where: { $0.id == f.id && $0.source == f.source }) else { return }
             follows[i].checked = now
-            guard let text, let entries = Feed.entries(text) else { follows[i].failures += 1; followsChanged(); return }
+            defer { followsChanged() }
+            if let http = result?.1 as? HTTPURLResponse, http.statusCode == 304, http.url == url, validator != nil {
+                follows[i].failures = 0
+                return
+            }
+            // Retry unconditionally after a failed, malformed or redirected reply.
+            feedValidators[f.id] = nil
+            guard let (data, response) = result, let http = response as? HTTPURLResponse,
+                  http.statusCode == 200, data.count <= 3_000_000,
+                  let entries = Feed.entries(String(decoding: data, as: UTF8.self)) else {
+                follows[i].failures += 1
+                return
+            }
+            feedValidators[f.id] = FeedValidator(http, source: url)
             follows[i].failures = 0
             // What the feed holds now is known, however long it is; older ids are kept after it, so an entry that
             // drops out and comes back is not news.
@@ -300,7 +319,6 @@ import Foundation
             follows[i].seen = Array((ids + follows[i].seen.filter { !now_.contains($0) }).prefix(max(Follow.seenKept, ids.count)))
             let d = DateFormatter(); d.dateFormat = "d MMM"; d.locale = Locale(identifier: "en_US_POSIX")
             for e in new.prefix(Self.feedNewMost) { addFact("feed", from: f.name, "\"\(e.title)\"\(e.date.map { ", " + d.string(from: $0) } ?? "")", link: e.link, now: now) }
-            followsChanged()
         }
     }
 

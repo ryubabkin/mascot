@@ -114,9 +114,35 @@ extension Model {
         return data
     }
 }
+// Only a successfully parsed response establishes a validator. Never persist
+// server-supplied tracking values or send them to a redirected resource.
+struct FeedValidator {
+    let source: URL
+    let header: String
+    let value: String
+
+    init?(_ response: HTTPURLResponse, source: URL) {
+        guard response.url == source, response.statusCode == 200,
+              response.value(forHTTPHeaderField: "Cache-Control")?.lowercased().contains("no-store") != true else { return nil }
+        self.source = source
+        if let tag = response.value(forHTTPHeaderField: "ETag"), tag.utf8.count <= 256,
+           tag.range(of: #"^(W/)?"[!#-~]*"$"#, options: .regularExpression) != nil,
+           !tag.contains(where: { $0.isNewline }) {
+            header = "If-None-Match"; value = tag
+        } else if let date = response.value(forHTTPHeaderField: "Last-Modified"), date.utf8.count == 29,
+                  date.hasSuffix(" GMT"), date.utf8.allSatisfy({ (32...126).contains($0) }) {
+            header = "If-Modified-Since"; value = date
+        } else { return nil }
+    }
+}
+
 final class PublicRedirects: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     static func follows(_ url: URL?) -> Bool { url.flatMap { Watch.allowedPage($0.absoluteString) } != nil }
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest) async -> URLRequest? {
-        Self.follows(request.url) ? request : nil
+        guard Self.follows(request.url) else { return nil }
+        var next = request
+        next.setValue(nil, forHTTPHeaderField: "If-None-Match")
+        next.setValue(nil, forHTTPHeaderField: "If-Modified-Since")
+        return next
     }
 }

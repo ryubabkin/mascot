@@ -181,6 +181,8 @@ import ServiceManagement
     @Published var attention = AttentionHistory()
     var followFile: URL?
     var followsLooking: Set<UUID> = []
+    var feedValidators: [UUID: FeedValidator] = [:]
+    var fetchFeed: (URLRequest) async throws -> (Data, URLResponse) = { try await Model.publicSession.data(for: $0) }
     var followLookup: (id: Int, follows: [UUID], at: Date)?      // the topics being looked up now (bridge/follow.mjs)
     var counting: [Int: CheckedContinuation<Int?, Never>] = [:], countId = 0     // numbers counted through a connector (Model+Briefing)
     var followLookupId = 0

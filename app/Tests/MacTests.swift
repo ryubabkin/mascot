@@ -1384,6 +1384,12 @@ extension SelfTests {
                 var fetched: [String] = [], followTold: [[String: Any]] = []
                 let fo = Model(); fo.engine = "cloud"; fo.testSend = { followTold.append($0) }; fo.followFile = folder.appending(path: "follows.json"); fo.factFile = folder.appending(path: "facts.json")
                 fo.fetchRaw = { url in fetched.append(url.absoluteString); guard let text = served[url.absoluteString] else { throw URLError(.badServerResponse) }; return text }
+                let readFeed = fo.fetchRaw
+                fo.fetchFeed = { request in
+                    guard let url = request.url else { throw URLError(.badURL) }
+                    let body = try await readFeed(url)
+                    return (Data(body.utf8), HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+                }
                 fo.busy = true
                 let added = await fo.addFollow(["name": "Example blog", "url": "https://example.com/blog", "hours": 2])
                 check("follows: a page's address is followed through the feed it names; what is there now is not news",
@@ -1427,6 +1433,50 @@ extension SelfTests {
                 await tickFollows(2.5)
                 check("follows: what waits is kept across a restart", { let r = Model(); r.followFile = fo.followFile; r.factFile = fo.factFile; r.loadFollows(); r.loadFacts()
                       return r.facts.contains { $0.text.contains("Fourth post") } && r.factNumber == fo.factNumber }())
+                // The same public URL may validate its last successfully parsed body.
+                let conditional = Model(), source = URL(string: "https://example.com/conditional")!
+                conditional.testSend = { _ in }
+                conditional.followFile = fo.followFile?.deletingLastPathComponent().appending(path: "conditional.json")
+                conditional.factFile = fo.factFile?.deletingLastPathComponent().appending(path: "conditional-facts.json")
+                let feedCheck = Follow(name: "Fixture", kind: .feed, source: source.absoluteString)
+                conditional.follows = [feedCheck]
+                var requests: [URLRequest] = [], code = 200, body = rss
+                conditional.fetchFeed = { request in
+                    requests.append(request)
+                    let response = HTTPURLResponse(url: source, statusCode: code, httpVersion: nil,
+                                                   headerFields: ["ETag": "W/\"1\""])!
+                    return (Data(body.utf8), response)
+                }
+                @MainActor func poll() async {
+                    conditional.lookAtFeed(conditional.follows[0], now: ft)
+                    await settle()
+                }
+                await poll()
+                let prior = conditional.follows[0].seen, number = conditional.factNumber
+                code = 304; body = ""
+                await poll()
+                check("feed 304 keeps the parsed IDs and queue without downloading the XML again",
+                      requests.count == 2 && requests[0].value(forHTTPHeaderField: "If-None-Match") == nil
+                      && requests[1].value(forHTTPHeaderField: "If-None-Match") == "W/\"1\"" && !requests[1].httpShouldHandleCookies
+                      && !prior.isEmpty && conditional.follows[0].seen == prior && conditional.factNumber == number && conditional.follows[0].failures == 0)
+                code = 200; body = "broken"
+                await poll()
+                code = 304
+                await poll()
+                check("a malformed refresh drops the validator and a stray 304 fails",
+                      requests.last?.value(forHTTPHeaderField: "If-None-Match") == nil && conditional.follows[0].failures == 2)
+                let dateHeader = "Wed, 21 Oct 2015 07:28:00 GMT"
+                let response = HTTPURLResponse(url: source, statusCode: 200, httpVersion: nil, headerFields: ["Last-Modified": dateHeader])!
+                let otherFeedURL = URL(string: "https://example.org/feed")!
+                var redirect = URLRequest(url: otherFeedURL)
+                redirect.setValue(dateHeader, forHTTPHeaderField: "If-Modified-Since")
+                redirect.setValue("\"one\"", forHTTPHeaderField: "If-None-Match")
+                let redirected = await PublicRedirects().urlSession(.shared, task: URLSession.shared.dataTask(with: source),
+                                                                    willPerformHTTPRedirection: response, newRequest: redirect)
+                check("a feed validator stays with its original address and never follows redirects",
+                      FeedValidator(response, source: source)?.header == "If-Modified-Since" && FeedValidator(response, source: otherFeedURL) == nil
+                      && redirected?.url == otherFeedURL && redirected?.value(forHTTPHeaderField: "If-None-Match") == nil
+                      && redirected?.value(forHTTPHeaderField: "If-Modified-Since") == nil)
                 // A long feed: everything in it is known, so nothing old comes back as new.
                 let many = "<rss><channel>" + (1...400).map { "<item><title>N\($0)</title><guid>n\($0)</guid></item>" }.joined() + "</channel></rss>"
                 served["https://example.com/feed.xml"] = many; await tickFollows(2.5); fo.runFollows(now: ft); fo.eventTurn = nil
