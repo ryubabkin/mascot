@@ -677,7 +677,7 @@ import EventKit
                 f.input = "help me find the mail icon"; f.submit()
                 f.reduceMotion = { false }
                 var holds: [Double] = []
-                f.usePointer = { _, _, seconds, verify, done in
+                f.pointByHand = { _, _, seconds, verify, done in
                     holds.append(seconds)
                     Task { @MainActor in done(await verify()) }
                 }
@@ -691,9 +691,9 @@ import EventKit
                 answers = []; asked = []
                 f.receive(["type": "app_tool", "id": 41, "name": "find_on_screen", "args": ["name": "Mail", "seconds": 2.0], "turn": f.turn])
                 for _ in 0..<25 where !answers.contains(where: { $0["type"] as? String == "app_result" }) { try? await Task.sleep(for: .milliseconds(20)) }
-                check("find: a handheld pointer rechecks just the requested control and uses no ink",
+                check("find: pointing by hand rechecks just the requested control and uses no ink",
                       asked == ["Mail", "Mail"] && holds == [2] && f.pointerCircles.isEmpty &&
-                      answers.contains { ($0["text"] as? String)?.contains("pointer reached") == true })
+                      answers.contains { ($0["text"] as? String)?.contains("hand reached") == true })
                 answers = []; asked = []
                 f.receive(["type": "app_tool", "id": 42, "name": "find_on_screen", "args": ["name": "Mail", "point": false], "turn": f.turn])
                 for _ in 0..<25 where !answers.contains(where: { $0["type"] as? String == "app_result" }) { try? await Task.sleep(for: .milliseconds(20)) }

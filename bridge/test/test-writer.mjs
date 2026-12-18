@@ -130,6 +130,8 @@ check("reply: a script, or nothing; a pick is no longer read", readReply("none")
     held.blocked && a.film && b.film && a.tokens + b.tokens === 600 && agent.shown.length === 4);
   replay.close();
 }
+check("scenes and outfits need visible action and working contact", criticFor({manual:{}}).includes("Follow the working end") &&
+  criticFor({manual:{}}).includes("essential action") && guideFor({manual:{}}).includes("effect follows that contact"));
 check("critic requires explicit approval", readVerdict("ok").ok && readVerdict("OK, looks fine").unseen && readVerdict("").unseen
   && readVerdict("broken: the creature is cut off <at> the left\nmore").broken === "the creature is cut off at the left" && readVerdict("```\nBroken: x\n```").broken === "x");
 check("critic: its task holds the character and the user's limits", criticFor({ manual: { name: "Octo", about: "An octopus." }, style: "No food." }).includes("animation of Octo") && criticFor({ manual: { name: "Octo", about: "" }, style: "No food." }).includes("No food.") && !criticFor({ manual: { name: "", about: "" } }).includes("{"));

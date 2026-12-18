@@ -7,7 +7,7 @@ tagged `v<version>`.
 
 ## Unreleased
 
-- Buddy carries its pencil and a telescoping pointer. It checks a control again before pointing, and puts the tool away afterward. Asking for a circle still draws a temporary mark.
+- Buddy points by hand after checking that the control is still there. Ask for a circle and Buddy uses its pencil to draw a temporary mark.
 
 - Buddy can learn from reactions to a performance and quietly keep reviewed scenes for later. Failed drawings no longer use up the whole week by themselves. Retiring a scene no longer teaches Buddy that you disliked it.
 

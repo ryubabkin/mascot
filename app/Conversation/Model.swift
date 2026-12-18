@@ -453,7 +453,7 @@ import ServiceManagement
     var tracingMirrored: Bool { heldTool?.left == true }
     var tracingDisplay: NSRect? { heldTool?.display }
     var tracingPose: [Film.Shape]? { heldTool?.pose }
-    var usePointer: ((CGRect, CGRect, Double, @escaping () async -> Bool, @escaping (Bool) -> Void) -> Void)?
+    var pointByHand: ((CGRect, CGRect, Double, @escaping () async -> Bool, @escaping (Bool) -> Void) -> Void)?
     var errandMood: Mood?           // an act where it happens (Errands.swift)
     var walkDir = 1                 // which way it walks there: 1 right, -1 left (its running scene looks that way)
     var lookingAs: [Mood] = []      // visible looks and listens under way (Look.swift), the latest last

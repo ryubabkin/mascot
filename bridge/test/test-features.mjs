@@ -191,9 +191,9 @@ try {
     const removed = await t.board_remove.handler({ which: "plants", scene: "none" }, {});
     await t.draw_marks.handler({ marks: [{ kind: "cross", points: [[0.5, 0.5]] }] }, {});
     await t.find_on_screen.handler({ name: "Mail", scene: "none" }, {});
-    await t.find_on_screen.handler({ name: "Export", indicate: "pointer", seconds: 2 }, {});
+    await t.find_on_screen.handler({ name: "Export", indicate: "hand", seconds: 2 }, {});
     await t.find_on_screen.handler({ name: "Print", indicate: "circle" }, {});
-    check("the assistant can choose a held pointer or a temporary circle", calls[5][1].indicate === "pointer" &&
+    check("the assistant can choose hand pointing or a temporary circle", calls[5][1].indicate === "hand" &&
       calls[5][1].seconds === 2 && calls[6][1].indicate === "circle" && calls[6][1].scene === "penning");
     check("acts: a board tool acts at its sticker, with its own scene or the one named and for as long as said; with none it still goes, playing nothing; drawing sends its scene",
       calls[0]?.[0] === "act" && /^[0-9a-f]{6}$/.test(id) && calls[0][1].scene === "penning" && !("seconds" in calls[0][1]) && added.content[0].text.endsWith(". You walk there.")

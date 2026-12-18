@@ -3,7 +3,7 @@
 // sees only what the app hands it. A script it writes is run by the player, shut away from everything,
 // and only the film that comes out goes to the app. It also writes the mascot's own lessons from what
 // the user took out, with their reasons. Before a new scene goes to the app, a critic looks once at a few of its
-// frames (assistant/scripts/CRITIC.md) and stops only what is plainly broken; the writer gets one
+// frames (assistant/scripts/CRITIC.md) and checks the visible action. The writer gets one
 // chance to mend it.
 import { quietOptions } from "./quiet.mjs";
 import { readFileSync, renameSync, writeFileSync } from "node:fs";

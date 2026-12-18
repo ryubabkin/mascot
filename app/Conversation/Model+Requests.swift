@@ -390,7 +390,7 @@ extension Model {
         if !whiteboard.hidden && !whiteboard.showing.isEmpty { s["drawing"] = "your marks are on the screen now; \"clean up\" or \"clear that\" means them (clear_marks), not the stickers" }
         if let coming = briefingComing(now: now) { s["morning briefing"] = coming }
         // A new scene it asked for and is still waiting for, so it knows one is on the way.
-        if let heldTool, heldTool.fits(self) {
+        if let heldTool, heldTool.kind == .pencil, heldTool.fits(self) {
             s["in hand"] = heldTool.kind.rawValue + (heldTool.pose == nil ? " in transit" : " in use")
         }
         if !drawingAsked.isEmpty { s["new scenes being drawn"] = drawingAsked.sorted { $0.key < $1.key }.map { "\"\($0.value.what)\", asked at \(Self.hourMinute.string(from: $0.value.at))" }.joined(separator: "; ") }

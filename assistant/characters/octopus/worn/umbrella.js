@@ -10,7 +10,9 @@ worn = {
     const px = (x, y, w, h, col, a) => d.px(ox + x, oy + y, w, h, col, a);
     const top = Math.min(-5.4, points.over.y - oy - 2.9);      // the canopy over a hat when it wears one; the pole stays in the hand
     // pole
-    px(14.7, top + 1.8, 0.45, 2 - top - 1.8, frame);
+    const end = points.right.y - oy + 0.6;
+    px(14.7, top + 1.8, 0.45, end - top - 1.8, frame);
+    px(14.7, end - 0.45, points.right.x - ox - 14.7, 0.45, frame);
     // canopy
     const rows = [[6.4, top, 6.4, 0.8], [4.4, top + 0.7, 10.4, 0.8], [2.8, top + 1.4, 13.6, 0.9]];
     for (const [x, y, w, h] of rows) px(x, y, w, h, red);

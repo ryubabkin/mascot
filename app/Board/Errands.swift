@@ -44,7 +44,7 @@ import Combine
         let reached: () -> Void
     }
     struct Act {
-        var pointer: PointJob?
+        var pointing: PointJob?
         var strokes: [Int] = []
         var at: NSPoint; var scene: String; var seconds: Double? = nil
         var carrying: ((NSPoint, Int) -> Void)? = nil, arrived: (() -> Void)? = nil, linger: Double = 0
@@ -131,12 +131,12 @@ import Combine
         joinable = true; began?()
         return 0
     }
-    // Report success only once the pointer reaches the requested control.
+    // Report success only once the hand reaches the requested control.
     // A replacement or an interruption still completes the original tool.
     func point(_ target: CGRect, display: CGRect, seconds: Double,
                stillThere: @escaping () async -> Bool, done: @escaping (Bool) -> Void) {
         guard !model.buddyHidden, !model.whiteboard.hidden,
-              let aim = HandTool.Aim(target: target, display: display, left: HandTool.pointer.pocket(CharacterPack.chosen.id)) else {
+              let aim = HandTool.Aim(target: target, display: display, left: anchor().x > target.midX) else {
             done(false); return
         }
         var answered = false
@@ -144,7 +144,7 @@ import Combine
         let job = PointJob(aim: aim, display: display, revision: model.desktopRevision,
                            stillThere: stillThere, reached: { reply(true) })
         _ = model.pencilFilm()     // Prepare the grip during travel.
-        let act = Act(pointer: job, at: aim.at, scene: "none", seconds: min(10, max(0.5, seconds)))
+        let act = Act(pointing: job, at: aim.at, scene: "none", seconds: min(10, max(0.5, seconds)))
         go([act], asked: true, change: true, ended: { reply(false) })
     }
 
@@ -159,43 +159,47 @@ import Combine
         func active() -> Bool {
             !stopped && !interrupted && generation == errand && !model.reduceMotion() &&
             !model.whiteboard.hidden && model.heldTool?.fits(model) == true &&
-            job.revision == model.desktopRevision && anchor() == job.aim.at
+            job.revision == model.desktopRevision
         }
-        guard active(), await job.stillThere(), active() else { return }
+        guard active(), anchor() == job.aim.at, await job.stillThere(), active() else { return }
         let deadline = Date().addingTimeInterval(0.35)
         while model.pencilFilm() == nil && Date() < deadline && active() {
             try? await Task.sleep(for: .milliseconds(16))
         }
-        guard active(), model.shows(.penning), let socket = model.pencilFilm()?.pointerGrip,
-              socket.point.x > 0, socket.point.x < job.aim.tip.x, var tool = model.heldTool else { return }
-        let aim = job.aim, grip = socket.point
+        guard active(), anchor() == job.aim.at, model.shows(.penning), let hand = model.pencilFilm()?.pointingHand,
+              hand.point.x > 0, var tool = model.heldTool else { return }
+        let aim = job.aim, stance = aim.stance(for: hand.point)
         tool.left = aim.mirrored
         tool.display = job.display
+        tool.pose = hand.body
+        tool.tip = hand.point
+        model.errandMood = .penning
+        model.heldTool = tool
         defer {
             putAway()
-            if !interrupted && generation == errand && job.revision == model.desktopRevision { move(anchor()) }
+            if !interrupted && generation == errand && job.revision == model.desktopRevision { move(aim.at) }
         }
-        func extend(_ fraction: CGFloat) {
-            tool.tip = CGPoint(x: grip.x + (aim.tip.x - grip.x) * fraction, y: grip.y + (aim.tip.y - grip.y) * fraction)
-            tool.pose = socket.body + HandTool.shaft(from: grip, to: aim.tip, fraction: fraction)
-            model.errandMood = .penning
-            model.heldTool = tool
-            move(aim.at)
+        // Near a display edge, lean into contact from the walkable area.
+        func lean(_ step: Int) {
+            let t = CGFloat(step) / 6
+            move(step == 6 ? stance : CGPoint(x: aim.at.x + (stance.x - aim.at.x) * t,
+                                              y: aim.at.y + (stance.y - aim.at.y) * t))
         }
-        for i in 0...6 {
+        for step in 0...6 {
             guard active() else { return }
-            extend(CGFloat(i) / 6)
+            lean(step)
             try? await Task.sleep(for: .milliseconds(16))
         }
-        guard active() else { return }
+        guard active(), anchor() == stance else { return }
         job.reached()
         let until = ProcessInfo.processInfo.systemUptime + seconds
-        while active() && ProcessInfo.processInfo.systemUptime < until {
+        while active() && anchor() == stance && ProcessInfo.processInfo.systemUptime < until {
             try? await Task.sleep(for: .milliseconds(60))
         }
-        for i in (0..<6).reversed() {
+        guard anchor() == stance else { return }
+        for step in (0..<6).reversed() {
             guard active() else { return }
-            extend(CGFloat(i) / 6)
+            lean(step)
             try? await Task.sleep(for: .milliseconds(16))
         }
     }
@@ -308,10 +312,10 @@ import Combine
             if model.reduceMotion() && joinable { break }
             if !act.strokes.isEmpty, !act.strokes.allSatisfy({ model.whiteboard.live($0) != nil }) { continue }
             let revision = model.desktopRevision
-            let kind: HandTool? = act.pointer != nil ? .pointer : act.strokes.isEmpty ? nil : .pencil
+            let kind: HandTool? = act.pointing != nil ? .hand : act.strokes.isEmpty ? nil : .pencil
             if let kind { model.heldTool = HeldTool(kind, model: model) }
             defer { if kind != nil { putAway() } }
-            if let job = act.pointer, job.revision != revision { continue }
+            if let job = act.pointing, job.revision != revision { continue }
             if act.carrying != nil || kind != nil || joinable {
                 let target = approach(act.at, drawing: !act.strokes.isEmpty)
                 guard let path = Self.route(from: anchor(), to: target, screens: model.whiteboard.displays().map(\.frame)) else {
@@ -329,7 +333,7 @@ import Combine
             guard errand == generation else { continue }                                    // a newer errand: on to it
             if interrupted || stopped { break }
             if queue.isEmpty && arrived != nil { model.errandMood = nil; settle(true); continue }
-            if let job = act.pointer {
+            if let job = act.pointing {
                 await indicate(job, seconds: act.seconds ?? 3, errand: errand)
                 continue
             }

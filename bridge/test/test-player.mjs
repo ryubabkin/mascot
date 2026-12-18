@@ -89,6 +89,23 @@ for (const id of ["octopus", "alpaca"]) {
 const plain = await player.film("octopus", "idle"), hat = await player.film("octopus", "idle", { hat: 1 }, ["hat"]);
 check("player: a thing worn is drawn in the scene", hat.frames.every((f, i) => f.length > plain.frames[i].length) && hat.frames[0].some(c => c[5] === "#3b73b8"));
 const brolly = await player.film("octopus", "idle", {}, ["umbrella"]);
+{
+  const overlap = (a,b) => [1,2].every(i => a[i] < b[i]+b[i+2] && b[i] < a[i]+a[i+2]);
+  const tip = f => f.filter(r => r[5] === "#bf5440").at(-1);
+  const search = await player.film("octopus","searching");
+  const lenses = search.frames.map(f => f.find(r => r[5] === "#9eccff"));
+  check("searching: moving lens over the eye, handle in the hand throughout", new Set(lenses.map(r => r[1])).size > 1 &&
+    search.frames.every((f,i) => overlap(lenses[i],["r",11.5,3,0,0]) && overlap(tip(f),f.at(-1))));
+  for (const scene of ["idle","running","dancing"]) {
+    const rain = scene === "idle" ? brolly : await player.film("octopus",scene,{},["umbrella"]);
+    check("umbrella: protects the crown and stays in the hand while " + scene, rain.frames.every(f => {
+      const [pole,handle] = f.filter(r => r[5] === "#332926");
+      const top = f.find(r => r[5] === "#f07d6b");
+      return top && handle && overlap(handle,tip(f)) && overlap(handle,pole) && f.some(r => r[5] === "#db4040" &&
+        r[1] <= top[1] && r[1]+r[3] >= top[1]+top[3] && r[2]+r[4] < top[2] && overlap(pole,r));
+    }));
+  }
+}
 check("player: a thing worn can set the creature's controls (the umbrella's arm is up)", JSON.stringify(brolly.frames[0].filter(c => c[5] === "#bf5440")) !== JSON.stringify(plain.frames[0].filter(c => c[5] === "#bf5440")));
 { const santa = cover => `scene = { name: "santa", about: "x",${cover} seconds: 1, draw(t, k, d, creature) { creature({}); } }`;
   const own = await player.filmOf("octopus", santa(' covers: ["head"],'), { hat: 1 }, ["hat", "umbrella"]), brollyOnly = await player.filmOf("octopus", santa(""), { hat: 1 }, ["umbrella"]);

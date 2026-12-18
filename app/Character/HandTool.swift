@@ -3,12 +3,13 @@ import SwiftUI
 // The tool travels with the character. Its stored position is a pocket on
 // either side of the body, never a location or control on a particular Space.
 enum HandTool: String, CaseIterable {
-    case pencil, pointer
+    case pencil, hand
 
     func pocket(_ owner: String, defaults: UserDefaults = .standard) -> Bool {
-        defaults.bool(forKey: "toolPocket.\(owner).\(rawValue)")
+        self == .pencil && defaults.bool(forKey: "toolPocket.\(owner).\(rawValue)")
     }
     func stow(_ owner: String, left: Bool, defaults: UserDefaults = .standard) {
+        guard self == .pencil else { return }
         defaults.set(left, forKey: "toolPocket.\(owner).\(rawValue)")
     }
 
@@ -17,52 +18,38 @@ enum HandTool: String, CaseIterable {
     static func grid(_ p: CGPoint) -> CGPoint { CGPoint(x: 8 + p.x / 9, y: (102 - p.y) / 9) }
 
     struct Aim {
-        let at: CGPoint, tip: CGPoint, mirrored: Bool
+        let at: CGPoint, contact: CGPoint, mirrored: Bool
         init?(target: CGRect, display: CGRect, left: Bool) {
             let hit = target.intersection(display)
-            guard !hit.isEmpty, display.width >= 420, display.height >= 180 else { return nil }
-            let x = hit.midX, y = hit.midY
-            // Choose the side with room for the full body and point to the
-            // visible portion of the control, even at the menu bar or Dock.
-            mirrored = x < display.minX + 210 || (left && x <= display.maxX - 210)
-            let base = min(display.maxY - 160, max(display.minY, y - 80))
-            at = CGPoint(x: x + (mirrored ? 126 : -126), y: base)
-            tip = CGPoint(x: 126, y: y - base)
+            guard !hit.isEmpty, display.width >= 320, display.height >= 160 else { return nil }
+            contact = CGPoint(x: hit.midX, y: hit.midY)
+            mirrored = hit.midX < display.minX + 160 || (left && hit.midX <= display.maxX - 160)
+            at = CGPoint(x: hit.midX + (mirrored ? 76 : -76),
+                         y: min(display.maxY - 120, max(display.minY, hit.midY - 80)))
+        }
+        func stance(for hand: CGPoint) -> CGPoint {
+            CGPoint(x: contact.x + (mirrored ? hand.x : -hand.x), y: contact.y - hand.y)
         }
     }
 
     // A compact tool in transit, drawn on the same canvas as the running body.
     func carried(left: Bool) -> [Film.Shape] {
         let x = left ? 2.0 : 13.25
-        let colour = self == .pencil ? Color(red: 0.98, green: 0.78, blue: 0.25) : Color(white: 0.83)
+        guard self == .pencil else { return [] }
+        let colour = Color(red: 0.98, green: 0.78, blue: 0.25)
         return [
             .init(kind: .rect, box: CGRect(x: x, y: 2, width: 0.7, height: 3.5), colour: Color(white: 0.18)),
             .init(kind: .rect, box: CGRect(x: x + 0.12, y: 2, width: 0.46, height: 2.7), colour: colour),
-            .init(kind: .rect, box: CGRect(x: x - 0.1, y: 1.5, width: 0.9, height: 0.7), colour: self == .pencil ? .pink : .red)
+            .init(kind: .rect, box: CGRect(x: x - 0.1, y: 1.5, width: 0.9, height: 0.7), colour: .pink)
         ]
     }
 
-    // Extend a telescoping pointer from the grip the artist has already
-    // drawn. The last red pixel and the contact calculation share one tip.
-    static func shaft(from grip: CGPoint, to tip: CGPoint, fraction: CGFloat) -> [Film.Shape] {
-        let a = grid(grip), b = grid(tip)
-        let end = CGPoint(x: a.x + (b.x - a.x) * fraction, y: a.y + (b.y - a.y) * fraction)
-        let collar = CGPoint(x: a.x + (end.x - a.x) * 0.24, y: a.y + (end.y - a.y) * 0.24)
-        return [
-            .init(kind: .line, points: [a, end], colour: Color(white: 0.18), amount: 0.55),
-            .init(kind: .line, points: [a, end], colour: Color(white: 0.88), amount: 0.27),
-            .init(kind: .line, points: [a, collar], colour: Color(white: 0.21), amount: 0.84),
-            .init(kind: .rect, box: CGRect(x: end.x - 0.6, y: end.y - 0.6, width: 1.2, height: 1.2), colour: Color(red: 0.72, green: 0.12, blue: 0.12)),
-            .init(kind: .rect, box: CGRect(x: end.x - 0.4, y: end.y - 0.4, width: 0.8, height: 0.8), colour: .red)
-        ]
-    }
 }
 
 extension Film {
-    // The shipped pencil and older Claude packs end the clean pose with
-    // eraser, four wood pixels and lead. Detach only this exact prop. Other
-    // designs keep their art and use the verified contact as a socket.
-    @MainActor var pointerGrip: (body: [Shape], point: CGPoint)? {
+    // Reuse the drawing stance without its pencil. Only remove a known pencil
+    // and require visible body artwork at its grip before claiming contact.
+    @MainActor var pointingHand: (body: [Shape], point: CGPoint)? {
         guard let tip = contactTip else { return nil }
         let frame = frames[0], pen = Array(frame.suffix(6)), end = HandTool.grid(tip)
         guard pen.count == 6,
@@ -70,9 +57,14 @@ extension Film {
               pen[0].colour == Self.colour("#f28c99"),
               pen[1...4].allSatisfy({ $0.colour == Self.colour("#fac740") }),
               pen[5].colour == Self.colour("#404047"),
-              hypot(pen[5].box.midX - end.x, pen[5].box.midY - end.y) < 0.05 else { return (frame, tip) }
-        let base = pen[1].box
-        return (Array(frame.dropLast(6)), CGPoint(x: (base.midX - 8) * 9, y: 102 - base.midY * 9))
+              hypot(pen[5].box.midX - end.x, pen[5].box.midY - end.y) < 0.05 else { return nil }
+        let body = Array(frame.dropLast(6)), grip = pen[1].box
+        let near = grip.insetBy(dx: -1, dy: -1)
+        guard let hand = body.filter({ $0.kind == .rect && $0.amount > 0 && $0.box.intersects(near) })
+            .max(by: { $0.box.maxX < $1.box.maxX }) else { return nil }
+        // Outer edge of the hand (or muzzle for characters holding the pen there).
+        let y = hand.box.intersection(near).midY
+        return (body, CGPoint(x: (hand.box.maxX - 8) * 9, y: 102 - y * 9))
     }
 }
 

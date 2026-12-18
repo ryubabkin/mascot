@@ -309,13 +309,13 @@ extension Model {
                 let display = screens.first { $0.intersects(best.frame) } ?? screens.first ?? best.frame
                 let list = found.map { f in "\"\(f.name)\" (\(f.role)) \(f.place), \(ScreenFinder.whereabouts(f.frame, on: screens.first { $0.intersects(f.frame) } ?? display))" }
                 let action = actOf(args)
-                if point, args["indicate"] as? String != "circle", !reduceMotion(), let usePointer {
+                if point, args["indicate"] as? String != "circle", !reduceMotion(), let pointByHand {
                     let target = screens.max { a, b in
                         let x = a.intersection(best.frame), y = b.intersection(best.frame)
                         return x.width * x.height < y.width * y.height
                     } ?? display
                     // One targeted Accessibility recheck, never a screen capture or polling.
-                    usePointer(best.frame, target, action.seconds ?? 3, { [weak self] in
+                    pointByHand(best.frame, target, action.seconds ?? 3, { [weak self] in
                         guard let self, self.busy, self.turn == mine, self.desktopRevision == revision,
                               self.findScreens().contains(target) else { return false }
                         let matching = await find(wanted)
@@ -323,7 +323,7 @@ extension Model {
                     }, { [weak self] reached in
                         guard let self else { return }
                         let current = reached && self.turn == mine && self.desktopRevision == revision
-                        let result = current ? "Found: " + list.joined(separator: "; ") + ". Your pointer reached the first control. Say where it is briefly. Nothing was opened."
+                        let result = current ? "Found: " + list.joined(separator: "; ") + ". Your hand reached the first control. Say where it is briefly. Nothing was opened."
                             : "Found a match but could not point at it reliably. The control may have moved or the action was interrupted. Nothing was opened."
                         self.send(["type": "app_result", "id": id, "ok": current, "text": result])
                     })
