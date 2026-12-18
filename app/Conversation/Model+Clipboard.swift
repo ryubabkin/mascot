@@ -173,7 +173,11 @@ import ServiceManagement
     func wakeJudged(id: Int, wake: Bool, now: Date = Date()) {
         guard let asked = wakeAsked, asked.id == id else { return }
         wakeAsked = nil
-        guard wake, !awake, !busy, eventTurn == nil, mayGoUnasked(now: now) else { return }      // unasked: it counts for the day
+        // Recheck the context at delivery without reading the selection again.
+        guard wake, !awake, !busy, eventTurn == nil, !ears.capturing, !transcribing,
+              now.timeIntervalSince(asked.at) <= 10, selectionReading == asked.size,
+              UserDefaults.standard.bool(forKey: "judge"), UserDefaults.standard.bool(forKey: "selectedText"),
+              selectionAllowed(), frontApp() == asked.app, mayGoUnasked(now: now) else { return }      // unasked: it counts for the day
         notice("selection", "While you were not attending, the user selected text\(asked.app.isEmpty ? "" : " in \(asked.app)"), about \(asked.size) characters. You have not read it.", now: now)
     }
     func dismissScreenshot() { screenshot = nil; recentShot = nil }

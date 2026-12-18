@@ -608,6 +608,20 @@ import EventKit
                 check("an answer to another question is dropped", events() == e0 && m.wakeAsked != nil)
                 m.receive(["type": "wake_judged", "id": ask2?["id"] as? Int ?? 0, "wake": false])
                 check("no: no event", events() == e0 && m.wakeAsked == nil)
+                @MainActor func pendingWake() {
+                    m.wakeAsked = (42, m.selectionReading, "Preview", w)
+                    m.wakeJudged(id: 42, wake: true, now: w)
+                }
+                m.frontApp = { "Other" }; pendingWake(); m.frontApp = { "Preview" }
+                m.wakeAsked = (43, m.selectionReading, "Preview", w)
+                m.wakeJudged(id: 43, wake: true, now: w.addingTimeInterval(11))
+                m.wakeAsked = (44, m.selectionReading + 1, "Preview", w)
+                m.wakeJudged(id: 44, wake: true, now: w)
+                m.inCallNow = true; pendingWake(); m.inCallNow = false
+                base["judge"] = false; UserDefaults.standard.setVolatileDomain(base, forName: UserDefaults.argumentDomain)
+                pendingWake()
+                base["judge"] = true; UserDefaults.standard.setVolatileDomain(base, forName: UserDefaults.argumentDomain)
+                check("wake ignores a changed app, expired or changed selection, call and disabled judge", events() == e0 && m.wakeAsked == nil)
                 select("yet another selection, longer"); m.lastEvents = [:]      // the attending event above was sent at a made-up later time
                 m.receive(["type": "wake_judged", "id": judgeAsks().last?["id"] as? Int ?? 0, "wake": true])
                 let woke = sent.last { $0["type"] as? String == "event" }
