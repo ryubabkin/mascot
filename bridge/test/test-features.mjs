@@ -14,6 +14,7 @@ let failures = 0;
 const check = (name, pass, extra = {}) => { if (!pass) failures++; console.log(JSON.stringify({ test: name, pass: Boolean(pass), ...(pass ? {} : extra) })); };
 // The lists the app, the helper and the instructions share (assistant/config/lists.json): the instruction files name every word.
 { const { lists } = await import("../config.mjs"), text = f => readFileSync(new URL(`../../assistant/${f}`, import.meta.url), "utf8");
+  check("Let expressive acknowledgements close a conversation without extra speech", text("prompts/BODY.md").includes("A gesture can close the exchange"));
   const missing = (t, words) => words.filter(w => !new RegExp(`(^|[^\\p{L}\\p{N}])${w.replace(/\?/g, "\\?")}([^\\p{L}\\p{N}]|$)`, "u").test(t));
   const said = lists.faces.mouths.filter(m => m !== "none"), gaps = { body: missing(text("prompts/BODY.md"), [...lists.faces.eyes, ...said, ...lists.faces.signs]),
     guide: missing(text("scripts/GUIDE.md"), lists.tags), contract: missing(text("scripts/CHARACTER.md"), [...lists.faces.eyes, ...said]) };
