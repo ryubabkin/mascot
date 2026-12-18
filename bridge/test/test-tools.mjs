@@ -6,6 +6,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { readFileSync, existsSync } from "node:fs";
 import { createBridge, closedFolders, policy, userClosed, builtInTools } from "../bridge.mjs";
+import { query } from "./cloud-usage.mjs";
 import { freeTools } from "../policy.mjs";
 import * as bridgeModule from "../bridge.mjs";
 import { loadConfig, mergeConfig, isVault, dailyFolder, setupNote } from "../config.mjs";
@@ -243,12 +244,32 @@ check("view: active tags are removed and size is limited", !/<(script|iframe|met
 { const { activeGroups, laterNote } = await import("../mac-tools.mjs"), toolGroups = activeGroups(false);
   const made = createMacTools({ askApp: async () => "", vault: tmpdir(), showCard: () => {}, listen: true, obsidian: "/bin/echo" }).instance._registeredTools;
   const grouped = Object.values(toolGroups).flatMap(g => g.tools), meta = n => made[n]?._meta ?? {};
+  const compact = createMacTools({ askApp: async () => "", vault: tmpdir(), showCard: () => {}, look: true, listen: true }).instance._registeredTools;
+  const description = name => compact[name].description;
+  const revised = ["move", "draw_marks", "board_add", "board_list", "board_reminders", "start_task", "hand_over", "show_card", "look_up", "local_weather", "listen", "look_at_screen"];
+  check("core descriptions stay compact and keep physical contact, approval and privacy instructions",
+    revised.reduce((n, name) => n + description(name).length, 0) < 4200 &&
+    /Walk.*pencil tip.*Erase only on request/.test(description("draw_marks")) &&
+    /hide-and-seek skill/.test(description("move")) && /approves.*distinct Git repositories/.test(description("start_task")) &&
+    /picture preview/.test(description("look_at_screen")) && /excluding microphone/.test(description("listen")) &&
+    ["listen", "look_at_screen"].every(name => /Esc/.test(description(name)) && /click/.test(description(name))));
   const sample = "Waiting to be told:\n#42 New episode", feed = createMacTools({ askApp: async () => sample, vault: tmpdir(), showCard: () => {} }).instance._registeredTools.follows;
   const news = await feed.handler({ action: "news" }, {}), list = await feed.handler({ action: "list" }, {});
   check("only news results ask the reply to acknowledge the items it covered",
     news.content[0].text.startsWith(sample) && news.content[0].text.includes('<cue tell="N"/>') && list.content[0].text === sample);
+  const digest = await feed.handler({ action: "digest" }, {});
+  check("the optional digest cannot request acknowledgement", digest.content[0].text === sample &&
+    feed.inputSchema.safeParse({ action: "digest" }).success && !feed.inputSchema.safeParse({action: "news", items: [0]}).success &&
+    !feed.inputSchema.safeParse({action: "news", items: Array(11).fill(1)}).success);
+  const calendar = createMacTools({ askApp: async (_, a) => JSON.stringify(a), vault: tmpdir(), showCard: () => {} }).instance._registeredTools.calendar_events;
+  const range = { from: "2026-01-01", to: "2026-01-02", conflictsOnly: true };
+  check("calendar conflict mode uses the same read channel and keeps the requested scope",
+    calendar.inputSchema.safeParse(range).data?.conflictsOnly === true &&
+    (await calendar.handler(range, {})).content[0].text.endsWith(JSON.stringify(range)));
   check("feed news needs no tool search", meta("follows")["anthropic/alwaysLoad"] === true && laterNote(["follows"]) === "");
   const rules = readFileSync(new URL("../../assistant/prompts/CONVERSATION.md", import.meta.url), "utf8");
+  check("constraints precede speech and repeats consider the earlier result",
+    rules.includes("before your first spoken phrase") && rules.includes("previous result and current state"));
   check("the current-news instruction puts feed news before web search", /`follows`.*action: "news".*first.*`WebSearch`/.test(rules));
   check("tools used now and then wait behind tool search in groups; every other tool is always loaded",
     grouped.length === new Set(grouped).size && grouped.every(n => n in made && !meta(n)["anthropic/alwaysLoad"] && meta(n)["anthropic/searchHint"]?.length > 0)
@@ -291,7 +312,7 @@ const handle = createBridge(m => {
     : m.name === "reminder_create" ? `Added the reminder "${m.args.title}" due ${m.args.due ?? "(no time)"} to Test.`
     : m.name === "board_list" ? "#4 Quarterly report: new, due Friday\n#5 Water the plants: active" : m.name === "board_update" ? "Updated." : "Nothing." });
   if (m.type === "done" || m.type === "error") done?.(m);
-}, { workdir: work, vault });
+}, { query, workdir: work, vault });
 
 async function turn(name, text, ok, status) {
   await handle({ type: "new" }); events = [];

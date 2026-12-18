@@ -610,6 +610,7 @@ import EventKit
                       stickers == ["ab12cd penning -1.0", "ab12cd none 0.0"] && actReply?["id"] as? Int == 32 && actReply?["text"] as? String == "You walk there and play penning once through (7.2 s).")
                 // The user's rule: a drawing doesn't come from the air. The marks begin once it is there.
                 let waitedForIt = m.whiteboard.marks.allSatisfy { $0.since == nil }
+                check("waiting for contact is not visible ink", m.status(now: Date())["drawing"]?.contains("queued") == true)
                 arrivals.forEach { $0() }
                 check("the marks begin once the creature is there, not before; the words come at once", waitedForIt && m.whiteboard.marks.allSatisfy { $0.since != nil } && m.text == "Your words go up here, then over to me.")
                 m.receive(["type": "done", "ok": true, "stopped": false, "error": "", "turn": m.turn])
@@ -618,6 +619,8 @@ import EventKit
                 // Focus changes are covered without a window server in --selftest-drawings.
                 m.whiteboard.checkWindow()
                 let kept = !m.whiteboard.isEmpty && (m.status(now: t)["drawing"] ?? "").contains("clear_marks")
+                check("partial and completed ink give distinct status", m.status(now: m.whiteboard.marks.first?.since ?? t)["drawing"]?.contains("unfinished") == true
+                      && m.status(now: t.addingTimeInterval(60))["drawing"]?.contains("on the screen") == true)
                 // The user's rule: it wipes its drawing off with its own hands. The marks stay until it is there,
                 // then fade, and are gone once faded.
                 var wipes: [(CGPoint, String)] = [], wiped: [() -> Void] = []
@@ -630,7 +633,7 @@ import EventKit
                 m.whiteboard.sweep(now: Date().addingTimeInterval(Whiteboard.wipeTime))
                 check("they stay with no timer, the assistant knows they show, and clear_marks has it go there and wipe them: they stay until it is there, then fade and go",
                       kept && wipes.count == 1 && beforeThere && fading && m.whiteboard.isEmpty
-                      && (sent.last { $0["type"] as? String == "app_result" }?["text"] as? String) == "You wipe your drawing off. You walk there.")
+                      && (sent.last { $0["type"] as? String == "app_result" }?["text"] as? String) == "You walk there." && wipes.first?.0 == Whiteboard.standing(at: CGPoint(x: 0.1, y: 0.1), on: NSRect(x: 0, y: 0, width: 1000, height: 800)))
                 // Clear and draw again: the old marks go under its hands as the new ones begin, once it is there.
                 m.whiteboard.add(marks, on: NSRect(x: 0, y: 0, width: 1000, height: 800), front: nil, now: t)
                 for i in m.whiteboard.marks.indices { m.whiteboard.begin(i) }
@@ -641,12 +644,26 @@ import EventKit
                 let swapped = m.whiteboard.marks.prefix(n).allSatisfy { $0.gone != nil } && m.whiteboard.marks.last.map { $0.gone == nil && $0.since != nil } ?? false
                 m.whiteboard.sweep(now: Date().addingTimeInterval(Whiteboard.wipeTime))
                 check("clear and draw again: the old drawing stays until it is there, then is wiped as the new one begins", oldStayed && swapped && m.whiteboard.marks.count == 1)
+                m.receive(["type": "app_tool", "id": 43, "name": "draw_marks", "args": ["marks": [["kind": "bad"]], "clear": true], "turn": m.turn])
+                check("a malformed replacement never becomes an erase request", wipes.count == 1 && m.whiteboard.marks.first?.gone == nil
+                      && sent.last { $0["type"] as? String == "app_result" }?["ok"] as? Bool == false)
                 m.receive(["type": "app_tool", "id": 42, "name": "draw_marks", "args": ["marks": [], "clear": true], "turn": m.turn])
                 let onlyClear = wipes.count == 2 && m.whiteboard.marks.first?.gone == nil
                 wiped.last?()
                 m.whiteboard.sweep(now: Date().addingTimeInterval(Whiteboard.wipeTime))
                 check("clear with nothing new: it goes there and wipes", onlyClear && m.whiteboard.isEmpty
-                      && (sent.last { $0["type"] as? String == "app_result" }?["text"] as? String ?? "").hasPrefix("You wipe the screen clear."))
+                      && (sent.last { $0["type"] as? String == "app_result" }?["text"] as? String ?? "").hasPrefix("You walk there."))
+                // A later drawing on another display cannot redirect the walk.
+                let leftDisplay = NSRect(x: -2345, y: 0, width: 1234, height: 800)
+                m.whiteboard.add(marks, on: leftDisplay, front: nil)
+                m.whiteboard.begin(0)
+                m.whiteboard.add(marks, on: NSRect(x: 0, y: 0, width: 1000, height: 800), front: nil)
+                _ = m.wipeScreen(act: ("none", 0))
+                m.whiteboard.desktopChanged()
+                wiped.last?()
+                check("the first mark chooses the display and a desktop switch invalidates arrival",
+                      wipes.count == 3 && (wipes.last?.0.x ?? 0) < 0 && m.whiteboard.marks.allSatisfy { $0.gone == nil })
+                m.whiteboard.clear()
                 m.wipeMarks = nil
                 m.receive(["type": "done", "ok": true, "stopped": false, "error": "", "turn": m.turn])
 

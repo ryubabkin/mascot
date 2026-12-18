@@ -99,8 +99,9 @@ try {
     const { createPlayer } = await import("../player.mjs"), shipped = createPlayer().characters().map(c => readFileSync(join(c.folder, "character.md"), "utf8"));
     // An example in the look's instructions is copied: a scene named with its minutes there was chosen far more than the rest.
     const lookText = readFileSync(new URL("../../assistant/prompts/LOOK.md", import.meta.url), "utf8");
+    check("a stroke pattern is evidence, not a command", lookText.includes("Repeated strokes") && lookText.includes("A single touch is ambiguous"));
     check("look instructions: follows are requested news and music and calls are different moments",
-      /follows[^.]*asked to hear/i.test(lookText) && /music[^.]*mention[^.]*call/i.test(lookText));
+      /follows[^.]*asked to hear/i.test(lookText) && /followed video[^.]*spoken mention/i.test(lookText) && /music[^.]*mention[^.]*call/i.test(lookText));
     const named = [...new Set(createPlayer().characters().flatMap(c => createPlayer().scenes(c.id)))].filter(sc => new RegExp(`"[^"\n]*\\b${sc} \\d`).test(lookText));
     check("look instructions: no scene is named as an example of what to choose", named.length === 0, named);
     check("character text: each that ships has one, with every header key and its looks", shipped.length >= 2 && shipped.every(t => ["name", "nameUk", "creature", "body", "voice", "voiceUk"].every(k => new RegExp(`^${k}:`, "m").test(t)) && /^## Looks$/m.test(t)));
@@ -337,6 +338,21 @@ try {
     check("judge: a question of an unknown kind is not sent", await jev.ask({}, { b: { type: "box" } }) === null && seen.length === 2 + wrong.length);
     jev.set({ on: false }); reply = () => ({ status: 200, body: good });
     check("judge: switched off, it stops asking", await jev.ask({ request: "louder" }, questions) === null && seen.length === 2 + wrong.length);
+    jev.set({ on: true });
+    reply = () => ({ status: 200, body: good, ms: 90 });
+    check("judge: a short request deadline rejects a late valid action", await jev.ask({}, questions, 10) === null && jev.failing);
+    check("judge: the next probe still has the normal timeout", (await jev.ask({}, questions))?.tool?.choice === "volume" && !jev.failing);
+    for (const [why, probabilities] of Object.entries({ negative: { volume: 1.1, none: -0.1 }, inconsistent: { volume: 0.1, none: 0.9 },
+      tie: { volume: 0.5, none: 0.5 }, missing: { none: 1 }, sum: { volume: 0.9, none: 0.8 } })) {
+      reply = () => ({ status: 200, body: { answers: { ...good.answers, tool: { ...good.answers.tool, probabilities } } } });
+      const safe = await jev.ask({}, questions);
+      check("judge drops only a malformed choice: " + why, !safe?.tool && safe?.yes?.noul === 0.97);
+    }
+    for (const noul of [-1, 2]) {
+      reply = () => ({ status: 200, body: { answers: { ...good.answers, yes: { type: "noul", noul } } } });
+      const safe = await jev.ask({}, questions);
+      check("judge rejects out-of-range wake probability " + noul, !safe?.yes && safe?.tool?.choice === "volume");
+    }
     server.close();
   }
 }

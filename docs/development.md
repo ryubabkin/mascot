@@ -60,6 +60,10 @@ With the quick judge on, the judge picks the group a request needs before it goe
 
 Tools that always ask (`alwaysAsk`) and tools that never do (`preApproved`) are listed at the end of `bridge/mac-tools.mjs`. The app checks that `quit_process` quits only the very processes its card showed.
 
+In grouped mode, a Jev call that holds up the conversation gets at most 400 ms for the network response, including the body. A separate approved read or scene preparation can take longer. On a timeout the conversation proceeds with normal tool discovery. The next eligible request can probe Jev without waiting or asking for a group or advance read. The usual timeout for nonblocking calls is 800 ms.
+
+When resuming interrupted speech, the conversation receives the playback context. Jev receives only eligible new user text and can suggest a face or requested attention and animation feedback. No group selection, advance read or quick action is requested for that turn. Private, local and overheard request restrictions still apply.
+
 ### The player and films
 
 The player (`bridge/player.mjs`) runs a script in a separate Node process that can read only its own script, with no network, no environment and 6 seconds, and returns a film: frames of rectangles, ovals and lines (15 a second, at most 12 seconds, at most 400 shapes a frame). The app (`app/Character/Film.swift`) checks every number and colour before it plays a film. Films are also saved (`films/` in the data folder) so the mascot shows at once at the next start; each is drawn afresh once per run. A scene names the spots it uses itself (`covers`); a costume may set the body's colour (`coat`). The critic sees six frames drawn as one picture (`bridge/frames.mjs`).
@@ -83,6 +87,12 @@ The player (`bridge/player.mjs`) runs a script in a separate Node process that c
 
 ## Checks
 
+For a quick offline pass during development, run `sh check.sh --iteration`. It runs the graders on fixtures, previews the exact 13 case IDs in [focus.json](../bridge/test/focus.json) and replays background session changes with an in-memory stand-in. It skips the app build and live inference. The full local command below includes these same checks. The focus list has no effect on `--cloud`, which runs the complete comparison.
+
+The conversation keeps body and tool instructions before the changing inventory. Background looks receive both inventory lists when the session starts and only changed lists afterward. A change to either list can include deletions, so each replacement is complete. Changed instructions and the context size limit still start fresh sessions.
+
+In debug usage logs, a look’s `by` field identifies session start, reuse, size rollover or changed instructions. Reuse describes the helper’s session. Check `cached` to measure provider reads. Subtract `created` from `input` for uncached input, and count `output` separately. Use `spent` for background allowance totals to avoid counting a look twice.
+
 ```bash
 sh check.sh
 ```
@@ -96,6 +106,12 @@ sh check.sh --cloud
 also runs the helper tests that call cloud Claude, among them the judgement sets (`bridge/test/test-sets.mjs`), which print how many cases each group got right: the model's answers vary from run to run, so compare them with a run of the same sets on the commit before your change. Needed after any change to `assistant/prompts/*.md`, the tools in `bridge/` or the security policy.
 
 Run both outside any command sandbox: the clipboard, sound, window and temporary-file tests fail inside one. Tests use made-up data, a simulated clock and their own data folder, and never touch the real microphone, calendar, notes folder or Claude Code settings. Not covered by `check.sh` (they need a file, a recording or a person): `--selftest-layout`, `-whisper`, `-speech`, `-find`, `-view`, `-access`, `-windows`, and `--selftest cloud|local`. `check.sh` fails if a self-test group in the app is neither run nor named there.
+
+The speech helper works on the opening piece before playback and prepares at most two queued pieces while a voice plays. Timeouts start at dispatch. Stop clears the remaining text, cancels dispatched IDs and ignores late replies. An in-flight model call may still finish. The English Kokoro loader limits ONNX inference to six threads on machines reporting more than six available. When updating kokoro-js, check the model and tokenizer options against its factory and retest on local hardware.
+
+In the muted speech-delay test, compare the time to the first buffer with the time from buffer receipt to the playback callback. The former includes local synthesis, transfer and decoding. Neither measures the delay from an audio device to the listener. Check gaps and the opening text together since splitting earlier gives the following clip less time to finish.
+
+New topic searches and connector lookups wait through user requests, voice capture, transcription, playback and assistant turns. Their normal poll resumes work using the original due dates. Already running lookups continue. Feed and page polling, expired lookup recovery and the writer’s existing priority queue keep their own schedules.
 
 The opening speech tests cover both text arrival and playback. `--selftest-opening` feeds English and Ukrainian replies in small chunks, checks the first clause and compares the reassembled words with the original. `--selftest-speech-delay` and `--selftest-uk` time muted playback with a one-second interval between two chunks. Compare `opening wait` (the complete sentence sent after the interval) with `opening stream` (the first chunk available immediately). Both times start at the first chunk. This isolates the opportunity to overlap synthesis with text generation. Live model timing and subjective intonation are outside this test.
 

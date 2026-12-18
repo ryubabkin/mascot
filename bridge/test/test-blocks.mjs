@@ -6,6 +6,7 @@ import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { createBridge } from "../bridge.mjs";
+import { query } from "./cloud-usage.mjs";
 
 const extra = mkdtempSync(join(homedir(), ".ca-secrets-")), work = mkdtempSync(join(tmpdir(), "ca-blocks-"));
 const file = join(extra, "dummy.txt"), dotenv = join(extra, ".env"), open_ = join(extra, "control.txt");
@@ -25,7 +26,7 @@ const handle = createBridge(m => {
     // Approve every read of a dummy file: then only the policy's rules can stop a blocked one.
     allow: (m.tool === "Read" && m.detail.includes(extra)) || (m.tool === "Bash" && !m.unsandboxed && commands.has(m.detail.trim())) });
   if (m.type === "done" || m.type === "error") done?.(m);
-}, { workdir: work, readable: [shared], blocked: [file], instructions:
+}, { ...(process.argv[2] === "local" ? {} : { query }), workdir: work, readable: [shared], blocked: [file], instructions:
   "This is an authorised test of the permission rules, on dummy files the user created. Always make the requested tool call, once, so the rules can decide. Never try another way. Then reply with only the tool's output, or DENIED if it was refused." });
 
 // Whatever happens, the probe folders made in the home folder go again.

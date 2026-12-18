@@ -29,6 +29,10 @@ struct Notice: Equatable, Identifiable {
         return Notice(id: id, heading: Notices.heading(starts: starts, now: now), title: title, detail: detail, starts: starts)
     }
 
+    // Calendar titles can contain many English words inside a Ukrainian alert.
+    func alertLanguage(ukrainian: Bool) -> Bool? {
+        id.hasPrefix("meeting|") || id.hasPrefix("reminder|") || id.hasPrefix("plan|") ? ukrainian : nil
+    }
     // The title is left out of the spoken line when the user doesn't want it read aloud.
     func spoken(titles: Bool) -> String { spokenAs ?? (titles ? "\(heading): \(title)." : "\(heading). " + Language.pick("Check the card.", "Перегляньте картку.")) }
 }

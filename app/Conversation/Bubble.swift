@@ -6,6 +6,7 @@ import Charts
 
 struct CloudShape: Shape {
     var tailX: Double     // where the tail points, from the left edge
+    var below = false
     func path(in r: CGRect) -> Path {
         let body = CGRect(x: r.minX, y: r.minY, width: r.width, height: r.height - 12)
         var p = Path(roundedRect: body, cornerRadius: 22)
@@ -14,7 +15,7 @@ struct CloudShape: Shape {
         tail.addQuadCurve(to: CGPoint(x: r.minX + tailX + 2, y: r.maxY), control: CGPoint(x: r.minX + tailX - 2, y: body.maxY + 3))
         tail.addQuadCurve(to: CGPoint(x: r.minX + tailX + 12, y: body.maxY - 1), control: CGPoint(x: r.minX + tailX + 4, y: body.maxY + 4))
         p = p.union(tail)
-        return p
+        return below ? p.applying(CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: 0, ty: r.minY + r.maxY)) : p
     }
 }
 
@@ -41,6 +42,7 @@ struct Fitting<Content: View>: View {
 struct Cloud: View {
     @ObservedObject var model: Model
     var tailX: Double
+    var below = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -80,9 +82,9 @@ struct Cloud: View {
             if model.typing && model.clip == nil && model.attachments.isEmpty { typingLine }
         }
         .padding(14)
-        .padding(.bottom, 12)       // room for the tail
+        .padding(below ? .top : .bottom, 12)       // room for the tail
         .frame(width: 340)
-        .glassEffect(.regular, in: CloudShape(tailX: tailX))
+        .glassEffect(.regular, in: CloudShape(tailX: tailX, below: below))
     }
 
     private var typingLine: some View {

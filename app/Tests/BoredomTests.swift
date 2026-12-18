@@ -206,7 +206,7 @@ import Foundation
                 m.shaken(now: began.addingTimeInterval(4000))
                 m.watchAround(now: began.addingTimeInterval(4001 + Model.dizzyTime))
                 let shook = (m.aroundPending.map(\.text) + sent.compactMap { $0["change"] as? String }).joined(separator: "; ")      // sent, or waiting for a look
-                check("a shake is told with the scene and how long it had played", shook.contains("the user shook you while you played snowman, 66 min in a row") && m.boredom.shakes.long == 1)
+                check("playing with an old idle scene does not teach disapproval", !shook.contains("the user shook you") && m.boredom.shakes.long == 0)
                 // A new scene drawn by its looks: at most once a week.
                 let n = Model(); n.testSend = { _ in }; n.reduceMotion = { false }
                 let later = n.startedAt.addingTimeInterval(60)

@@ -138,6 +138,28 @@ extension SelfTests {
             Fact(n: 3, category: "feed", source: "Test", text: "Done", added: now, told: now),
             Fact(n: 4, category: "feed", source: "Test", text: "Private item", added: now.addingTimeInterval(-180000))]
         let before = model.facts, s = model.newsSnapshot(now: now)
+        let fixture = Model()
+        fixture.facts = (1...5).map { Fact(n: $0, category: "task", source: "Task", text: "private", added: now) }
+        fixture.facts += [Fact(n: 6, category: "feed", source: "Workshop", text: "Episode", added: now),
+                          Fact(n: 7, category: "topic", source: "Topic", text: "Other", added: now)]
+        let digest = fixture.followsTool(["action": "digest"])
+        check("digest counts waiting news without content or acknowledgement", digest.0 && digest.1.contains("#6") && digest.1.contains("#7") &&
+              !digest.1.contains("Episode") && !digest.1.contains("private") && fixture.listedNews == nil && !fixture.readPage)
+        check("a stale or mixed selection cannot fall back to everything", !fixture.followsTool(["action": "news", "items": [6,1]]).0 &&
+              !fixture.followsTool(["action": "news", "items": [99]]).0 && fixture.listedNews == nil)
+        let detail = fixture.followsTool(["action": "news", "items": [6]])
+        check("only the selected entry can count as heard", detail.0 && detail.1.contains("Episode") && !detail.1.contains("Other") &&
+              !detail.1.contains("private") && fixture.facts.allSatisfy { $0.told == nil })
+        fixture.sharedHolds = true
+        check("screen sharing blocks both reads", !fixture.followsTool(["action": "digest"]).0 && !fixture.followsTool(["action": "news"]).0)
+        let reaction = Model()
+        reaction.actedOut("played a scene", now: now)
+        reaction.touched("stroked", now: now.addingTimeInterval(2))
+        reaction.touched("stroked", now: now.addingTimeInterval(3))
+        check("positive feedback attaches once at gesture time", reaction.remarks.last?.after.count == 1)
+        reaction.actedOut("another scene", now: now.addingTimeInterval(5))
+        reaction.touched("stroked", now: now.addingTimeInterval(20))
+        check("late play carries no evidence about a newer scene", reaction.remarks.last?.after.isEmpty == true)
         check("four distinct states and no acknowledgement on inspection", s.waiting.map(\.n) == [1] &&
               s.postponed.map(\.n) == [2] && s.delivered.map(\.n) == [3] && s.expired.map(\.n) == [4] &&
               model.facts == before && model.listedNews == nil && !model.readPage)
@@ -165,6 +187,10 @@ extension SelfTests {
               grouped.lookItems([2, 1], id: id, now: now).map(\.n) == [2, 1] &&
               grouped.lookItems([1, 5], id: id, now: now).isEmpty && grouped.lookItems([1, 3], id: id, now: now).isEmpty &&
               grouped.lookItems([1, 1], id: id, now: now).isEmpty && grouped.lookItems([1, 2], id: id + 1, now: now).isEmpty)
+        check("display by choice and disabled speech have distinct reasons",
+              Model.newsDisplayReason(requested: true, enabled: true, hasItems: true) == "chosen" &&
+              Model.newsDisplayReason(requested: false, enabled: false, hasItems: true) == "speech off" &&
+              Model.newsDisplayReason(requested: false, enabled: true, hasItems: true) == nil)
         let reply: [String: Any] = ["id": id, "words": "Two parts of a new tutorial.", "tell": [2, 1], "shown": true]
         grouped.applyLook(reply, now: now)
         check("display alone is not a receipt; the first link is under the grouped message",

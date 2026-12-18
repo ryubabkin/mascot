@@ -134,9 +134,9 @@ import EventKit
                     let contextArgued = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
                     UserDefaults.standard.setVolatileDomain(contextArgued.merging(["debug": true]) { _, new in new }, forName: UserDefaults.argumentDomain)
                     e.receive(["type": "context", "used": 30000, "max": 200000, "percent": 15, "parts": ["prompt": 9000, "mac": 5000, "messages": 4000, "secret": "x"]])
-                    e.receive(["type": "looked", "id": -1, "kinds": ["sound"], "skip": ["Sound", "heat", "own", "my bank"], "usage": ["tokens": 100, "ms": 10]])
+                    e.receive(["type": "looked", "id": -1, "kinds": ["sound"], "skip": ["Sound", "heat", "own", "my bank"], "usage": ["tokens": 100, "ms": 10, "input": 80, "created": 60, "cached": 100, "output": 10, "session": "reuse", "secret": "private"]])
                     for failure in ["429 rate_limit_error private tail", "unexpected private tail", "overloaded", "auth", "network", "timeout", "session ended", "no stage line", "rate limit"] {
-                        e.receive(["type": "looked", "id": -1, "none": true, "reason": "error", "error": failure])
+                        e.receive(["type": "looked", "id": -1, "none": true, "reason": "error", "error": failure, "usage": ["session": "secret", "input": -1, "created": "secret"]])
                     }
                     UserDefaults.standard.setVolatileDomain(contextArgued, forName: UserDefaults.argumentDomain)
                     let contextLine = contextLog.entries().first { $0["event"] as? String == "context" }
@@ -144,6 +144,12 @@ import EventKit
                           && contextLine?["mac"] as? Int == 5000 && contextLine?["messages"] as? Int == 4000 && contextLine?["secret"] == nil)
                     check("debug: a look's skip is logged as the known kinds it can skip only", contextLog.entries().first { $0["event"] as? String == "look" }?["skip"] as? String == "sound")
                     let failures = contextLog.entries().filter { $0["outcome"] as? String == "error" }
+                    let lookUsage = contextLog.entries().first { $0["event"] as? String == "look" }
+                    check("debug: look raw counters stay separate from the charge and session names are fixed",
+                          lookUsage?["input"] as? Int == 80 && lookUsage?["created"] as? Int == 60 &&
+                          lookUsage?["cached"] as? Int == 100 && lookUsage?["output"] as? Int == 10 &&
+                          lookUsage?["tokens"] as? Int == 100 && lookUsage?["by"] as? String == "reuse" &&
+                          lookUsage?["secret"] == nil && failures.allSatisfy { $0["by"] == nil && $0["input"] == nil && $0["created"] == nil })
                     check("debug: failed looks log fixed categories without error text",
                           failures.compactMap { $0["detail"] as? String }.sorted() == ["rate limit", "other", "overloaded", "auth", "network", "timeout", "session ended", "no stage line", "rate limit"].sorted()
                           && !String(describing: failures).contains("private tail"))
@@ -163,8 +169,16 @@ import EventKit
                     let facts = events().last?["facts"] as? String ?? ""
                     check("dropped files: their number and kinds, never their names", events().last?["kind"] as? String == "files" && facts.contains("2 files") && facts.contains("pdf") && !facts.contains("secret"))
                     e.receive(["type": "done", "ok": true, "turn": e.turn])
-                    e.shaken(now: now.addingTimeInterval(3))
+                    e.lastAnswered = now
+                    e.shaken(now: now.addingTimeInterval(7.9))
                     check("a shake is an event of its own", events().last?["kind"] as? String == "shaken" && events().count == 3)
+                    let play = Model()
+                    play.testSend = { out.append($0) }; play.lastAnswered = now
+                    play.shaken(now: now.addingTimeInterval(8.1))
+                    check("a later shake is play only", events().count == 3 && play.touches.isEmpty && play.dizzyUntil > now.addingTimeInterval(8.1))
+                    play.errandEnded = now.addingTimeInterval(10)
+                    play.shaken(now: now.addingTimeInterval(11))
+                    check("a recent physical action can receive feedback", play.touches == ["shook"])
                 }
                 m.summon(now: t); after(61)
                 check("so does a quiet spell", !m.awake && !m.micWanted)
@@ -288,6 +302,16 @@ import EventKit
                 check("a meeting is said at the time its look chose, within an hour of its start", Notices.due(meetings: [meeting], reminders: [], now: t, lead: 300, leads: [Notices.noticeId(meeting): 900], seen: []).count == 1
                       && Notices.due(meetings: [meeting], reminders: [], now: t.addingTimeInterval(-3001), lead: 300, leads: [Notices.noticeId(meeting): 7200], seen: []).isEmpty
                       && Notices.due(meetings: [meeting], reminders: [], now: t.addingTimeInterval(-3000), lead: 300, leads: [Notices.noticeId(meeting): 3600], seen: []).count == 1)
+                let origin = Date(timeIntervalSince1970: 1700000000)
+                func minute(_ n: Int) -> Date { origin.addingTimeInterval(Double(n * 60)) }
+                let spans = MacTools.conflicts([(minute(0), minute(20)), (minute(10), minute(30)), (minute(12), minute(18))],
+                                              from: minute(11), to: minute(19))
+                check("a triple booking yields one clipped busy period", spans.contains("periods: 1") &&
+                      spans.contains(MacTools.format(minute(11))) && spans.contains(MacTools.format(minute(19))))
+                let apart = MacTools.conflicts([(minute(0), minute(5)), (minute(5), minute(15))], from: origin, to: minute(20))
+                check("touching intervals do not overlap", apart.hasPrefix("No overlapping"))
+                let mixed = Notice(id: "meeting|test", heading: "Через 10 хвилин", title: "AI SDLC Framework", detail: "")
+                check("a Latin title keeps the Ukrainian calendar voice", mixed.alertLanguage(ukrainian: true) == true && mixed.alertLanguage(ukrainian: false) == false)
                 check("the title can be left out of the spoken line", due(300)[1].spoken(titles: true) == "In 5 minutes: Planning." && !due(300)[1].spoken(titles: false).contains("Planning"))
                 UserDefaults.standard.setVolatileDomain(base.merging(["language": "uk"]) { $1 }, forName: UserDefaults.argumentDomain)
                 check("Ukrainian forms", [1, 2, 5, 11, 21].map(Notices.minutes) == ["1 хвилину", "2 хвилини", "5 хвилин", "11 хвилин", "21 хвилину"] && due(300)[0].heading == "Нагадування")
@@ -906,8 +930,10 @@ import EventKit
                 check("its display moved in the arrangement, it moves with it and keeps its place there; one that went is left to the rescue",
                       AppDelegate.followed(away, was: [1: main, 2: second], now: [1: main, 2: second.offsetBy(dx: -2440, dy: 0)]) == NSPoint(x: -440, y: 40)
                       && AppDelegate.followed(away, was: [1: main, 2: second], now: [1: main]) == away && AppDelegate.followed(NSPoint(x: 300, y: -500), was: [1: main, 3: below], now: [1: main, 3: below]) == NSPoint(x: 300, y: -500))
-                check("a tall cloud near the top comes down to fit", AppDelegate.bottom(for: NSPoint(x: 100, y: 700), height: 500, screen: main) == 400
-                      && AppDelegate.bottom(for: NSPoint(x: 100, y: 20), height: 500, screen: main) == 20)
+                let high = NSPoint(x: 100, y: 780)
+                check("empty art space no longer limits a drag", AppDelegate.layout(for: high, height: 211, cloud: false, screen: main).bottom == 780)
+                check("a tall cloud flips without moving the creature", AppDelegate.layout(for: high, height: 500, cloud: true, screen: main) == (780, 500)
+                      && AppDelegate.layout(for: NSPoint(x: 100, y: 20), height: 500, cloud: true, screen: main) == (20, 0))
 
                 var restarts = AudioRestarts()
                 let allowed = (0..<5).allSatisfy { restarts.allow(now: Double($0) * 0.5) }

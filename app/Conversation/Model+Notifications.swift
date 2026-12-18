@@ -14,11 +14,11 @@ import ServiceManagement
         if let seenFile { Store.save(seenNotices, to: seenFile) }
     }
     func preference(_ key: String, _ otherwise: Bool) -> Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? otherwise }
-    func alert(_ line: String, silent: Bool = false) {
+    func alert(_ line: String, silent: Bool = false, ukrainian: Bool? = nil) {
         onAlert?(silent ? "silent: " + line : line)
         if inCallNow || silent { return }       // in a call, or urgent within the user's borders: the card shows, silently
         if testSend == nil && testDeliver == nil { NSSound(named: "Glass")?.play() }
-        speaker.say(line, always: true)
+        speaker.say(line, always: true, ukrainian: ukrainian)
     }
     // A slow answer may arrive while the user is looking elsewhere: say it's there and keep it on screen, unless the
     // reply's own stage line said it needn't wait (keep="no": its judgement).
@@ -63,7 +63,7 @@ import ServiceManagement
     // One that waits for an answer stays.
     static let finishedCardFor = 15.0
     func notify(now: Date) {
-        let gone = notices.filter { $0.id.hasPrefix("companion|done") && now.timeIntervalSince(noticeShownAt[$0.id] ?? now) >= Self.finishedCardFor }.map(\.id)
+        let gone = notices.filter { ($0.id.hasPrefix("companion|done") || $0.id.hasPrefix("plan|")) && now.timeIntervalSince(noticeShownAt[$0.id] ?? now) >= Self.finishedCardFor }.map(\.id)
         if !gone.isEmpty {
             notices.removeAll { gone.contains($0.id) }; gone.forEach { noticeShownAt[$0] = nil }
             if notices.isEmpty { releaseKeyboard?() }
@@ -107,6 +107,14 @@ import ServiceManagement
         }
         // Announced only at a quiet moment.
         guard !presenting, !sharedHolds, !busy, !speaking, !ears.capturing, hiding == nil, chase == nil, leftAt == nil, approvals.isEmpty, questions.isEmpty else { return }
+        if engine == "cloud", online, !screensAsleep, waitingNotices.isEmpty, notices.isEmpty,
+           plan.pending, !holdingAlerts, urgentBorder(now: now) == nil, userPresent(),
+           let card = plan.take(now) {
+            pastime = nil
+            notices.append(card); noticeShownAt[card.id] = now
+            alert(card.title, ukrainian: Language.isUkrainian)
+            return
+        }
         // During focus reminders wait; meetings don't.
         // A session waiting for you gets through focus; one that merely finished waits for the break.
         // What the user asked to be told is urgent: with "Appear if urgent" on, a reminder gets through focus too,
@@ -119,7 +127,7 @@ import ServiceManagement
         if next.id.hasPrefix("reminder|") || next.id.hasPrefix("meeting|") {
             seenNotices[next.id] = now; seenNotices = seenNotices.filter { now.timeIntervalSince($0.value) < 2 * 86_400 }; saveSeen()
         }
-        alert(next.spoken(titles: preference("sayTitles", true)), silent: next.urgent)
+        alert(next.spoken(titles: preference("sayTitles", true)), silent: next.urgent, ukrainian: next.alertLanguage(ukrainian: Language.isUkrainian))
         if next.id.hasPrefix("timer|") { ringing = (next.id, now.addingTimeInterval(Self.ringFor), now); actOut("timer", now: now) }
         // Its kind only, not its title: the app has said it aloud already.
         let what = next.id.hasPrefix("timer|") ? "A timer has ended" : next.id.hasPrefix("reminder|") ? "A reminder is due" : next.id.hasPrefix("meeting|") ? "A meeting starts soon" : ""

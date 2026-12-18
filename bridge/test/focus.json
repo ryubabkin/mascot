@@ -1,0 +1,5 @@
+{
+  "claims": ["c-27", "c-28", "c-29", "c-30"],
+  "rhythm": ["r-en-17", "r-en-18", "r-uk-19", "r-uk-20"],
+  "session": ["x-en-61", "x-uk-65", "visual-en", "spoken-en", "feed-news-en"]
+}

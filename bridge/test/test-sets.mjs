@@ -20,6 +20,7 @@ const scratch = mkdtempSync(join(tmpdir(), "ca-sets-"));
 process.env.CA_USER_FOLDER ??= join(scratch, "user"); process.env.CA_CLAUDE_SETTINGS ??= join(scratch, "no-settings.json");
 mkdirSync(process.env.CA_USER_FOLDER, { recursive: true });
 const { createBridge } = await import("../bridge.mjs");
+import { query } from "./cloud-usage.mjs";
 process.on("exit", () => rmSync(scratch, { recursive: true, force: true }));
 
 const NAMES = { wikipedia: ["look_up"], web_search: ["WebSearch", "WebFetch"], timer: ["timer"], note: ["take_note"], board_add: ["board_add"], board_list: ["board_list"],
@@ -50,7 +51,7 @@ function lane(notes = []) {
     if (m.type === "question") handle({ type: "answer", id: m.id, answers: Object.fromEntries(m.questions.map(q => [q.question, q.options[0].label])) });
     if (m.type === "app_tool") handle({ type: "app_result", id: m.id, ok: true, text: RESULTS[m.name] ?? "Done." });
     if (!m.aside && (m.type === "done" || m.type === "error")) done?.(m);
-  }, { userFolder, workdir: work, vault });
+  }, { query, userFolder, workdir: work, vault });
   const ask = async (text, language, overheard, status, warmMs = 0, files = undefined) => {
     await handle({ type: "new" });
     // As in the app: the conversation opens when the user calls, while they speak.
@@ -214,7 +215,6 @@ async function speed(set) {
     await l.handle({ type: "engine", engine: "cloud" }); if (model) await l.handle({ type: "model", model }); await l.handle({ type: "judge", on, key: on ? key : "" });
   }
   const rows = [];
-  if (only) set.cases = set.cases.filter(c => only.includes(c.id));      // a few cases again: node test-sets.mjs speed haiku s-en-05,s-en-09
   for (let r = 0; r < set.repeat; r++) for (const c of set.cases) for (const on of (r + set.cases.indexOf(c)) % 2 ? [false, true] : [true, false]) {
     const x = await lanes[on].ask(c.text, c.lang, undefined, undefined, set.warm_ms), u = x.end.usage ?? {};
     const turns = 1 + x.used.length - x.reads, right = completed(x.end) && (c.tool === null || x.used.includes(c.tool) || (c.quick && x.end.quick === c.quick));
@@ -288,6 +288,16 @@ const judges = {
 let failures = 0;
 for (const name of sets) {
   const set = JSON.parse(readFileSync(join(here, "sets", `${name}.json`), "utf8"));
+  // Apply the selection before any lane is opened, including standard Claude sets.
+  if (only) {
+    if (sets.length !== 1) throw Error("Select cases from a single set");
+    set.cases = set.cases.filter(c => only.includes(c.id));
+    if (!set.cases.length || set.cases.length !== only.length) throw Error("Unknown or duplicate case id");
+  }
+  if (process.argv[5] === "--list-cases") {
+    console.log(JSON.stringify(set.cases.map(c => c.id)));
+    continue;
+  }
   if (name === "quicklane") { await quicklane(set); continue; }
   if (name === "groups") { await groups(set); continue; }
   if (name === "reads") { await reads(set); continue; }

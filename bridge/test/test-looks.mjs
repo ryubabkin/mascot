@@ -7,7 +7,7 @@ import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { query } from "@anthropic-ai/claude-agent-sdk";
+import { query } from "./cloud-usage.mjs";
 import { createBridge } from "../bridge.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url)), only = process.argv[2]?.split(",");

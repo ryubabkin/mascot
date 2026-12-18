@@ -387,7 +387,16 @@ extension Model {
                 return "\(c.number > 0 ? "#\(c.number) " : "")\(c.title) (\(c.state == "active" ? "in progress" : c.state)\(c.importance == "normal" ? "" : ", \(c.importance) importance")\(c.colour.isEmpty ? "" : ", \(c.colour)")\(c.due.isEmpty ? "" : ", due \(c.due)")\(more.isEmpty ? "" : ", " + more))"
             }.joined(separator: "; ")
         } else if boardMemory.quiet(on: now) { s["sticker reminders"] = "quiet for the rest of today, the user asked" }
-        if !whiteboard.hidden && !whiteboard.showing.isEmpty { s["drawing"] = "your marks are on the screen now; \"clean up\" or \"clear that\" means them (clear_marks), not the stickers" }
+        let drawing = whiteboard.hidden ? [] : whiteboard.showing
+        if !drawing.isEmpty {
+            let begun = drawing.contains { ($0.progress ?? ($0.since == nil ? 0 : 1)) > 0 }
+            let done = drawing.allSatisfy { mark in
+                if let progress = mark.progress { return progress >= 1 }
+                return mark.since.map { now.timeIntervalSince($0) >= mark.mark.drawing } ?? false
+            }
+            let state = done ? "your marks are on the screen now" : begun ? "drawing unfinished" : "drawing queued"
+            s["drawing"] = state + "; \"clean up\" or \"clear that\" means the drawing (clear_marks), not the stickers"
+        }
         if let coming = briefingComing(now: now) { s["morning briefing"] = coming }
         // A new scene it asked for and is still waiting for, so it knows one is on the way.
         if let heldTool, heldTool.kind == .pencil, heldTool.fits(self) {
@@ -471,8 +480,9 @@ extension Model {
     func notice(_ kind: String, _ facts: String, now: Date = Date()) {
         guard now.timeIntervalSince(lastEvents[kind] ?? .distantPast) >= Self.eventGap, hiding == nil, chase == nil else { return }
         // What it may be about: a scene that has just played (a new one says so), else an answer just given.
-        var after = now.timeIntervalSince(lastAnswered ?? .distantPast) < Self.eventGap ? " a few seconds after your last answer" : ""
-        if let last = lastPerformance, now < last.over.addingTimeInterval(Stage.reactTime) {
+        let age = now.timeIntervalSince(lastAnswered ?? .distantPast)
+        var after = age >= 0 && age <= (kind == "shaken" ? Self.shakeWindow : Self.eventGap) ? " a few seconds after your last answer" : ""
+        if let last = lastPerformance, now <= last.over.addingTimeInterval(kind == "shaken" ? Self.shakeWindow : Stage.reactTime) {
             let new = last.what.scene != nil && (book.named(last.what.name)?.shown ?? 2) <= 1
             after = " right after your scene \"\(last.what.name)\"\(new ? ", which you made up just now" : "")"
         }
@@ -535,6 +545,8 @@ extension Model {
         case "ready":
             modelName = string("model")
             record(["event": "session", "engine": engine, "model": modelName])
+        case "plan_sample":
+            if engine == "cloud" { plan.receive(m, now: Date()) }
         case "context":
             let used = m["used"] as? Int ?? 0, limit = m["max"] as? Int ?? 0, percent = (m["percent"] as? Double) ?? Double(m["percent"] as? Int ?? 0)
             contextUse = Self.contextText(used: used, max: limit, percent: percent)
@@ -652,10 +664,18 @@ extension Model {
             // A scene by its name only when the character has it, a face by the words it takes, an error by its kind.
             let then = (m["then"] as? [String]).map { $0.isEmpty ? "rest" : $0.map(logName).joined(separator: ":") } ?? "kept"
             let failure = Self.lookFailure(string("error"))
-            record(["event": "look", "kind": (m["kinds"] as? [String] ?? []).joined(separator: ":"), "ms": usage?["ms"] as? Int ?? 0, "tokens": usage?["tokens"] as? Int ?? 0,
+            var lookEntry: [String: Any] = ["event": "look", "kind": (m["kinds"] as? [String] ?? []).joined(separator: ":"), "ms": usage?["ms"] as? Int ?? 0, "tokens": usage?["tokens"] as? Int ?? 0,
                     "outcome": flag("none") ? string("reason") : string("words").isEmpty ? "silent" : "words", "scene": logName(string("scene")), "then": flag("none") ? "" : then,
                     "rest": m["rest"] as? NSNumber as Any, "look": m["look"] as? NSNumber as Any, "face": logFace(string("face")), "urgent": flag("urgent") ? 1 : 0,
-                    "chars": string("words").count, "noted": flag("noted") ? 1 : 0, "dropped": m["dropped"] as? NSNumber as Any, "detail": failure, "skip": (m["skip"] as? [String] ?? []).map { $0.lowercased() }.filter { Self.changeKinds.contains($0) && !Self.unskippable.contains($0) }.joined(separator: ":")])
+                    "chars": string("words").count, "noted": flag("noted") ? 1 : 0, "dropped": m["dropped"] as? NSNumber as Any, "detail": failure, "skip": (m["skip"] as? [String] ?? []).map { $0.lowercased() }.filter { Self.changeKinds.contains($0) && !Self.unskippable.contains($0) }.joined(separator: ":")]
+            // The allowance already charged this look. Raw counters are diagnostic only.
+            for key in ["input", "created", "cached", "output"] {
+                if let n = usage?[key] as? Int, n >= 0 { lookEntry[key] = n }
+            }
+            if let source = usage?["session"] as? String, ["start", "reuse", "size", "instructions"].contains(source) {
+                lookEntry["by"] = source
+            }
+            record(lookEntry)
             // A finished Claude Code session it was told of: said by the app as before when the day's allowance can't pay a look.
             if flag("none"), string("reason") == "cap" || string("reason") == "local" { companionHeld.forEach(sayCompanion) }
             if !flag("none") || string("reason") == "cap" || string("reason") == "local" { companionHeld = [] }
@@ -699,10 +719,11 @@ extension Model {
             let use = m["usage"] as? [String: Any] ?? [:]
             var line: [String: Any] = ["event": "done", "turn": turn, "ok": flag("ok"), "ms": Int(Date().timeIntervalSince(turnStarted) * 1000)]
             if let firstWords { line["first_ms"] = Int(firstWords.timeIntervalSince(turnStarted) * 1000) }
-            for key in ["input", "cached", "output", "cost"] { if let n = use[key] as? NSNumber { line[key] = n } }
+            for key in ["sdk_text_ms", "visible_ms"] { if let n = m[key] as? NSNumber { line[key] = n } }
+            for key in ["input", "created", "cached", "output", "cost"] { if let n = use[key] as? NSNumber { line[key] = n } }
             // The judge's group for this request (names and numbers only): which, how sure, how long it waited, whether given.
             if let state = m["judge"] as? String { judgeLast = (state == "ok", Date()) }     // for Settings: whether Jev answered when last asked
-            if let group = m["group"] as? String { line["group"] = group; for key in ["sure", "waited", "given"] { if let n = m[key] as? NSNumber { line[key] = n } }; if let read = m["read"] as? String { line["read"] = read } }
+            if let group = m["group"] as? String { line["group"] = group; for key in ["sure", "waited", "judge_ms", "prefetch_ms", "given"] { if let n = m[key] as? NSNumber { line[key] = n } }; if let read = m["read"] as? String { line["read"] = read } }
             // Files attached to the request, and how many went inline: numbers only.
             for key in ["files", "inlined"] { if let n = m[key] as? NSNumber { line[key] = n } }
             if let quick = m["quick"] as? String { line["event"] = "quick"; line["kind"] = quick }     // the quick lane answered: its action's name
@@ -793,6 +814,9 @@ extension Model {
         runFollows(now: now)
         runWakeUps(now: now)
         notice(now: now)
+        if !Self.underTest, engine == "cloud", online, !screensAsleep, bridge.running, let id = plan.poll(now) {
+            send(["type": "plan_check", "id": id])
+        }
         notify(now: now)
         watchBoard(now: now)
         watchScreenshots(now: now)
@@ -840,6 +864,7 @@ extension Model {
 
     func use(_ newEngine: String) {
         guard newEngine != engine, !busy else { return }
+        plan = PlanMonitor()
         engine = newEngine
         heldUnasked = []; lookDone = []; hidingNews = []; lookStranger = false
         lookAnswer = nil; lookFloor = aroundId + 1

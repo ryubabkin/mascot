@@ -13,11 +13,15 @@ export function createJev({ fetch = globalThis.fetch, url = jevUrl, model = "jev
   // An answer is used only if it came back with its question's own type and plain numbers.
   const fits = (asked, got) => {
     if (asked.type !== got?.type) return false;
-    if (got.type === "noul") return Number.isFinite(got.noul);
+    const probability = n => Number.isFinite(n) && n >= 0 && n <= 1;
+    if (got.type === "noul") return probability(got.noul);
     const p = got.probabilities;
-    if (!p || typeof p !== "object" || !Object.values(p).every(Number.isFinite)) return false;
+    if (!p || typeof p !== "object" || Array.isArray(p) || !Object.values(p).every(probability)) return false;
     if (got.type === "choice" && !Object.keys(p).every(k => Object.hasOwn(asked.criteria, k))) return false;
-    return got.type === "score" ? Number.isFinite(got.score) : Object.hasOwn(asked.criteria, got.choice);
+    if (got.type === "score") return Number.isFinite(got.score);
+    // A contradictory or ambiguous result cannot authorize an action.
+    return Object.hasOwn(p, got.choice) && Math.abs(Object.values(p).reduce((a,b) => a+b, 0) - 1) <= 0.01 &&
+      Object.entries(p).every(([k,v]) => k === got.choice || v < p[got.choice]);
   };
   return {
     // From the app: the switch and the key. An empty key, or the switch off: no calls at all.
@@ -29,13 +33,13 @@ export function createJev({ fetch = globalThis.fetch, url = jevUrl, model = "jev
     // The last call got no reply (an error, a timeout, a bad body): who would wait for the next one doesn't.
     get failing() { return failing; },
     // questions: { id: { type, instructions, criteria } }. Gives { id: answer } or null; `ms` how long it took.
-    async ask(state, questions) {
+    async ask(state, questions, deadlineMs = timeoutMs) {
       if (!on || !key) return null;
       const ids = Object.keys(questions ?? {});
       if (!ids.length || !ids.every(id => kinds.has(questions[id]?.type))) return null;
       // "A short text of each request" (Settings): a longer state is not sent at all.
       if (JSON.stringify(state ?? null).length > stateMost) return null;
-      const stop = new AbortController(), timer = setTimeout(() => stop.abort(), timeoutMs);
+      const stop = new AbortController(), timer = setTimeout(() => stop.abort(), Math.min(timeoutMs, deadlineMs));
       try {
         const r = await fetch(url, {
           method: "POST", signal: stop.signal,
@@ -44,6 +48,7 @@ export function createJev({ fetch = globalThis.fetch, url = jevUrl, model = "jev
         });
         if (!r.ok) { failing = true; return null; }
         const answers = (await r.json())?.answers, kept = ids.filter(id => fits(questions[id], answers?.[id]));
+        if (stop.signal.aborted) { failing = true; return null; }
         failing = false;
         return kept.length ? Object.fromEntries(kept.map(id => [id, answers[id]])) : null;
       } catch { failing = true; return null; } finally { clearTimeout(timer); }
@@ -75,8 +80,8 @@ export const top = answer => {
 
 // The quick lane's questions, all in one call: which declared action the whole request is, if any, and
 // each action's value among its described choices. The read lane asks the same way under its own ids.
-const quickAsk = { instructions: "A small desktop assistant heard this request. Decide whether the whole request is plainly one of these simple actions and nothing else. If it asks for anything more, anything different, or is unclear, it is `none`.",
-  none: "anything else, more than one thing, or unclear: a general question, small talk, something to send or delete, a reminder or event to create, a route, a comparison, an opinion" };
+const quickAsk = { instructions: "A small desktop assistant heard this request. Decide whether the whole request is plainly one of these simple actions and nothing else. Choose `none` for negated, hypothetical, quoted, compound or unclear requests. Never turn a prohibition into its opposite.",
+  none: "no affirmative request for one action, including requests to leave something unchanged, or anything else: a general question, small talk, something to send or delete, a reminder or event to create, a route, a comparison, an opinion" };
 const valueId = (id, n) => id === "tool" ? `value_${n}` : `${id}_value_${n}`;
 export function quickQuestions(lane, { id = "tool", instructions = quickAsk.instructions, none = quickAsk.none } = {}) {
   const q = { [id]: { type: "choice", instructions, criteria: { ...Object.fromEntries(Object.entries(lane).map(([n, d]) => [n, d.about])), none } } };

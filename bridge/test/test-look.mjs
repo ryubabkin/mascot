@@ -9,7 +9,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
-import { query } from "@anthropic-ai/claude-agent-sdk";
+import { query } from "./cloud-usage.mjs";
 import { createBridge } from "../bridge.mjs";
 import { createLooker } from "../looker.mjs";
 import { findProgram, loadConfig } from "../config.mjs";
@@ -51,7 +51,7 @@ const handle = createBridge(m => {
   if (m.type === "permission") handle({ type: "permission", id: m.id, allow: m.tool === "mcp__mac__look_at_screen" });
   if (m.type === "app_tool") handle({ type: "app_result", id: m.id, ok: true, text: m.name === "look_capture" ? JSON.stringify({ image: "AAAA", shapes: [], language: "en", model: "sonnet" }) : "Done." });
   if (m.type === "done" || m.type === "error") done?.(m);
-}, { workdir: vault, vault, connectorChecks: [], looker: async () => planted });
+}, { query, workdir: vault, vault, connectorChecks: [], looker: async () => planted });
 await handle({ type: "engine", engine: "cloud" });
 await handle({ type: "looks", on: true });
 await new Promise(resolve => { done = resolve; handle({ type: "user", text: "Look at my screen and tell me what the note says.", language: "en" }); setTimeout(resolve, 180000); });

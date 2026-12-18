@@ -50,6 +50,11 @@ import Foundation
     // The user stroking or shaking it: told at its next look, once a kind each time.
     func touched(_ kind: String, scene: (name: String, began: Date)? = nil, now: Date = Date()) {
         if !touches.contains(kind) { touches.append(kind) }
+        if kind == "stroked", let last = remarks.last,
+           (0...Self.shakeWindow).contains(now.timeIntervalSince(last.at)),
+           !last.after.contains(where: { $0.hasPrefix("stroked ") }) {
+            reacted(kind, now: now)
+        }
         guard let scene else { return }
         syncBoredom(); touchWhy[kind] = boredom.touched(kind, scene: scene.name, ran: boredom.playing == scene.name ? boredom.ran / 60 : 0, now: now); saveBoredom(now: now, at: true)
     }
@@ -296,7 +301,8 @@ import Foundation
         // A late or invalid selection must not repeat a delivered story, or borrow
         // the privileged path reserved for a macOS warning.
         if m["tell"] != nil && (items.isEmpty || urgentNow) { words = "" }
-        let shown = !urgentNow && (m["shown"] as? Bool == true || (!items.isEmpty && !speaker.enabled))
+        let displayReason = Self.newsDisplayReason(requested: m["shown"] as? Bool == true, enabled: speaker.enabled, hasItems: !items.isEmpty)
+        let shown = !urgentNow && displayReason != nil
         let before = speaker.audioProgress
         let said = !words.isEmpty && (urgentNow ? sayUrgently(words, now: now) : sayLooking(words, waited: waited, because: because, spoken: !shown, now: now))
         if strangerLooks.contains(id), !words.isEmpty || !why.isEmpty { lookStranger = true }
@@ -304,6 +310,7 @@ import Foundation
             attention.offered(shown: shown || !speaker.enabled, sound: soundSince != nil, now: now)
         }
         if said && (shown || !items.isEmpty) {
+            if let displayReason { record(["event": "delivery", "kind": "display", "why": displayReason]) }
             if items.contains(where: \.stranger) { readPage = true; lookStranger = true }
             let revisit = items.count == 1 ? (m["revisit"] as? NSNumber)?.doubleValue : nil
             pendingNews = NewsDelivery(numbers: items.map(\.n), fromLook: true, revisit: revisit, audio: shown ? nil : before)
@@ -339,6 +346,10 @@ import Foundation
     // Its words never cover what the user has open or is in the middle of: then, as when the gate holds them, they
     // are told with the next request. Said, they are spoken (even after a typed request) and stay a moment to be read.
     // spoken false (voice="no"): shown in its cloud until the user clicks it or talks to it, with no sound.
+    static func newsDisplayReason(requested: Bool, enabled: Bool, hasItems: Bool) -> String? {
+        if hasItems && !enabled { return "speech off" }
+        return requested ? "chosen" : nil
+    }
     @discardableResult func sayLooking(_ words: String, waited: Bool = false, because: String = "", spoken: Bool = true, now: Date) -> Bool {
         let facts = "at a look around you \(because)wanted to say: \"\(words)\""
         if waited || showsCloud || awake || unread {
@@ -485,7 +496,7 @@ import Foundation
         aroundSeen = marks
         if spokeSinceLook { spokeSinceLook = false; changes.append(.init("spoke", "the user spoke with you")); reacted("spoke", now: now) }
         if cameBackAt != nil { cameBackAt = nil; changes.append(.init("back", "the user unlocked the Mac")) }
-        for t in touches { changes.append(.init(t, (t == "stroked" ? "the user stroked you" : "the user shook you") + (touchWhy[t] ?? ""))); reacted(t, now: now) }      // plain facts: the look judges what they meant
+        for t in touches { changes.append(.init(t, (t == "stroked" ? "the user stroked you" : "the user shook you") + (touchWhy[t] ?? ""))) }      // plain facts: the look judges what they meant
         touches = []; touchWhy = [:]
         if boredAsked { boredAsked = false; changes.append(.init("bored", "no scene of your then= is rested enough to play: your body rests until you choose again")) }
         // Looks become possible (the start, back online, back on the cloud engine): that is a look too. While they

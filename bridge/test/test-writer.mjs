@@ -166,7 +166,7 @@ check("guide: two examples at most, the character's newest own one first", guide
 check("guide: a made-up character name or missing parts do no harm", guideFor({ manual: { name: "", about: "", controls: "" } }, "{name}|{about}|{controls}|{style}|{lessons}|{examples}") === "a small creature||||" + "|(none yet)");
 
 if (process.argv[2] === "cloud") {
-  const { query } = await import("@anthropic-ai/claude-agent-sdk"), config = loadConfig();
+  const { query } = await import("./cloud-usage.mjs"), config = loadConfig();
   const env = () => Object.fromEntries(["HOME", "USER", "LOGNAME", "SHELL", "LANG", "TMPDIR", "PATH"].filter(k => process.env[k]).map(k => [k, process.env[k]]));
   const real = createWriter({ query, claude: findProgram("claude") ?? "claude", cleanEnv: env, models: config.builder.models, player });
   const started = Date.now();

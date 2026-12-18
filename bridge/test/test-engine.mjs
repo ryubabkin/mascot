@@ -5,6 +5,7 @@ import { existsSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { createBridge } from "../bridge.mjs";
+import { query } from "./cloud-usage.mjs";
 
 const engine = process.argv[2] ?? "cloud";
 // A stand-in for the closed vault folders, so the test never touches the real ones.
@@ -27,7 +28,7 @@ const handle = createBridge(m => {
     answers: Object.fromEntries(m.questions.map(q => [q.question, q.options.find(o => /blue/i.test(o.label))?.label ?? q.options[0].label])) });
   if (m.type === "delta" && stopOnText) { stopOnText = false; setTimeout(() => handle({ type: "stop" }), 500); }
   if (m.type === "done" || m.type === "error") done?.(m);
-}, { workdir: work, blocked: [blocked] });
+}, { ...(process.argv[2] === "local" ? {} : { query }), workdir: work, blocked: [blocked] });
 
 async function turn(name, text, check) {
   // Blocked-folder probes start fresh, so an earlier refusal cannot make the model skip the attempt.

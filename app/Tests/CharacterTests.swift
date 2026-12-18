@@ -684,7 +684,11 @@ import EventKit
                     check("around: the user speaking is a look", told.count == n + 4 && kinds(n + 3) == ["spoke"])
                     r.cameBackAt = at; tick()
                     check("around: so is the screen being unlocked", told.count == n + 5 && change(n + 4).hasSuffix("the user unlocked the Mac"))
-                    r.petted(now: at); r.shaken(now: at); r.petted(now: at); r.eventTurn = nil; tick()
+                    r.lastAnswered = at; r.petted(now: at); r.shaken(now: at); r.petted(now: at); r.eventTurn = nil
+                    r.remarks = [Remark(at: at, what: "a later remark")]
+                    tick()
+                    check("a delayed look never attaches the shake to another remark", r.remarks.last?.after.contains(where: { $0.contains("shook") }) == false)
+                    r.remarks = []
                     check("around: a stroke and a shake are told as plain facts, once each, in the user's language", told.count == n + 6 && kinds(n + 5) == ["stroked", "shook"]
                           && change(n + 5).contains("the user stroked you; ") && change(n + 5).hasSuffix("the user shook you") && told[n + 5]["language"] as? String == "en" && r.touches.isEmpty)
                     pass(date(3, 16, 30).timeIntervalSince(at))

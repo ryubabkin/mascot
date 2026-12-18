@@ -214,11 +214,14 @@ struct PlaybackPosition {
     private var applePlaying: ObjectIdentifier?
 
     // Attach to each actual language run / synthesis piece, after splitting.
-    private func playbackCue(_ text: String, reply: Bool, cue: (() -> Void)?) -> (() -> Void)? {
-        guard reply else { return cue }
+    private func playbackCue(_ text: String, reply: Bool, timed: Bool, cue: (() -> Void)?) -> (() -> Void)? {
+        guard reply || timed else { return cue }
         return { [weak self] in
-            self?.playingText = text
-            self?.playback.started(text)
+            if timed { self?.phase("playback") }
+            if reply {
+                self?.playingText = text
+                self?.playback.started(text)
+            }
             cue?()
         }
     }
@@ -232,7 +235,7 @@ struct PlaybackPosition {
     }
     // Pieces to speak, in order. The sound of each comes from the speech helper through its pipe and is
     // held here until played: it is never a file.
-    private var queue: [(id: Int, text: String, audio: Data?, failed: Bool, engine: String, cue: (() -> Void)?)] = []
+    private var queue: [(id: Int, text: String, audio: Data?, failed: Bool, engine: String, language: Bool?, timed: Bool, cue: (() -> Void)?, request: [String: Any]?)] = []
     private var nextCue: (() -> Void)?
     private var appleCues: [ObjectIdentifier: () -> Void] = [:]
     private var player: AVAudioPlayer?
@@ -351,18 +354,18 @@ struct PlaybackPosition {
     func shutDown() { stop(); kokoro.stop() }
 
     // "always" is for alerts, which are heard even during a typed conversation.
-    func say(_ text: String, always: Bool = false, reply: Bool = false, cue: (() -> Void)? = nil) {
+    func say(_ text: String, always: Bool = false, reply: Bool = false, ukrainian: Bool? = nil, cue: (() -> Void)? = nil) {
         guard enabled, always || !muted, !text.isEmpty else { return }
         // Each language in a voice of its own: a reply that changes language is said in parts, in order.
-        let runs = Self.languageRuns(text)
+        let runs = ukrainian.map { [(text: text, ukrainian: $0)] } ?? Self.languageRuns(text)
         if runs.count > 1 { for (index, run) in runs.enumerated() { say(run.text, always: always, reply: reply, cue: index == 0 ? cue : nil) }; return }
         if !always { phase("phrase") }
         // Text in the other language is left to Apple's voice for it, so that a second model isn't loaded.
         let foreign = (runs.first?.ukrainian ?? Language.isUkrainian) != Language.isUkrainian
         guard !foreign, let model = modelVoice, (try? kokoro.start()) != nil else {
-            let cue = playbackCue(text, reply: reply, cue: cue)
-            if queue.isEmpty && player == nil { sayWithApple(text, cue: cue) }
-            else { nextId += 1; queue.append((nextId, text, nil, true, "apple", cue)); advance() }   // keeps its place in line
+            let cue = playbackCue(text, reply: reply, timed: !always, cue: cue)
+            if queue.isEmpty && player == nil { sayWithApple(text, ukrainian: ukrainian, cue: cue) }
+            else { nextId += 1; queue.append((nextId, text, nil, true, "apple", ukrainian, !always, cue, nil)); advance() }   // keeps its place in line
             return
         }
         // After a silence, the first piece is short so she starts soon. Each later one may be longer,
@@ -372,15 +375,33 @@ struct PlaybackPosition {
             lastPiece = piece.count
             nextId += 1
             let id = nextId
-            queue.append((id, piece, nil, false, model.engine, playbackCue(piece, reply: reply, cue: index == 0 ? cue : nil)))
-            kokoro.send(Self.request(id: id, text: piece, engine: model.engine, voice: model.voice))
-            // Don't stay silent if the helper hangs. The first load gets longer.
-            Task {
-                try? await Task.sleep(for: .seconds(ready ? 15 : 40))
-                if let i = queue.firstIndex(where: { $0.id == id }), queue[i].audio == nil { queue[i].failed = true; advance() }
+            let request = Self.request(id: id, text: piece, engine: model.engine, voice: model.voice)
+            queue.append((id, piece, nil, false, model.engine, ukrainian, !always,
+                          playbackCue(piece, reply: reply, timed: !always, cue: index == 0 ? cue : nil), request))
+        }
+        fillWindow()
+        update()
+    }
+
+    // Only the opening is needed before playback. Keep at most two further
+    // pieces ready while speaking. Late text stays local and can be dropped on stop.
+    var waitingForSynthesis: Int { queue.filter { $0.request != nil }.count }
+    private func fillWindow() {
+        let ahead = player != nil || appleTalking ? 2 : 1
+        for i in 0..<min(ahead, queue.count) {
+            guard let request = queue[i].request, !queue[i].failed else { continue }
+            let id = queue[i].id, timeout = ready ? 15 : 40
+            queue[i].request = nil
+            kokoro.send(request)
+            // Only a dispatched piece can time out, never one waiting behind playback.
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(timeout))
+                guard let self, let index = self.queue.firstIndex(where: { $0.id == id }),
+                      self.queue[index].audio == nil else { return }
+                self.queue[index].failed = true
+                self.advance()
             }
         }
-        update()
     }
 
     // Kokoro makes no sound until a whole piece is generated (about a third of a second of work per
@@ -392,7 +413,7 @@ struct PlaybackPosition {
         while !rest.isEmpty {
             let limit = last == 0 ? 45 : min(300, max(60, last * 17 / 10))
             if rest.count <= limit + limit / 4 { out.append(String(rest)); break }
-            let cut = Self.cut(rest, limit: limit)
+            let cut = Self.cut(rest, limit: limit, opening: last == 0)
             let piece = rest[..<cut].trimmingCharacters(in: .whitespaces)
             out.append(piece); last = piece.count
             rest = rest[cut...].drop { $0 == " " }
@@ -401,7 +422,7 @@ struct PlaybackPosition {
     }
 
     // Where the next piece should start.
-    private static func cut(_ text: Substring, limit: Int) -> String.Index {
+    private static func cut(_ text: Substring, limit: Int, opening: Bool) -> String.Index {
         // The best natural pause: the last one inside the limit, else the first one soon after it.
         func pauses(_ pattern: String) -> [(length: Int, index: String.Index)] {
             let s = String(text)
@@ -416,6 +437,11 @@ struct PlaybackPosition {
         // Only words that open a new clause: cutting before "and" can split a phrase such as
         // "Hong Kong and American".
         let joining = pauses(#"(?<=\S)(?= (?:"# + SpeechFilter.joins + #"|which|who|where|when|so|тому|який|яка|яке|які|де|коли) )"#)
+        // Prefer the first substantial clause on a long opening, without
+        // splitting a short sentence or introducing a new kind of pause.
+        if opening, let early = punctuation.first(where: { (24...limit).contains($0.length) }) {
+            return early.index
+        }
         // Punctuation first, even a little past the limit: it is where a voice pauses anyway.
         for list in [punctuation, joining] {
             if let best = list.last(where: { $0.length <= limit }) { return best.index }
@@ -449,10 +475,10 @@ struct PlaybackPosition {
     private func receive(_ m: [String: Any]) {
         if m["ready"] as? Bool == true { ready = true; return }
         guard let id = m["id"] as? Int else { return }
-        guard let i = queue.firstIndex(where: { $0.id == id }) else { return }   // cancelled meanwhile
+        guard let i = queue.firstIndex(where: { $0.id == id }), !queue[i].failed else { return }   // cancelled meanwhile
         if let audio = (m["audio"] as? String).flatMap({ Data(base64Encoded: $0) }), !audio.isEmpty {
             queue[i].audio = audio
-            if i == 0 && !phases.contains("playback") { phase("buffer") }
+            if i == 0 && queue[i].timed && !phases.contains("playback") { phase("buffer") }
         } else { queue[i].failed = true }
         advance()
     }
@@ -477,20 +503,20 @@ struct PlaybackPosition {
                 if let p = Self.player(audio, engine: first.engine) {
                     p.delegate = self; p.volume = volume; player = p
                     if p.play() {
-                        phase("playback")
                         first.cue?()
                         onSpoken?(first.engine, first.text)
                     } else {
                         // A rejected start never delivers a completion callback.
                         player = nil
-                        sayWithApple(first.text, cue: first.cue)
+                        sayWithApple(first.text, ukrainian: first.language, cue: first.cue)
                     }
-                } else { sayWithApple(first.text, cue: first.cue) }
+                } else { sayWithApple(first.text, ukrainian: first.language, cue: first.cue) }
             } else if first.failed {
                 queue.removeFirst()
-                sayWithApple(first.text, cue: first.cue)
+                sayWithApple(first.text, ukrainian: first.language, cue: first.cue)
             } else { break }   // still being generated
         }
+        fillWindow()
         update()
     }
 
@@ -565,7 +591,6 @@ struct PlaybackPosition {
         let id = ObjectIdentifier(u)
         Task { @MainActor in
             guard appleSaying.contains(id) else { return }
-            phase("playback")
             applePlaying = id
             appleCues.removeValue(forKey: id)?()
         }

@@ -304,12 +304,15 @@ try {
     const cards = events.filter(m => m.type === "question"), [first, second] = cards;
     check("two independent copies and no third worker", a.taskId !== b.taskId && pair.tasks().length === 2 && policies[0].sibling === policies[1].own &&
       policies[1].sibling === policies[0].own && policies.every(p => p.cwd.startsWith(p.own + "/")) && await refused("Third", /Two tasks/));
+    check("only allowed jobs appear, with outstanding decisions but no question text",
+      JSON.stringify(pair.tasks([other])) === JSON.stringify([{ id: b.taskId, project: "Other", waiting: true }]));
     check("a reply bearing the wrong task ID cannot answer the other card",
       first.taskId === a.taskId && second.taskId === b.taskId && !pair.reply({ id: first.id, taskId: b.taskId, answers: {} }));
     check("ambiguous and stale stops are refused", !pair.stop() && !pair.stop("missing") && pair.tasks().length === 2);
     check("stop A cancels only A's card", pair.stop(a.taskId) && !pair.stop(a.taskId) && pair.tasks()[0]?.id === b.taskId &&
       events.filter(m => m.type === "cancel").map(m => m.id).join() === String(first.id));
     pair.reply({ id: second.id, taskId: b.taskId, answers: { "Which?": "blue" } });
+    check("answering clears the outstanding decision", pair.tasks()[0]?.waiting === false);
     for (let n = 0; n < 100 && pair.busy(); n++) await wait(20);
     const reports = events.filter(m => m.event === "done");
     check("late result from A is ignored, B alone finishes with B's answer",
@@ -341,9 +344,19 @@ try {
     const ambiguous = await live.start({ follow_up: true, task: "again" }, folders).then(() => false, e => /Name the project/.test(e.message));
     const target = [kept, kept + ".parallel"].map(path => JSON.parse(readFileSync(path))).find(record => record.folder === other);
     check("two remembered tasks require a named follow-up after restart", live.lastTask() === null && ambiguous && live.resumable().length === 2);
-    await live.start({ follow_up: true, task: "again", project: "Other" }, folders);
+    const ticket = live.continuation(undefined, [other]);
+    check("after a folder is removed only the allowed copy can resume", ticket.project === "Other" && live.resumable([other]).join() === "Other");
+    const again = { follow_up: true, task: "again", project: "Other" };
+    const stale = await live.start(again, folders, ticket.revision, () => false).then(() => false, e => /request ended/.test(e.message));
+    check("a switch during setup cannot launch a worker", stale && !live.busy() && !resumed.length);
+    await live.start(again, folders, ticket.revision);
     for (let n = 0; n < 100 && live.busy(); n++) await wait(20);
     check("the named project's ID and working copy are resumed together", resumed.length === 1 && resumed[0][0] === target.id && resumed[0][1] === target.copy.cwd);
+    const replaced = live.continuation("Other", folders);
+    await live.start({ project: "Other", task: "new request" }, folders);
+    for (let n = 0; n < 100 && live.busy(); n++) await wait(20);
+    const refusedOld = await live.start(again, folders, replaced.revision).then(() => false, e => /approved task changed/.test(e.message));
+    check("a newer job in the same project cannot inherit an earlier click", refusedOld && resumed.length === 1);
   }
 
   // The conversation can't change its own app or rules; the builder's rules leave its copies writable.

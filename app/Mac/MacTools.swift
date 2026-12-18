@@ -53,6 +53,31 @@ struct OpenReminder: Sendable { let title: String; let due: Date?; let wholeDay:
         return found
     }
 
+    // A busy span begins on the second concurrent event. Group triple bookings
+    // into one span. Departures and arrivals at the same instant cancel out.
+    static func conflicts(_ busy: [(Date, Date)], from: Date, to: Date) -> String {
+        var changes: [Date: Int] = [:]
+        for (start, end) in busy {
+            let a = max(start, from), b = min(end, to)
+            guard a < b else { continue }
+            changes[a, default: 0] += 1
+            changes[b, default: 0] -= 1
+        }
+        var active = 0, start = from, spans = 0, lines: [String] = []
+        for t in changes.keys.sorted() {
+            let next = active + changes[t, default: 0]
+            if active < 2 && next >= 2 { start = t }
+            if active >= 2 && next < 2 {
+                spans += 1
+                if spans <= 10 { lines.append("\(format(start)) to \(format(t))") }
+            }
+            active = next
+        }
+        if spans == 0 { return "No overlapping busy events in that period." }
+        let rest = spans > lines.count ? " (first 10 shown, narrow the range for more)" : ""
+        return "Overlapping busy periods: \(spans)\(rest)\n" + lines.joined(separator: "\n")
+    }
+
     func perform(_ name: String, _ args: [String: Any]) async throws -> String {
         switch name {
         case "calendar_events":
@@ -60,6 +85,10 @@ struct OpenReminder: Sendable { let title: String; let due: Date?; let wholeDay:
             try await allow(.event)
             let events = store.events(matching: store.predicateForEvents(withStart: from, end: to, calendars: nil))
                 .sorted { $0.startDate < $1.startDate }
+            if args["conflictsOnly"] as? Bool == true {
+                let busy = events.filter { $0.availability != .free && $0.status != .canceled }
+                return Self.conflicts(busy.map { ($0.startDate, $0.endDate) }, from: from, to: to)
+            }
             if events.isEmpty { return "No events in that period." }
             return events.prefix(60).map { e in
                 let time = e.isAllDay ? Self.format(e.startDate, wholeDay: true) + " (all day)"

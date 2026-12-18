@@ -15,6 +15,7 @@ let ink = Color(red: 0.24, green: 0.11, blue: 0.05)
 @MainActor final class Placement: ObservableObject {
     @Published var side = HorizontalAlignment.center
     @Published var origin = CGPoint.zero
+    @Published var cloudDrop = 0.0
     @Published var stage: CGPoint?
     var cloud = CGRect.zero
 }
@@ -113,10 +114,11 @@ struct Root: View {
             // The top of the mascot's frame is empty, so the cloud reaches into it. The cloud stays
             // on top, so nothing of the mascot can take a click meant for its buttons.
             if model.showsCloud {
-                Cloud(model: model, tailX: tailX)
+                Cloud(model: model, tailX: tailX, below: placement.cloudDrop > 0)
                     .dropDestination(for: URL.self) { urls, _ in _ = model.attach(urls) }
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { placement.cloud = $0 }
                     .onDisappear { placement.cloud = .zero }
+                    .offset(y: placement.cloudDrop)
                     .padding(.bottom, -40 - Mascot.above).zIndex(1)
             }
             MascotFrame(model: model, clock: clock)
@@ -451,10 +453,6 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
         if Permission.firstStart() { settings.show(model) }      // what macOS must allow, listed at the first start
         makeErrands()
         // Drawn or pointed at: it goes to the first new mark and plays the scene its tool named there.
-        // The marks begin when it gets there (a drawing doesn't come from the air); where it can't go, at once.
-        // Its arrival happens once, however the walk ends: replaced by another errand or stopped on the way, the marks
-        // begin (or go) then, never left waiting for good.
-        func once(_ f: @escaping () -> Void) -> () -> Void { var done = false; return { if !done { done = true; f() } } }
         model.pointByHand = { [weak self] target, display, seconds, verify, done in
             guard let runner = self?.errands else { done(false); return }
             runner.point(target, display: display, seconds: seconds, stillThere: verify, done: done)
@@ -464,10 +462,7 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
             return errands.draw(new, scene: scene, seconds: seconds, begin: given)
         }
         model.wipeMarks = { [unowned self] at, scene, seconds, given in
-            let arrived = once(given)
-            guard let errands else { arrived(); return "" }
-            guard errands.whyStays(asked: false, change: true) == nil else { arrived(); return errands.stays(change: true) }
-            return errands.goTold(Errands.Act(at: model.whiteboard.standing(at), scene: scene, seconds: seconds, arrived: arrived), change: true, ended: arrived)
+            errands?.wipe(at: at, scene: scene, seconds: seconds, arrived: given)
         }
         // A board tool's sticker: the board is read now, and it goes beside the sticker, or where it was.
         model.actAtSticker = { [unowned self] id, scene, seconds in
@@ -623,9 +618,13 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
         return NSPoint(x: anchor.x + new.minX - on.value.minX, y: anchor.y + new.minY - on.value.minY)
     }
 
-    // A tall cloud near the top of the screen would be cut off, so the window comes down while it is open.
-    static func bottom(for anchor: NSPoint, height: Double, screen: NSRect) -> Double {
-        min(anchor.y, max(screen.minY, screen.maxY - height))
+    // Keep the feet at the drag anchor. Flip the cloud below when it fits there.
+    // Its usual bottom is 180 + above - (40 + above) above the feet.
+    static func layout(for anchor: NSPoint, height: Double, cloud: Bool, screen: NSRect) -> (bottom: Double, drop: Double) {
+        let feet = min(anchor.y, max(screen.minY, screen.maxY - mascotHeight))
+        guard cloud, feet + height > screen.maxY else { return (feet, 0) }
+        if feet - (height - 140) >= screen.minY { return (feet, height) }
+        return (max(screen.minY, screen.maxY - height), 0)
     }
 
     private var screensWere: [UInt32: NSRect] = [:]
@@ -741,7 +740,9 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
         let edge = (mascotFrame + margin) / 2
         let x = side == .center ? anchor.x - size.width / 2 : side == .leading ? anchor.x - edge : anchor.x + edge - size.width
         // During a stroke the speech bubble may extend above the screen. Keep the pencil on the ink.
-        let bottom = model.tracingPose == nil ? Self.bottom(for: anchor, height: size.height, screen: screen) : anchor.y
+        let (bottom, drop) = model.tracingPose == nil
+            ? Self.layout(for: anchor, height: size.height, cloud: model.showsCloud, screen: screen) : (anchor.y, 0.0)
+        if placement.cloudDrop != drop { placement.cloudDrop = drop }
         content = NSRect(x: x, y: bottom, width: size.width, height: size.height)
         if panel.frame != whole { panel.setFrame(whole, display: true) }
         let origin = CGPoint(x: content.minX - whole.minX, y: whole.maxY - content.maxY)

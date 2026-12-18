@@ -40,3 +40,60 @@ for (const [id, wrong] of [["x-en-71", "2.5"], ["x-en-71", "2500 metres is 25 km
 }
 // The graders only: whether the model keeps units and translates is the cloud set (x-uk-68, x-en-71, x-uk-72).
 console.log("PASS graders for TOOL-002 and TOOL-028 (units kept) and incomplete-turn grading");
+
+// An SDK session can return several results. Input, cache writes and reads are
+// disjoint. A missing report is visible, not a claim of free usage.
+{
+  const { measured, totals } = await import("./cloud-usage.mjs");
+  const rows = [], args = { prompt: "private fixture" };
+  const first = { type: "result", usage: { input_tokens: 11, cache_creation_input_tokens: 30,
+    cache_read_input_tokens: 401, output_tokens: 9, extra: "private fixture" } };
+  const messages = [{ type: "assistant", message: "private fixture" }, first,
+    { type: "result", is_error: true, usage: { input_tokens: 5, output_tokens: 2 }, modelUsage: { inputTokens: 9999 } },
+    { type: "result" }];
+  let opened = 0, closed = 0;
+  const fake = { async *[Symbol.asyncIterator]() { yield* messages; },
+    close() { assert.equal(this, fake); closed++; } };
+  const q = measured(o => { opened++; assert.equal(o, args); return fake; }, row => rows.push(row))(args);
+  const seen = [];
+  for await (const message of q) seen.push(message);
+  q.close();
+  assert.deepEqual(seen, messages);
+  assert.equal(opened, 1); assert.equal(closed, 1);
+  assert.deepEqual(rows, [
+    { missing: 0, input: 11, writes: 30, reads: 401, output: 9 },
+    { missing: 0, input: 5, writes: 0, reads: 0, output: 2 },
+    { missing: 1, input: 0, writes: 0, reads: 0, output: 0 }
+  ]);
+  const report = totals(["ignore CLOUD_USAGE {}", ...rows.map((row, i) =>
+    (i ? "2026-01-01T00:00:00.000Z " : "") + "CLOUD_USAGE " + JSON.stringify(row)), "CLOUD_USAGE {"].join("\n"));
+  assert.deepEqual(report, { results: 3, missing: 2, input: 16, writes: 30, reads: 401, output: 11 });
+  console.log("PASS cloud usage counts each result once, separates cache and drops content");
+}
+
+// Exercise the actual selection path without opening a model lane.
+{
+  const { spawnSync } = await import("node:child_process");
+  const { fileURLToPath } = await import("node:url");
+  const list = (set, ids) => spawnSync(process.execPath, [
+    fileURLToPath(new URL("test-sets.mjs", import.meta.url)), set, "", ids, "--list-cases"
+  ], { encoding: "utf8", env: { ...process.env, CA_JEV_KEY: "" } });
+  for (const set of ["session", "claims", "meaning", "rhythm", "speed"]) {
+    const { cases } = JSON.parse(readFileSync(new URL("sets/" + set + ".json", import.meta.url)));
+    const ids = [cases[0].id, cases.at(-1).id];
+    const result = list(set, ids.join(","));
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout.split("\n")[0]), ids);
+  }
+  const focus = JSON.parse(readFileSync(new URL("focus.json", import.meta.url)));
+  assert.deepEqual(Object.keys(focus).sort(), ["claims", "rhythm", "session"]);
+  assert.equal(Object.values(focus).flat().length, 13);
+  for (const [set, ids] of Object.entries(focus)) {
+    const result = list(set, ids.join(","));
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout.split("\n")[0]), ids);
+  }
+  for (const invalid of ["unknown", "x-en-01,unknown", "x-en-01,x-en-01", ""])
+    assert.notEqual(list("session", invalid).status, 0);
+  console.log("PASS case selection is exact and invalid filters fail closed");
+}

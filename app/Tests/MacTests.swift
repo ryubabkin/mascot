@@ -864,12 +864,18 @@ extension SelfTests {
                 check("errands: not while it hides: the change just shows", !runner.go(.init(at: NSPoint(x: 100, y: 0), scene: "penning")))
                 // One rule for acts: where the tool says, the scene it names, for as long as the assistant said; a walk of a second at most.
                 check("errands: told while it hides, it stays and says why", runner.goTold(.init(at: NSPoint(x: 100, y: 0), scene: "penning")) == "You stay where you are (you are hiding): the change has shown.")
-                // A walk stopped on the way still ends: what waited for its arrival (marks to draw or wipe) is told.
+                // A walk stopped on the way still ends: cleanup is separate from arrival.
                 let stopper = Model(); stopper.testSend = { _ in }; stopper.userPresent = { true }; stopper.reduceMotion = { false }
                 let cutShort = Errands(model: stopper, anchor: { .zero }, move: { _ in }); var ends = 0, arrivals = 0
                 _ = cutShort.goTold(.init(at: NSPoint(x: 3000, y: 0), scene: "", seconds: 0, arrived: { arrivals += 1 }), change: true, ended: { ends += 1 })
                 cutShort.stop()
                 check("errands: stopped on the way, the errand's end is still told", ends == 1 && arrivals == 0)
+                let queuedWipe = cutShort.wipe(at: .zero, scene: "", seconds: 0) { arrivals += 1 }
+                cutShort.stop()
+                check("an interrupted wipe keeps the ink", queuedWipe != nil && arrivals == 0)
+                stopper.reduceMotion = { true }
+                _ = cutShort.wipe(at: .zero, scene: "", seconds: 0) { arrivals += 1 }
+                check("Reduce Motion erases once without walking", arrivals == 1)
                 check("errands: a walk lasts a second at most, however far", Errands.walkTime(5000) == 1 && abs(Errands.walkTime(450) - 0.5) < 1e-9)
                 final class Spot { var p = NSPoint.zero }
                 let walker = Model(); walker.testSend = { _ in }; walker.userPresent = { true }; walker.reduceMotion = { false }; walker.arrivedAt = .distantPast
@@ -1438,7 +1444,14 @@ extension SelfTests {
                 let topicsOf = { (m: [String: Any]?) in (m?["topics"] as? [[String: Any]] ?? []).map { $0["topic"] as? String ?? "" } }
                 var tt = Date(); tp.busy = true; tp.runFollows(now: tt)
                 check("follows: no lookup while a request is on, so the topics it adds go together", lookups().isEmpty)
-                tp.busy = false; tp.runFollows(now: tt); tp.runFollows(now: tt.addingTimeInterval(60))
+                tp.busy = false
+                tp.listening = true; tp.runFollows(now: tt); tp.listening = false
+                tp.transcribing = true; tp.runFollows(now: tt); tp.transcribing = false
+                tp.speaking = true; tp.runFollows(now: tt); tp.speaking = false
+                tp.eventTurn = 42; tp.runFollows(now: tt); tp.eventTurn = nil
+                check("follows: voice work and assistant turns defer new lookups without moving the due dates",
+                      lookups().isEmpty && tp.followLookup == nil && tp.follows.allSatisfy { $0.checked == nil })
+                tp.runFollows(now: tt); tp.runFollows(now: tt.addingTimeInterval(60))
                 let firstLookup = lookups().first
                 check("follows: due topics go to the helper in one lookup, and not again while it runs", lookups().count == 1 && topicsOf(firstLookup) == ["Artemis launch date", "Rust 2027 edition", "Lviv marathon date"]
                       && (firstLookup?["topics"] as? [[String: Any]])?.first?["since"] == nil)
@@ -1652,7 +1665,7 @@ extension SelfTests {
                     let bubbleText = q.text; q.text = ""
                     check("pace: once the words are gone from the cloud, the pace counts from the remark", !q.paceDue(now: at.addingTimeInterval(14 * 60)) && q.paceDue(now: at.addingTimeInterval(15 * 60)))
                     q.text = bubbleText
-                    q.touched("stroked"); q.watchAround(now: at.addingTimeInterval(30))
+                    q.touched("stroked", now: at.addingTimeInterval(5)); q.watchAround(now: at.addingTimeInterval(30))
                     q.openLink = { _ in }; q.openShownLink(now: at.addingTimeInterval(130))
                     let reloadedRemarks = Model(); reloadedRemarks.loadRemarks()
                     check("pace: what the user did after a remark is told with it, and how long after; kept across a restart",

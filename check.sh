@@ -3,6 +3,7 @@
 # one PASS or FAIL line each. The installed app is not touched or restarted.
 #   sh check.sh           app self-tests and the helper's tests without a model (one of them asks
 #                         Wikipedia about a public topic, so it needs the network)
+#   sh check.sh --iteration  fast offline grading, case selection and cache replay only
 #   sh check.sh --cloud   also the helper's tests against cloud Claude (uses the default profile), and
 #                         the judgement sets (bridge/test/test-sets.mjs)
 # Run it in a normal terminal: inside a sandbox the clipboard, sound and temporary-file tests fail.
@@ -10,8 +11,12 @@
 # -whisper, -speech, -find, -view, -access, -windows, and "--selftest cloud|local".
 src=$(cd "$(dirname "$0")" && pwd)
 # Print the actual commands without building, opening the app or calling any service.
+iteration() {
+  run 30 helper-outcomes node test/test-outcomes.mjs
+  run 15 helper-cache node test/test-cache.mjs
+}
 suites() {
-  for t in keys preferences sharing news-queue attention reflection drawings hand-tools rehearsal wardrobe selection moods boredom conversation tools reliability cards notices chase chase-window quick incremental hearing \
+  for t in keys preferences sharing plan news-queue attention reflection drawings hand-tools rehearsal wardrobe selection moods boredom conversation tools reliability cards notices chase chase-window quick incremental hearing \
            controls character nonverbal performance film sketchbook opening playback voice textwork pasteboard uk quit fixes wake timers builder parallel-builder features lines; do
     run 120 "app-$t" "$app" "--selftest-$t"
   done
@@ -26,7 +31,7 @@ suites() {
   run 60 app-whiteboard "$app" --selftest-whiteboard
 
   cd "$src/bridge" || exit 1
-  run 15 helper-outcomes node test/test-outcomes.mjs
+  iteration
   run 30 helper-memory node test/test-memory.mjs
   run 15 helper-activity node test/test-activity.mjs
   run 120 helper-bridge node test/test-bridge.mjs
@@ -96,6 +101,16 @@ run() {    # run <seconds> <name> <command...>
   fi
 }
 
+if [ "$1" = "--iteration" ]; then
+  cd "$src/bridge" || exit 1
+  unset CA_JEV_KEY
+  export CA_USER_FOLDER="$out/user" CA_CLAUDE_SETTINGS="$out/user/claude-settings.json"
+  mkdir -p "$CA_USER_FOLDER" || exit 1
+  iteration
+  echo "$passed passed, $failed failed (iteration only). Logs: $out"
+  exit "$failed"
+fi
+
 # The version: VERSION well formed, the helper's package.json the same, and a changelog section for it.
 version=$(tr -d ' \n' < "$src/VERSION" 2>/dev/null)
 if printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' \
@@ -126,6 +141,9 @@ fi
 app="$out/Buddy.app/Contents/MacOS/Buddy"
 
 suites "$@"
+if [ "$1" = "--cloud" ]; then
+  node "$src/bridge/test/cloud-usage.mjs" "$out"/cloud-*.log || echo "Cloud usage report unavailable"
+fi
 
 echo "$passed passed, $failed failed. Logs: $out"
 [ "$failed" -eq 0 ]

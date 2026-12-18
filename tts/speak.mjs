@@ -11,7 +11,8 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { speakable } from "./ukrainian-text.mjs";
 import { ukrainianLetters } from "./english-uk.mjs";
-import { env } from "@huggingface/transformers";
+import { env, StyleTextToSpeech2Model, AutoTokenizer } from "@huggingface/transformers";
+import { availableParallelism } from "node:os";
 import { KokoroTTS } from "kokoro-js";
 
 // Libraries may log to stdout: keep it for the protocol only.
@@ -42,7 +43,14 @@ const quit = () => process.kill(process.pid, "SIGKILL");
 // Each engine turns text into { samples, rate }.
 const loaders = {
   async kokoro() {
-    const tts = await KokoroTTS.from_pretrained("onnx-community/Kokoro-82M-v1.0-ONNX", { dtype: "q8", device: "cpu" });
+    const id = "onnx-community/Kokoro-82M-v1.0-ONNX", options = { dtype: "q8", device: "cpu" };
+    // kokoro-js 1.2.1 drops ONNX session options in its factory. Use the
+    // same model and tokenizer with bounded CPU work on larger machines.
+    const tts = availableParallelism() <= 6 ? await KokoroTTS.from_pretrained(id, options)
+      : new KokoroTTS(...await Promise.all([
+          StyleTextToSpeech2Model.from_pretrained(id, { ...options, session_options: { intraOpNumThreads: 6 } }),
+          AutoTokenizer.from_pretrained(id)
+        ]));
     return async (text, voice, speed) => {
       const audio = await tts.generate(text, { voice: voice || "af_heart", speed });
       return { samples: audio.audio, rate: audio.sampling_rate };

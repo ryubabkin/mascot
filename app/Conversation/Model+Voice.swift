@@ -8,7 +8,6 @@ import Foundation
     // Plain facts about the moment, never what to feel about them: the conversation draws its own conclusions.
     func recentFacts(now: Date) -> [String: String] {
         var f: [String: String] = [:]
-        if now < dizzyUntil.addingTimeInterval(60) { f["shaken"] = "about a minute ago" }
         if now < pettedUntil.addingTimeInterval(60) { f["stroked"] = "about a minute ago" }
         let recent = recentRequests.filter { now.timeIntervalSince($0.at) < 600 }
         // The same request again: how many times, and since when.

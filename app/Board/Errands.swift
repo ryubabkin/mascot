@@ -233,6 +233,14 @@ import Combine
         return goTold(act, change: true)
     }
 
+    // Only arrival erases ink. An errand also ends on cancellation or replacement.
+    func wipe(at point: CGPoint, scene: String, seconds: Double?, arrived: @escaping () -> Void) -> String? {
+        if model.reduceMotion() { arrived(); return "Cleared with Reduce Motion on." }
+        let act = Act(at: point, scene: scene, seconds: seconds, arrived: arrived)
+        guard go([act], change: true) else { return nil }
+        return "Wipe queued for arrival. " + told(act)
+    }
+
     // The same, told to the assistant in its tool's answer: what the creature does there, or why it stays.
     func goTold(_ act: Act, asked: Bool = false, change: Bool = false, ended: (() -> Void)? = nil) -> String {
         guard go([act], asked: asked, change: change, ended: ended) else { return stays(asked: asked, change: change) }

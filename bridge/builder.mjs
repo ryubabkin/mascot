@@ -186,7 +186,7 @@ const sessionKept = (projects, id) => { try { return readdirSync(projects).some(
 export function createBuilder(options) {
   const roots = [options.copies, options.copies + "-parallel"];
   const slots = roots.map((root, index) => {
-    const slot = { current: null };
+    const slot = { current: null, revision: Symbol() };
     slot.worker = createWorker({
       ...options, copies: root,
       keptFile: index && options.keptFile ? options.keptFile + ".parallel" : options.keptFile,
@@ -202,12 +202,27 @@ export function createBuilder(options) {
     return slot;
   });
   const active = () => slots.filter(s => s.current);
-  const remembered = () => slots.filter(s => s.worker.lastTask());
+  const remembered = folders => slots.filter(s => {
+    if (s.current) return false;
+    const folder = s.worker.lastFolder();
+    return folder && (!folders || folders.includes(folder));
+  });
   const match = folder => slots.find(s => s.worker.lastFolder() === folder);
   const overlap = (a, b) => within(a, b) || within(b, a);
   return {
     busy: () => active().length > 0,
-    tasks: () => active().map(({ current }) => ({ id: current.id, project: basename(current.folder) })),
+    tasks: folders => active().filter(s => !folders || folders.includes(s.current.folder))
+      .map(({ current, worker }) => ({ id: current.id, project: basename(current.folder), waiting: worker.waiting() })),
+    // Opaque, process-local reference. Never put session IDs or worktree paths on the card.
+    continuation(project, folders) {
+      const kept = remembered(folders);
+      if (!project && kept.length > 1) throw new Error("Two tasks can be continued. Name the project on the request.");
+      if (!kept.length) throw new Error("No task to continue. Check task_folders again.");
+      const folder = pickProject(project || kept[0].worker.lastTask(), folders);
+      const slot = kept.find(s => s.worker.lastFolder() === folder);
+      if (!slot) throw new Error("No task to continue there. Check task_folders again.");
+      return { project: basename(folder), revision: slot.revision };
+    },
     lastTask(project, folders) {
       if (project && folders) {
         try { return match(pickProject(project, folders))?.worker.lastTask() ?? null; } catch { return null; }
@@ -215,20 +230,24 @@ export function createBuilder(options) {
       const kept = remembered();
       return kept.length === 1 ? kept[0].worker.lastTask() : null;
     },
-    resumable: () => remembered().map(s => s.worker.lastTask()),
-    async start(args, folders) {
-      let selected;
+    resumable: folders => remembered(folders).map(s => s.worker.lastTask()),
+    async start(args, folders, approved, current = () => true) {
+      let selected, revision;
       if (args.follow_up) {
-        const kept = remembered();
+        const kept = remembered(approved ? folders : undefined);
         if (kept.length > 1 && !args.project) throw new Error("Name the project to continue one of the two tasks.");
-        selected = args.project && kept.length > 1 ? match(pickProject(args.project, folders)) : kept[0];
+        selected = approved ? kept.find(s => s.revision === approved)
+          : args.project && kept.length > 1 ? match(pickProject(args.project, folders)) : kept[0];
+        revision = selected?.revision;
+        if (approved && !selected) throw new Error("The approved task changed. Check task_folders again.");
         if (!selected) throw new Error("The builder has no earlier task in a separate copy to go on with: start a new task.");
       }
       const folder = selected?.worker.lastFolder() ?? projectFolder(pickProject(args.project, folders), options.closed());
       if (selected && !folders.includes(folder)) throw new Error("That project is no longer one of the builder's folders.");
       const common = await git(["rev-parse", "--path-format=absolute", "--git-common-dir"], folder).then(p => realpathSync(p)).catch(() => null);
       const committed = common && await git(["rev-parse", "--verify", "HEAD"], folder).catch(() => null);
-      if (selected && selected.worker.lastFolder() !== folder) throw new Error("The earlier task changed. Check the folders again.");
+      if (selected && (selected.revision !== revision || selected.worker.lastFolder() !== folder)) throw new Error("The earlier task changed. Check the folders again.");
+      if (!current()) throw new Error("That request ended.");
       const running = active();
       if (running.some(s => overlap(folder, s.current.folder) || (common && common === s.current.common)))
         throw new Error("Overlapping projects run one at a time. Wait for the other task to finish.");
@@ -239,9 +258,10 @@ export function createBuilder(options) {
       const slot = selected ?? match(folder) ?? slots.find(s => !s.current);
       if (slot.current) throw new Error("This project runs one task at a time.");
       const task = { id: randomUUID().slice(0, 8), folder, common, committed };
+      slot.revision = Symbol();
       slot.current = task;
       try {
-        const result = await slot.worker.start(args, folders, () => slot.current === task &&
+        const result = await slot.worker.start(args, folders, () => current() && slot.current === task &&
           (active().length === 1 || !options.constrained?.()), () => active().length === 1);
         return { ...result, taskId: task.id };
       } catch (error) {
@@ -405,6 +425,7 @@ function createWorker({ query, send, setup, models, limits, closed, copies, next
 
   return {
     busy: () => job !== null,
+    waiting: () => pending.size > 0,
     // The project of the task a follow-up would go on with, or null.
     lastFolder: () => { sweep(); return last?.folder; },
     lastTask: () => { sweep(); return last ? basename(last.folder) : null; },

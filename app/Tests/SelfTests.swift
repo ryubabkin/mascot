@@ -41,6 +41,7 @@ import EventKit
         sharing(args)
         attention(args)
         reflection(args)
+        plan(args)
         newsQueue(args)
         drawings(args)
         handTools(args)

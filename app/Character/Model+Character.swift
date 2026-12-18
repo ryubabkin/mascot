@@ -70,8 +70,29 @@ import ServiceManagement
         if mood == .appearing { return now.timeIntervalSince(arrivedAt) }
         return now.timeIntervalSince(leftAt ?? startedAt)
     }
-    func petted(now: Date = Date()) { guard chase == nil, hiding == nil, leftAt == nil else { return }; let was = pastime.map { ($0.name, $0.began) }; pastime = nil; pettedUntil = now.addingTimeInterval(Self.pettedTime); touched("stroked", scene: was, now: now); notice("stroked", "The user stroked you{after}.", now: now) }
-    func shaken(now: Date = Date()) { guard chase == nil, hiding == nil, leftAt == nil else { return }; let was = pastime.map { ($0.name, $0.began) }; pastime = nil; pettedUntil = .distantPast; dizzyUntil = now.addingTimeInterval(Self.dizzyTime); touched("shook", scene: was, now: now); notice("shaken", "The user shook you{after}.", now: now) }
+    func petted(now: Date = Date()) {
+        guard chase == nil, hiding == nil, leftAt == nil else { return }
+        let was = pastime.map { ($0.name, $0.began) }
+        pastime = nil; pettedUntil = now.addingTimeInterval(Self.pettedTime)
+        touched("stroked", scene: was, now: now)
+        notice("stroked", "The user stroked you{after}.", now: now)
+    }
+    static let shakeWindow = 8.0
+    func shaken(now: Date = Date()) {
+        guard chase == nil, hiding == nil, leftAt == nil else { return }
+        let was = pastime.map { ($0.name, $0.began) }
+        pastime = nil; pettedUntil = .distantPast; dizzyUntil = now.addingTimeInterval(Self.dizzyTime)
+        // Later play still makes the creature dizzy, without teaching a dislike.
+        let recent = [lastAnswered, speechEnded, errandEnded, remarks.last?.at, noticeShownAt.values.max(),
+                      lastPerformance?.over, was?.1].compactMap { $0 }.filter { $0 <= now }.max()
+        let active = performance != nil && (lastPerformance?.over ?? .distantPast) >= now
+        guard speaking || active || errandMood != nil || now.timeIntervalSince(recent ?? .distantPast) <= Self.shakeWindow else { return }
+        if let recent, recent == remarks.last?.at { reacted("shook", now: now) }
+        let scene = was.flatMap { $0.1 == recent ? $0 : nil }
+        touched("shook", scene: scene, now: now)
+        let specific = active || recent == lastPerformance?.over || recent == lastAnswered
+        notice("shaken", specific ? "The user shook you{after}." : "The user shook you during or just after an activity.", now: now)
+    }
     // Called a few times a second: now and then looks at the Mac, and asks the weather.
     func notice(now: Date) {
         // Every few seconds, and at once when macOS says the sound changed (a call beginning, music starting).

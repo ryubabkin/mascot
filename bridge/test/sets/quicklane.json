@@ -708,6 +708,9 @@
    "text": "дякую, це допомогло",
    "expect": "session",
    "id": "w-uk-094"
-  }
+  },
+  { "lang": "en", "text": "Do not pause the music", "expect": "session", "id": "negated-playback" },
+  { "lang": "uk", "text": "Не змінюй гучність", "expect": "session", "id": "negated-volume" },
+  { "lang": "en", "text": "Do not start a 5 minute timer", "expect": "session", "id": "negated-timer" }
  ]
 }

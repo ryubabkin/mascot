@@ -224,25 +224,24 @@ extension Model {
             send(["type": "app_result", "id": id, "ok": true, "text": told])
             return
         }
-        if name == "clear_marks" {
-            let had = !whiteboard.showing.isEmpty
-            let acted = had ? wipeScreen(act: actOf(args)) : ""
-            send(["type": "app_result", "id": id, "ok": true, "text": had ? "You wipe your drawing off." + (acted.isEmpty ? "" : " " + acted) : "There was no drawing on the screen."])
-            return
-        }
-        if name == "draw_marks" {
-            let given = (args["marks"] as? [Any])?.count ?? 0, marks = Mark.list(args["marks"]), clear = args["clear"] as? Bool ?? false
-            guard busy, hiding == nil, chase == nil else { send(["type": "app_result", "id": id, "ok": false, "text": "Nothing can be drawn now."]); return }
+        if name == "clear_marks" || name == "draw_marks" {
+            guard name == "clear_marks" || (busy && hiding == nil && chase == nil) else { send(["type": "app_result", "id": id, "ok": false, "text": "Nothing can be drawn now."]); return }
+            let raw = args["marks"] as? [Any], clear = args["clear"] as? Bool ?? false
+            if name == "clear_marks" || (clear && raw?.isEmpty == true) {
+                let result = wipeScreen(act: actOf(args))
+                send(["type": "app_result", "id": id, "ok": result != nil, "text": result ?? "Could not reach the drawing. Nothing was erased."])
+                return
+            }
+            let given = raw?.count ?? 0, marks = Mark.list(args["marks"])
             guard !marks.isEmpty, let display = drawingScreen() else {
-                let acted = clear && !whiteboard.showing.isEmpty ? wipeScreen(act: actOf(args)) : ""
-                send(["type": "app_result", "id": id, "ok": clear, "text": clear ? "You wipe the screen clear." + (acted.isEmpty ? "" : " " + acted) : "Nothing was drawn: no mark had a known kind and points from 0 to 1."]); return
+                send(["type": "app_result", "id": id, "ok": false, "text": "No usable marks or display. Nothing was drawn or erased."]); return
             }
             // The old drawing is wiped off as the new one begins, once it is there.
             let before = whiteboard.marks.count
             let acted = drawOnScreen(marks, on: display, act: actOf(args), wiping: clear ? Set(whiteboard.showing.map(\.id)) : [])
             let accepted = whiteboard.marks.count - before, left = given - marks.count
-            let outcome = accepted == 0 ? "No new marks were drawn." : "Drawing \(accepted) mark\(accepted == 1 ? "" : "s") on the screen now, as you speak. The marks stay until the user asks you to erase them."
-            send(["type": "app_result", "id": id, "ok": accepted > 0 || clear, "text": outcome
+            let outcome = accepted == 0 ? "No new marks were drawn." : "Accepted \(accepted) mark\(accepted == 1 ? "" : "s"). Check drawing status for visible ink."
+            send(["type": "app_result", "id": id, "ok": accepted > 0, "text": outcome
                   + (left > 0 ? " \(left) left out: unknown kind, or points not from 0 to 1." : "") + (acted.isEmpty ? "" : " " + acted)])
             return
         }

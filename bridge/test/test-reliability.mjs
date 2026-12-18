@@ -7,6 +7,7 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, wri
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createBridge } from "../bridge.mjs";
+import { query } from "./cloud-usage.mjs";
 
 const mode = process.argv[2] ?? "offline";
 const dir = mkdtempSync(join(tmpdir(), "ca-rel-"));
@@ -47,7 +48,7 @@ if (mode === "cloud") {
   async function turn(options, text) {
     const events = []; let done;
     const handle = createBridge(m => { events.push(m); if (m.type === "permission") handle({ type: "permission", id: m.id, allow: false }); if (m.type === "done" || m.type === "error") done?.(); },
-      { workdir: dir, vault: dir, ...options });
+      { query, workdir: dir, vault: dir, ...options });
     await new Promise(r => { done = r; handle({ type: "user", text }); setTimeout(r, 300000); });
     await wait(1500);
     return { events, reply: events.filter(e => e.type === "delta").map(e => e.text).join("") };

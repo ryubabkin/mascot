@@ -304,9 +304,9 @@ struct Mark: Equatable {
     // Where the creature stands so its pencil's point (Mascot's .penning pose, from its bottom centre) is on this
     // point of a mark, kept on the screen.
     static let pen = NSPoint(x: 76, y: 70)
-    func standing(_ p: CGPoint) -> NSPoint {
-        let s = (NSScreen.screens.first { $0.frame == screen } ?? NSScreen.main)?.visibleFrame ?? screen
-        let tip = onScreen(p)
+    static func standing(at p: CGPoint, on display: NSRect) -> NSPoint {
+        let s = NSScreen.screens.first { $0.frame == display }?.visibleFrame ?? display
+        let tip = NSPoint(x: display.minX + p.x * display.width, y: display.maxY - p.y * display.height)
         return NSPoint(x: max(s.minX + 90, min(s.maxX - 90, tip.x - Self.pen.x)), y: max(s.minY, min(s.maxY - 180, tip.y - Self.pen.y)))
     }
     func clear() {
@@ -394,8 +394,6 @@ struct Mark: Equatable {
     var panelIgnoresClicks: Bool? { panels.first?.window.ignoresMouseEvents }
     var hasPanel: Bool { !panels.isEmpty }
 
-    // A point given as fractions, on the screen in AppKit's coordinates (origin bottom left).
-    func onScreen(_ p: CGPoint) -> NSPoint { NSPoint(x: screen.minX + p.x * screen.width, y: screen.maxY - p.y * screen.height) }
 }
 
 // The marks, each drawn stroke by stroke over its drawing time. It only animates while one is growing.

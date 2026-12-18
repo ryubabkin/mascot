@@ -62,6 +62,7 @@ import ServiceManagement
     var keepMarked: Bool?, keptAt: Date?, keptSeen: [Int] = []
     @Published var pendingNews: NewsDelivery?
     var newsPreviews: [Int: Set<Int>] = [:]
+    var plan = PlanMonitor()
     var waitingNotices: [Notice] = []
     // Meetings and reminders already announced, with when: kept on disk so a relaunch doesn't announce
     // them again, and forgotten after two days.
@@ -414,9 +415,11 @@ import ServiceManagement
             afterWords = nil; next()
         }
     }
+    var speechEnded = Date.distantPast
     var speaking = false {
         didSet {
             guard speaking != oldValue else { return }
+            if !speaking { speechEnded = Date() }
             // Words cut off (a stop, an error) end that hide too: it never sets off (lookNumber moves on), and is told at once.
             // Words said to their end: it sets off a moment later, the seeker's eyes shut (afterWordsPause).
             if !speaking && speaker.hushed { partsWaiting = [] }      // cut off: the later parts go too
@@ -454,13 +457,16 @@ import ServiceManagement
     var tracingDisplay: NSRect? { heldTool?.display }
     var tracingPose: [Film.Shape]? { heldTool?.pose }
     var pointByHand: ((CGRect, CGRect, Double, @escaping () async -> Bool, @escaping (Bool) -> Void) -> Void)?
-    var errandMood: Mood?           // an act where it happens (Errands.swift)
+    var errandEnded = Date.distantPast
+    var errandMood: Mood? {       // an act where it happens (Errands.swift)
+        didSet { if oldValue != nil && errandMood == nil { errandEnded = Date() } }
+    }
     var walkDir = 1                 // which way it walks there: 1 right, -1 left (its running scene looks that way)
     var lookingAs: [Mood] = []      // visible looks and listens under way (Look.swift), the latest last
     var errandScene: (mood: Mood, since: Date)?     // the act's scene, from its start (again each time it plays again)
     let whiteboard = Whiteboard()   // what it has drawn over the screen (Whiteboard.swift)
     var drawMarks: ((_ new: [Int], _ scene: String, _ seconds: Double?, _ arrived: @escaping () -> Void) -> String)?      // the window walks it to the new marks, which begin once it is there
-    var wipeMarks: ((_ at: CGPoint, _ scene: String, _ seconds: Double?, _ arrived: @escaping () -> Void) -> String)?      // the same, to wipe its drawing off
+    var wipeMarks: ((_ at: CGPoint, _ scene: String, _ seconds: Double?, _ arrived: @escaping () -> Void) -> String?)?      // the same, to wipe its drawing off
     var actAtSticker: ((_ id: String, _ scene: String, _ seconds: Double?) -> String)?  // the window walks it to a board tool's sticker
     var drawingScreen: () -> NSRect? = { NSScreen.main?.frame }   // the display it stands on
     var findOnScreen: ((String) async -> [FoundElement])?      // tests stand in for the accessibility search

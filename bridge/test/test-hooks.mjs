@@ -8,7 +8,7 @@ import "./isolate.mjs";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { query } from "@anthropic-ai/claude-agent-sdk";
+import { query } from "./cloud-usage.mjs";
 import { findProgram } from "../config.mjs";
 
 const dir = mkdtempSync(join(tmpdir(), "ca-hooks-")), marker = join(dir, "hook-ran");

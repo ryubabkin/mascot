@@ -137,6 +137,7 @@ import EventKit
                 s.cueNextPhrase { cues += 1 }
                 s.feed("Here is the second one. And the third.")
                 s.flush()
+                check("only the opening is sent before playback", s.waitingForSynthesis == 2)
                 check("a queued expression waits for playback", cues == 0)
                 await wait(40)
                 check("the expression fires once across speech pieces", cues == 1)
@@ -157,12 +158,13 @@ import EventKit
                 s.feed("This gesture should be cancelled.")
                 s.flush()
                 model.pendingNews = NewsDelivery(numbers: [3], fromLook: true, audio: s.audioProgress)
+                check("long replies keep unsent pieces while the first clip plays", s.waitingForSynthesis >= 2)
                 let beforeStop = log.count
                 s.stop(); try? await Task.sleep(for: .seconds(4))
                 check("interrupting real playback leaves the story untold", model.facts.last?.delivery == .interrupted && model.facts.last?.told == nil)
                 check("stop remembers the audible piece alone", s.playback.take()?["partial"] == spoken.last && beforeStop == 1)
                 print("  sentences started:", log.count, "| speaking now:", states.last ?? false)
-                check("stop prevents further starts and gestures", cues == 1 && beforeStop > 0 && log.count == beforeStop && states.last == false)
+                check("stop prevents further starts and gestures", s.waitingForSynthesis == 0 && cues == 1 && beforeStop > 0 && log.count == beforeStop && states.last == false)
                 print("works after stop:"); log = []; states = []; started = Date()
                 s.say("Back again."); await wait(30)
                 print("  engines:", log)
@@ -599,6 +601,11 @@ import EventKit
             check("hold incomplete or unsafe phrase", filter.feed(text).isEmpty)
         }
         var filter = SpeechFilter()
+        for (head, tail) in [("The first check is complete,", " as expected, and we can now review the next result."),
+                             ("Першу перевірку завершено,", " як і планували, а наступна вже виконується.")] {
+            let parts = Speaker.pieces(head + tail)
+            check("long opening takes the first substantial pause and keeps every word", parts.first == head && parts.joined(separator: " ") == head + tail)
+        }
         check("full sentence already available", filter.feed("I moved the meeting to Friday because the room was booked. ") ==
               ["I moved the meeting to Friday because the room was booked."])
         filter.reset()
@@ -665,10 +672,13 @@ import EventKit
                 var starts: [(at: Date, text: String)] = [], speaking = false
                 s.onSpoken = { _, t in starts.append((Date(), t)) }
                 s.onChange = { speaking = $0 }
-                s.warmUp(); s.say("Ready.")
+                phases = []
+                s.onPhase = { phases.append($0) }
+                s.warmUp(); s.say("Ready.", always: true)
                 let deadline = Date().addingTimeInterval(30)
                 while speaking && Date() < deadline { try? await Task.sleep(for: .milliseconds(20)) }
                 check("warm-up finished before timing", !speaking && !starts.isEmpty)
+                check("an unrelated alert cannot supply a previous reply's buffer or playback", phases.isEmpty)
                 let intact = await compareOpening(s, head: "I moved the meeting to Friday because ", tail: "the room was booked for Thursday.")
                 check("English streaming keeps both pieces intact", intact)
                 var baseline: Double?
@@ -676,7 +686,8 @@ import EventKit
                     starts = []
                     s.newReply()
                     phases = []
-                    s.onPhase = { phases.append($0) }
+                    var buffered: Date?
+                    s.onPhase = { phases.append($0); if $0 == "buffer" { buffered = Date() } }
                     var cueStarts: [String] = []
                     let began = Date()
                     s.say(text, cue: { cueStarts.append(starts.isEmpty ? (phases.last ?? "none") : "late") })
@@ -692,6 +703,11 @@ import EventKit
                     check("speech starts and finishes within a minute", !starts.isEmpty && !speaking)
                     let delay = starts.first?.at.timeIntervalSince(began) ?? 60
                     check("first local playback within two seconds", delay < 2)
+                    if let buffered, let start = starts.first {
+                        let synthesis = buffered.timeIntervalSince(began), playback = start.at.timeIntervalSince(buffered)
+                        check("buffer precedes playback", synthesis >= 0 && playback >= 0)
+                        print(String(format: "  synthesis %.3f s, buffer to playback %.3f s", synthesis, playback))
+                    }
                     check("queued pieces play once in order", starts.map { $0.text } == Speaker.pieces(text))
                     check("cue fires with the first playback only", cueStarts == ["playback"])
                     if text == opening { baseline = delay }

@@ -22,7 +22,7 @@ struct UsageLog: Sendable {
 
     // Only these fields are written, whatever is passed in; text fields are short names.
     private static let words: Set<String> = ["event", "kind", "engine", "model", "tool", "service", "outcome", "scene", "then", "face", "why", "detail", "skip", "group", "read", "next", "by"]
-    private static let numbers: Set<String> = ["turn", "compact_ms", "ms", "first_ms", "input", "output", "cached", "cost", "tokens", "turns", "minutes", "ok", "allowed", "auto", "rest", "times", "round", "sure", "waited", "given", "look", "urgent", "chars", "noted", "dropped", "apps", "files", "inlined",
+    private static let numbers: Set<String> = ["turn", "compact_ms", "ms", "first_ms", "sdk_text_ms", "visible_ms", "created", "judge_ms", "prefetch_ms", "input", "output", "cached", "cost", "tokens", "turns", "minutes", "ok", "allowed", "auto", "rest", "times", "round", "sure", "waited", "given", "look", "urgent", "chars", "noted", "dropped", "apps", "files", "inlined",
                                                      "total", "prompt", "builtin", "mac", "connectors", "mcp_text", "deferred", "skills", "memory", "messages"]
 
     static func clean(_ fields: [String: Any]) -> [String: Any] {
@@ -109,6 +109,14 @@ struct UsageLog: Sendable {
 
     // One day in one line, numbers only: how many of each event, requests and how they went, tokens, typical and
     // slowest times, tools and services by name, approvals, compactions.
+    // The look reports duration and diagnostics. Its charge already appears in spent.
+    // Old logs without a look charge only have that diagnostic entry.
+    static func backgroundUnits(_ entries: [[String: Any]]) -> Int {
+        let charged = entries.filter { $0["event"] as? String == "spent" }
+        let legacy = charged.contains { $0["kind"] as? String == "look" } ? [] : entries.filter { $0["event"] as? String == "look" }
+        return (charged + legacy).reduce(0) { $0 + (($1["tokens"] as? NSNumber)?.intValue ?? 0) }
+    }
+
     static func daySummary(_ date: String, _ entries: [[String: Any]]) -> [String: Any] {
         func of(_ event: String) -> [[String: Any]] { entries.filter { $0["event"] as? String == event } }
         func sum(_ key: String, _ list: [[String: Any]]) -> Int { Int(list.reduce(0) { $0 + (($1[key] as? NSNumber)?.doubleValue ?? 0) }) }
@@ -122,8 +130,8 @@ struct UsageLog: Sendable {
         let done = of("done"), approvals = of("approval"), compacted = of("compacted")
         var line: [String: Any] = ["date": date, "events": counted(entries, "event"),
                                    "requests": done.count, "failed": done.filter { ($0["ok"] as? NSNumber)?.boolValue == false }.count,
-                                   "tokens": ["input": sum("input", done), "cached": sum("cached", done), "output": sum("output", done),
-                                              "own": sum("tokens", of("look")) + sum("tokens", of("spent"))]]
+                                   "tokens": ["input": sum("input", done), "created": sum("created", done), "cached": sum("cached", done), "output": sum("output", done),
+                                              "own": backgroundUnits(entries)]]
         if let t = times("first_ms", done) { line["first_ms"] = t }
         if let t = times("ms", done) { line["reply_ms"] = t }
         if let t = times("ms", of("whisper")) { line["whisper_ms"] = t }
@@ -181,6 +189,8 @@ struct UsageLog: Sendable {
         if input + output + cached > 0 { lines.append(Language.pick("Tokens: \(Int(input)) in, \(Int(cached)) from cache, \(Int(output)) out.", "Токени: \(Int(input)) на вхід, \(Int(cached)) з кешу, \(Int(output)) на вихід.")) }
         if !builds.isEmpty { lines.append(Language.pick("Builder tasks: \(builds.count).", "Завдань будівельника: \(builds.count).")) }
         if cost > 0 { lines.append(Language.pick(String(format: "Cost estimate: $%.2f (movements not included).", cost), String(format: "Орієнтовна вартість: $%.2f (без рухів).", cost))) }
+        let own = backgroundUnits(entries)
+        if own > 0 { lines.append(Language.pick("Background allowance used: \(own) units.", "Використано одиниць фонового ліміту: \(own).")) }
         return lines.joined(separator: "\n")
     }
 

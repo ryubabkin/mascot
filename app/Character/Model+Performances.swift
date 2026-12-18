@@ -434,22 +434,24 @@ import ServiceManagement
         let declined = whiteboard.add(marks, on: display, front: Self.underTest ? nil : NSWorkspace.shared.frontmostApplication?.bundleIdentifier, replacing: wiping)
         let room = declined > 0 ? "Could not add \(declined) marks. Erase marks to make room (limit \(Mark.kept)). " : ""
         let new = Array(before..<whiteboard.marks.count)
-        if new.isEmpty { whiteboard.wipe(wiping); return room }
+        if new.isEmpty { return room }
         let ids = new.map { whiteboard.marks[$0].id }
         let begin = { [weak self] in guard let self else { return }; self.whiteboard.wipe(wiping); for id in ids { self.whiteboard.begin(id: id) } }
         guard let drawMarks else { begin(); return room }
         return room + drawMarks(new, act.scene, act.seconds, begin)
     }
-    // Its drawing wiped off the screen: it goes there and the marks fade under its hands once it is there (what
-    // it changes it touches); where it can't go, they fade at once. What it does is told back.
-    @discardableResult func wipeScreen(act: (scene: String, seconds: Double?)) -> String {
+    // Target actual ink, even when the centre of several marks is blank.
+    func wipeScreen(act: (scene: String, seconds: Double?)) -> String? {
         let there = whiteboard.showing
-        guard !there.isEmpty else { return "" }
-        let ids = Set(there.map(\.id)), starts = there.map(\.mark.start)
-        let middle = CGPoint(x: starts.map(\.x).reduce(0, +) / CGFloat(starts.count), y: starts.map(\.y).reduce(0, +) / CGFloat(starts.count))
-        let wipe = { [weak self] in self?.whiteboard.wipe(ids); return }
-        guard let wipeMarks else { wipe(); return "" }
-        return wipeMarks(middle, act.scene, act.seconds, wipe)
+        guard let target = there.first(where: { $0.since != nil }) ?? there.first else { return "There was no drawing on the screen." }
+        guard let first = whiteboard.live(target.id) else { return nil }
+        let ids = Set(there.map(\.id)), revision = whiteboard.geometryRevision
+        let feet = Whiteboard.standing(at: first.mark.start, on: first.display)
+        return wipeMarks?(feet, act.scene, act.seconds) { [weak self] in
+            guard let board = self?.whiteboard, board.geometryRevision == revision,
+                  board.live(first.id)?.display == first.display else { return }
+            board.wipe(ids)
+        }
     }
     // The act a tool named: its scene, the tool's own unless the assistant named another (the helper fills
     // it in), and for how long. Going there is not the assistant's to choose (what it changes

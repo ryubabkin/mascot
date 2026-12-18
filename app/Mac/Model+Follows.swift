@@ -162,8 +162,19 @@ import Foundation
         case "list":
             guard !follows.isEmpty else { return (true, "Nothing is followed.") }
             return (true, follows.map(followLine).joined(separator: "\n"))
-        case "news":
-            return (true, factsList(now: Date()))
+        case "digest", "news":
+            guard !presenting && !sharedHolds else { return (false, "News is hidden during screen sharing.") }
+            let now = Date()
+            if args["action"] as? String == "digest" { return (true, feedDigest(now: now)) }
+            if let supplied = args["items"] {
+                guard let numbers = supplied as? [Int], (1...10).contains(numbers.count),
+                      Set(numbers).count == numbers.count, numbers.allSatisfy({ $0 > 0 }) else { return (false, "Invalid item numbers.") }
+                let wanted = Set(numbers)
+                let found = waitingFacts(now: now).filter { wanted.contains($0.n) && ($0.category == "feed" || $0.category == "topic") }
+                guard found.count == numbers.count else { return (false, "These items are no longer all waiting. Refresh the digest.") }
+                return (true, factsList(now: now, selected: found))
+            }
+            return (true, factsList(now: now))
         case "stop":
             let found = which.lowercased() == "all" ? follows : follows.filter { Self.followMatches($0, which) }
             guard !found.isEmpty else { return (false, which.isEmpty ? "Say which one, or \"all\"." : "Nothing followed matches that.") }
@@ -218,10 +229,13 @@ import Foundation
             guard waited >= Self.lookupLost || waited < -3600 else { return }
             followsFound(["id": l.id, "error": "lost"], now: now)
         }
+        // Defer only new model work. Lost requests above still expire, and the
+        // normal tick retries due topics after the conversation without a new timer.
+        guard !busy, eventTurn == nil, !speaking, !listening, !ears.capturing, !transcribing else { return }
         // One lookup at a time: the web's topics, or those through one connector (each its own session, with its tools).
         let groups: [[Follow]] = [follows.filter { $0.kind == .search }]
             + Dictionary(grouping: follows.filter { $0.kind == .connector && Connectors.usable($0.connector ?? "", in: connectors) != nil }, by: { $0.connector ?? "" }).sorted { $0.key < $1.key }.map(\.value)
-        guard !busy, let topics = groups.first(where: { $0.contains(where: { Self.followDue($0, now: now) }) }) else { return }
+        guard let topics = groups.first(where: { $0.contains(where: { Self.followDue($0, now: now) }) }) else { return }
         // The most overdue first, so one past its time is never left for a later session by ones not yet due.
         let overdue = { (f: Follow) in f.checked.map { now.timeIntervalSince($0) / Double(max(1, f.hours) * 3600) } ?? .infinity }
         let chosen = topics.enumerated().filter { Self.followDue($0.element, now: now, part: 0.5) }

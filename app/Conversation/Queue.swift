@@ -385,6 +385,7 @@ struct Remark: Codable, Equatable {
         guard let batch = pendingNews else { return }
         pendingNews = nil
         let items = recordDelivery(batch, outcome, now: now)
+        record(["event": "delivery", "kind": outcome.rawValue, "by": batch.audio == nil ? "display" : "audio"])
         guard batch.fromLook, outcome != .interrupted else { return }
         let ids = items.map { "#\($0.n)" }.joined(separator: ", ")
         let seen = outcome == .acknowledged ? ", shown and seen" : ""
@@ -423,8 +424,15 @@ struct Remark: Codable, Equatable {
 
     // The follows tool's "news" ("what else is on your list?", "any news?"): all that waits, then what was told lately,
     // Reading a list gives no evidence about which entries reached the user.
-    func factsList(now: Date) -> String {
-        let waiting = waitingFacts(now: now), told = facts.filter { $0.told != nil && !$0.available(now) && (Self.stickersToClaude || $0.stickerId == nil) }.sorted { ($0.told!, $0.n) > ($1.told!, $1.n) }.prefix(Fact.toldListed)
+    func feedDigest(now: Date) -> String {
+        let waiting = waitingFacts(now: now).filter { $0.category == "feed" || $0.category == "topic" }
+        let ids = waiting.prefix(10).map { "#\($0.n)" }.joined(separator: ", ")
+        let rest = waiting.count > 10 ? " (first 10 only)" : ""
+        return "Waiting feed and topic items: \(waiting.count)\(rest)." + (ids.isEmpty ? "" : " Fetch with news and items: \(ids).")
+    }
+
+    func factsList(now: Date, selected: [Fact]? = nil) -> String {
+        let waiting = selected ?? waitingFacts(now: now), told = (selected == nil ? facts : []).filter { $0.told != nil && !$0.available(now) && (Self.stickersToClaude || $0.stickerId == nil) }.sorted { ($0.told!, $0.n) > ($1.told!, $1.n) }.prefix(Fact.toldListed)
         listedNews = (turn, Set(waiting.map(\.n)), speaker.audioProgress)
         guard !waiting.isEmpty || !told.isEmpty else { return "Nothing waits to be told, and nothing was told lately." }
         readPage = true
