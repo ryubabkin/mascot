@@ -465,8 +465,8 @@ export function createMacTools({ askApp, closed, vault, folder, notesFolder = us
 // Drawing and the builder are always loaded: the most used groups in the usage log,
 // and a request with a file, a selection or no judge got "I have no such tool" without them.
 export const toolGroups = {
-  watching: { about: "watching folders, starting a new follow for a channel, blog, page or topic, wake-ups to come back to something later, and the topics of the morning briefing", tools: ["watch_start", "watch_manage", "follow", "wake_up", "briefing"] },
-  mac: { about: "how the Mac is doing (battery, memory, heat, the heaviest apps), quitting an app, the assistant's own usage, the user's Claude plan limits and what is new in it", tools: ["system_status", "quit_process", "usage_summary", "plan_usage", "whats_new"] },
+  watching: { about: "monitoring file arrivals or completed downloads in folders, starting a new follow for a channel, blog, page or topic, wake-ups to come back to something later, and the topics of the morning briefing", tools: ["watch_start", "watch_manage", "follow", "wake_up", "briefing"] },
+  mac: { about: "diagnosing laptop or Mac performance (overheating, fan noise, battery, memory, heavy apps), quitting an app, the assistant's own usage, the user's Claude plan limits and what is new in it", tools: ["system_status", "quit_process", "usage_summary", "plan_usage", "whats_new"] },
   scenes: { about: "the scenes its body plays: listing them, giving one to a moment, removing a made-up one, the user's style rules for them", tools: ["repertoire_list", "repertoire_change", "remove_scene", "scene_rule"] },
   // Rarely used (in a usage log, none of them called in 206 requests).
   screen: { about: "finding where something is on the user's screen, the user's newest screenshot or the files they dropped on you, and the text they selected or copied", tools: ["find_on_screen", "screenshot", "selected_text", "replace_selection"] },

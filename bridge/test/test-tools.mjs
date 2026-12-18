@@ -285,6 +285,9 @@ check("view: active tags are removed and size is limited", !/<(script|iframe|met
   const q = groupQuestion(activeGroups()), all = Object.values(toolGroups).flatMap(g => g.tools), known = new Set(["stickers", "calendar", "places", "opening", "drawing", "builder"]);
   const made = createMacTools({ askApp: async () => "", vault: tmpdir(), showCard: () => {}, listen: true, judged: true, obsidian: "/bin/echo" }).instance._registeredTools;
   const reads = JSON.parse(readFileSync(new URL("./sets/reads.json", import.meta.url), "utf8")), { readLane } = await import("../mac-tools.mjs");
+  check("routing describes download monitoring and thermal symptoms in their corresponding groups",
+    q.criteria.watching.includes("completed downloads") && toolGroups.watching.tools.includes("watch_start") &&
+    q.criteria.mac.includes("overheating") && q.criteria.mac.includes("fan noise") && toolGroups.mac.tools.includes("system_status"));
   check("the groups, reads, door and speed sets: every expected answer is a group (or one always loaded now) or none, the question offers each, groups hold real tools once each; reads expect a read of the lane",
     set.cases.every(c => [c.expect, ...(c.also ?? [])].every(g => Object.hasOwn(q.criteria, g) || known.has(g)))
     && reads.cases.every(c => c.expect === "none" || (Object.hasOwn(readLane, c.expect) && (!c.value || Object.hasOwn(readLane[c.expect].value?.choices ?? {}, c.value)))) && new Set(reads.cases.map(c => c.id)).size === reads.cases.length && Object.keys(toolGroups).every(n => q.criteria[n]?.length > 0) && Object.hasOwn(q.criteria, "none")
