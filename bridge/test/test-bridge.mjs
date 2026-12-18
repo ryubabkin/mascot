@@ -438,7 +438,9 @@ check("a request started right after a stop is not ended by that stop's timer", 
   check("only captured words are quoted before the addressee decision",
     told[6]?.includes("Transcript = " + JSON.stringify('translate "this"\nplease')) &&
     told[6].indexOf('<stage silent="yes"/>') > told[6].indexOf("translate") &&
-    told[6].includes("closing the exchange") && told[6].includes("another addressee or uncertain speech") && told[6].includes("direct follow-up or dismissal") && !told[7]?.includes("Open microphone"));
+    told[6].includes("whole utterance") && told[6].includes("within a phone conversation") &&
+    told[6].includes("closing the exchange") && told[6].includes("another addressee or uncertain speech") &&
+    told[6].includes("direct follow-up or dismissal") && !told[7]?.includes("Open microphone"));
   check("translation keeps escaped line breaks without repeating the selection", told[7]?.includes("JSON \\n means a real line break") && !told[6]?.includes("JSON \\n"));
   check("no selection tool hint for overheard speech or already attached text", told.length === 8 && told.slice(6).every(t => !t.includes("use selected_text with selection")));
   await b({ type: "user", text: "translate this", turn: 28, status: { "selection access": "Unavailable" } }); await wait(20);

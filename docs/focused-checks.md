@@ -146,3 +146,73 @@ In the broader 13-case tool comparison the judge selected the expected tool in 1
 The cloud run reported 249 main-loop results with 786 uncached input tokens, 1,983,393 cache writes, 10,740,298 cache reads and 42,723 output tokens. These counters exclude other work and do not measure subscription usage. The test harness checked local Quota snapshots before requests and monitored the 90% cutoff during the run. Snapshots can lag.
 
 The signed app launched and remained running through the suite. Synthetic prompts and simulated services leave real microphone timing, physical interactions and the usefulness of learned scenes for hands-on review.
+
+## P8 · Conversation, routing and voice timing
+
+### What the scores measure
+
+In the P7 session run, 7 of the 16 misses were solely a scene mismatch. Examples included a wave on departure, a yawn at bedtime and a nod that the historical evaluator cannot match. Three more scene mismatches occurred alongside silence. Preserve the old grades for comparisons and review the scene-only list separately. A scene-only miss can still be a poor choice. The scorer does not decide that question.
+
+A single nine-turn retained dialogue with live Claude and simulated Mac services passed all nine checks, including ignoring a phone goodbye, following up, correcting a platform number, stopping during output, recalling the correction and ending on a direct closing turn. The larger session benchmark supplies prior words as text inside a synthetic transcript, so it tests a different context. The assistant still chooses when to speak, gesture and end.
+
+### Which events can wake Buddy
+
+The full wake benchmark mixes screenshots, selections and events while attending. The idle selection path matches 17 of its 42 cases by event type and attention state. Of those, five are labelled hard. In P7 the judge declined two ambiguous reading selections and would have accepted a selection during a call. The app checks calls separately. The judge never saw the fixture's activity label. Lowering its threshold would encourage more interruptions.
+
+The new callback rechecks the app name, last observed selection size, time limit, permissions, microphone state and interruption rules. It never requests the selection contents again. An equal-length replacement in the same app between polls can still be indistinguishable. Mutation tests removed the foreground check and the quiet tail separately in an isolated build. The relevant tests failed as expected.
+
+### Jev routing
+
+On the same 122 synthetic requests the existing descriptions scored 112 correct top choices in P7. At the existing confidence cutoff they preloaded 30 of 37 needed groups and 1 unnecessary group. Clarifying downloads and laptop symptoms gave 115 correct, 34 needed loads and 2 unnecessary ones. A broader revision gave 113 correct, 35 needed loads and 5 unnecessary ones. We kept the narrower change. No extra classifier call, threshold change or dependency on Jev. The trials reused examples during tuning and cannot estimate performance on unseen requests.
+
+### Voice timing
+
+Before P8, 65 paired playback samples from the local 18 December debug log had median submission-to-playback of 5,926 ms, first phrase at 5,170 ms and phrase-to-playback of 616 ms. These are separate medians. The larger delay was before speech synthesis. The sample mixes tasks and excludes the pause and recognition before submission. In the P8 muted test with local synthesis, a 142-character sample started in 0.87 s and a 327-character sample in 1.44 s.
+
+A simulated voice endpoint verified that the quiet tail survives submission. A synthetic log replay combined a 1,300 ms interval with 6,700 ms playback to give 8,000 ms and excluded unrelated requests. See the [development guide](development.md) for local measurement. A real voice-turn distribution requires ordinary use with debug logging enabled.
+
+A separate temporary test build took a locally synthesized English question about Peru, ran the voice detector and local Whisper, and sent the recognized question to a warm Claude session with synthetic settings, no Jev and mock Mac services. The reply correctly identified Lima. The input used prerecorded synthetic samples with a quiet tail, a simulated first transcript and a simulated polling instant. The harness forwarded text and completion to the app for local muted playback. No microphone was opened.
+
+| One trial | Elapsed |
+| --- | ---: |
+| Last detected voice to submission, including 693 ms in Whisper | 1,992 ms |
+| Submission to first text | 1,509 ms |
+| Text to phrase | 22 ms |
+| Phrase to buffer | 549 ms |
+| Buffer to playback | 30 ms |
+| Total | 4,102 ms |
+
+An immediate simulated answer to the same voice input took 2,944 ms overall. Output wording and synthesis differed. These are individual software measurements, including harness overhead. They exclude the microphone, acoustic output and the delay of real speech recognition callbacks. Investigate endpoint detection and transcription overlap with short, hesitant and bilingual speech before reducing any pause threshold.
+
+### Regression follow-up
+
+The first combined run passed 78 groups and failed one. In cloud-tools, Buddy acknowledged a completed sticker without updating it. The board tool now clarifies that a reported change to an identified sticker needs to be applied before confirmation. All three live sticker tests require the numbered card in the resolved lane of a temporary board and still require the tool call. No production phrase matching was added.
+
+The first prompt revision reduced silence errors from six to one but increased ending errors from four to nine. We removed the explicit ending suggestion from gesture guidance. The first reflection trial missed positive feedback and the missing scene. We clarified that a reason for a single look is separate from its durable notes, and that a recurring gap can justify preparing a scene between tasks. In a focused rerun, positive feedback scored 3/3 and the gap 0/2. The gap fixture contains an earlier observation alone, with no new mention of the subject. Deferral remains a valid choice.
+
+### Results and limits
+
+The standalone suite passed 71 checks. The combined rerun passed 79 with zero required failures, including all three persisted board updates. Its 249 reported main-loop results recorded 776 uncached input tokens, 1,953,265 cache writes, 10,635,892 cache reads and 42,088 output tokens. These figures cover only that combined run. The combined run preceded the last two request hints in the bridge, for which the affected sets were run separately.
+
+| Synthetic check | P7 | P8 combined | P8 targeted follow-up |
+| --- | ---: | ---: | ---: |
+| Session | 62/78 | 63/78 | 65/78 |
+| Silence decision | 72/78 | 76/78 | 76/78 |
+| Ending | 74/78 | 75/78 | 76/78 |
+| Scene | 68/78 | 69/78 | 71/78 |
+| Tool in session | 76/78 | 76/78 | 74/78 |
+| Claims | 34/36 | 33/36 | 35/36 |
+| Meaning | 14/14 | 14/14 | — |
+| Rhythm | 16/20 | 18/20 | — |
+| Background looks | 15/18 | 17/18 | — |
+| Quick actions | 97/97 | 97/97 | — |
+| Tool groups | 112/122 | 115/122 | — |
+| Prefetch selection | 59/60 | 59/60 | — |
+
+The combined run proposed a fitting missing scene and missed recording positive feedback. Wake remained 32/32 clear and 4/10 hard. Mood scored 67/68 clear and 8/8 hard. With Jev enabled and disabled, tool choice scored 12/13 in both conditions. Median first word was 2,472 vs 2,865 ms and median completion was 3,330 vs 2,908 ms. A faster start need not mean a faster finish.
+
+The combined run responded to two synthetic phone-call endings. The revised addressee hint left both silent in the session rerun and all six additional English and Ukrainian phone trials. All six paired direct closings ended the interaction, with four strict scene misses. The full session rerun still ignored two short direct dismissals. Seven misses were scene-only. The retained dialogue again passed 9/9.
+
+A synthetic recommendation in the combined run suggested an excluded ingredient before retracting it. A first reminder about streaming still allowed an unsuitable opening in a repeat. Moving the check before the stage line and scoping it to recommendations gave 35/36 on the full claims set. The strict exclusion detector flagged four of six additional replies, three Ukrainian and one English. None matched in the opening sentence except an awkward English exclusion using “peanut-free almond-free”. Some logged previews truncate the later text. A word match alone does not establish whether an ingredient was recommended. This remains a model instruction and cannot guarantee compliance with a dietary restriction. No extra review call runs on user speech.
+
+These samples overlap with development examples and model outputs vary. The targeted columns describe separate runs, with the final memory hint exercised by the claims suite. Dashboard timings from user activity are separate from the synthetic evaluation. Physical use with a real speaker, microphone, call and foreground-app switches still needs hands-on evaluation.

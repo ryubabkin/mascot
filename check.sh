@@ -14,7 +14,7 @@ src=$(cd "$(dirname "$0")" && pwd)
 iteration() {
   run 30 helper-outcomes node test/test-outcomes.mjs
   run 15 helper-cache node test/test-cache.mjs
-  run 15 helper-session-review node "$src/bridge/test/test-session-review.mjs"
+  run 15 helper-session-review node test/test-session-review.mjs
   run 15 helper-latency node "$src/tools/latency.mjs" --selftest
 }
 suites() {

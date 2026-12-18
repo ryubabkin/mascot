@@ -7,6 +7,10 @@ tagged `v<version>`.
 
 ## Unreleased
 
+- Buddy checks that a pending suggestion about selected text still belongs to the same app and respects changes to judge and selection permissions.
+- Feedback can close a conversation with a gesture. Background reflection can connect repeated reactions to a missing scene. The quick judge has clearer descriptions for downloads and laptop performance.
+- With debug logging enabled, local timing reports now include the estimated delay from the end of a spoken request to playback.
+
 - Buddy gets a clearer distinction between a direct request and speech heard after answering. Repeated requests keep the latest timer information in view.
 - When the quick judge selects an eligible read, Buddy can start a new Claude session while the Mac prepares the result.
 - Notes cleanup counts distinct lines. Debug mode shows whether a background drawing was deferred, saved, interrupted or rejected without recording the drawing description.

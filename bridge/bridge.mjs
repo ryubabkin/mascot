@@ -751,7 +751,7 @@ export function createBridge(deliver, overrides = {}) {
           : "";
         const again = repeat ? " This request came up recently. Acknowledge the repeat naturally if it helps. Before making a second change check the earlier result and current state. Clarify if another change might be unintended." : "";
         const memory = engine === "cloud" && !overheard && this.notes && this.notes !== "[]"
-          ? " Check your notes for relevant constraints before answering. Omit unsuitable options entirely." : "";
+          ? " Check your notes before writing the stage line. For recommendations, privately choose compatible options first. Give only those options. If uncertain about a restriction, ask." : "";
         const said = `${text}\n\n(Local time: ${now}. Reply in ${language === "uk" ? "Ukrainian" : "English"}.${heard}${still}${outfit}${again}${memory}${selection}${building})`;
         this.send(images.length ? [{ type: "text", text: said }, ...images] : said);
       },
@@ -1346,7 +1346,7 @@ export function createBridge(deliver, overrides = {}) {
         session.saves = m.private || m.overheard || withFiles(m) || privateNext || talkPrivate || session.private ? null : {};
         // Keep the possible utterance separate from receipts and status.
         const request = m.overheard === true && engine === "cloud"
-          ? `(Open microphone after your reply. Nobody called you by name. Transcript = ${JSON.stringify(m.text)}.\nDecide privately whether the speaker is talking to you. Consider who could participate in the exchange. Does this respond to what you just said or did? Feedback, corrections and closing the exchange can be direct follow-ups without a question. A separate conversation takes precedence over word overlap. For another addressee or uncertain speech, return exactly <stage silent="yes"/> and stop. Only respond to a direct follow-up or dismissal addressed to you.)`
+          ? `(Open microphone after your reply. Nobody called you by name. Transcript = ${JSON.stringify(m.text)}.\nDecide privately whether the speaker is talking to you. First identify the addressee of the whole utterance. A goodbye within a phone conversation belongs to the other person. Only consider feedback, corrections or closing the exchange if they fit your own last interaction. For another addressee or uncertain speech, return exactly <stage silent="yes"/> and stop. Only respond to a direct follow-up or dismissal addressed to you.)`
           : m.text;
         session.push(selfChange(session) + troubleNote() + quickNotes.join("") + toolsNote + (read?.note ?? "") + heldText(m.held) + briefed + lookedText(m.looks) + receipts + playback + request, m.language, m.files, m.body, m.status, m.overheard); session.asked = String(m.text ?? ""); session.askedPrivate = m.private === true || m.overheard === true;
         if (privateNext || m.private === true) { session.private = true; privateRead(); privateNext = false; }

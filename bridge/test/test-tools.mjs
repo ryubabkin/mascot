@@ -6,6 +6,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { readFileSync, existsSync } from "node:fs";
 import { createBridge, closedFolders, policy, userClosed, builtInTools } from "../bridge.mjs";
+import { parseBoard } from "../board-tools.mjs";
 import { query } from "./cloud-usage.mjs";
 import { freeTools } from "../policy.mjs";
 import * as bridgeModule from "../bridge.mjs";
@@ -285,6 +286,7 @@ check("view: active tags are removed and size is limited", !/<(script|iframe|met
   const q = groupQuestion(activeGroups()), all = Object.values(toolGroups).flatMap(g => g.tools), known = new Set(["stickers", "calendar", "places", "opening", "drawing", "builder"]);
   const made = createMacTools({ askApp: async () => "", vault: tmpdir(), showCard: () => {}, listen: true, judged: true, obsidian: "/bin/echo" }).instance._registeredTools;
   const reads = JSON.parse(readFileSync(new URL("./sets/reads.json", import.meta.url), "utf8")), { readLane } = await import("../mac-tools.mjs");
+  check("board status reports require applying the change first", made.board_update.description.includes("apply the change before acknowledging it"));
   check("routing describes download monitoring and thermal symptoms in their corresponding groups",
     q.criteria.watching.includes("completed downloads") && toolGroups.watching.tools.includes("watch_start") &&
     q.criteria.mac.includes("overheating") && q.criteria.mac.includes("fan noise") && toolGroups.mac.tools.includes("system_status"));
@@ -382,9 +384,10 @@ await turn("scene rule: a rule for its scenes goes to scene_rule, which asks", "
 const boardFile = join(vault, loadConfig().board ?? "Board.md");
 mkdirSync(join(boardFile, ".."), { recursive: true });
 writeFileSync(boardFile, "## Todo\n\n- [ ] Quarterly report #4 ^aaaa11\n- [ ] Water the plants #5 ^bbbb22\n- [ ] Buy paper #6 ^cccc33\n\n## Doing\n\n## Done\n");
-for (const [what, said] of [["Ukrainian", "Нотатка 4 на борді вже виконана"], ["Ukrainian, with the word sticker", "Стікер 6 виконаний"], ["English", "Note 5 on the board is done now"]])
+for (const [number, what, said] of [[4, "Ukrainian", "Нотатка 4 на борді вже виконана"], [6, "Ukrainian, with the word sticker", "Стікер 6 виконаний"], [5, "English", "Note 5 on the board is done now"]])
   await turn(`board: ${what}, a numbered note that is done is moved, and nothing goes into the daily note`, said,
-    r => events.some(e => e.type === "tool" && /board_update/.test(e.name)) && !r.asked.some(a => /take_note/.test(a.tool)) && !events.some(e => e.type === "tool" && /take_note/.test(e.name)));
+    r => parseBoard(readFileSync(boardFile, "utf8")).some(c => c.number === number && c.state === "resolved") &&
+      events.some(e => e.type === "tool" && /board_update/.test(e.name)) && !r.asked.some(a => /take_note/.test(a.tool)) && !events.some(e => e.type === "tool" && /take_note/.test(e.name)));
 writeFileSync(boardFile, "## Todo\n\n- [ ] Water the tomatoes #colour/green #1 ^aaaa21\n- [ ] Prune the roses #colour/green #2 ^aaaa22\n- [ ] Quarterly report #colour/blue #3 ^aaaa23\n\n## Doing\n\n## Done\n");
 // The board as the app sends it with each request when stickers go to Claude (its default): numbers, states and colours.
 await turn("board: a new sticker takes the colour of its project", "Put a sticker on the board: buy seeds for the vegetable garden.",
