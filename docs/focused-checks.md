@@ -32,3 +32,9 @@ Six of thirteen passed, compared with five in the archived selection. The Englis
 The median first text was 1,992 ms across 12 responses. The gesture had no text. Median completion was 2,390 ms across all 13. Four cases with tool notifications had a median first text of 4,731 ms. Eight text responses without tools had a median of 1,835 ms. Task complexity and model steps differ between the groups.
 
 Cache writes increased by 79,481 tokens. The archive ran cases in a larger suite. This run isolated cases in separate processes and waited for a fresh Quota reading between them. Session history, tool steps and prefix reuse can all differ. These numbers establish neither a cache saving nor a production regression. A useful future comparison would use identical launch schedules and separate cold starts from turns within a retained session. The token counts cannot predict subscription usage.
+
+## P5.3 · Before speech
+
+The app now records the first foreground tool notification and first delta on the same monotonic clock as the first phrase and playback, when debug logging is enabled. The [local timing report](development.md) excludes unpaired samples, subagent notifications and later tools from the tool-to-delta measurement. Historical logs cannot reconstruct this ordering.
+
+The judge and scene inventory already run concurrently when a decision is needed. A speculative read before a decision could access unnecessary data. Starting a second model path on every request could increase token use. Keep both off until the new measurements show which turns would benefit. Inspect compaction separately because it can overlap other work. No new inference, screen access or speech script was introduced.

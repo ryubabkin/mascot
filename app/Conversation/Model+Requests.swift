@@ -600,7 +600,7 @@ extension Model {
             speaker.flush(); partsWaiting.append("")
         case "delta":
             if silentReply { break }
-            if firstWords == nil && busy { firstWords = Date() }
+            if firstWords == nil && busy { firstWords = Date(); speaker.phase("delta") }
             if !partsWaiting.isEmpty { partsWaiting[partsWaiting.count - 1] += string("text"); activity = ""; break }
             text += string("text"); activity = ""
             if !silentTurn { speaker.feed(string("text")) }
@@ -684,6 +684,7 @@ extension Model {
             if string("character") == sketchbook.character, !string("text").isEmpty { sketchbook.setLessons(string("text")) }
         case "tool":
             usedTool = true
+            if busy && !flag("subagent") { speaker.phase("tool") }
             // The words before a tool are finished: said now, not after the tool with the words that follow it.
             if !flag("subagent") && !silentTurn && !silentReply { speaker.flush() }
             record(["event": "tool", "tool": Self.label(string("name"))])

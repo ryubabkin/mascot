@@ -646,6 +646,11 @@ extension SelfTests {
                     timing.submit()
                     let number = timing.turn
                     let stale = timing.speaker.onPhase
+                    timing.receive(["type": "tool", "name": "timer", "turn": number - 1])
+                    timing.receive(["type": "tool", "name": "timer", "turn": number, "subagent": true])
+                    timing.silentTurn = true
+                    timing.receive(["type": "delta", "turn": number, "text": "Private example"])
+                    for _ in 0..<2 { timing.receive(["type": "tool", "name": "timer", "turn": number]) }
                     timing.speaker.phase("phrase")
                     timing.receive(["type": "compacted", "requestId": number, "compact_ms": 345, "ok": false])
                     timing.receive(["type": "done", "turn": number, "ok": true, "usage": ["input": 12]])
@@ -654,7 +659,7 @@ extension SelfTests {
                     let rows = events.entries()
                     let timed = rows.filter { $0["event"] as? String == "latency" }
                     check("debug: late playback and cue keep the originating turn after done",
-                          timed.compactMap { $0["kind"] as? String } == ["phrase", "buffer", "playback", "cue"] &&
+                          timed.compactMap { $0["kind"] as? String } == ["delta", "tool", "phrase", "buffer", "playback", "cue"] &&
                           timed.allSatisfy { $0["turn"] as? Int == number && ($0["ms"] as? Int ?? -1) >= 0 } &&
                           ["request", "done", "compacted"].allSatisfy { kind in
                               rows.contains { $0["event"] as? String == kind && $0["turn"] as? Int == number }
