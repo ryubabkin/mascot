@@ -730,8 +730,8 @@ await bridge({ type: "stop", turn: 15 }); await wait(100);
   const withWords = asked.at(-1), briefedSent = got.some(x => x.type === "briefed" && x.turn === 15);
   await w({ type: "user", text: "thanks", turn: 16, briefing: "" }); await wait(200);
   check("briefing: ready when the user's words come, it goes before them, whole, to be told in the same answer with one greeting; an empty one adds nothing",
-    withWords.startsWith("(With this request, the morning briefing") && withWords.includes("greet them once") && withWords.includes("1901: radio") && withWords.includes(")\n\ngood morning")
-    && asked.at(-1).startsWith("thanks") && briefedSent && !got.some(x => x.type === "briefed" && x.turn === 16), { withWords: withWords.slice(0, 120), last: asked.at(-1).slice(0, 40) });
+    withWords.startsWith("(With this request, the morning briefing") && withWords.includes("greet them once") && withWords.includes("short natural sentence") && withWords.includes("1901: radio") && withWords.includes(")\n\ngood morning")
+    && asked.at(-1).startsWith("thanks") && !asked.at(-1).includes("short natural sentence") && briefedSent && !got.some(x => x.type === "briefed" && x.turn === 16), { withWords: withWords.slice(0, 120), last: asked.at(-1).slice(0, 40) });
   check("notes: the remember tool says to speak of itself as the assistant, never by a name", /Speak of yourself in it as \\?"the assistant\\?", never by a name/.test(readFileSync(new URL("../mac-tools.mjs", import.meta.url), "utf8"))
     && readFileSync(new URL("../../assistant/prompts/COMPACT.md", import.meta.url), "utf8").includes('Speak of yourself as "the assistant", never by a name'));
   rmSync(folder, { recursive: true, force: true });

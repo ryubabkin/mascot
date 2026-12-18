@@ -535,7 +535,7 @@ export function createBridge(deliver, overrides = {}) {
   // The morning briefing, ready when the user's words came (the app's facts, as for its own turn): told in the same answer.
   const briefingText = facts => {
     const text = typeof facts === "string" ? facts.replace(/\s+/g, " ").trim().slice(0, 4000) : "";
-    return text ? `(With this request, the morning briefing, not told yet today. Answer what the user said first, then tell the briefing in this same answer, in short spoken parts, a topic each, with <next/> on its own line between them (the briefing skill); greet them once. ${text})\n\n` : "";
+    return text ? `(With this request, the morning briefing, not told yet today. Answer the user first. For a greeting, open with a short natural sentence they can hear on its own. In this same answer, greet them once and give the briefing in short parts, one topic each, separated by <next/> on its own line. ${text})\n\n` : "";
   };
   // Only the conversation receives playback context. The judge sees the user's own words.
   const playbackText = m => {
