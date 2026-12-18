@@ -7,6 +7,10 @@ tagged `v<version>`.
 
 ## Unreleased
 
+- Buddy gets a clearer distinction between a direct request and speech heard after answering. Repeated requests keep the latest timer information in view.
+- When the quick judge selects an eligible read, Buddy can start a new Claude session while the Mac prepares the result.
+- Notes cleanup counts distinct lines. Debug mode shows whether a background drawing was deferred, saved, interrupted or rejected without recording the drawing description.
+
 - Buddy points by hand after checking that the control is still there. Ask for a circle and Buddy uses its pencil to draw a temporary mark.
 
 - Buddy can learn from reactions to a performance and quietly keep reviewed scenes for later. Failed drawings no longer use up the whole week by themselves. Retiring a scene no longer teaches Buddy that you disliked it.
