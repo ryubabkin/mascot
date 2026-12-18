@@ -675,13 +675,29 @@ import EventKit
                 f.findScreens = { [CGRect(x: 0, y: 0, width: 1000, height: 800)] }
                 f.findOnScreen = { asked.append($0); return [FoundElement(name: "Mail", role: "DockItem", app: "Dock", frame: CGRect(x: 480, y: 10, width: 40, height: 40), place: "in the Dock")] }
                 f.input = "help me find the mail icon"; f.submit()
-                f.receive(["type": "app_tool", "id": 4, "name": "find_on_screen", "args": ["name": "Mail"], "turn": f.turn])
+                f.reduceMotion = { false }
+                var holds: [Double] = []
+                f.usePointer = { _, _, seconds, verify, done in
+                    holds.append(seconds)
+                    Task { @MainActor in done(await verify()) }
+                }
+                f.receive(["type": "app_tool", "id": 4, "name": "find_on_screen", "args": ["name": "Mail", "indicate": "circle"], "turn": f.turn])
                 for _ in 0..<20 where !answers.contains(where: { $0["type"] as? String == "app_result" }) { try? await Task.sleep(for: .milliseconds(20)) }
                 let found = answers.first { $0["type"] as? String == "app_result" }?["text"] as? String ?? ""
                 check("find: it is looked for, circled, and told where, without opening anything", asked == ["Mail"] && found.contains("in the Dock, at the bottom, in the middle") && found.contains("circled")
                       && f.whiteboard.marks.first?.mark.kind == .circle && !answers.contains { $0["type"] as? String == "open" })
                 f.tick(now: Date().addingTimeInterval(Model.pointerLasts + 1))
                 check("find: the circle is a pointer, so it fades after a moment", f.whiteboard.marks.allSatisfy { $0.gone != nil } && f.pointerCircles.isEmpty)
+                answers = []; asked = []
+                f.receive(["type": "app_tool", "id": 41, "name": "find_on_screen", "args": ["name": "Mail", "seconds": 2.0], "turn": f.turn])
+                for _ in 0..<25 where !answers.contains(where: { $0["type"] as? String == "app_result" }) { try? await Task.sleep(for: .milliseconds(20)) }
+                check("find: a handheld pointer rechecks just the requested control and uses no ink",
+                      asked == ["Mail", "Mail"] && holds == [2] && f.pointerCircles.isEmpty &&
+                      answers.contains { ($0["text"] as? String)?.contains("pointer reached") == true })
+                answers = []; asked = []
+                f.receive(["type": "app_tool", "id": 42, "name": "find_on_screen", "args": ["name": "Mail", "point": false], "turn": f.turn])
+                for _ in 0..<25 where !answers.contains(where: { $0["type"] as? String == "app_result" }) { try? await Task.sleep(for: .milliseconds(20)) }
+                check("find only never picks up a tool", asked == ["Mail"] && holds == [2] && f.pointerCircles.isEmpty)
                 f.findOnScreen = { _ in [] }; answers = []
                 f.receive(["type": "app_tool", "id": 5, "name": "find_on_screen", "args": ["name": "Nonexistent thing"], "turn": f.turn])
                 for _ in 0..<20 where !answers.contains(where: { $0["type"] as? String == "app_result" }) { try? await Task.sleep(for: .milliseconds(20)) }

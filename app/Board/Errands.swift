@@ -37,7 +37,14 @@ import Combine
     // An errand may be a few acts in turn (a sticker carried): `carrying` is told where its hands are
     // at each step of the walk (its anchor and which way it faces), `arrived` once it is there, and it stands `linger`
     // seconds before going on; the scene is played only at the last act.
+    struct PointJob {
+        let aim: HandTool.Aim, display: CGRect
+        let revision: Int
+        let stillThere: () async -> Bool
+        let reached: () -> Void
+    }
     struct Act {
+        var pointer: PointJob?
         var strokes: [Int] = []
         var at: NSPoint; var scene: String; var seconds: Double? = nil
         var carrying: ((NSPoint, Int) -> Void)? = nil, arrived: (() -> Void)? = nil, linger: Double = 0
@@ -124,6 +131,75 @@ import Combine
         joinable = true; began?()
         return 0
     }
+    // Report success only once the pointer reaches the requested control.
+    // A replacement or an interruption still completes the original tool.
+    func point(_ target: CGRect, display: CGRect, seconds: Double,
+               stillThere: @escaping () async -> Bool, done: @escaping (Bool) -> Void) {
+        guard !model.buddyHidden, !model.whiteboard.hidden,
+              let aim = HandTool.Aim(target: target, display: display, left: HandTool.pointer.pocket(CharacterPack.chosen.id)) else {
+            done(false); return
+        }
+        var answered = false
+        func reply(_ success: Bool) { if !answered { answered = true; done(success) } }
+        let job = PointJob(aim: aim, display: display, revision: model.desktopRevision,
+                           stillThere: stillThere, reached: { reply(true) })
+        _ = model.pencilFilm()     // Prepare the grip during travel.
+        let act = Act(pointer: job, at: aim.at, scene: "none", seconds: min(10, max(0.5, seconds)))
+        go([act], asked: true, change: true, ended: { reply(false) })
+    }
+
+    private func putAway() {
+        guard let tool = model.heldTool else { return }
+        if tool.fits(model) { tool.kind.stow(tool.owner, left: tool.left) }
+        model.heldTool = nil
+        if model.errandMood == .penning { model.errandMood = nil }
+    }
+
+    private func indicate(_ job: PointJob, seconds: Double, errand: Int) async {
+        func active() -> Bool {
+            !stopped && !interrupted && generation == errand && !model.reduceMotion() &&
+            !model.whiteboard.hidden && model.heldTool?.fits(model) == true &&
+            job.revision == model.desktopRevision && anchor() == job.aim.at
+        }
+        guard active(), await job.stillThere(), active() else { return }
+        let deadline = Date().addingTimeInterval(0.35)
+        while model.pencilFilm() == nil && Date() < deadline && active() {
+            try? await Task.sleep(for: .milliseconds(16))
+        }
+        guard active(), model.shows(.penning), let socket = model.pencilFilm()?.pointerGrip,
+              socket.point.x > 0, socket.point.x < job.aim.tip.x, var tool = model.heldTool else { return }
+        let aim = job.aim, grip = socket.point
+        tool.left = aim.mirrored
+        tool.display = job.display
+        defer {
+            putAway()
+            if !interrupted && generation == errand && job.revision == model.desktopRevision { move(anchor()) }
+        }
+        func extend(_ fraction: CGFloat) {
+            tool.tip = CGPoint(x: grip.x + (aim.tip.x - grip.x) * fraction, y: grip.y + (aim.tip.y - grip.y) * fraction)
+            tool.pose = socket.body + HandTool.shaft(from: grip, to: aim.tip, fraction: fraction)
+            model.errandMood = .penning
+            model.heldTool = tool
+            move(aim.at)
+        }
+        for i in 0...6 {
+            guard active() else { return }
+            extend(CGFloat(i) / 6)
+            try? await Task.sleep(for: .milliseconds(16))
+        }
+        guard active() else { return }
+        job.reached()
+        let until = ProcessInfo.processInfo.systemUptime + seconds
+        while active() && ProcessInfo.processInfo.systemUptime < until {
+            try? await Task.sleep(for: .milliseconds(60))
+        }
+        for i in (0..<6).reversed() {
+            guard active() else { return }
+            extend(CGFloat(i) / 6)
+            try? await Task.sleep(for: .milliseconds(16))
+        }
+    }
+
     // The drawing itself always needs the pencil. The tool can choose an extra gesture
     // after the strokes, including none, independently of tracing.
     func draw(_ indices: [Int], scene: String, seconds: Double?, begin: @escaping () -> Void) -> String {
@@ -232,7 +308,11 @@ import Combine
             if model.reduceMotion() && joinable { break }
             if !act.strokes.isEmpty, !act.strokes.allSatisfy({ model.whiteboard.live($0) != nil }) { continue }
             let revision = model.desktopRevision
-            if act.carrying != nil || !act.strokes.isEmpty || joinable {
+            let kind: HandTool? = act.pointer != nil ? .pointer : act.strokes.isEmpty ? nil : .pencil
+            if let kind { model.heldTool = HeldTool(kind, model: model) }
+            defer { if kind != nil { putAway() } }
+            if let job = act.pointer, job.revision != revision { continue }
+            if act.carrying != nil || kind != nil || joinable {
                 let target = approach(act.at, drawing: !act.strokes.isEmpty)
                 guard let path = Self.route(from: anchor(), to: target, screens: model.whiteboard.displays().map(\.frame)) else {
                     model.whiteboard.cancelUnstarted(Set(act.strokes))
@@ -249,6 +329,10 @@ import Combine
             guard errand == generation else { continue }                                    // a newer errand: on to it
             if interrupted || stopped { break }
             if queue.isEmpty && arrived != nil { model.errandMood = nil; settle(true); continue }
+            if let job = act.pointer {
+                await indicate(job, seconds: act.seconds ?? 3, errand: errand)
+                continue
+            }
             if !act.strokes.isEmpty {
                 // Rendering a cold penning film overlaps the walk. Allow a short wait if already nearby.
                 let deadline = Date().addingTimeInterval(0.35)
@@ -259,7 +343,7 @@ import Combine
                 let film = model.pencilFilm()
                 let ids = Set(act.strokes)
                 guard model.whiteboard.showing.contains(where: { ids.contains($0.id) }) else { continue }
-                guard let film, model.shows(.penning) else {
+                guard let film, film.contactTip != nil, model.shows(.penning), model.heldTool?.fits(model) == true else {
                     // A cold or missing pen must never let a time-based animation draw by itself.
                     model.whiteboard.cancelUnstarted(ids)
                     drawings.removeAll { $0.strokes == act.strokes }
@@ -267,6 +351,7 @@ import Combine
                     continue
                 }
                 await trace(act, film: film, errand: errand)
+                putAway()
                 if !model.whiteboard.marks.contains(where: { ids.contains($0.id) && $0.gone == nil && ($0.progress ?? 0) < 1 }) {
                     drawings.removeAll { $0.strokes == act.strokes }
                 }
@@ -314,9 +399,10 @@ import Combine
                       "scene": model.logName(act.scene), "detail": film.penTip == nil ? "legacy pencil" : "pencil"])
         func lift() {
             board.tracingID = nil
-            model.tracingPose = nil
-            model.tracingMirrored = false
-            model.tracingDisplay = nil
+            if var tool = model.heldTool {
+                tool.pose = nil; tool.display = nil; tool.tip = nil
+                model.heldTool = tool
+            }
             model.errandMood = nil
         }
         defer {
@@ -336,6 +422,7 @@ import Combine
             var last = ProcessInfo.processInfo.systemUptime
             while progress < 1 {
                 guard generation == errand, !stopped, !interrupted, !board.hidden else { return }
+                guard model.heldTool?.fits(model) == true else { return }
                 if model.reduceMotion() { act.arrived?(); board.finishTracing(ids); return }
                 if board.geometryRevision != plan.revision {
                     // A moved target has a new contact point. Rehearse again at the
@@ -363,9 +450,12 @@ import Combine
                     guard generation == errand, !stopped, !interrupted else { return }
                     if plan.revision != board.geometryRevision { continue }
                     mirrored = pose.mirrored
-                    model.tracingDisplay = plan.drawn.display
-                    model.tracingMirrored = mirrored
-                    model.tracingPose = film.frames[0]
+                    guard var tool = model.heldTool, tool.fits(model) else { return }
+                    tool.display = plan.drawn.display
+                    tool.left = mirrored
+                    tool.tip = tip
+                    tool.pose = film.frames[0]
+                    model.heldTool = tool
                     model.errandMood = .penning
                 }
                 move(pose.at)
@@ -411,7 +501,7 @@ import Combine
         while !interrupted && !stopped {
             let t = min(1, Date().timeIntervalSince(began) / duration)
             let eased = t < 0.5 ? 2 * t * t : 1 - pow(-2 * t + 2, 2) / 2
-            if errand != generation || revision != model.desktopRevision || (joinable && model.reduceMotion()) { break }          // a newer act: it turns there from where it is (or where that act put it)
+            if errand != generation || revision != model.desktopRevision || model.heldTool?.fits(model) == false || (joinable && model.reduceMotion()) { break }          // a newer act: it turns there from where it is (or where that act put it)
             move(NSPoint(x: start.x + (target.x - start.x) * eased, y: start.y + (target.y - start.y) * eased))
             carrying?(anchor(), model.walkDir)
             if t >= 1 { break }

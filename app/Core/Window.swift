@@ -455,6 +455,10 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
         // Its arrival happens once, however the walk ends: replaced by another errand or stopped on the way, the marks
         // begin (or go) then, never left waiting for good.
         func once(_ f: @escaping () -> Void) -> () -> Void { var done = false; return { if !done { done = true; f() } } }
+        model.usePointer = { [weak self] target, display, seconds, verify, done in
+            guard let runner = self?.errands else { done(false); return }
+            runner.point(target, display: display, seconds: seconds, stillThere: verify, done: done)
+        }
         model.drawMarks = { [unowned self] new, scene, seconds, given in
             guard let errands else { given(); return "" }
             return errands.draw(new, scene: scene, seconds: seconds, begin: given)

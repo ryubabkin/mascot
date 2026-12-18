@@ -79,6 +79,8 @@ vm.runInContext(`{
 vm.runInContext(`pose = (t, c) => {
   c = Object.assign({}, c || {});
   for (const w of worns) Object.assign(c, w.controls || {});
+  // Desktop tools hold frame zero. The normal blink also starts at zero.
+  if (t === 0 && given.grip === 1 && c.blink == null) c.blink = false;
   if (given.eyes) c.eyes = given.eyes;
   if (given.mouth) c.mouth = given.mouth;
   const p = Object.assign({}, character.draw(d, t, c));

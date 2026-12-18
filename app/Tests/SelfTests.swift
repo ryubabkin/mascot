@@ -43,6 +43,7 @@ import EventKit
         reflection(args)
         newsQueue(args)
         drawings(args)
+        handTools(args)
         rehearsal(args)
         wardrobe(args)
         selection(args)

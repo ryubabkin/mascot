@@ -23,7 +23,8 @@ struct Film: Equatable {
     var penTip: CGPoint?  // First frame, measured from the window anchor in AppKit points.
     // Older packs draw a pencil around the original whiteboard contact. Snap to the
     // nearest small pixel within half a grid cell, or keep the original contact.
-    @MainActor var drawingTip: CGPoint {
+    @MainActor var drawingTip: CGPoint { contactTip ?? Whiteboard.pen }
+    @MainActor var contactTip: CGPoint? {
         if let penTip { return penTip }
         let original = Whiteboard.pen
         var best = original, distance = 4.5
@@ -32,7 +33,7 @@ struct Film: Equatable {
             let gap = hypot(point.x - original.x, point.y - original.y)
             if gap < distance { best = point; distance = gap }
         }
-        return best
+        return distance < 4.5 ? best : nil
     }
     var looksAround = false      // a calm scene whose eyes are free: they may follow the pointer while it plays
     private(set) var changes: [Bool] = []     // whether each frame differs from the one before it (the first: from the last)

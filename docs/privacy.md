@@ -84,6 +84,8 @@ For adaptive attention, ordinary Claude looks may include aggregate counts of re
 
 For scene feedback, ordinary Claude looks may receive up to four recent sketchbook scene names with estimated reactions. Hints are held in memory for this session and used for up to six hours. Reset beside the speaking pace clears them. Saved learned notes remain separately editable. Per-character drawing limits store attempt dates and the last result category alongside the existing activity data.
 
+Pointing repeats the requested Accessibility lookup once at arrival to check that the same control is still there. This uses no screenshots. The pencil and pointer remember their pocket side per character. The tool inventory stores no window, control name, or screen coordinates.
+
 ### To TypeSafe (only with the quick judge on)
 
 After a sketchbook performance, the first eligible short request within a minute may also be classified for explicit feedback about that performance. The extra question implies recent playback. Jev gets the same request and no scene name, script, picture, learned notes or reaction history.

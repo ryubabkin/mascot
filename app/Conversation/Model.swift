@@ -449,9 +449,11 @@ import ServiceManagement
     var turnStarted = Date.distantPast
     var celebrateUntil = Date.distantPast
     @Published var leftAt: Date?
-    @Published var tracingMirrored = false
-    var tracingDisplay: NSRect?
-    @Published var tracingPose: [Film.Shape]?
+    @Published var heldTool: HeldTool?
+    var tracingMirrored: Bool { heldTool?.left == true }
+    var tracingDisplay: NSRect? { heldTool?.display }
+    var tracingPose: [Film.Shape]? { heldTool?.pose }
+    var usePointer: ((CGRect, CGRect, Double, @escaping () async -> Bool, @escaping (Bool) -> Void) -> Void)?
     var errandMood: Mood?           // an act where it happens (Errands.swift)
     var walkDir = 1                 // which way it walks there: 1 right, -1 left (its running scene looks that way)
     var lookingAs: [Mood] = []      // visible looks and listens under way (Look.swift), the latest last

@@ -11,7 +11,7 @@
 src=$(cd "$(dirname "$0")" && pwd)
 # Print the actual commands without building, opening the app or calling any service.
 suites() {
-  for t in keys preferences sharing news-queue attention reflection drawings rehearsal wardrobe selection moods boredom conversation tools reliability cards notices chase chase-window quick incremental hearing \
+  for t in keys preferences sharing news-queue attention reflection drawings hand-tools rehearsal wardrobe selection moods boredom conversation tools reliability cards notices chase chase-window quick incremental hearing \
            controls character nonverbal performance film sketchbook opening playback voice textwork pasteboard uk quit fixes wake timers builder parallel-builder features lines; do
     run 120 "app-$t" "$app" "--selftest-$t"
   done

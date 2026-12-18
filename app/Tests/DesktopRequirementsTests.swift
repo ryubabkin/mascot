@@ -371,6 +371,101 @@ extension SelfTests {
         exit(failures == 0 ? 0 : 1)
     }
 
+    static func handTools(_ args: [String]) {
+        guard args.count == 2, args[1] == "--selftest-hand-tools" else { return }
+        Task { @MainActor in
+            var failures = 0
+            func check(_ name: String, _ ok: Bool) {
+                print(ok ? "PASS" : "FAIL", name)
+                if !ok { failures += 1 }
+            }
+            let name = "test-tools-\(UUID().uuidString)"
+            let defaults = UserDefaults(suiteName: name)!
+            HandTool.pointer.stow("one", left: true, defaults: defaults)
+            let reopened = UserDefaults(suiteName: name)!
+            check("pockets survive reopening and belong to one character and one tool",
+                  HandTool.pointer.pocket("one", defaults: reopened) && !HandTool.pencil.pocket("one", defaults: reopened) &&
+                  !HandTool.pointer.pocket("two", defaults: reopened))
+            defaults.removePersistentDomain(forName: name)
+            let display = CGRect(x: -1000, y: -300, width: 1000, height: 800)
+            let grip = CGPoint(x: 78, y: 69)
+            var precise = true, samples = 0
+            for left in [true, false] {
+                for x in [-1000, -910, -520, -80, 0] {
+                    for y in [-300, -240, 140, 470, 500] {
+                        let target = CGRect(x: x - 8, y: y - 8, width: 16, height: 16)
+                        guard let aim = HandTool.Aim(target: target, display: display, left: left),
+                              let pixel = HandTool.shaft(from: grip, to: aim.tip, fraction: 1).last else { precise = false; continue }
+                        let p = CGPoint(x: aim.at.x + (aim.mirrored ? -1 : 1) * (pixel.box.midX - 8) * 9,
+                                        y: aim.at.y + 102 - pixel.box.midY * 9)
+                        let hit = target.intersection(display)
+                        precise = precise && hypot(p.x - hit.midX, p.y - hit.midY) < 0.01 && display.contains(aim.at)
+                        samples += 1
+                    }
+                }
+            }
+            check("the actual red pixel lands on the visible control across edges and mirrored displays", precise && samples == 50)
+            check("an off-screen target is unreachable", HandTool.Aim(target: display.offsetBy(dx: 2000, dy: 0), display: display, left: false) == nil)
+            let m = Model(), board = m.whiteboard
+            m.testSend = { _ in }; m.reduceMotion = { false }; m.arrivedAt = .distantPast
+            board.displays = { [(UInt32(1), display)] }
+            board.spaceMap = { [1: 1] }
+            let sample: [String: Any] = ["fps": 15, "seconds": 1,
+                "frames": Array(repeating: [["r", 16.5, 3.5, 0.35, 0.35, "#404047", 1] as [Any]], count: 15)]
+            let key = CharacterPack.chosen.id + "/penning"
+            m.films[key] = Film(sample); m.filmFresh.insert(key)
+            var invalid = sample
+            invalid["frames"] = Array(repeating: [["r", 5, 5, 1, 1, "#404047", 1] as [Any]], count: 15)
+            check("a legacy grip needs an actual point", Film(sample)?.contactTip != nil && Film(invalid)?.contactTip == nil)
+            var detachable = sample
+            let pixels: [[Any]] = [["r", 3, 1, 9, 7, "#cc7744", 1], ["r", 15.2, 1.4, 0.45, 0.45, "#f28c99", 1]] +
+                Array(repeating: ["r", 15.45, 1.8, 0.45, 0.45, "#fac740", 1] as [Any], count: 4) +
+                [["r", 16.5, 3.5, 0.35, 0.35, "#404047", 1]]
+            detachable["frames"] = Array(repeating: pixels, count: 15)
+            let socket = Film(detachable)?.pointerGrip
+            check("swapping the pencil preserves the hand, and unfamiliar artwork is intact",
+                  socket?.body.count == 1 && abs((socket?.point.x ?? 0) - 69.075) < 0.01 && Film(sample)?.pointerGrip?.body.count == 1)
+            var feet = CGPoint(x: -400, y: 120), carried = false, reached = false, results: [Bool] = []
+            let target = CGRect(x: -980, y: -295, width: 32, height: 32)
+            let runner = Errands(model: m, anchor: { feet }, move: { p in
+                feet = p
+                if let tool = m.heldTool, tool.kind == .pointer {
+                    if tool.pose == nil { carried = true }
+                    if let t = tool.tip, tool.pose != nil {
+                        let x = feet.x + (tool.left ? -t.x : t.x)
+                        if hypot(x - target.midX, feet.y + t.y - target.midY) < 0.01 { reached = true }
+                    }
+                }
+            })
+            @MainActor func waitForIdle() async {
+                let until = Date().addingTimeInterval(4)
+                while !runner.idle && Date() < until { try? await Task.sleep(for: .milliseconds(16)) }
+            }
+            runner.point(target, display: display, seconds: 0.5, stillThere: { true }, done: { results.append($0 && reached) })
+            await waitForIdle()
+            check("pickup, carry, actual contact, release without ink", carried && reached && results == [true] &&
+                  runner.idle && m.heldTool == nil && board.isEmpty)
+            reached = false
+            runner.point(target, display: display, seconds: 1, stillThere: { false }, done: { results.append($0) })
+            await waitForIdle()
+            check("moved controls are never reported as pointed at", results == [true, false] && !reached && m.heldTool == nil)
+            runner.point(target, display: display, seconds: 1, stillThere: { m.outfit.things = ["scarf"]; return true }, done: { results.append($0) })
+            await waitForIdle()
+            check("a changed costume invalidates the grip", results == [true, false, false] && !reached && m.heldTool == nil)
+            m.outfit = Outfit()
+            runner.point(target, display: display, seconds: 1, stillThere: { m.desktopChanged(); return true }, done: { results.append($0) })
+            await waitForIdle()
+            check("a Space change cancels the old contact", results == [true, false, false, false] && !reached && m.heldTool == nil)
+            runner.point(target, display: display, seconds: 1, stillThere: { true }, done: { results.append($0) })
+            try? await Task.sleep(for: .milliseconds(30))
+            runner.stop()
+            await waitForIdle()
+            check("stop replies once and puts the pointer away", results.count == 5 && results.last == false && m.heldTool == nil)
+            exit(failures == 0 ? 0 : 1)
+        }
+        RunLoop.main.run()
+    }
+
     static func rehearsal(_ args: [String]) {
         guard args.count == 2, args[1] == "--selftest-rehearsal" else { return }
         Task { @MainActor in
@@ -414,7 +509,7 @@ extension SelfTests {
             var measured = 0.0
             let contact = board.$marks.sink { current in
                 let point = feet
-                guard m.errandMood == .penning, let mark = current.first, let p = mark.progress, p > measured, p < 1 else { return }
+                guard m.errandMood == .penning, m.heldTool?.kind == .pencil, let mark = current.first, let p = mark.progress, p > measured, p < 1 else { return }
                 measured = p
                 let ink = mark.mark.contact(in: display.size, progress: p)
                 worst = max(worst, hypot(point.x + (m.tracingMirrored ? -72 : 72) - display.minX - ink.x, point.y + 66 - display.maxY + ink.y))
@@ -432,7 +527,7 @@ extension SelfTests {
             try? await Task.sleep(for: .milliseconds(70))
             check("moving a window freezes ink during the new approach", frozen > 0 && frozen < 1 && board.marks.first?.progress == frozen)
             while !runner.idle && Date() < deadline { try? await Task.sleep(for: .milliseconds(16)) }
-            check("rehearsed contact stays exact through release", worst < 0.01 && samples > 10 && board.marks.first?.progress == 1 && m.tracingPose == nil)
+            check("rehearsed contact stays exact through release", worst < 0.01 && samples > 10 && board.marks.first?.progress == 1 && m.tracingPose == nil && m.heldTool == nil)
             board.clear(); m.drawOnScreen([line], on: display, act: ("none", 0))
             let beforeSwitch = feet
             space = 3; m.desktopChanged()

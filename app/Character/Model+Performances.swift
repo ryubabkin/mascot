@@ -285,7 +285,13 @@ import ServiceManagement
     // it stands as in idle, or shows whatever of it there is, or nothing yet.
     func filmShapes(for mood: Mood, at now: Date, dir: Int = 0) -> [Film.Shape] {
         if mood == .penning, let tracingPose { return tracingPose }
-        if let found = film(for: mood, at: now, dir: dir) { return found.film.frame(at: found.position, round: found.round) }
+        if let found = film(for: mood, at: now, dir: dir) {
+            let frame = found.film.frame(at: found.position, round: found.round)
+            if mood == .running, let heldTool, heldTool.pose == nil {
+                return frame + heldTool.kind.carried(left: heldTool.left)
+            }
+            return frame
+        }
         guard mood != .performing else { return [] }
         if mood != .idle, let idle = film(for: .idle, at: now) { return idle.film.frame(at: idle.position, round: true) }
         return []

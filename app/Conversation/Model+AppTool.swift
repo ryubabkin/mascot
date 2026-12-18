@@ -297,16 +297,38 @@ extension Model {
             guard findOnScreen != nil || AXIsProcessTrusted() else {
                 send(["type": "app_result", "id": id, "ok": false, "text": "Finding things on the screen needs Accessibility access for the assistant (System Settings, Privacy & Security, Accessibility). Tell the user so; don't open an app instead."]); return
             }
-            let mine = turn
+            let mine = turn, revision = desktopRevision
             Task {
-                let found = await (findOnScreen ?? { await ScreenFinder.find($0) })(wanted)
-                guard busy, turn == mine else { send(["type": "app_result", "id": id, "ok": false, "text": "That request is over."]); return }
+                let find = findOnScreen ?? { await ScreenFinder.find($0) }
+                let found = await find(wanted)
+                guard busy, turn == mine, revision == desktopRevision else { send(["type": "app_result", "id": id, "ok": false, "text": "That request is over."]); return }
                 guard let best = found.first else {
                     send(["type": "app_result", "id": id, "ok": true, "text": "Nothing named \"\(wanted)\" is on the screen in the app in front, its menu bar or the Dock. It may be hidden, in a closed menu, or named otherwise (names are in the Mac's own language)."]); return
                 }
                 let screens = findScreens()
                 let display = screens.first { $0.intersects(best.frame) } ?? screens.first ?? best.frame
                 let list = found.map { f in "\"\(f.name)\" (\(f.role)) \(f.place), \(ScreenFinder.whereabouts(f.frame, on: screens.first { $0.intersects(f.frame) } ?? display))" }
+                let action = actOf(args)
+                if point, args["indicate"] as? String != "circle", !reduceMotion(), let usePointer {
+                    let target = screens.max { a, b in
+                        let x = a.intersection(best.frame), y = b.intersection(best.frame)
+                        return x.width * x.height < y.width * y.height
+                    } ?? display
+                    // One targeted Accessibility recheck, never a screen capture or polling.
+                    usePointer(best.frame, target, action.seconds ?? 3, { [weak self] in
+                        guard let self, self.busy, self.turn == mine, self.desktopRevision == revision,
+                              self.findScreens().contains(target) else { return false }
+                        let matching = await find(wanted)
+                        return self.busy && self.turn == mine && self.desktopRevision == revision && matching.first == best
+                    }, { [weak self] reached in
+                        guard let self else { return }
+                        let current = reached && self.turn == mine && self.desktopRevision == revision
+                        let result = current ? "Found: " + list.joined(separator: "; ") + ". Your pointer reached the first control. Say where it is briefly. Nothing was opened."
+                            : "Found a match but could not point at it reliably. The control may have moved or the action was interrupted. Nothing was opened."
+                        self.send(["type": "app_result", "id": id, "ok": current, "text": result])
+                    })
+                    return
+                }
                 let before = Set(whiteboard.marks.map(\.id))
                 let acted = point ? drawOnScreen([Mark.around(best.frame, on: display)], on: display, act: actOf(args)) : ""
                 let ring = Set(whiteboard.marks.map(\.id)).subtracting(before)

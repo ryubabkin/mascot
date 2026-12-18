@@ -7,6 +7,8 @@ tagged `v<version>`.
 
 ## Unreleased
 
+- Buddy carries its pencil and a telescoping pointer. It checks a control again before pointing, and puts the tool away afterward. Asking for a circle still draws a temporary mark.
+
 - Buddy can learn from reactions to a performance and quietly keep reviewed scenes for later. Failed drawings no longer use up the whole week by themselves. Retiring a scene no longer teaches Buddy that you disliked it.
 
 - Buddy can adapt the timing and voice of updates to recent interruptions and link opens. The optional quick judge can clarify explicit feedback in its existing call. Reset beside the speaking pace clears the session’s reactions.

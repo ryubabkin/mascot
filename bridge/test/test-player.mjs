@@ -68,6 +68,11 @@ check("player: its process has no network", /ERR_ACCESS_DENIED/.test(denied), { 
 
 for (const id of ["octopus", "alpaca"]) {
   const writing = await player.film(id, "penning");
+  if (id === "octopus") {
+    const eyes = frame => frame.filter(c => c[5] === "#1f1714");
+    check("the held desktop grip does not freeze the initial blink", eyes(writing.frames[0]).length >= 2 &&
+      JSON.stringify(eyes(writing.frames[0])) === JSON.stringify(eyes(writing.frames[3])));
+  }
   const lead = writing.frames[0].find(command => command[5] === "#404047");
   check(id + " reports the centre of its actual pencil lead", lead && writing.penTip &&
     Math.abs(lead[1] + lead[3] / 2 - writing.penTip[0]) < 0.01 &&

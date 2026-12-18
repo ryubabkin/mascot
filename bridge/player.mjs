@@ -162,7 +162,7 @@ export function createPlayer({ shipped = shippedCharacters, extra = [], own = nu
     // "worn": the names of things it has on (worn/<name>.js in its folder), drawn in every scene. One it has no script for is left out.
     async film(character, scene, given = {}, worn = []) {
       if (!name(character) || !name(scene) || !Array.isArray(worn) || !worn.every(name)) throw new Error("no such scene");
-      return { ...await bake({ character: read(character, "character.js"), scene: read(character, `scenes/${scene}.js`), given, worn: wornOf(character, worn) }, options), name: scene };
+      return { ...await bake({ character: read(character, "character.js"), scene: read(character, `scenes/${scene}.js`), given: scene === "penning" ? { ...given, grip: 1 } : given, worn: wornOf(character, worn) }, options), name: scene };
     },
     scenes(character) { return name(character) ? list(character, "scenes") : []; },
     worn(character) { return name(character) ? wornNames(character) : []; },
