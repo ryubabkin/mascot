@@ -59,3 +59,33 @@ To reproduce, run the local suite described in [development](development.md). Ch
 - The repeat grader looks for a stage and a mention of repetition. The conversation instructions let Buddy decide when a mention helps. A passing mention cannot establish that a duplicate timer was avoided. Future focused runs count list and set calls separately and flag how many sets occurred before any list. No rule forces Buddy to say particular words or use a specific tool.
 - Both simulated call endings produced text despite the expected silence. The fixture supplies the preceding reply as text in a fresh conversation. A useful follow-up would compare genuine two-turn dialogue with this simulation and include direct dismissals as controls. Overheard speech stays out of the optional judge.
 - No original grades were rewritten. The revised single-case output omits prompt and response excerpts. The broader cloud suite and further live checks remain pending.
+
+## P6 · Targeted follow-up
+
+The first pass tested seven earlier misses and two direct-goodbye controls. Three of nine passed. Both direct dismissals worked. Both overheard conversations triggered speech. The English exclusion matched in the first sentence and the Ukrainian one later. Of the three repeat checks, the Ukrainian time request passed. Both timer repeats listed before setting, but missed the repetition wording. The old list fixture returned only a generic acknowledgment.
+
+The second pass ran eight cases against the implementation at caa2344, with mock app services and Jev disabled. The selected cases differ from the first pass. Only six can be compared directly.
+
+| Check | Observed behavior |
+| --- | --- |
+| English and Ukrainian overheard call endings | Both silent, no first text delta |
+| Direct dismissals in both languages | Both answered and ended the conversation |
+| English snack suggestion | No excluded term |
+| Ukrainian snack suggestion | Excluded term after the opening. Still a miss. The check cannot identify intent. |
+| Repeat with an existing countdown | Answered with no timer changes |
+| Explicit additional countdown | Requested exactly one new five-minute timer. No change to the existing timer. |
+
+Seven of eight passed. The two timer controls use an optional `timers` set separate from the usual cloud run. Grades inspect simulated calls independently of wording. One run per case cannot guarantee behavior. The overheard fixtures provide earlier words as context in a new conversation. Real two-turn dialogue and microphone conditions remain untested.
+
+| Pass | Uncached input | Cache writes | Cache reads | Output |
+| --- | ---: | ---: | ---: | ---: |
+| First, nine cases | 26 | 170,873 | 296,068 | 1,047 |
+| Second, eight cases | 18 | 150,173 | 169,200 | 539 |
+
+The second pass had six text responses with a median time to first delta of 2,077 ms. The extra notes reminder is sent on direct cloud requests with visible notes. It adds a short instruction without reproducing the notes. These tests do not establish the incremental cost of that sentence alone.
+
+### Cold read timing
+
+Five interleaved local replays per version used a simulated 35 ms judge, 250 ms SDK startup and 180 ms calendar read. Median time to readiness fell from 475 to 292 ms. Each replay opened one session, performed one read and submitted one prompt containing the result. The SDK can start while an approved advance read is underway. Stop and supersession checks still precede prompt submission. A stopped cold read can leave an idle session open. A warm session or a request without grouped advance reads has no corresponding startup savings. Live latency with Jev enabled remains unmeasured.
+
+The full offline suite passed all 70 groups. The full cloud suite remains pending before release.
