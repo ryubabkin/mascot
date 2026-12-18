@@ -275,10 +275,11 @@ struct Mark: Equatable {
     func stroke(_ id: Int, tip: CGPoint) -> Stroke? {
         live(id).flatMap { Stroke($0, tip: tip, revision: geometryRevision) }
     }
-    func advance(_ stroke: Stroke, to progress: Double, at anchor: NSPoint, mirrored: Bool) -> Bool {
+    func advance(_ stroke: Stroke, to progress: Double, at anchor: NSPoint, mirrored: Bool, erasing: Bool = false) -> Bool {
         guard stroke.revision == geometryRevision, !hidden, (0...1).contains(progress),
               let i = marks.firstIndex(where: { $0.id == stroke.drawn.id && $0.gone == nil && visible($0) }),
-              progress >= (marks[i].progress ?? 0) else { return false }
+              let current = marks[i].progress,
+              erasing ? progress <= current : progress >= current else { return false }
         let pose = stroke.pose(progress, mirrored: mirrored)
         guard pose.mirrored == mirrored, hypot(pose.at.x - anchor.x, pose.at.y - anchor.y) < 0.01 else { return false }
         marks[i].progress = progress

@@ -46,6 +46,8 @@ import Combine
     struct Act {
         var pointing: PointJob?
         var strokes: [Int] = []
+        var eraseRevision: Int? = nil
+        var erasing: Bool { eraseRevision != nil }
         var at: NSPoint; var scene: String; var seconds: Double? = nil
         var carrying: ((NSPoint, Int) -> Void)? = nil, arrived: (() -> Void)? = nil, linger: Double = 0
     }
@@ -236,6 +238,27 @@ import Combine
     // Only arrival erases ink. An errand also ends on cancellation or replacement.
     func wipe(at point: CGPoint, scene: String, seconds: Double?, arrived: @escaping () -> Void) -> String? {
         if model.reduceMotion() { arrived(); return "Cleared with Reduce Motion on." }
+        let board = model.whiteboard, marks = board.showing
+        let ink = marks.filter { ($0.progress ?? 0) > 0 }
+        // Walk separately to each mark so crossing displays uses the normal route.
+        // A stopped wipe leaves a shorter stroke, never a drawing to auto-resume.
+        if !ink.isEmpty, let hand = model.pencilFilm()?.pointingHand, hand.point.x > 0,
+           marks.allSatisfy({ $0.progress != nil || $0.since == nil }) {
+            var acts: [Act] = []
+            for mark in ink {
+                guard let stroke = board.stroke(mark.id, tip: hand.point) else { return nil }
+                let start = stroke.pose(mark.progress ?? 1, mirrored: false).at
+                let last = mark.id == ink.last?.id
+                acts.append(Act(strokes: [mark.id], eraseRevision: stroke.revision, at: start,
+                                scene: last ? scene : "none", seconds: last ? seconds : 0))
+            }
+            guard go(acts, change: true) else { return nil }
+            let ids = Set(marks.map(\.id))
+            drawings.removeAll { !ids.isDisjoint(with: $0.strokes) }
+            board.cancelUnstarted(ids)
+            return "Queued a hand wipe along the existing strokes."
+        }
+        // Legacy films without a detachable pencil retain the arrival-based wipe.
         let act = Act(at: point, scene: scene, seconds: seconds, arrived: arrived)
         guard go([act], change: true) else { return nil }
         return "Wipe queued for arrival. " + told(act)
@@ -320,7 +343,8 @@ import Combine
             if model.reduceMotion() && joinable { break }
             if !act.strokes.isEmpty, !act.strokes.allSatisfy({ model.whiteboard.live($0) != nil }) { continue }
             let revision = model.desktopRevision
-            let kind: HandTool? = act.pointing != nil ? .hand : act.strokes.isEmpty ? nil : .pencil
+            if let revision = act.eraseRevision, revision != model.whiteboard.geometryRevision { queue = []; continue }
+            let kind: HandTool? = act.pointing != nil || act.erasing ? .hand : act.strokes.isEmpty ? nil : .pencil
             if let kind { model.heldTool = HeldTool(kind, model: model) }
             defer { if kind != nil { putAway() } }
             if let job = act.pointing, job.revision != revision { continue }
@@ -362,6 +386,7 @@ import Combine
                     model.record(["event": "act", "kind": "stays", "why": "pencil unavailable"])
                     continue
                 }
+                if act.erasing && act.eraseRevision != model.whiteboard.geometryRevision { queue = []; continue }
                 await trace(act, film: film, errand: errand)
                 putAway()
                 if !model.whiteboard.marks.contains(where: { ids.contains($0.id) && $0.gone == nil && ($0.progress ?? 0) < 1 }) {
@@ -395,7 +420,9 @@ import Combine
     }
 
     private func trace(_ act: Act, film: Film, errand: Int) async {
-        let tip = film.drawingTip, board = model.whiteboard, ids = Set(act.strokes)
+        let hand = act.erasing ? film.pointingHand : nil
+        guard !act.erasing || hand != nil else { return }
+        let tip = hand?.point ?? film.drawingTip, board = model.whiteboard, ids = Set(act.strokes)
         let plans = act.strokes.compactMap { board.stroke($0, tip: tip) }
         guard plans.count == ids.count else {
             if ids.allSatisfy({ board.live($0) != nil }) {
@@ -408,7 +435,7 @@ import Combine
         let total = times.reduce(0, +)
         let scale = act.scene == "penning" ? max(1, (act.seconds ?? total) / total) : 1
         model.record(["event": "act", "kind": "tracing", "turn": model.turn, "times": plans.count,
-                      "scene": model.logName(act.scene), "detail": film.penTip == nil ? "legacy pencil" : "pencil"])
+                      "scene": model.logName(act.scene), "detail": act.erasing ? "hand" : film.penTip == nil ? "legacy pencil" : "pencil"])
         func lift() {
             board.tracingID = nil
             if var tool = model.heldTool {
@@ -427,16 +454,21 @@ import Combine
                 } else { move(p) }
             }
         }
-        board.prepareTracing(ids)
+        if !act.erasing { board.prepareTracing(ids) }
+        let end = act.erasing ? 0.0 : 1.0
         for (plan, time) in zip(plans, times) {
             var progress = plan.drawn.progress ?? 0, mirrored = false
-            guard progress < 1 else { continue }
+            guard progress != end else { continue }
             var last = ProcessInfo.processInfo.systemUptime
-            while progress < 1 {
+            while progress != end {
                 guard generation == errand, !stopped, !interrupted, !board.hidden else { return }
                 guard model.heldTool?.fits(model) == true else { return }
-                if model.reduceMotion() { act.arrived?(); board.finishTracing(ids); return }
+                if model.reduceMotion() {
+                    if act.erasing { board.wipe(ids) } else { act.arrived?(); board.finishTracing(ids) }
+                    return
+                }
                 if board.geometryRevision != plan.revision {
+                    if act.erasing { queue = []; return }
                     // A moved target has a new contact point. Rehearse again at the
                     // frozen progress, without waiting for the conversation to end.
                     lift()
@@ -453,10 +485,12 @@ import Combine
                 let now = ProcessInfo.processInfo.systemUptime
                 // A stalled frame cannot consume a whole stroke. Lift between
                 // the two diagonals of a cross and whenever the grip changes.
-                var next = board.tracingID == nil ? progress : min(1, progress + min(0.033, now - last) / (time * scale))
-                if plan.drawn.mark.kind == .cross && progress < 0.5 { next = min(0.5, next) }
+                let step = board.tracingID == nil ? 0 : min(0.033, now - last) / (time * scale)
+                var next = act.erasing ? max(0, progress - step) : min(1, progress + step)
+                let cross = plan.drawn.mark.kind == .cross
+                if cross && (progress - 0.5) * (next - 0.5) < 0 { next = 0.5 }
                 let pose = plan.pose(next, mirrored: mirrored)
-                if board.tracingID == nil || pose.mirrored != mirrored || (plan.drawn.mark.kind == .cross && progress == 0.5 && next > progress) {
+                if board.tracingID == nil || pose.mirrored != mirrored || (cross && (act.erasing ? next == 0.5 && progress > next : progress == 0.5 && next > progress)) {
                     lift()
                     await walk(to: pose.at, errand: errand)
                     guard generation == errand, !stopped, !interrupted else { return }
@@ -466,12 +500,12 @@ import Combine
                     tool.display = plan.drawn.display
                     tool.left = mirrored
                     tool.tip = tip
-                    tool.pose = film.frames[0]
+                    tool.pose = hand?.body ?? film.frames[0]
                     model.heldTool = tool
                     model.errandMood = .penning
                 }
                 move(pose.at)
-                guard board.advance(plan, to: next, at: anchor(), mirrored: mirrored) else {
+                guard board.advance(plan, to: next, at: anchor(), mirrored: mirrored, erasing: act.erasing) else {
                     board.cancelUnstarted(ids); drawings.removeAll { $0.strokes == act.strokes }; return
                 }
                 if board.tracingID == nil {
@@ -480,8 +514,9 @@ import Combine
                 }
                 progress = next
                 last = ProcessInfo.processInfo.systemUptime
-                if next < 1 { try? await Task.sleep(for: .milliseconds(16)) }
+                if next != end { try? await Task.sleep(for: .milliseconds(16)) }
             }
+            if act.erasing { board.wipe([plan.drawn.id]) }
             lift()
         }
     }

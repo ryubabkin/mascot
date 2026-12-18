@@ -488,6 +488,38 @@ extension SelfTests {
             runner.stop()
             await waitForIdle()
             check("stop replies once and releases the gesture", results.count == 5 && results.last == false && m.heldTool == nil)
+            // Two independent strokes. Stop partway through the first and inspect the actual grip.
+            let line = Mark(kind: .line, points: [CGPoint(x: 0.1, y: 0.4), CGPoint(x: 0.8, y: 0.4)])
+            board.add([line, Mark(kind: .label, points: [CGPoint(x: 0.3, y: 0.6)], text: "Test")], on: display, front: nil)
+            let ids = Set(board.marks.map(\.id))
+            for id in ids { board.begin(id: id) }
+            board.finishTracing(ids)
+            m.wipeMarks = { runner.wipe(at: $0, scene: $1, seconds: $2, arrived: $3) }
+            var samplesWiped = 0, error = 0.0, previous = 1.0
+            let measure = board.$marks.sink { marks in
+                guard let first = marks.first, first.mark == line, let p = first.progress, p < previous, p > 0 else { return }
+                previous = p
+                guard let tool = m.heldTool, tool.kind == .hand, tool.pose?.count == 1, let grip = tool.tip else { error = .infinity; return }
+                let ink = line.contact(in: display.size, progress: p)
+                error = max(error, hypot(feet.x + (tool.left ? -grip.x : grip.x) - display.minX - ink.x,
+                                         feet.y + grip.y - display.maxY + ink.y))
+                samplesWiped += 1
+            }
+            _ = m.wipeScreen(act: ("none", 0))
+            let limit = Date() + 3
+            while previous > 0.65 && Date() < limit { try? await Task.sleep(for: .milliseconds(10)) }
+            runner.stop()
+            await waitForIdle()
+            let remaining = previous
+            try? await Task.sleep(for: .milliseconds(100))
+            check("hand erases from the tip and Stop preserves untouched ink",
+                  samplesWiped > 3 && error < 0.01 && remaining > 0 && remaining < 0.8 && board.showing.count == 2
+                  && board.marks.first?.progress == remaining && board.marks.last?.progress == 1 && m.heldTool == nil)
+            _ = m.wipeScreen(act: ("none", 0))
+            await waitForIdle()
+            measure.cancel()
+            check("a new wipe resumes at the remaining endpoint and releases the hand", board.showing.isEmpty && error < 0.01 && m.heldTool == nil)
+            m.wipeMarks = nil
             exit(failures == 0 ? 0 : 1)
         }
         RunLoop.main.run()
