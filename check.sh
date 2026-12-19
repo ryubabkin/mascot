@@ -55,6 +55,7 @@ suites() {
     run 600 cloud-tools node test/test-tools.mjs cloud
     run 300 cloud-reliability node test/test-reliability.mjs cloud
     run 300 cloud-engine node test/test-engine.mjs cloud
+    run 180 cloud-memory node test/test-memory-cloud.mjs
     run 300 cloud-hooks node test/test-hooks.mjs
     run 300 cloud-blocks node test/test-blocks.mjs cloud
     run 300 cloud-writer node test/test-writer.mjs cloud

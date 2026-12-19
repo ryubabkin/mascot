@@ -8,7 +8,7 @@ import { cleanNotes } from "./config.mjs";
 const here = p => new URL(p, import.meta.url);
 export const instructions = () => `You tidy a small assistant's notes about its user. You get the notes as they stand and today's date, and answer with the notes as they should stand now: one note a line, each a short plain sentence, nothing else.
 ${readFileSync(here("../assistant/prompts/COMPACT.md"), "utf8").split("\n\n").slice(1).join("\n\n").trim()}
-Merge lines that say the same thing. Drop a plan only once its time has clearly passed. Never invent anything, and keep every line that says the user asked you to remember it.`;
+Use only the supplied list. Drop a plan only once its time has clearly passed. Keep each explicit request to remember verbatim.`;
 
 export function takeTidy(before, answer) {
   // saveNotes removes duplicates. Count the lines that would actually survive.

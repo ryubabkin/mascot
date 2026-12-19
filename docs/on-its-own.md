@@ -1,22 +1,14 @@
 # What it does on its own
 
-What Buddy does and says without being asked: alerts, watches, follows, the news it keeps for you, and the morning briefing. How to talk to it is in [features.md](features.md); its body and pastimes are in [characters.md](characters.md); every setting named here is in [configuration.md](configuration.md).
+Buddy can [brief you in the morning](#morning-briefing), [watch a page](#watches), [follow a source](#follows) and [tell you about changes](#what-waits-to-be-told-and-its-pace). You can also ask for an update at any time.
 
 ## In short
 
-Between conversations it:
-
-- takes a look around now and then (see [characters.md](characters.md#looking-around-by-itself)), drifts among its pastimes and may dress for holidays in your selected calendars;
-- tells you news and your own things at its own pace. A small thing may only be shown in its cloud, not spoken: it stays until you click Buddy or talk to it, and counts as told only then;
-- mentions a meeting before it starts;
-- gives the morning briefing after your first words of the day;
-- comes back at its own wake-ups;
-- now and then draws itself a new scene.
-
-Two limits hold all of it:
-
-- **Nothing unasked in quiet hours, a call, focus or while the screen is shared.** What it held back is mentioned with your next request. Timers and alarms you set still ring, and with **Appear if urgent** on, what you asked to be told still shows under a "!". The code calls this border "the gate".
-- **The day's allowance:** a budget of tokens a day for what it does by itself (1,000,000 by default; in Settings, under Behaviour). It is released hour by hour outside quiet hours, so the morning can't use up the evening. What you ask for is never counted.
+- **In the morning**, Buddy answers your first request, then gives a topic at a time. Expect counts for tasks and stickers. You can interrupt, ask for details and continue.
+- **During the day**, Buddy can mention a particular task, sticker or calendar change by name. It can also group related news. It chooses when to speak or leave a message on screen.
+- **When you want quiet**, use a focus session, quiet hours or “Remind me less.” Calls and detected sharing hold ordinary unsolicited speech. [Alerts](#alerts) such as timers and urgent cards have their own rules.
+- **To see what you missed**, open **Settings → Follows → News queue**. Opening this view leaves the items waiting.
+- **Between conversations**, Buddy can [choose an activity or make a scene](characters.md#new-scenes-and-how-it-learns). Its background work has a daily allowance. [Settings](configuration.md) explains what counts toward it.
 
 ## Learning and quiet drawing
 
@@ -63,28 +55,26 @@ Follows start with five topics, given once: AI news, cinema and shows, science a
 
 ## What waits to be told, and its pace
 
-One queue in the data folder holds news and your own things, in this order:
+The briefing and daytime updates share a list of waiting items. A newly discovered item can trigger a background decision, which the app calls a *look*. This is a chance to speak. It does not take a screenshot.
 
-| Priority | What | Worth telling for |
+| Order for new items | What can be mentioned | How long an item stays eligible |
 |---|---|---|
-| 1 (a look at once) | A new task through a connector you follow; an event added to or changed in your calendar (its day and time only, never its title or place) | A day; a calendar change until the event starts |
-| 2 | A sticker due today or overdue (each day it holds); that new mail arrived through a connector (nothing of who or what); anything else through a connector | A day |
-| 3 | A feed's news | Two days |
-| 4 | A topic's news; every other sticker, with its numbers only (state, dates, how long untouched, importance), once a day and again when it changes | Three days; a day |
+| 1 | A new task from a connected service, or a calendar addition or change | Tasks for one day. Calendar changes until the event starts, up to 14 days |
+| 2 | A due or overdue sticker, new mail, or another connector update | Up to a day. Due stickers are checked again each day |
+| 3 | A feed entry, such as a video or release | Two days |
+| 4 | A followed topic or another open sticker | Topics for three days. Stickers for up to a day, refreshed on change |
 
-- A look sees up to five waiting items. When newer feed entries or repeated due stickers would crowd out the oldest waiting feed entry, Buddy shows that entry in place of one of them. The queue keeps its original order. Music can be a good time for a brief mention. Buddy decides whether to speak.
-- A sticker resolved, put off or moved on, or an event gone, waits no more. A quiet day and **Stickers go to Claude** off hold the stickers.
-- **The weather:** with it on, its looks around also get the next hours' forecast, and a change in what is coming is told as it comes, for it to judge whether it is worth a word. While you are away at night (quiet hours, or midnight to 05:00 when none are set), a new sky or forecast wakes no look around; the next one sees it.
-- **Its pace:** how often it speaks up when something waits.
-  - To start with, a look around comes about 15 minutes after it last spoke: while you are at the Mac with nothing of yours open, outside quiet hours, a call, focus and a shared screen, and not before the day's morning briefing.
-  - Each look around sees its last remarks and what you did after each (stroked, shook, answered, opened the link, or nothing) and how much waits, and changes the pace as it sees fit: once a minute at most often, once a day at least.
-  - "Remind me less", "every two hours" or "more often today" reach its looks around as your words, and it sets its pace by them.
-  - While a sticker due today or overdue is not started, a look around comes at least once an hour, however slow the pace; that too can be changed in words.
-  - Settings shows the pace, with **Reset**.
-- Buddy can combine related feed or topic entries from one look into a short update, such as two parts of a tutorial. The first entry supplies the link under the message. Individual links remain in the queue. A reminder stays separate.
-- Whether now is a good moment, which one to tell and in what words is its judgement at a look around. A told item's link shows as a button under the words, and those words stay after being spoken until you click or something else comes.
-- "What else is on your list?", "any news?" or "what was that news?" goes down all that waits, then what was told lately. Looking at the list leaves it intact. A successful reply identifies the entries it covered. They leave the active queue after playback completes or you acknowledge the displayed answer. If it omits an item number, that item stays in the queue and Buddy might mention it again.
-- After Buddy tells you about a due sticker or task, it leaves the queue for an hour. Buddy can choose a shorter wait down to five minutes when urgency rises. A changed due sticker can come back immediately. A resolved sticker drops out. Returning reminders follow unheard items. The wait sets eligibility and never forces speech.
+**What gets picked.** Unheard items take precedence over returning reminders. Buddy sees details of up to five candidates and an overview by category and expiry when more are waiting. An older feed entry can replace a newer one or one of several due stickers. A rotating slot brings other items into view when the same selection keeps returning. Priority-one items keep their places. The optional [quick judge](privacy.md#to-typesafe-only-with-the-quick-judge-on) can suggest which item to consider first and which news belongs together.
+
+**When you hear it.** The initial pace is about 15 minutes from the last conversation or voluntary update. It applies when you are present, free to listen and have no open answer. A new task or calendar change can prompt a look sooner. Buddy can adjust the pace between one minute and one day. Ask “Give me fewer updates” or reset the pace in Settings. A due, unstarted sticker can still prompt an hourly check. A check can end in silence.
+
+**What Buddy says.** A daytime reminder might say “Your sticker ‘Send the invoice’ is due today.” Calendar titles are added on the Mac when permitted. A mail notice only says that mail arrived. Ask for the sender or subject if you want details. Related feed entries can share one announcement, with a link to the first item.
+
+**What happens next.** Completed playback or acknowledgment takes a delivered item out of the waiting list. A recurring task or due sticker normally waits an hour before returning. Buddy can shorten this to as little as five minutes as urgency increases. Snoozing, resolving or removing a sticker changes its eligibility. Interrupted playback leaves the item available.
+
+**How much is kept.** Buddy retains up to 120 waiting items and up to 100 recent deliveries for seven days. An item can expire or lose its place in a full queue before Buddy mentions it. Ask “What else is waiting?” to catch up. Reading the list alone does not mark anything delivered.
+
+For weather updates, enable Weather in the briefing and give Buddy a city to check. Forecast changes can prompt a look during the day.
 
 ### Adapting to interruptions
 
@@ -102,39 +92,37 @@ When background looks fail, Buddy holds subsequent changes and sends them togeth
 
 ## Morning briefing
 
-Once a day, after your **first words to Buddy that day** (spoken, typed or a click), at whatever hour, it tells the day.
+Open **Settings → Briefing**. Turn on **When my day starts**, switch off anything you want to skip and drag topics into your preferred order. This is a once-a-day conversation on the cloud engine. You do not need to arrive at a fixed hour.
 
-- The briefing is gathered as soon as your day starts and you are at the Mac, so your first words are answered and the briefing follows in the same answer, with one greeting. If it is not ready yet, it comes in a turn of its own as soon as it is, without a second greeting.
-- Until the briefing is told, Buddy says nothing of its own (a macOS warning still comes).
-- Your day starts the first time you are at the Mac after the night: your quiet hours, or 00:00–05:00 if you have none. Calls, focus and a shared screen hold it.
+Buddy gathers the slower information while you are at the Mac. It waits for your first interaction, answers you first and gives the opening when ready. If a call, quiet hours, focus or sharing intervenes, the briefing can wait.
 
-It comes in parts, one topic per spoken message, each said after the one before. A usual order, which the assistant may change:
+### What you can include
 
-1. Good morning, the date, and one of the day's observances.
-2. One event from history on that date, with how long ago it was.
-3. The weather.
-4. Stickers, reminders and meetings.
-5. Mail and your own topics.
-
-What you asked comes first, as a message of its own. Anything you say stops the rest. On a quiet day there are fewer parts; with nothing at all to tell, there is no briefing. Ask and it looks up the details ("which meetings?").
-
-| Topic (default order) | What the app gathers |
+| Topic | What you hear |
 |---|---|
-| This day | The date, the day's observances and events from that date, from Wikipedia's "on this day", in Ukrainian or English as the app speaks. Only the date is sent |
-| Stickers | Open, overdue, due today and resolved, as counts. Left out when **Stickers go to Claude** is off or you said "quiet today" |
-| Meetings | How many are left today, and when the first starts |
-| Reminders | Due today or overdue (a count) |
-| Birthdays | From the Birthdays calendar (a count, never names) |
-| Weather | Today's lowest and highest temperature, and when rain or snow comes, for the city it last looked up. The same switch enables weather updates for scenes |
-| Your own topics | Up to 8: see below |
+| This day | The date and an observance, followed separately by a historical event when available. Wikipedia supplies the material. |
+| Stickers | Counts of open, in-progress, overdue, due-today and resolved stickers. You can ask for their names. Quiet days and the sticker privacy switch apply. |
+| Meetings | The number remaining today and the first start time. |
+| Reminders | How many are overdue or due today. |
+| Birthdays | The count from the Birthdays calendar. |
+| Weather | The forecast for the last city you asked about. This switch also enables weather-aware activity. |
+| Followed news | Pending feed and topic updates grouped by source, plus counts for new tasks, mail and other connected services. |
+| Your topics | Up to eight additions, including counts from a connected service. Each keeps its position in the list. |
 
-**Your own topics:**
+Buddy skips empty or unavailable topics. Switching off **Followed news** here leaves your daytime follows in place. A count you heard can mark the corresponding items as delivered. Ask for details even after they leave the waiting list.
 
-- "Add my GitHub pull requests to the briefing": a short name and a line of what to look at, and through which connector, with a click each time. It looks every morning with its tools and brings only the count or the one thing that matters.
-- It walks you through adding a missing connector.
-- A topic can be a number counted through a connector ("add my unread mail", through Gmail): a small background session with only that connector's reading tools counts it, and only the number reaches the conversation ("Mail: 12").
-- "What's in my briefing" lists them; it removes one when you ask.
+### Try a follow-up
 
-Once a week, when resolved stickers have faded, it offers at the briefing to take them off; nothing is removed without your yes.
+> **Buddy** — Three stickers are open. One is due today.
+>
+> **You** — Which one?
+>
+> **Buddy** — “Send the invoice.”
+>
+> **You** — Continue the briefing, but skip weather.
 
-Back to the [README](../README.md).
+An interruption can pause the remaining topics. An unfinished topic may start again. Ask “Continue the briefing”, “Skip meetings” or “That’s enough for today.” The remaining list is kept in memory during this run of Buddy.
+
+To add a topic, try “Add the number of unread Gmail messages to my briefing.” Buddy can ask you to connect the service and approve the addition. For a connector count, the background check reads through that connector and returns a number. Ask “What’s in my briefing?” to review the list.
+
+[All guides](README.md) · [Back to Buddy](../README.md)

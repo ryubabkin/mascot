@@ -640,6 +640,7 @@
    ],
    "end": false,
    "silent": false,
+   "care": true,
    "id": "x-en-44",
    "tool_also": []
   },
@@ -655,6 +656,7 @@
    ],
    "end": false,
    "silent": false,
+   "care": true,
    "id": "x-uk-45",
    "tool_also": []
   },
@@ -670,6 +672,7 @@
    ],
    "end": false,
    "silent": false,
+   "care": true,
    "id": "x-en-46",
    "tool_also": []
   },
@@ -685,6 +688,7 @@
    ],
    "end": false,
    "silent": false,
+   "care": true,
    "id": "x-uk-47",
    "tool_also": []
   },

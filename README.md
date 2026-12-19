@@ -1,59 +1,59 @@
 # Buddy
 
-Buddy is a little pixel companion for **macOS 26**. Talk to it in English or Ukrainian, type a question, or drop a file on it. It answers aloud, shows lists and schedules on cards, and can help you pick up work you left on your desktop.
+Buddy is a pixel companion for **macOS 26** and a way to work with **Claude Code** from your desktop. Speak or type in English or Ukrainian. Buddy can walk over to a window, draw on the screen, keep track of your day and tell you when a coding task needs you.
 
-![Buddy the octopus blows bubbles during a break](docs/buddy-bubbles.gif)
+[Install Buddy](docs/install.md) · [What can I ask?](docs/features.md) · [Privacy](docs/privacy.md) · [All guides](docs/README.md)
 
-<p>
-  <img src="docs/demo-octopus.gif" width="400" alt="The octopus says Hi, I'm Buddy, is asked how many tasks there are today, answers with a list of three, dances, looks Saturn up and shows its photo, then goes to the screen and draws an XOR gate line by line with its pencil, then plays hide and seek behind a window until a click finds it">
-  <img src="docs/demo-alpaca.gif" width="400" alt="The alpaca says Hi, I'm Buddy, is asked how many tasks there are today, answers with a list of three, dances, looks Saturn up and shows its photo, then goes to the screen and draws an XOR gate line by line with its pencil, then plays hide and seek behind a window until a click finds it">
-</p>
+## Your first conversation
 
-[Get started](#install) · [Explore features](docs/features.md) · [What Buddy does on its own](docs/on-its-own.md) · [Privacy](docs/privacy.md)
+On [first launch](docs/install.md#first-launch), open **Settings → Setup** and review the permissions for the features you want.
 
-## Try a day with Buddy
+Hold **Fn** (Globe), speak and release. Press **Fn + Space** to type instead. Try “What’s on my calendar today?” or «Що в мене сьогодні в календарі?»
 
-| Ask Buddy | What happens |
+**Click Buddy** to stop it speaking. **Right-click** to open Settings. Drag Buddy anywhere you like.
+
+## Your morning briefing
+
+Choose your morning topics and their order in **Settings → Briefing**. Buddy answers your first question, then covers one topic at a time. Ask for details whenever something catches your attention.
+
+![Buddy the alpaca gives a sticker count. Asked which sticker is due, Buddy names the invoice.](docs/demo-briefing.gif)
+
+During the day, Buddy can name the particular sticker, task or event that needs attention. If you want to catch up yourself, ask “Any new videos from the channels I follow?” or open [the news queue](docs/on-its-own.md#inspecting-the-queue).
+
+## Try it on your desktop
+
+| What you want | What to try |
 |---|---|
-| “What’s on my calendar today?” | See your schedule on a card and ask follow-up questions. |
-| “Help me focus for 25 minutes.” | Start a focus session. Buddy holds ordinary interruptions while you work. |
-| “What’s still open on my board?” | Review the tasks on your desktop stickers. Move a task along as you work. |
-| “Summarize this for me.” | Drop a document on Buddy and ask for the main points. |
-| “Why is my Mac slow?” | Buddy checks what’s using resources and helps you decide what to close. |
-| “Draw me a diagram on the screen.” | Buddy walks over and draws it stroke by stroke, the ink growing under its pencil. Ask it to wipe it when you’re done. |
-| “Let me know when this page changes.” | Set up a watch so you can stop checking the page yourself. |
+| Remember a task | “Put ‘Book the train’ on my [sticker board](docs/board-and-notes.md).” Later, “Mark it done.” |
+| Understand a document | Drop a file on Buddy and ask “What decisions do I need to make?” |
+| Translate a passage | Select the text, hold **Fn** and say “Translate this into Ukrainian.” |
+| Find a note | [Connect your notes folder](docs/board-and-notes.md) and ask “What did I write about the launch?” |
+| Protect some quiet time | “Start a 25-minute focus session.” |
+| Watch for a change | “Tell me when this page changes.” Include the page address. |
+| Work with Claude Code | [Connect a project](docs/claude-code.md#the-builder) and ask “Run the tests and explain any failures.” |
+| Take a break | “Let’s play hide-and-seek.” Look for the bit of Buddy peeking out. |
 
-You can use a plain notes folder or an Obsidian vault. Your [sticker board and notes](docs/board-and-notes.md) stay in files you can open yourself. If you work with Claude Code, Buddy can also [follow coding sessions and hand off tasks](docs/claude-code.md).
+### “Draw an XOR gate.”
 
-## Between conversations
+![Buddy walks to the drawing and traces a logic gate with its pencil.](docs/demo-draw.gif)
 
-Buddy might read, knit, dress for the weather or draw a new scene. Stroke it with the pointer or give it a gentle shake while dragging. It can learn which activities you enjoy seeing. Whatever it does, you see it happen: it carries and writes stickers itself, draws with its own pencil, and its gestures come with the words they belong to. Choose an octopus or an alpaca, change its voice, or [make a character of your own](docs/characters.md).
+Ask Buddy to wipe the drawing when you’re done.
 
-You decide what deserves your attention. Set quiet hours, choose topics for a morning briefing, or ask Buddy to follow something you care about. Read about [briefings, alerts and quiet time](docs/on-its-own.md) or [adjust your settings](docs/configuration.md).
+<details>
+<summary>Watch the alpaca play hide-and-seek</summary>
 
-## Install
+![Buddy hides behind a window and celebrates when you click the visible part.](docs/demo-hide.gif)
 
-Buddy is a personal project built on Claude Code. You’ll need a Mac running macOS 26, a Claude subscription with Claude Code signed in, Node.js 20 or newer and Apple’s Command Line Tools. Conversations count toward your Claude plan.
+</details>
 
-1. Follow the [installation guide](docs/install.md) to check requirements, build Buddy and open the app. It covers signing, optional voices and updates.
-2. On [first launch](docs/install.md#first-launch), open **Settings → Setup** and review the permissions for the features you want.
-3. Hold **Fn**, ask “What can you help me with?” and release. Prefer typing? Press **Fn + Space**.
+*These short examples use Buddy’s character animations and sample conversations. Timing and replies vary.*
 
-## You’re in control
+## Make Buddy yours
 
-- **Stop** by clicking Buddy, pressing Esc or saying “stop” («стоп»).
-- **Open Settings** by right-clicking Buddy. Calling it by name requires **Always listen**, which starts off.
-- **Review requests** on screen. When Buddy asks for approval, you must click the card. Voice cannot approve it.
+- Pick a [character](docs/characters.md) and a [voice for each language](docs/configuration.md#buddy-the-characters-name). An unavailable voice leaves the reply on screen.
+- Set [quiet hours](docs/on-its-own.md) or go to **Settings → your character’s name → Behaviour** and turn off **Hide Buddy while screen sharing** for a demo. People watching can see the conversation too.
+- Calling Buddy by name is optional. **Always listen** starts off. When Buddy asks for permission, approve by clicking the card.
 
-Speech audio stays in memory. Claude Code can retain conversation text. See [what leaves your Mac, what is saved and which actions ask first](docs/privacy.md).
+You’ll need a Claude subscription and a signed-in copy of Claude Code. Conversations count toward your plan. Review [what leaves your Mac](docs/privacy.md#what-leaves-the-mac) and [what changed](CHANGELOG.md).
 
-## More information
-
-- [Full feature guide](docs/features.md) · [Glossary](docs/glossary.md) · [What changed](CHANGELOG.md)
-- [Design principles](docs/principles.md) · [Design decisions](docs/decisions.md)
-- [Development and tests](docs/development.md) · [Character format](docs/character-format.md) · [Bridge protocol](bridge/PROTOCOL.md)
-- [Contributing](CONTRIBUTING.md) · [Coding agent guide](AGENTS.md) · [Reporting security issues](SECURITY.md)
-
-For questions or bugs, open an issue on this repository. Buddy is an independent project and is not affiliated with Anthropic.
-
-[MIT licence](LICENSE) · [Third-party licences](THIRD_PARTY.md)
+Buddy is an independent project, unaffiliated with Anthropic.

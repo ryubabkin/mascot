@@ -2,6 +2,16 @@
 
 Every setting, the settings file, and where things are kept. Install and permissions are in [install.md](install.md); what each feature does is in [features.md](features.md).
 
+## Where to start
+
+| Goal | Where to go |
+|---|---|
+| Choose English and Ukrainian voices | [Buddy](#buddy-the-characters-name) |
+| Reorder the morning or turn a topic off | **Briefing → Topics, in order** |
+| Find a missed reminder, feed or video | **Follows → News queue** |
+| Show Buddy in a presentation | Turn off **Hide Buddy while screen sharing** before sharing. Your conversation can be visible. |
+| Control which information leaves your Mac | [Privacy and safety](privacy.md) |
+
 ## Settings explained
 
 Right-click the mascot. Five tabs: **Settings** (Основне), **Briefing** (Огляд), **Scenes** (Сцени), **Follows** (Підписки) and **Memory** (Пам'ять). Explanations are tooltips on the controls. A click on a section's title opens or closes it, as on the folded lists inside; the window is as tall as what is open. Defaults are in brackets.
@@ -93,7 +103,7 @@ Your Claude Code rules are not a setting: when `~/.claude/settings.json` exists,
 | Model for looks at the screen (Sonnet) | Sonnet or Opus. Opus sees more, takes longer and uses more of your plan |
 | Hear what the Mac plays when I ask (off) | Keeps the last 30 seconds of the Mac's own sound in memory, captured while another app plays. Asked, it listens for half a second (Esc calls it off), then Whisper writes it down and only the words go to Claude. Not the microphone; its own voice and the apps never pictured are left out. macOS asks once for System Audio Recording; Whisper is needed |
 | Never pictured or heard (folded; N apps) | Apps whose windows a look leaves out, whose buttons are never read and whose sound is never kept. Starts with password managers, Keychain and private messages. **Remove**, or **Add an open app** |
-| Stickers go to Claude (on) | On: Claude sees your stickers' titles with requests, at the briefing and in what waits to be told, and its looks around remind you of them when it judges best. Off: no sticker's title goes to Claude. "Not now", "quiet today" and "remind me less" work in words |
+| Stickers go to Claude (on) | Lets Buddy use sticker titles and status for conversation and daytime reminders. The automatic morning summary gives counts. Turn this off to exclude sticker details from automatic context and reminders. [Board guide](board-and-notes.md#reminders-about-stickers) |
 | Stickers: Put them on this desktop | Moves the board to the desktop you are on |
 | Games: Hide and seek, also behind lines on the screen (off) | Needs Screen Recording. Pictures are taken only during a game and never saved or sent |
 | Each folder watch | Its title, with **Stop watching** |
@@ -104,7 +114,7 @@ Your Claude Code rules are not a setting: when `~/.claude/settings.json` exists,
 | Setting | What it does |
 |---|---|
 | TypeSafe key | Paste the key and press Return (or **Save key**). Kept in your Keychain, never in a file; **Delete** removes it. Without it the judge does nothing. How to get one: [install.md](install.md#the-quick-judge-typesafe-jev) |
-| Quick judge (TypeSafe Jev) (off) | On: simple requests are done in a fraction of a second, what a request plainly asks to be told is looked up while it waits, the tools a rare request needs come with it, the face reacts at once, and a selection made while it isn't attending may wake it. A request waits for the judge, about 0.3 s. What it sends is in [privacy.md](privacy.md#what-leaves-the-mac) |
+| Quick judge (TypeSafe Jev) (off) | On: simple requests are done in a fraction of a second, what a request plainly asks to be told is looked up while it waits, the tools a rare request needs come with it, the face reacts at once, and a selection made while it isn't attending may wake it. A request waits for the judge, about 0.3 s. It can also suggest which waiting item to mention first. See [what goes to TypeSafe](privacy.md#to-typesafe-only-with-the-quick-judge-on) |
 | Connectors (folded) | A switch for each connector, from your next request; **Check now** lists them; **Ask again** for each tool freed with **Always** |
 | Builder (folded) | The folders it may work in (**Add folder...**, **Remove**; add only folders you trust: the project's own hooks and rules apply), its model (Sonnet, Opus or Fable; also the model that writes new scenes), its **Advisor** (Opus by default; Off, or a model at or above its own, which it may consult for a plan or a hard bug, reading the whole task so far at that model's rates; the task card names it. Off sends none, but an `advisorModel` in your own or the project's Claude Code settings still applies, as in Claude Code), and its status with **Stop** while it works |
 | Claude Code companion | **Install** or **Remove** the three hooks |
@@ -116,7 +126,7 @@ Your Claude Code rules are not a setting: when `~/.claude/settings.json` exists,
 | Setting | What it does |
 |---|---|
 | When my day starts (on) | The [morning briefing](on-its-own.md#morning-briefing), after your first words to Buddy each day |
-| Topics, in order | This day, Stickers, Meetings, Reminders, Birthdays, Weather, then your own; each with a switch. Drag a topic by its handle onto another to move it earlier or later. Your own topics have **Remove**; add them by asking. Weather (off) also enables weather updates for scenes and sends the city to Open-Meteo |
+| Topics, in order | Drag topics by their handles. This day, Stickers, Meetings, Reminders, Birthdays, Weather and Followed news each have a switch. Ask Buddy to add up to eight custom topics and use **Remove** to delete one. [Examples and follow-ups](on-its-own.md#morning-briefing) |
 
 ### Scenes tab (Сцени)
 
@@ -195,4 +205,4 @@ The data folder is `~/Library/Application Support/Buddy/`. Unless a path is give
 | The TypeSafe key | Your Keychain |
 | The conversation | Claude Code's session file under `~/.claude/projects/`, kept as Claude Code keeps it (its own clean-up removes it after `cleanupPeriodDays`, 30 days by default) |
 
-Back to the [README](../README.md).
+[All guides](README.md) · [Back to Buddy](../README.md)

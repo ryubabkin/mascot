@@ -13,7 +13,7 @@ The words used in these pages and in the app. Words used only in the code are in
 | Pastime | Any scene of the character that the app doesn't call by name: reading, knitting, juggling, fishing. Its body drifts among them between conversations |
 | Moment | A goodbye, a celebration (when a reply chooses one), or a timer ending. A scene it made can be given to one |
 | Face | Eyes, a mouth and a small sign above its head (?, !, a heart, a drop, a bulb, zzz, a note, a spark), chosen in the stage line or at a look around |
-| Reply parts | A reply can come as several spoken messages (the morning briefing, a topic each). Each shows and is said once the one before has been said; anything you say stops the rest |
+| Reply parts | Pieces of one answer shown or spoken in sequence. A briefing topic is a unit of its own. You can interrupt it and ask Buddy to continue. |
 | Look around | A short look its own session takes at what is going on (sound, the charger, a call, you stroking it, the time it chose). The look chooses a gesture, how the body carries on, what to wear, when to look again and, rarely, words. See [characters.md](characters.md#looking-around-by-itself) |
 | Anything unasked, the gate | What it does or says without being asked: a remark, a gesture, a new scene, a reminder. All of it is held in quiet hours, a call, focus and while the screen is shared (the code calls this one border "the gate"); what it held is mentioned with your next request. See [on-its-own.md](on-its-own.md#in-short) |
 | Quiet hours | Hours in which nothing unasked comes. Timers and alarms you set still ring |
@@ -25,11 +25,11 @@ The words used in these pages and in the app. Words used only in the code are in
 | Note | A line written to today's daily note in your notes folder |
 | Watch | A folder the app watches for a while (a download finishing). A web page is a follow |
 | Follow | Something followed until you stop it: a feed (a channel, a blog, a newsletter, a releases page), a topic looked up on the web, something seen through a connector, or a web page |
-| What waits to be told (the queue) | One ordered list of news and your own things (a sticker due, a calendar change, new mail through a connector, a feed's news). Its looks around tell one at a good moment. See [on-its-own.md](on-its-own.md#what-waits-to-be-told-and-its-pace) |
+| What waits to be told (the queue) | Waiting news, calendar changes, due stickers and other updates. Related stories can be grouped. A recurring item can return after a pause. [Inspect the queue](on-its-own.md#inspecting-the-queue). |
 | Its pace | How often it speaks up when something waits: about every 15 minutes to begin with, changed by its looks around from how you take its remarks |
 | Wake-up | A moment the assistant set to come back by itself (to ask how something went). Kept across restarts. Not a reminder for you |
-| Morning briefing, topics | A short spoken overview of the day, once a day after your first words to Buddy. Its topics are listed in Settings → Briefing; you can add your own. See [on-its-own.md](on-its-own.md#morning-briefing) |
-| The quick judge | An optional fast classifier (TypeSafe's Jev, a paid third-party API) that does simple requests in a fraction of a second and picks tools before a request goes. See [install.md](install.md#the-quick-judge-typesafe-jev) |
+| Morning briefing, topics | A daily overview in the order you choose in Settings → Briefing. Tasks and stickers get counts. Ask for names when you want details. [Examples](on-its-own.md#morning-briefing). |
+| The quick judge | An optional third-party service (TypeSafe Jev) that can recognise simple requests, suggest tools and suggest which update to mention first. Buddy also works without it. [Data shared](privacy.md#to-typesafe-only-with-the-quick-judge-on). |
 | The builder | A second Claude Code agent for longer coding or file work, in folders you add. See [claude-code.md](claude-code.md#the-builder) |
 | Hand-over | "Let's continue this in Claude Code": it writes a brief, and Claude Code starts with it in one of the builder's folders, in Terminal or the Claude app, as you click on the card |
 | Character, character text | The creature (the octopus, the alpaca, or one you made or added) and its text: names, creature, body, voices, then temper, manner and appearance in words. See [characters.md](characters.md) |
@@ -48,4 +48,4 @@ The words used in these pages and in the app. Words used only in the code are in
 | Companion | Hooks that let Buddy tell you when another Claude Code session waits or finishes. See [claude-code.md](claude-code.md#the-companion) |
 | Debug log | A log of names, numbers and times only, never words |
 
-Back to the [README](../README.md).
+[All guides](README.md) · [Back to Buddy](../README.md)

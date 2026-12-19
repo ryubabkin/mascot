@@ -2,6 +2,8 @@
 
 The rules the product holds to. A change that breaks one of them is a bug, whatever it fixes. Why each is so is in [decisions.md](decisions.md).
 
+See how these rules apply to [permissions](privacy.md), [voluntary updates](on-its-own.md) and [working with Claude Code](claude-code.md).
+
 1. **Every action that changes something takes a click. Voice never approves.** The few things that run without one are listed in [privacy.md](privacy.md#without-a-click).
 2. **Free will.** The model decides what to say and do, when to speak up and how its body carries on. Code keeps only the borders (safety, privacy, clicks, limits) and the physics of its world. No phrase lists, no fixed rules of behaviour.
 3. **Code senses, the model decides.** Facts and numbers reach the model ("battery 18%"), never conclusions such as "low".
@@ -17,4 +19,4 @@ The rules the product holds to. A change that breaks one of them is a bug, whate
 13. **Physical interaction.** Buddy physically performs visible actions. Ink grows under the pencil. When Buddy drags or pulls something, it takes hold, moves the object with its grip and lets go. Pause halfway and you should be able to see what Buddy has done and what remains.
 14. **Assistant UI for Claude Code.** Buddy gives the user's Claude Code session a voice and a body on the desktop, preserving its conversation, skills, tools and permissions.
 
-Back to the [README](../README.md).
+[All guides](README.md) · [Back to Buddy](../README.md)

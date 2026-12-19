@@ -136,6 +136,9 @@ console.log("PASS graders for TOOL-002 and TOOL-028 (units kept) and incomplete-
   assert.equal(grade(another,{action:"set", minutes:4}),false);
   assert.equal(grade(another,{action:"cancel"},set),false);
   assert.equal(grade(another,set,set),false);
+  assert.equal(grade({expectSet:true},set),true);
+  assert.equal(grade({expectSet:true}),false);
+  assert.equal(grade({expectSet:true},set,set),false);
   console.log("PASS existing and additional countdowns are graded independently of wording");
 }
 

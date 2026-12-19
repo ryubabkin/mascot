@@ -522,12 +522,13 @@ import ServiceManagement
     // After an update, once things are quiet: its new version, and that it can say what's new. A first install says nothing.
     static let newsAfter = 15.0
     // The app's own short line, said unasked, so it passes the gate (Unasked.swift); held, its facts reach the next request.
-    func moveLine(_ facts: String, _ fallback: String) {
-        guard !busy, !speaking, hiding == nil, chase == nil, approvals.isEmpty, questions.isEmpty, notices.isEmpty else { return }
+    @discardableResult func moveLine(_ facts: String, _ fallback: String, now: Date = Date()) -> Bool {
+        guard !busy, !speaking, hiding == nil, chase == nil, approvals.isEmpty, questions.isEmpty, notices.isEmpty else { return false }
         // An answer on screen not read yet: the line can't show, so its facts wait for the next request.
-        if urgent || unread { holdUnasked(facts, why: "an answer on screen not read yet", now: Date()); return }
-        guard mayGoUnasked(facts) else { return }
+        if urgent || unread { holdUnasked(facts, why: "an answer on screen not read yet", now: now); return false }
+        guard mayGoUnasked(facts, now: now) else { return false }
         showMoveLine(fallback)
+        return true
     }
     func showMoveLine(_ line: String) {
         guard !busy, !speaking, !urgent, !unread, hiding == nil, chase == nil, approvals.isEmpty, questions.isEmpty, notices.isEmpty else { return }

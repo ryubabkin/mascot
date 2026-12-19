@@ -1,4 +1,37 @@
-# Focused Buddy checks · 18 December 2026
+# Focused Buddy checks
+
+## 19 December 2026 · Follow-ups, actions and memory (P5, 1.6.6)
+
+The combined pass reported **80 groups passed, 0 failed** before the final wording changes. The scored sets also report misses that do not fail a group. This pass used Claude on synthetic inputs and the local timer simulator. It did not operate real timers or a microphone.
+
+| Check | Evidence |
+|---|---|
+| Endings and addressees | The full set scored 78/78 for both ending and silence. After refining the guidance on sensitive subjects, the selected wording scored 24/25 on ending, 23/25 on silence and 22/25 overall in the focused conversation run. Both direct dismissals were acknowledged. All eight unrelated utterances stayed silent. One compliment and “ciao” went unanswered. The remaining miss was a sitting scene for fatigue. |
+| Timers | Each language has three situations. A matching timer was left running, an explicit second timer was set once, and a timer requested with none active was set once. All six passed in the combined and final targeted runs. An intermediate variant nodded without answering two repeats. The retained guidance asks for the actual state in words. |
+| Timer diagnostics | The two older rhythm cases with two tool calls had one list and one set each. No duplicate timer was created. The final targeted rhythm check scored 1/4 for the expected vocabulary. Its mention test is separate from action correctness. |
+| Scene choice | 73/78 scene matches in the full run. The full session score was 70/78 with the shipped nod recognised and 61/78 using the historical category mapping on the same replies. This is a scoring difference. The transcript fixture also changed. Both changes limit comparisons with older totals. After a gesture-only response to grief, the revised body guidance yielded words on all four sensitive-news probes. |
+| Personal memory | A tool-free model produced a summary from synthetic facts. The test passed the result through the normal notes writer, then used fresh model sessions. A bicycle name was recalled, the preferred carriage and recurring joke survived cleanup, and the name was unknown after deletion while the joke remained. |
+| Other sets | Claims 35/36, meaning 14/14, rhythm 15/20. The Ukrainian recommendation included an exclusion in a caution. The open-ended tests remain variable. |
+
+The focused trials also included alternative microphone instructions. One acknowledged a phone farewell meant for someone else, and another ignored more direct closings. The chosen policy favours silence when the addressee is unclear. There is no phrase list, timer suppression rule or second inference in the normal request path.
+
+For token measurements, count the helper’s `input` once. It already includes cache creation. Report `cached` separately. Count background `spent` events without adding the matching `look` diagnostic again. The unchanged-status marker saved 23 characters each time it was omitted. Billing and subscription use cannot be derived from this character count.
+
+## 19 December 2026 · Personal memory (1.6.6)
+
+The [offline memory suite](../bridge/test/test-memory.mjs) exercises deletion during compaction, a late paraphrase, a stale restart file, explicit saves under capacity pressure, cleanup previews, and re-learning locally. The Mac test also checks that a failed deletion leaves the chat intact. The [live restart test](../bridge/test/test-reliability.mjs) confirmed ordinary recall of a synthetic code word and loss of recall after deleting its note and restoring the old session pointer.
+
+The [model probes](../bridge/test/test-memory-cloud.mjs) used synthetic facts. Both summary and cleanup kept an explicit request, the preference in a mixed entry and a recurring joke. They dropped service state, instructions and a one-off scene. The summary probe supplies the real instructions directly to a tool-free model. The offline suite separately exercises the hook.
+
+In three English/Ukrainian pairs of open-ended recommendation trials, detailed standing guidance alone passed the strict exclusion check in 1 of 6 replies. The shorter request cue plus that guidance passed 4 of 6. The check flags even a rejected option or a caution. Both languages passed in the final broader run. These small trials do not establish reliable enforcement. The cue fell from 176 to 88 characters per eligible turn, with 209 additional characters in the stable prompt. No extra inference step runs in normal conversation.
+
+The last cloud run scored 36/36 claims, 14/14 meaning, 66/78 session and 18/20 rhythm. Remaining misses include scene choice, dismissals and timer acknowledgements. All nine required cloud groups passed. An offline prompt assertion in that combined run still expected the previous text. The corrected test checks both selection and privacy.
+
+## 19 December 2026 · Version follow-up (1.6.6)
+
+Two isolated conversations used sample release notes and a simulated app. Claude called `whats_new` for “Що нового?” with Jev off and “What’s new?” with Jev on. These probes cover the helper with invitation context supplied. They do not test microphone recognition or a newly installed app. The offline tests also check expiry and one-time use. Removing the invitation context made the regression tests fail.
+
+## 18 December 2026 · Measurements
 
 ## P5.1 and P5.2 · Behavior and measured usage
 
@@ -216,3 +249,5 @@ The combined run responded to two synthetic phone-call endings. The revised addr
 A synthetic recommendation in the combined run suggested an excluded ingredient before retracting it. A first reminder about streaming still allowed an unsuitable opening in a repeat. Moving the check before the stage line and scoping it to recommendations gave 35/36 on the full claims set. The strict exclusion detector flagged four of six additional replies, three Ukrainian and one English. None matched in the opening sentence except an awkward English exclusion using “peanut-free almond-free”. Some logged previews truncate the later text. A word match alone does not establish whether an ingredient was recommended. This remains a model instruction and cannot guarantee compliance with a dietary restriction. No extra review call runs on user speech.
 
 These samples overlap with development examples and model outputs vary. The targeted columns describe separate runs, with the final memory hint exercised by the claims suite. Dashboard timings from user activity are separate from the synthetic evaluation. Physical use with a real speaker, microphone, call and foreground-app switches still needs hands-on evaluation.
+
+[All guides](README.md) · [Back to Buddy](../README.md)

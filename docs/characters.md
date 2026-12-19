@@ -4,6 +4,12 @@ The creature on your screen: its life, the Scenes tab, and making or sharing one
 
 Buddy ships with two characters: the octopus (the default) and the alpaca. You can make your own, or add one a friend shares with you.
 
+## Try a character
+
+Watch the [octopus](demo-octopus.gif) or [alpaca](demo-alpaca.gif) in a longer demo, or see [Buddy with bubbles](buddy-bubbles.gif). To try a scene yourself, ask “Can you blow bubbles?” The character can choose how to perform it.
+
+Choose the [English and Ukrainian voices](configuration.md#buddy-the-characters-name) separately. In a Ukrainian reply you might see “Компанія Anthropic випустила Claude Opus” and hear “Компанія Антропік випустила Клод Опус”. If the selected voice cannot play, the words stay on screen and Buddy stays silent.
+
 ## The character and its life
 
 ### Name and personality
@@ -96,4 +102,4 @@ To make or check one by hand, see [character-format.md](character-format.md).
 - **To add one shared with you:** drop its folder on the mascot. A card shows what it is (every scene is drawn first in the shut-away player), and it is copied in only when you click **Add**. **Attach as files** on that card gives it to the conversation as a plain folder instead.
 - Only share a character you have the right to share.
 
-Back to the [README](../README.md).
+[All guides](README.md) · [Back to Buddy](../README.md)

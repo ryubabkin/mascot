@@ -691,6 +691,17 @@ extension SelfTests {
                     let tm = Model(); tm.testSend = { tidySent.append($0) }
                     tm.receive(["type": "memory_tidied", "before": ["a"], "after": ["b"]])
                     let ignoredUnasked = tm.memoryTidy == .idle
+                    tm.contextUse = "old context"
+                    tm.lookDone = ["old reply"]
+                    tm.heldRequest = ("old question", Date(), false)
+                    tm.aroundId = 7
+                    tm.updateInvitation = Date()
+                    tm.receive(["type": "memory_deleted", "ok": false])
+                    let stayed = tm.memoryDeleteFailed && tm.contextUse == "old context" && tm.heldRequest != nil && !tm.lookDone.isEmpty
+                    tm.receive(["type": "memory_deleted", "ok": true])
+                    check("memory: only successful deletion clears previous chat context",
+                          stayed && !tm.memoryDeleteFailed && tm.contextUse.isEmpty && tm.updateInvitation == nil &&
+                          tm.lookDone.isEmpty && tm.heldRequest == nil && tm.lookFloor == 8)
                     tm.tidyMemory()
                     tm.receive(["type": "memory_tidied", "before": ["one", "one again"], "after": ["one"]])
                     let proposed = tm.memoryTidy == .proposed(before: ["one", "one again"], after: ["one"])

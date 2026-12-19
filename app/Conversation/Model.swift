@@ -705,6 +705,7 @@ import ServiceManagement
     // MARK: Performances. At most one every few minutes, never about anything private or serious.
 
     var newsDue: Date?
+    var updateInvitation: Date?    // only an invitation actually presented, until the next direct request
 
     // MARK: Clipboard, dropped files and screenshots. Nothing is sent before the user asks.
 

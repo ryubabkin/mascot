@@ -4,7 +4,7 @@ Thanks for wanting to help. Buddy is a small personal project, so please open an
 
 ## Getting started
 
-1. Install it as the [README](README.md#install) says (`sh setup.sh`).
+1. Follow the [installation guide](docs/install.md). The [guide index](docs/README.md) separates everyday instructions from technical references.
 2. Read [AGENTS.md](AGENTS.md): the rules every change follows, for people and coding agents alike. [docs/development.md](docs/development.md) says how the parts fit together.
 3. Run `sh check.sh` in a normal terminal (not inside a sandbox). It builds a test copy in a temporary folder and must end with "0 failed". It never touches your own data folder.
 

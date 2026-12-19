@@ -33,6 +33,10 @@ A character is one folder, whole, the same wherever it is:
 
 Characters are looked for in `assistant/characters/` (those that ship), then your own folders (`charactersPath` in the [settings file](configuration.md#the-settings-file)), then the data folder's `characters/`. The first that has an id wins, so nothing replaces one that ships.
 
+### Voice fields in character.md
+
+Use `voice` for English and `voiceUk` for Ukrainian. Empty fields select `kokoro:af_heart` and `supertonic:F2` respectively. English also accepts an installed system voice identifier. For Ukrainian choose a supported Supertonic voice, an installed Holos voice or explicitly select `apple`. Copy identifiers from a working character on the target Mac. A missing or invalid selection leaves the response silent. Test both languages when sharing a character.
+
 ## Making one with the builder
 
 The builder's `make-character` skill runs the six sittings described in [characters.md](characters.md#making-a-character). The scenes every character must have are `assistant/scripts/required.json`; `bridge/sketch.mjs` draws, pages, checks and installs it.
@@ -42,4 +46,4 @@ The builder's `make-character` skill runs the six sittings described in [charact
 - **Export:** `node bridge/sketch.mjs export <id> <folder>` writes `<folder>/<id>.buddy/`. Your own changes from Settings and what it learned stay out.
 - **Install:** `node bridge/sketch.mjs install <folder>` installs a folder with `character.json`, the same as dropping it on the mascot. Both check every script in the shut-away player first and copy only plain script and text files, into `characters/<id>/` in the data folder.
 
-Back to the [README](../README.md).
+[All guides](README.md) · [Back to Buddy](../README.md)

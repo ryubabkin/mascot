@@ -22,10 +22,12 @@ Your open items as paper notes on the desktop, behind every window, placed a lit
 
 ### Reminders about stickers
 
-- Reminders are its own judgement at its looks around, from [what waits to be told](on-its-own.md#what-waits-to-be-told-and-its-pace): every open sticker waits there with its numbers, a due one first, and it chooses when and which to bring up, one at a time.
-- They come only while you are at the Mac and it is quiet; never in quiet hours, a call, focus, a shared screen or a game.
-- With **Settings → Features → Stickers go to Claude** off, no sticker's title reaches Claude at all.
-- **By the way:** it knows your stickers, sent again when they change, and when a request touches one it adds one short line about it, at most once per sticker a day.
+**Morning.** Buddy reports counts. “Three open, one due today” means the due item is already included in the three. Ask “Which one?” to have Buddy check the current board. You can then say “Move ‘Send the invoice’ into progress” and “Continue the briefing.”
+
+**Daytime.** Buddy can identify a particular sticker by title. A due item normally leaves the queue for an hour after delivery. If it becomes more urgent, Buddy can bring it back sooner. [How the news queue works](on-its-own.md#what-waits-to-be-told-and-its-pace).
+
+**Privacy.** Turn off **Settings → Features → Stickers go to Claude** to exclude the board from automatic context, the morning count and daytime sticker reminders. A quiet day also suppresses reminders.
+
 - Say "not now" or "later" about a sticker, "snooze the bank one until Monday", "no reminders today" ("quiet today"), or "remind me less" or "more".
 
 ## The notes folder and Obsidian
@@ -37,4 +39,4 @@ The notes folder is any folder of Markdown files (`~/Buddy` by default), or an O
 - **With an Obsidian vault** and Obsidian running, it can search notes, read them, write daily notes and its own documents, and ask Obsidian for backlinks, links, orphans, dead ends, unresolved links and Bases. Its skills cover Obsidian Markdown, Bases, Canvas, the Obsidian command line and LLM wikis.
 - **With a plain folder,** notes, memory and the board are Markdown files and the Obsidian-only tools and skills stay off.
 
-Back to the [README](../README.md).
+[All guides](README.md) · [Back to Buddy](../README.md)

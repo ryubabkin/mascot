@@ -2,6 +2,16 @@
 
 Buddy runs on Claude Code, and works with it in four ways: your connectors, the companion, the builder and handing over a conversation. How to talk to it is in [features.md](features.md); what asks for a click is in [privacy.md](privacy.md); every setting named here is in [configuration.md](configuration.md).
 
+## Which should I use?
+
+| Try asking | What happens |
+|---|---|
+| “Add my unread Gmail count to the morning briefing.” | A connected service can supply the count. Review the proposed topic before approving it. |
+| “What is Claude Code waiting for?” | The companion can help you follow work in an existing session. |
+| “Check the failing tests in my website project.” | The builder can start work in a configured project after your approval. Name the project when several tasks are running. |
+
+For updates from a channel you follow, ask “Any new videos from my follows?” Buddy can read [its own feeds](on-its-own.md#follows) without a mail connector.
+
 ## Connectors
 
 - MCP servers set up in Claude Code and your claude.ai connectors join a few seconds after a conversation starts.
@@ -41,4 +51,4 @@ Buddy delegates longer coding or file work to Claude Code (Sonnet, Opus or Fable
 - Claude Code starts with the brief in one of the builder's folders, replies with what it understood and waits for you.
 - Only the brief goes, not Buddy's own conversation.
 
-Back to the [README](../README.md).
+[All guides](README.md) · [Back to Buddy](../README.md)

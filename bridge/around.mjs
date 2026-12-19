@@ -258,6 +258,7 @@ export function createAround({ query, options, system, inventory = () => null, p
     },
     // What was said with the user since the last look (the last three exchanges), for the next look only; memory, never disk.
     heard(user, reply) { const u = oneLine(user, 400); if (u) exchanges = [...exchanges, { user: u, reply: oneLine(reply, 400) }].slice(-3); },
+    forgetExchanges() { exchanges = []; record = []; },
     close() { session?.close(); session = null; waiting = null; },
     get spentToday() { return purse.spentToday(); },
   };

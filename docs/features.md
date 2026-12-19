@@ -1,6 +1,18 @@
 # Features
 
-How to talk to Buddy and what you can ask of it. What it does by itself is in [on-its-own.md](on-its-own.md); what it does with Claude Code is in [claude-code.md](claude-code.md); the sticker board and your notes are in [board-and-notes.md](board-and-notes.md). What asks for a click is in [privacy.md](privacy.md); every setting named here is in [configuration.md](configuration.md); the words used are in [glossary.md](glossary.md).
+Start with [the controls](#how-to-interact) or jump to [requests](#requests-and-tools), [files and pictures](#text-files-and-pictures), [games](#games) or [working with Claude Code](claude-code.md).
+
+## Try a conversation
+
+| Start with | Follow up |
+|---|---|
+| “What’s on my calendar today?” | “How much free time do I have before the first meeting?” |
+| “What’s on my sticker board?” | “Mark ‘Book the train’ as done.” |
+| “Anything new from my subscriptions?” | “Open the second video.” |
+| “Draw an XOR gate.” | “Wipe the drawing.” |
+| «Які завдання на сьогодні?» | «А які з них прострочені?» |
+
+For a quiet overview of the day, choose your [briefing topics](on-its-own.md#morning-briefing). For a specific item, ask by title or refer to the update you just heard.
 
 ## How to interact
 
@@ -33,12 +45,18 @@ How to talk to Buddy and what you can ask of it. What it does by itself is in [o
   - It is mentioned once, at the moment its look around judges best.
   - Two minutes later it is settled the safe way: the action isn't done, the question stays unanswered, the offer is "not now".
   - If no look around chose to mention it, the app reminds you after half an hour at the Mac.
-- **After an update** it says its new version; "what's new?" lists the changes.
+- **After an update**, ask “What changed in Buddy?” for release notes. For subscriptions, ask “What’s new on the channels I follow?”
 - **If the cloud can't be reached,** it says so and holds the request for two minutes, sending it if the connection comes back. A request with a file is not sent later: ask again once online. The local model is used only when you choose it.
+
+### Ending an exchange or repeating a request
+
+Try “Never mind, forget it” or «Та неважливо, забудь» after a reply. Buddy can acknowledge you with a gesture and stop waiting for more. To remove a saved personal fact, use [Settings → Memory](privacy.md#notes-about-you).
+
+Try “Set a timer for five minutes.” Repeat that request while it is running. Buddy can tell you about the existing countdown. To start a second one, try “Keep that one going and start another five-minute timer.” You can ask “Which timers are running?” at any time.
 
 ### The conversation and its length
 
-- **One conversation lives on,** as in Claude Code: a break, a restart of the app or an update doesn't end it. It ends only when you click **Start a new conversation**, switch engine, or it can't be taken up again (its saved session is gone): then a new one starts and the next request says once that it lost the thread.
+- **One conversation lives on,** as in Claude Code: a break, a restart of the app or an update doesn't end it. You can start over with **Start a new conversation** or by switching engines. If the saved session is gone, Buddy tells you it lost the thread. [Deleting a personal note](privacy.md#notes-about-you) also starts a fresh chat.
 - **Compaction:** Claude Code compacts the conversation by itself once its history passes 70,000 tokens (you can change the figure in the [settings file](configuration.md#the-settings-file)).
   - Its subjects are kept by name and their particulars dropped (addresses, codes, prices, exact times); its last turns are kept word for word.
   - Its [notes about you](privacy.md#notes-about-you) are written at each compaction, never from a [private conversation](privacy.md#private-conversation).
@@ -85,7 +103,7 @@ Which of these take a click, and when, is in [privacy.md](privacy.md#what-asks-f
 | Cards and pictures | Agendas, lists, tables, bar and line charts, small custom drawings in its cloud |
 | Links | A button under the answer with the site's name for the page the answer is about (news you follow, a search result). Nothing opens until you click |
 | Usage | "What did you use today?" or "... this week?" (needs the [debug log](privacy.md#debug-mode)) |
-| What's new | "What's new?", "what version are you?" |
+| Release notes | “What changed in this version of Buddy?” or “What version are you?” |
 
 Asked for something it can't do, it offers the [builder](claude-code.md#the-builder).
 
@@ -131,6 +149,12 @@ It can quit an app or stop a background process you agree to: a card shows what 
 
 On battery below 50%, or in macOS Low Power Mode, the keys and the pointer are looked at half as often. Everything still works. **Settings → Advanced → Health** shows whether it is on.
 
+## See Buddy draw
+
+![Buddy draws an XOR gate, tracing the strokes with its pencil.](demo-draw.gif)
+
+This example uses the character player and a sample request. [How drawing and privacy work](privacy.md).
+
 ## Games
 
 - **Hide and seek:** "let's play hide and seek", «давай пограємо в хованки».
@@ -140,4 +164,4 @@ On battery below 50%, or in macOS Low Power Mode, the keys and the pointer are l
 - **Catch me:** "let's play catch me", «спіймай мене». A simple game for anyone learning the touchpad: it runs over the screen, faster with every catch. A nearly invisible layer takes every click, so a miss opens nothing. Esc or holding the call key ends it; it ends by itself after two minutes.
 - **Cards during a game wait.** It says it has something for an adult to answer, and shows them once the game is over, with **Allow** off for a moment so the next click can't approve anything by accident. After a game it stays where it was caught or found.
 
-Back to the [README](../README.md).
+[All guides](README.md) · [Back to Buddy](../README.md)

@@ -7,6 +7,15 @@ tagged `v<version>`.
 
 ## Unreleased
 
+## 1.6.6 — 2026-12-19
+
+- Buddy can acknowledge a dismissal with a gesture and stop listening for a follow-up. It has clearer guidance for distinguishing praise, a goodbye and words meant for someone else.
+- On a repeated request Buddy can check the original timer duration and time left. Ask for “another timer” when you want a second countdown.
+- Buddy can use a subtle expression on a factual answer when a larger movement would add little.
+- Buddy learns personal preferences and favourite shared moments. It tries to leave out tool instructions, old errors and settings. New “remember this” requests are protected during cleanup.
+- Deleting a personal note starts a new conversation to keep earlier summaries from bringing it back. Other notes remain available. Existing Claude Code transcripts stay on disk under Claude Code’s retention settings.
+- Buddy remembers inviting you to ask about the update when you reply. The next question can refer to the release without repeating the version number.
+
 ## 1.6.5 — 2026-12-19
 
 - Morning briefings use separate topics in Settings order, including followed news. Sticker and task summaries use counts. Paused briefings can resume, skip a topic or end. Daytime updates name the sticker, task or event. Calendar titles stay on the Mac. A title in another language keeps the selected announcement voice. Both queues share delivery history.

@@ -73,6 +73,10 @@ The **macOS must allow** list at the top of Settings shows what is still missing
 | Documents, Desktop | Only when your notes folder, or a file you ask about, is there (the default `~/Buddy` isn't) | First use |
 | Input Monitoring: **not** needed | The call key is read as "which modifier keys are down" (and whether Space, an arrow, a page key or an F-key is down), never what is typed | |
 
+## I see a reply but hear nothing
+
+Check [the voice selected for that language](configuration.md#buddy-the-characters-name). Try an English question and a Ukrainian one separately. Buddy stays silent if the selected voice is unavailable. If only unsolicited messages are quiet, check [quiet hours, calls and screen sharing](on-its-own.md#in-short).
+
 ## Optional extras
 
 ### The quick judge (TypeSafe Jev)
@@ -111,7 +115,7 @@ git pull
 sh setup.sh
 ```
 
-then quit Buddy and open it again. `setup.sh` installs any new packages and rebuilds the app. Everything in the data folder (`~/Library/Application Support/Buddy/`) is kept: your settings, what it learned, its scenes and costumes, and the voices. Your notes folder is not touched. After an update it says its new version; "what's new?" lists the changes.
+then quit Buddy and open it again. `setup.sh` installs any new packages and rebuilds the app. Everything in the data folder (`~/Library/Application Support/Buddy/`) is kept: your settings, what it learned, its scenes and costumes, and the voices. Your notes folder is not touched. When Buddy announces an update, try “What changed in Buddy 1.6.5?” using the version you just heard. You can also read the [release notes](../CHANGELOG.md).
 
 ## Uninstalling
 
@@ -133,4 +137,4 @@ What stays, unless you remove it yourself:
 - Whisper, if `setup.sh` installed it with Homebrew (`brew uninstall whisper.cpp`), and Ollama if you installed it for a local model.
 - macOS's permissions for it: remove them in System Settings → Privacy & Security if you like.
 
-Back to the [README](../README.md).
+[All guides](README.md) · [Back to Buddy](../README.md)

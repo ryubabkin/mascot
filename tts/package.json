@@ -9,6 +9,6 @@
   "scripts": {
     "test": "cd .. && sh check.sh"
   },
-  "version": "1.6.5",
+  "version": "1.6.6",
   "license": "MIT"
 }

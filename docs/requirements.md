@@ -61,9 +61,9 @@ These principles apply across features. The following checks bring together the 
 - **CORE-072** · Follow-ups refer to the right person, object or task across turns and app switches.
 - <a id="core-073"></a>**CORE-073** · Buddy keeps one continuous memory across breaks, restarts, updates and character changes. Switching to a cloud model preserves local memory and leaves the user in control of [what gets shared](#tool-123).
 - **CORE-076** · Buddy may summarize older exchanges while preserving the facts, decisions, corrections and unfinished work needed to pick up where the user left off.
-- **CORE-077** · The user can inspect what Buddy remembers and ask it to forget specific information. Summaries must respect those deletions.
+- **CORE-077** · The user can inspect what Buddy remembers and ask it to forget specific information. Summaries must respect those deletions. Explain the fresh conversation before deletion. Keep other notes and protect explicitly saved facts during automatic rewrites.
 - **CORE-078** · If memory is temporarily unavailable, Buddy says what it cannot recall and preserves the existing history for recovery.
-- **CORE-079** · Private observations and background possibilities are distinct from things the user said or Buddy did.
+- **CORE-079** · Private observations and background possibilities are distinct from things the user said or Buddy did. Keep personal preferences and meaningful shared experiences separate from settings, tool procedures and temporary service state.
 - **CORE-138** · “Where was I?” helps the user resume interrupted work by recalling the last goal, progress and outstanding decision. Buddy distinguishes confirmed progress from plans.
 - **CORE-139** · The user can return to a personal project and pick up its goals, decisions and unfinished work without mixing in unrelated projects.
 - <a id="core-140"></a>**CORE-140** · The user can ask Buddy to undo its most recent reversible action across supported activities, including work outside the board. If reversal is impossible or would overwrite newer work, Buddy explains the limitation before taking any further action.
@@ -166,13 +166,13 @@ These principles apply across features. The following checks bring together the 
 ## Briefings, follows and reminders
 
 - **TOOL-097** · The daily briefing begins after the first interaction of the day. It waits for a conversational opening and does not repeat as a second morning greeting.
-- **TOOL-099** · Give one spoken topic at a time. The default sequence covers the day and date, an observance, history, weather, tasks, mail and followed sources.
-- **TOOL-101** · Lead with useful counts, changes and practical advice. Keep detail available on request.
+- **TOOL-099** · Give one topic at a time in the saved order, keeping custom topics in their chosen positions. The built-in order is This day, Stickers, Meetings, Reminders, Birthdays, Weather and Followed news. Skip unavailable topics.
+- **TOOL-101** · Summarise tasks and stickers by count in the morning. Resolve follow-up questions against the topic just presented and read the relevant source for details. During the day, identify the particular task, sticker or event when announcing it.
 - **TOOL-103** · The user can add, remove and reorder briefing topics, including personal topics from connected services.
 - **TOOL-035** · Follow topics, channels, blogs, releases and changes to a particular page on request. Tell the user what is new without repeatedly announcing the same item.
 - **TOOL-039** · All follows are visible in one place and individually stoppable. New users have useful starter topics they can remove.
-- **TOOL-042** · Time-sensitive items take precedence over casual news. Expired items drop out and recurring reminders stay relevant to their due date.
-- **TOOL-043** · “Anything else?” continues through the remaining items without repeating delivered news.
+- **TOOL-042** · Give time-sensitive items priority and leave room for waiting news when reminders fill the list. After delivery, pause a recurring reminder for about an hour. Allow a shorter pause down to five minutes as urgency increases. Drop expired items.
+- **TOOL-043** · “Anything else?” continues through remaining items. Mark only the items presented as delivered, including each member of a group. Inspecting the list leaves them waiting.
 - **TOOL-044** · An unsolicited mail notice reveals only that mail arrived. The briefing can include a count. Sender and message details require a direct request.
 - **TOOL-045** · Notify the user of new assignments from connected task sources.
 - **CORE-067** · A pending decision remains understandable when the user returns. Remind them once. Silence never grants permission.
@@ -207,10 +207,12 @@ These principles apply across features. The following checks bring together the 
 - **CORE-110** · Right-clicking the mascot opens Settings directly.
 - **CORE-111** · Settings expose meaningful choices, grouped by purpose. All sections are reachable in both languages without hidden overflow, clipped labels or a maze of switches.
 - **CORE-021** · The default name is Buddy in English and Жучок in Ukrainian. The user can rename the assistant in each language. Addressing it and its references to itself follow the chosen name.
-- <a id="core-024"></a>**CORE-024** · Each character keeps its own names, voices and speaking speed. Switching characters restores those preferences. The call key, listening mode and daily token allowance are shared across all characters.
+- <a id="core-024"></a>**CORE-024** · Each character keeps its own names, voices and speaking speed. Use only the selected voice for each language, including for alerts. If it cannot play, keep the text visible and stay silent. Switching characters restores those preferences. The call key, listening mode and daily token allowance are shared across all characters.
 - **CORE-040** · Offer several natural Ukrainian voices. Preview voices and characters before committing to a choice. Ukrainian grammatical agreement follows the selected voice.
 - **CORE-091** · Cloud conversation is the default. The user can choose a local engine and the model for conversation and delegated work. Never switch providers silently.
 - **CORE-093** · When a chosen service is unavailable, explain what is on hold and allow recovery without pretending work succeeded.
 - **CORE-118** · Request only the macOS permissions needed for the feature being used. Respect denial and avoid asking again while an existing grant remains valid.
 - **CORE-123** · Idle operation should have little impact on battery, memory and responsiveness. Resource use should fall again after demanding work.
 - **PROC-079** · The README explains what Buddy can do, how to get started and where to learn more. Detailed setup, configuration and technical information belong in linked guides.
+
+[All guides](README.md) · [Back to Buddy](../README.md)

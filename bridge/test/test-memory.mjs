@@ -137,11 +137,15 @@ handle = open();
 const resumed = await ask("cloud", "Continue our calculation.");
 check("TOOL-123 restarted cloud session sees cloud facts only", resumed.resume === expectedResume
   && contains(resumed, "azurite") && !["marigold", "periwinkle", "saffron", "violet"].some(s => contains(resumed, s)));
-check("notes cue follows cloud visibility without copying facts into the request",
-  !cloud.text.includes("Check your notes") && resumed.text.includes("Check your notes") && resumed.text.includes("before writing the stage line") && resumed.text.includes("privately choose compatible options") && !resumed.text.includes("azurite"));
+check("P4: keep detailed guidance in stable context and the brief timing cue only on eligible requests",
+  !cloud.context.includes("Check relevant notes") && resumed.context.includes("Check relevant notes before writing the stage line")
+  && !cloud.text.includes("privately choose") && resumed.text.includes("Before the stage line, privately choose compatible options using notes.")
+  && !resumed.text.includes("Check your notes") && !resumed.text.includes("azurite")
+  && !resumed.text.includes("personal restrictions and discarded alternatives"));
 const cloudHook = latestHooks.PostCompact[0].hooks[0];
 const local = await ask("local", "What colour did I choose?");
 check("CORE-073 returning to local restores all facts", ["marigold", "periwinkle", "saffron", "violet", "azurite"].every(s => contains(local, s)));
+check("P4: no extra cloud cue for local requests", !local.text.includes("privately choose"));
 const beforeLate = readFileSync(file, "utf8");
 await cloudHook({ compact_summary: "NOTES:\n- A delayed summary." });
 check("Late compaction after switching engines cannot rewrite memory", readFileSync(file, "utf8") === beforeLate);
@@ -165,6 +169,8 @@ const later = await ask("cloud", "A different question");
 check("TOOL-123 future conversations cannot resume the reviewed request", !later.resume && !contains(later, "marigold")
   && !contains(later, "periwinkle") && !contains(later, "One reply."));
 await latestHooks.PreCompact[0].hooks[0]({ trigger: "auto" });
+const oldState = readFileSync(join(folder, "state.json"), "utf8");
+const staleHook = latestHooks.PostCompact[0].hooks[0];
 await handle({ type: "memory_delete", line: cloudFacts[0] });
 const deleted = events.at(-1);
 await latestHooks.PostCompact[0].hooks[0]({ compact_summary: "NOTES:\n- " + cloudFacts[0] });
@@ -172,6 +178,15 @@ check("A deletion during compaction cannot be restored by the stale summary",
   deleted.type === "memory_deleted" && deleted.ok && !notesFor(folder, "cloud").includes(cloudFacts[0]));
 await handle({ type: "memory_delete", line: cloudFacts[0] });
 check("Memory deletion reports failure when the note is gone", events.at(-1)?.ok === false);
+await staleHook({ compact_summary: "NOTES:\nA paraphrase from an earlier transcript." });
+const fresh = await ask("cloud", "Begin again.");
+check("P0: the next chat cannot resume a deleted note or accept a late paraphrase",
+  !fresh.resume && !contains(fresh, cloudFacts[0]) && !contains(fresh, "late paraphrase") &&
+  !contains(fresh, "earlier transcript") && contains(fresh, cloudFacts[1]));
+writeFileSync(join(folder, "state.json"), oldState);
+handle = open();
+const restarted = await ask("cloud", "After restart.");
+check("P0: stale state cannot revive the old session after restart", !restarted.resume && !contains(restarted, cloudFacts[0]));
 const storage = removeOnExit(mkdtempSync(join(tmpdir(), "buddy-origins-")));
 const path = join(storage, "notes.md"), index = join(storage, "note-origins.json");
 writeFileSync(path, legacy + "\n");
@@ -181,7 +196,8 @@ remember(storage, { fact }, "local");
 remember(storage, { fact: cloudFacts[0] }, "cloud");
 saveNotes(storage, "cloud", [cloudFacts[1], fact]);
 check("Remember and cleanup preserve origin, including a repeated local line; a cloud compaction rewrites the old cloud notes",
-  notesFor(storage, "cloud").join() === cloudFacts[1] && notesFor(storage, "local").join() === [fact, cloudFacts[1]].join());
+  notesFor(storage, "cloud").join() === [cloudFacts[1], cloudFacts[0]].join() && notesFor(storage, "local").join() === [fact, cloudFacts[1], cloudFacts[0]].join());
+check("P2: explicit requests survive compaction until deleted", deleteNote(storage, cloudFacts[0]) && !notesFor(storage,"cloud").includes(cloudFacts[0]));
 writeFileSync(path, [legacy, fact].join("\n") + "\n");
 check("Settings deletion removes the cloud line", !notesFor(storage, "cloud").length);
 remember(storage, { fact: cloudFacts[1] }, "local");
@@ -197,6 +213,18 @@ writeFileSync(path, "Older entry ".repeat(30));
 let refused = false;
 try { saveNotes(storage, "cloud", cloudFacts); } catch { refused = true; }
 check("An unrepresentable older file survives a write attempt", refused && readFileSync(path, "utf8") === "Older entry ".repeat(30));
+{
+  const dir = removeOnExit(mkdtempSync(join(tmpdir(), "buddy-explicit-")));
+  saveNotes(dir, "cloud", [fact]);
+  remember(dir, { fact }, "cloud");
+  saveNotes(dir, "cloud", Array.from({length:40}, (_, i) => "Preference " + i));
+  check("P2: explicitly retaining an existing automatic fact protects it even at capacity",
+    notesFor(dir, "cloud").length === 40 && notesFor(dir, "cloud").includes(fact));
+  deleteNote(dir, fact);
+  remember(dir, {fact}, "local");
+  check("P0: deliberate relearning works without reusing old cloud consent",
+    notesFor(dir, "local").includes(fact) && !notesFor(dir, "cloud").includes(fact));
+}
 { // A full file never stops new notes: the oldest unrecorded lines make room, the other engine's lines stay.
   const full = removeOnExit(mkdtempSync(join(tmpdir(), "buddy-full-")));
   saveNotes(full, "local", ["A local fact to keep, one."]);
@@ -220,12 +248,16 @@ check("An unrepresentable older file survives a write attempt", refused && readF
   const tidyBefore = notesFor(folder, "cloud"), localBefore = notesFor(folder, "local"), asked = cleanups.length;
   const tidying = handle({ type: "memory_tidy" });
   await new Promise(resolve => setImmediate(resolve));
-  const tidied = tidyBefore.slice(1);
-  finishCleanup(tidied); await tidying;
+  const pinned = "A newer cloud fact.";
+  const tidied = [...tidyBefore.slice(1).filter(l => l !== pinned), pinned];
+  finishCleanup(tidied.slice(0,-1)); await tidying;
   const shown = events.findLast(e => e.type === "memory_tidied");
   check("tidy now: the cloud notes go to the tidy, and the result is shown, not saved",
     cleanups.length === asked + 1 && JSON.stringify(cleanups.at(-1)) === JSON.stringify(tidyBefore)
     && JSON.stringify(shown?.after) === JSON.stringify(tidied) && JSON.stringify(notesFor(folder, "cloud")) === JSON.stringify(tidyBefore));
+  await handle({ type: "memory_tidy_save", before: shown.before, after: tidied.slice(0,-1) });
+  check("P2: a cleanup cannot silently drop explicit requests",
+    events.at(-1)?.ok === false && notesFor(folder, "cloud").includes(pinned));
   await handle({ type: "memory_tidy_save", before: shown.before, after: shown.after });
   check("tidy now: Save keeps the tidied cloud notes and leaves the local ones",
     events.findLast(e => e.type === "memory_tidy_saved")?.ok === true && JSON.stringify(notesFor(folder, "cloud")) === JSON.stringify(tidied)

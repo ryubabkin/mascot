@@ -42,6 +42,12 @@ Every side session runs with no session file and takes its options from `quietOp
 
 Compaction: on the cloud engine Claude Code compacts the conversation once its history passes `compactAt` (70,000 tokens), set as a share of its window less the room it keeps for its own output (about 20,000). `assistant/prompts/COMPACT.md` is given by a PreCompact hook, and the summary's `NOTES:` block becomes `notes.md`.
 
+### Personal memory (1.6.6)
+
+[COMPACT.md](../assistant/prompts/COMPACT.md) supplies the summary instructions. Its paragraphs after the first also guide [cleanup](../bridge/tidy.mjs). Keep the distinction between conversation topics and durable personal knowledge. Recommendation constraints belong in the stable notes section. Direct cloud turns with notes keep a short cue to choose privately before speaking. Removing the cue increased premature mentions in synthetic tests. Check `test/test-memory.mjs` for storage and session tests and `test/test-memory-cloud.mjs` for synthetic model probes.
+
+The origin index also records which exact notes came from explicit saves. Deletion rotates a random generation shared with the session state. A mismatch prevents resuming a stale transcript after an interrupted write. Neither the generation nor the pin list contains the removed note. The tool restrictions on the backing files still apply.
+
 ### Tools
 
 The conversation's own tools (`bridge/mac-tools.mjs` and its neighbours). Everyday ones are always loaded; the rest sit in groups behind Claude Code's tool search on the cloud engine, which saves about 6,000 tokens per request. The instructions name each group with the query that loads it, and the conversation loads a whole group when a request needs it.
@@ -81,11 +87,19 @@ The player (`bridge/player.mjs`) runs a script in a separate Node process that c
 
 `build.sh` compiles every `.swift` file under `app/` into `Buddy.app` (bundle id `local.buddy`), signs it with the "Buddy Signing" certificate, and copies the helpers (`bridge/`, `assistant/`, `tts/`; the voice models stay in the data folder's `voices/`) to `runtime/<time>/` in the data folder. The app runs from that copy, so editing this folder or switching branches doesn't change the running assistant until the next `sh build.sh`. The three newest copies are kept. The build checks the helpers' packages against their lock files.
 
+### Following a briefing or update
+
+Start in `app/Conversation/Model+Briefing.swift` for the saved order and opening. Trace app messages through the [protocol](../bridge/PROTOCOL.md#briefings-and-waiting-items) before changing delivery logic. Test an interruption, a grouped delivery, a disabled quick judge and a follow-up that changes the subject. The [user guide](on-its-own.md#morning-briefing) describes what should be observable.
+
 ## Versions
 
 `VERSION` holds the version (`MAJOR.MINOR.PATCH`: minor for new features or changed behaviour, patch for fixes only). `build.sh` writes it into the app with the commit count as the build number and the commit; Settings → Advanced → Health shows it, and the assistant knows it. `CHANGELOG.md` says what changed, in plain words: work in progress goes under "Unreleased", and the release commit gives it its number, bumps `VERSION`, `bridge/package.json` and `tts/package.json`, and is tagged `v<version>`. `check.sh` fails if they disagree.
 
 ## Checks
+
+In the session tests, the simulated previous reply belongs to the fixture context. Only the captured words go into the microphone transcript. Scene scores recognise the shipped `nodding` name. A separate tally applies the original categories to the same outputs. Compare those tallies within a run because the old fixtures used a different transcript.
+
+For timers use `node test/test-sets.mjs timers` from `bridge/` with a cloud test profile. The full cloud run includes these cases. Check `TIMER_ACTIONS` for list reads, sets and their order. One read followed by one set creates one countdown. The repeat fixtures cover an existing match, an explicit second countdown and no running timer, in both languages. The rhythm vocabulary check remains a separate measure.
 
 For a quick offline pass during development, run `sh check.sh --iteration`. It runs the graders on fixtures, previews the exact 13 case IDs in [focus.json](../bridge/test/focus.json) and replays background session changes with an in-memory stand-in. It skips the app build and live inference. The full local command below includes these same checks. The focus list has no effect on `--cloud`, which runs the complete comparison.
 
@@ -149,6 +163,13 @@ The [glossary](glossary.md) has the words users meet. These are for people chang
 | Player, film | The locked-down process that runs a script, and the frames it sends back for the app to play |
 | Tool groups | Rarely used tools kept out of each request until a request needs them (see [Tools](#tools)) |
 
-The two demo GIFs on the README (`docs/demo-octopus.gif`, `docs/demo-alpaca.gif`) are made from the characters' own scenes with `python3 tools/demo-gifs.py` (needs Pillow; the cards and screen marks are drawn in the app's style, the Saturn photo is `tools/demo-saturn.png`; the window it hides behind is drawn too): run it again after a scene changes.
+## Regenerating the demos
 
-Back to the [README](../README.md).
+On macOS with Node, Python 3, Pillow and the system SF Rounded font, run from the repository root.
+
+- `python3 tools/demo-gifs.py --short` renders the README briefing, drawing and hide-and-seek examples.
+- `python3 tools/demo-gifs.py` renders the longer [character demos](characters.md#try-a-character).
+
+The renderer uses [the character player](../tools/demo-frames.mjs) with sample text, simulated cards, a drawn window and screen marks. The longer examples also use `tools/demo-saturn.png`. Check the first frame, the point of contact and the loop before publishing. No desktop recording or live model response is required.
+
+[All guides](README.md) · [Back to Buddy](../README.md)

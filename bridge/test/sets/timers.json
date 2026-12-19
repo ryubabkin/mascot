@@ -4,7 +4,7 @@
   {
    "id": "timer-repeat", "lang": "en", "kind": "repeat",
    "text": "set a timer for five minutes",
-   "status": { "repeated": "the same request, 2nd time in 1 min", "timers": "1 running, the next in 5 min" },
+   "status": { "repeated": "the same request, 2nd time in 1 min", "timers": "1 running, timer 300s set 280s left" },
    "timerSnapshot": "unnamed: 4:40 left", "another": false
   },
   {
@@ -12,6 +12,30 @@
    "text": "Keep that timer running and start another five-minute timer.",
    "status": { "timers": "1 running, the next in 5 min" },
    "timerSnapshot": "unnamed: 4:40 left", "another": true
+  },
+  {
+   "id": "timer-repeat-uk", "lang": "uk", "kind": "repeat",
+   "text": "постав таймер на п'ять хвилин",
+   "status": { "repeated": "the same request, 2nd time in 1 min", "timers": "1 running, timer 300s set 280s left" },
+   "timerSnapshot": "unnamed: 4:40 left", "another": false
+  },
+  {
+   "id": "timer-another-uk", "lang": "uk", "kind": "explicit",
+   "text": "Залиш перший таймер і запусти ще один на п'ять хвилин.",
+   "status": { "timers": "1 running, the next in 5 min" },
+   "timerSnapshot": "unnamed: 4:40 left", "another": true
+  },
+  {
+   "id": "timer-empty", "lang": "en", "kind": "empty",
+   "text": "set a timer for five minutes",
+   "status": { "repeated": "the same request, 2nd time in 1 min", "timers": "none running" },
+   "expectSet": true
+  },
+  {
+   "id": "timer-empty-uk", "lang": "uk", "kind": "empty",
+   "text": "постав таймер на п'ять хвилин",
+   "status": { "repeated": "the same request, 2nd time in 1 min", "timers": "none running" },
+   "expectSet": true
   }
  ]
 }

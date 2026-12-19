@@ -434,7 +434,7 @@ check("a request started right after a stop is not ended by that stop's timer", 
   await b({ type: "user", text: "once more", turn: 23, status: { battery: "15 percent, on battery", stickers: board } }); await wait(20);
   check("status: only what changed is sent again, the stickers' list only when it changed, and what is gone is said",
     told.length === 4 && told[1].includes("sound: output running for 1 h 6 min (the rest as before)") && !told[1].includes("battery") && told[1].includes("#1 Bank")
-    && told[2].includes("No longer: sound") && !told[2].includes("#1 Bank") && told[3].includes("Your status as before.") && !told[3].includes("#1 Bank"), told.map(t => t.slice(-200)));
+    && told[2].includes("No longer: sound") && !told[2].includes("#1 Bank") && !told[3].includes("Your status") && !told[3].includes("#1 Bank"), told.map(t => t.slice(-200)));
   const status = { selection: "12 characters selected" };
   for (const turn of [24, 25]) { await b({ type: "user", text: "translate this", turn, status }); await wait(20); }
   check("an unpreviewed selection names the tool even if its length is unchanged", told.length === 6 && told.slice(4).every(t => t.includes("use selected_text with selection")));
@@ -447,7 +447,9 @@ check("a request started right after a stop is not ended by that stop's timer", 
     told[6]?.includes("Transcript = " + JSON.stringify('translate "this"\nplease')) &&
     told[6].indexOf('<stage silent="yes"/>') > told[6].indexOf("translate") &&
     told[6].includes("whole utterance") && told[6].includes("within a phone conversation") &&
-    told[6].includes("closing the exchange") && told[6].includes("another addressee or uncertain speech") &&
+    told[6].includes("closing the exchange") && told[6].includes('acknowledge with end="yes"') &&
+    told[6].indexOf("A direct follow-up or dismissal") > told[6].indexOf('<stage silent="yes"/>') &&
+    told[6].includes("Praise alone can leave it open") && told[6].includes("another addressee or uncertain speech") &&
     told[6].includes("direct follow-up or dismissal") && !told[7]?.includes("Open microphone"));
   check("translation keeps escaped line breaks without repeating the selection", told[7]?.includes("JSON \\n means a real line break") && !told[6]?.includes("JSON \\n"));
   check("no selection tool hint for overheard speech or already attached text", told.length === 8 && told.slice(6).every(t => !t.includes("use selected_text with selection")));
@@ -459,7 +461,7 @@ check("a request started right after a stop is not ended by that stop's timer", 
     await wait(20);
   }
   check("unchanged timer state accompanies repeats and the hint expires",
-    told.slice(-3,-1).every(t => t.includes("timers: one") && t.includes("repeated: twice") && t.includes("earlier result and current state")) &&
+    told.slice(-3,-1).every(t => t.includes("timers: one") && t.includes("repeated: twice") && t.includes("earlier result and current state") && t.includes("without guessing") && t.includes("say so in words with remaining time")) &&
     !told.at(-1).includes("earlier result and current state"));
 }
 
@@ -713,7 +715,8 @@ await bridge({ type: "stop", turn: 15 }); await wait(100);
     const again = createBridge(m => out.push(m), { query: resumable, userFolder: folder, stateFile: kept, instructions: "t", connectorChecks: [] });
     await again({ type: "user", text: "[full] and what else", turn: 31 }); await wait(200);
     check("compaction: a private conversation that goes on after a restart says so to the app and gives no notes",
-      resumedAfter.resumeId === id && resumedAfter.notesClosed === true && Object.keys(resumedAfter).sort().join() === "doorGiven,engine,notesClosed,private,resumeId"
+      resumedAfter.resumeId === id && resumedAfter.notesClosed === true && resumedAfter.generation === ""
+      && Object.keys(resumedAfter).sort().join() === "doorGiven,engine,generation,notesClosed,private,resumeId"
       && out.some(m => m.type === "resumed" && m.private === true) && out.some(m => m.type === "compacted" && m.ok === false) && !readFileSync(file, "utf8").includes("salary"), { resumedAfter, out: out.map(m => m.type) });
   }
   // A wake-up is an event with its note. Topics are looked up when the app asks, beside the conversation.
@@ -836,6 +839,12 @@ rmSync(dir, { recursive: true, force: true });
   };
   const ch = probabilities => ({ type: "choice", probabilities });
   const sure = { tool: ch({ volume: 0.97, none: 0.03 }), value_volume: ch({ up: 0.95, down: 0.05 }) };
+  const release = await run({ text: "Що нового?", msg: { updateInvitation: true }, judge: null });
+  check("release: the direct reply has the local invitation for both judge and conversation, once",
+    release.judgeCalls[0]?.state.previous?.includes("new Buddy version") && !release.judgeCalls[1]?.state.previous &&
+    release.asked[0]?.includes("use whats_new") && release.asked[0]?.includes("Що нового?") && !release.asked[1]?.includes("new Buddy version"));
+  const releaseWithoutJudge = await run({ text: "What's new?", msg: { updateInvitation: true }, extra: { jev: {ready:false} } });
+  check("release: Claude gets the invitation even when the optional judge is off", releaseWithoutJudge.asked[0]?.includes("use whats_new"));
   const gesture = await run({ text: "I loved that gesture", msg: { sceneFeedback: true },
     judge: { sceneFeedback: ch({ welcomed: .99 }), attention: ch({ less: .99 }) } });
   check("visual feedback shares the short request without leaking a scene or inferring timing",

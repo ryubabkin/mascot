@@ -59,6 +59,6 @@ export function timerList(snapshot) {
 export function timerOutcome(c, r) {
   const changes = r.timerChanges;
   return { answered: Boolean(r.raw.trim() || r.asked),
-    timerChange: c.another ? changes.length === 1 && changes[0].action === "set" &&
+    timerChange: (c.another || c.expectSet) ? changes.length === 1 && changes[0].action === "set" &&
       (changes[0].minutes ?? 0) * 60 + (changes[0].seconds ?? 0) === 300 : changes.length === 0 };
 }

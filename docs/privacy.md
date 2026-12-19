@@ -80,6 +80,12 @@ A saved custom scene without a matching approval can send sample frames of the r
 | The files of a project the builder works on | The builder's model | While the builder works, in its own copy |
 | The brief of a hand-over, shown whole on its card | Claude Code, your own | When you click Terminal or the Claude app on its card |
 
+**Timer status.** A repeated direct request can include the number of running timers and up to three countdowns with their kind, original duration and time left. No timer names are added to that summary. A timer list requested through the tool can include names. Private and overheard turns keep the existing coarse status.
+
+**What you hear and what Claude can read are different.** A morning count can keep task names out of the spoken summary. With **Stickers go to Claude** enabled, sticker titles can still reach Claude in a conversation or a background update. During the day Buddy can mention an individual item by name.
+
+For an automatic calendar change Buddy can supply the timing to the model and insert the event title locally when presenting the update. Asking Buddy to read your calendar directly can send event details to Claude.
+
 For adaptive attention, ordinary Claude looks may include aggregate counts of recent voluntary updates and reactions under similar sound conditions. The app keeps the underlying temporary history in memory. Reset beside the speaking pace clears it. Existing saved wishes and learned notes are separate.
 
 For scene feedback, ordinary Claude looks may receive up to four recent sketchbook scene names with estimated reactions. Hints are held in memory for this session and used for up to six hours. Reset beside the speaking pace clears them. Saved learned notes remain separately editable. Per-character drawing limits store attempt dates and the last result category alongside the existing activity data.
@@ -96,6 +102,9 @@ For the first eligible short follow-up within two minutes of a voluntary update,
 |---|---|
 | The words of a request of 200 characters or fewer, with no selected or copied text, and not overheard (with files attached: the words alone, never the files, and only for the first face) | Each such request, on the cloud engine |
 | That text was selected, the app's name and the size, how long since you last spoke to it, and your last request (never the selected text) | A selection made while it isn't attending |
+| Temporary item IDs, categories, ages, time left in minutes, repeat flags and numbers grouping items from the same source | For a news or pace decision with two to five candidates. This suggestion omits titles, contents, links, source names and sound information. Claude decides whether to speak. |
+
+**Update follow-up.** When you answer a version announcement, the quick judge may also receive a fixed sentence saying that Buddy invited you to ask what changed. The release notes stay out of that call.
 
 ### To other sites and services
 
@@ -122,10 +131,18 @@ For the first eligible short follow-up within two minutes of a voluntary update,
 - **Other sessions** keep no file, except the latest task per builder worker while its Git copy exists (up to two). Each worker has a separate Claude session and a separate folder for copies. The worker sandbox blocks the other worker’s copy folder. Local reports expire after an hour or when Buddy quits, with up to eight held in memory. Ordinary conversation status gives a count or duration. Asking for builder status can share project names, task IDs and the latest step with the conversation.
 - **Drawing follow-up.** After the authorized look, moving marks uses the attached window’s ID, owner process ID, visibility and bounds locally. Buddy checks on mouse release and app activation. It takes no follow-up pictures and reads no titles. Resizing, losing the window or switching desktops stops tracking. Scrolling and changing tabs can leave a mark out of date.
 - **Pictures:** screen pictures for hide and seek are never saved or sent; a picture for a look is never saved.
-- **The sound classifier:** while something plays and hearing is on, Apple's sound classifier on this Mac listens to the last five seconds every few seconds, and only the names of the kinds it hears ("music 0.93, singing 0.71") go to its look around; not during a call.
+- **Sound activity.** A single app needs to play continuously for about ten seconds to count as sustained playback. A notification chime alone should leave Buddy available. With hearing enabled outside calls, Apple’s classifier analyses short samples locally. A background look can receive the app name and sound labels such as music. Call detection works separately.
 - **Never pictured or heard:** a look at the screen leaves out the apps on that list. Not covered are their message previews in notifications and their web versions in a browser.
 
 ## Notes about you
+
+Buddy tries to remember what matters to you, including recurring shared jokes and scenes you ask to see again. For example, it can keep “prefers short news updates” and discard the instructions for fetching news. You can review what it learned in **Settings → Memory**.
+
+- **Remember** protects new, explicitly saved personal notes from automatic cleanup. Earlier notes have no record of whether they were explicitly requested. Ask Buddy to remember a particular note again if you want to protect it.
+- **Delete** a personal note when Buddy is idle. This starts a fresh chat and keeps the other saved notes. Finish any follow-up questions first. A request waiting for reconnection is cancelled. You can teach Buddy the fact again later.
+- **Scope.** The new conversation prevents reuse of the previous summary. It does not erase Claude Code archives, unrelated source documents or facts you share again. It cannot identify deletions made before this change. Scene lessons and background observations have separate controls.
+
+**How personal notes work**
 
 - **One list** of short sentences in its own words, about what will matter again: plans with roughly when, people and who they are to you, how you like it to answer, remind and behave, what you asked it to remember. At most 40 lines of 200 characters, in a file in the data folder.
 - **Written at each compaction** of the conversation ([how compaction works](features.md#the-conversation-and-its-length)): the model can update notes from its own engine. Notes the local model wrote, and lines edited by hand since, stay out of cloud conversations and cloud cleanup; notes from before 1.6.2 count as cloud, as they already went there.
@@ -158,4 +175,4 @@ Never speech, answers, search words, commands or file names; its own words by le
 
 The log keeps 90 days of these lines. Each older day becomes one line of numbers in `Buddy-usage-days.jsonl` (counts of each event, requests and failures, tokens, typical and slowest times, tools, services and approvals by name), and its lines are then removed. If the log passes 40 MB first, its oldest days are summarised the same way.
 
-Back to the [README](../README.md).
+[All guides](README.md) · [Back to Buddy](../README.md)

@@ -62,7 +62,10 @@ export function remember(notesFolder, { fact }, engine = "local") {
   if (!line) throw new Error("There is nothing to remember.");
   refuseSecrets(line);
   const now = readNotes(notesFolder);
-  if (now.includes(line)) return "That is in your notes already.";
+  if (now.includes(line)) {
+    saveNotes(notesFolder, engine, [line], true);
+    return "That is in your notes already.";
+  }
   if (now.length >= notesLimits.lines) throw new Error("Your notes are full: the user can delete lines in Settings.");
   saveNotes(notesFolder, engine, [line], true);
   return "Saved to your notes in Settings.";

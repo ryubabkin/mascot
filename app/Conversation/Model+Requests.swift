@@ -302,6 +302,10 @@ extension Model {
                   "projects": BuilderFolders.all, "builderConstrained": builderConstrained, "builderModel": BuilderFolders.model, "builderAdvisor": BuilderFolders.advisor, "held": heldUnasked, "looks": lookDone,
                   "connectorsOff": Connectors.off, "overheard": overheardNext, "private": requestPrivate]
             let eligible = canHold && !privateTalk && !requestPrivate && !overheardNext && !resent && lastFiles.isEmpty && online && engine == "cloud"
+            if let invited = updateInvitation, !overheardNext {
+                updateInvitation = nil
+                if eligible, (0..<600).contains(Date().timeIntervalSince(invited)) { request["updateInvitation"] = true }
+            }
             if attention.request(turn: turn, eligible: eligible, now: Date()) { request["attention"] = true }
             if sceneLearning.request(turn: turn, eligible: eligible, now: Date()) { request["sceneFeedback"] = true }
             let position = speaker.playback.take()
@@ -450,7 +454,17 @@ extension Model {
         if builds.count > 1 { s["builder"] = "working on two tasks, use builder status for IDs" }
         else if let build { s["builder"] = "working on a task, \(build.minutes(now)) min so far" }
         // Not their names: those are the user's words.
-        if let soonest = countdowns.first { s["timers"] = "\(countdowns.count) running, the next in \(max(1, (soonest.left(now) + 59) / 60)) min" }
+        if s["repeated"] != nil && !overheardNext && !requestPrivate {
+            // Original durations distinguish a repeat from a different timer with similar time left.
+            let running = countdowns.filter { $0.ends > now }
+            let sample = running.prefix(3).map { timer in
+                let kind = timer.kind ?? "timer"
+                return "\(kind) \(timer.seconds)s set \(timer.left(now))s left"
+            }
+            s["timers"] = running.isEmpty ? "none running" : "\(running.count) running, " + sample.joined(separator: ", ")
+        } else if let soonest = countdowns.first {
+            s["timers"] = "\(countdowns.count) running, the next in \(max(1, (soonest.left(now) + 59) / 60)) min"
+        }
         return s
     }
 
@@ -586,6 +600,16 @@ extension Model {
             record(info)
         case "memory_deleted":
             memoryDeleteFailed = !flag("ok")
+            if !memoryDeleteFailed {
+                forgetContext()
+                heldRequest = nil
+                heldUnasked = []; lookDone = []; hidingNews = []; lookStranger = false
+                lookAnswer = nil; lookFloor = aroundId + 1
+                if !busy { speaker.stop(); clearAnswer(); lastRequest = ""; lastFiles = [] }
+                startedFresh = Self.clock() + ", memory deletion"
+                memoryTidy = .idle
+                updateInvitation = nil
+            }
             objectWillChange.send()
         case "memory_tidied":
             guard memoryTidy == .working else { break }

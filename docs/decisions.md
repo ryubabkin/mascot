@@ -6,6 +6,12 @@ Why some things are the way they are. [AGENTS.md](../AGENTS.md) gives the rules;
 
 What the assistant says, when it moves, which scene it plays and when it speaks up are its own choices, taught in its instructions (`assistant/prompts/`). Code gives it facts (the time, the battery, what is on the screen) and enforces borders (what it may touch, how long a scene may last, what takes a click). There are no phrase lists, fixed waits or clamps: a rule written in code can't adapt to what is happening, and the model can.
 
+## The morning order belongs to the user
+
+A briefing has a saved order so the user can interrupt a topic, ask for detail and return to the next one. The app keeps the position. The model chooses the wording. Morning counts keep the overview short. A daytime reminder needs a name so the user knows what to act on.
+
+The [daytime queue](on-its-own.md#what-waits-to-be-told-and-its-pace) tracks individual items even when several share one announcement. Preparing a line, reading the queue and submitting the briefing opening are different from presenting an item. This distinction keeps skipped items available and prevents a repeating sticker from monopolising the next update.
+
 ## Every change to your things takes a click
 
 Changing your files, sending a message, or running a command outside its sandbox asks on screen, and voice never approves: a misheard word must not be able to do anything. A few things run without a click because they only touch its own things (its stickers, timers, its own folder in your notes) or a Mac control you can undo; [privacy.md](privacy.md) lists them. Three tools that only show or look things up (`open_map`, `WebSearch`, `look_up`) also run without one, as web search does in Claude Code. They once asked after anything private had been read, but in one conversation that lives on that meant asking for nearly every search; a search's words may now carry private text to the search provider without a click.
@@ -27,6 +33,10 @@ The conversation is a Claude Code session through the Agent SDK, using your own 
 ## One conversation that lives on
 
 There is no new conversation after quiet minutes or a restart: it goes on, as in Claude Code, and Claude Code compacts it when it grows. Its notes about you (`notes.md`) are written at each compaction, so what matters survives.
+
+### Forgetting a personal note
+
+Old conversation summaries can paraphrase deleted information. Blocking the original string alone would miss those paraphrases. A fresh conversation on deliberate deletion avoids keeping a second list of forgotten facts. This trades continuity of unfinished chat for reliable removal of the old conversation as a source. The user sees the consequence in Settings. Independent notes remain available.
 
 ## Characters are folders, and only two ship
 
@@ -56,4 +66,4 @@ The voices, the wake phrase, the date and time words and the instructions are wr
 
 Since 1.6.2 each note records which model wrote it, and cloud conversations see only cloud notes. Lines written before that have no record. They count as cloud (the maintainer's decision, 2026-12-17): each was given to every cloud conversation held since it was written, so for anyone who used the cloud nothing newly leaves the Mac, and a cloud user's Buddy keeps what it knew. An index that existed and is later lost or damaged leaves every line local.
 
-Back to the [README](../README.md).
+[All guides](README.md) · [Back to Buddy](../README.md)

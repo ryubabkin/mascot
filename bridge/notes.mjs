@@ -30,22 +30,49 @@ export function memoryPaths(home) {
   return [...paths];
 }
 const id = line => createHash("sha256").update(line).digest("hex");
-function origins(home) {
+// No deleted text or fingerprint is retained. The random generation invalidates
+// even a stale state.json if a crash interrupts the conversation reset.
+function metadata(home) {
   try {
     const data = JSON.parse(readFileSync(indexFile(home), "utf8"));
-    if (data?.version === 1 && data.lines && typeof data.lines === "object") return data.lines;
+    if (data?.version === 1 && data.lines && typeof data.lines === "object") return {
+      lines: data.lines, generation: typeof data.generation === "string" ? data.generation : "",
+      pinned: Array.isArray(data.pinned) ? data.pinned : []
+    };
   } catch (error) {
     // No index and nothing ever written through it (no staging folder): notes from before there was one.
     // An index gone after that (damaged, deleted) leaves everything local.
-    if (error.code === "ENOENT" && !existsSync(staging(home))) return Object.fromEntries(readNotes(home).map(line => [id(line), "cloud"]));
+    if (error.code === "ENOENT" && !existsSync(staging(home))) return { lines: Object.fromEntries(readNotes(home).map(line => [id(line), "cloud"])), generation: "", pinned: [] };
   }
-  return {};
+  return { lines: {}, generation: null, pinned: [] };
+}
+export const memoryGeneration = home => metadata(home).generation;
+
+// Preview and automatic writes use the same capacity and protection rules.
+// Preserve the order of the proposal but reserve space for every explicit save.
+function reconcile(before, { lines, pinned }, engine, proposed) {
+  const kept = before.filter(l => lines[id(l)] !== engine);
+  const fixed = before.filter(l => lines[id(l)] === engine && pinned.includes(id(l)));
+  const fresh = [...new Set(proposed)].filter(l => !kept.includes(l));
+  // Legacy unclassified entries make room first. Never evict another engine's notes.
+  const needed = new Set([...fixed, ...fresh]).size;
+  while (kept.length + needed > notesLimits.lines) {
+    const i = kept.findIndex(l => !["cloud", "local"].includes(lines[id(l)]) && !proposed.includes(l));
+    if (i < 0) break;
+    kept.splice(i, 1);
+  }
+  let room = notesLimits.lines - kept.length - fixed.length;
+  const accepted = fresh.filter(l => fixed.includes(l) || room-- > 0);
+  return { kept, accepted: [...accepted, ...fixed.filter(l => !fresh.includes(l))] };
+}
+export function preserveRequests(home, engine, proposed) {
+  return reconcile(readNotes(home), metadata(home), engine, proposed).accepted;
 }
 
 export function notesFor(home, engine) {
   const lines = readNotes(home);
   if (engine === "local") return lines;
-  const source = origins(home);
+  const source = metadata(home).lines;
   return lines.filter(line => source[id(line)] === "cloud");
 }
 
@@ -67,24 +94,24 @@ export function saveNotes(home, engine, lines, append = false) {
   let raw = "";
   try { raw = readFileSync(notesFile(home), "utf8"); }
   catch (error) { if (error.code !== "ENOENT") throw error; }
-  const before = cleanNotes(raw), source = origins(home);
+  const before = cleanNotes(raw), { lines: source, pinned, generation } = metadata(home);
   const original = raw.split(/\r?\n/).filter(line => line.trim());
   if (original.length !== before.length || original.some((line, i) => line !== before[i])) {
     throw new Error("Cannot rewrite notes without losing text.");
   }
-  let kept = before.filter(line => append || source[id(line)] !== engine);
-  const fresh = [...new Set(lines)].filter(line => !kept.includes(line));
-  // Full: the oldest unrecorded lines make room first (not one being written again), then this engine's oldest
-  // lines, then the new lines are cut to what fits: the other engine's notes are never dropped for this one's.
-  for (const mine of [l => !["cloud", "local"].includes(source[id(l)]) && !lines.includes(l), l => source[id(l)] === engine])
-    while (kept.length + fresh.length > notesLimits.lines) { const i = kept.findIndex(mine); if (i < 0) break; kept.splice(i, 1); }
-  const next = [...kept, ...fresh.slice(0, Math.max(0, notesLimits.lines - kept.length))];
+  const { kept, accepted } = append
+    ? { kept: before, accepted: [...new Set(lines)].filter(l => !before.includes(l)) }
+    : reconcile(before, { lines: source, pinned }, engine, lines);
+  const next = [...kept, ...accepted];
+  if (next.length > notesLimits.lines) throw new Error("Your notes are full.");
   const entries = Object.fromEntries(next.map(line => [id(line),
     before.includes(line) ? source[id(line)] ?? "unknown" : engine]));
   mkdirSync(home, { recursive: true });
   // Drop stale permissions before writing. A crash can only narrow visibility.
   const retained = Object.fromEntries(kept.map(line => [id(line), entries[id(line)]]));
-  const index = lines => JSON.stringify({ version: 1, lines });
+  const pins = next.filter(l => pinned.includes(id(l)) ||
+    (append && entries[id(l)] === engine && lines.includes(l))).map(id);
+  const index = lines => JSON.stringify({ version: 1, lines, pinned: pins, generation: generation ?? randomUUID() });
   atomic(indexFile(home), index(retained));
   atomic(notesFile(home), next.join("\n") + "\n");
   atomic(indexFile(home), index(entries));
@@ -99,9 +126,9 @@ export function deleteNote(home, line) {
   const lines = raw.split("\n");
   const remaining = lines.filter(value => value.trim() !== String(line).trim());      // Settings shows lines trimmed
   if (remaining.length === lines.length) return false;
-  const source = origins(home);
+  const { lines: source, pinned } = metadata(home);
   delete source[id(line)];
-  atomic(indexFile(home), JSON.stringify({ version: 1, lines: source }));
+  atomic(indexFile(home), JSON.stringify({ version: 1, lines: source, pinned: pinned.filter(key => key !== id(line)), generation: randomUUID() }));
   atomic(file, remaining.join("\n"));
   return true;
 }

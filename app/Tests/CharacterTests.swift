@@ -266,6 +266,17 @@ import EventKit
                     let t = Date(timeIntervalSinceReferenceDate: 800_000_000)
                     v.recentRequests = (0..<3).map { ("what time is it", t.addingTimeInterval(Double($0) * 30)) }
                     check("facts: the same request again is told as a fact, with no feeling attached", v.recentFacts(now: t.addingTimeInterval(100))["repeated"] == "the same request, 3rd time in 2 min")
+                    let now = t.addingTimeInterval(100)
+                    v.countdowns = [Countdown(name: "secret", ends: now.addingTimeInterval(280), seconds: 300),
+                                    Countdown(name: "ended", ends: now, seconds: 600)]
+                    let active = v.status(now: now)["timers"]
+                    v.requestPrivate = true
+                    let coarse = v.status(now: now)["timers"]
+                    v.requestPrivate = false
+                    v.countdowns = []
+                    check("repeat status: anonymous duration and remaining time, expired excluded and private requests coarse",
+                          active == "1 running, timer 300s set 280s left" && coarse == "2 running, the next in 5 min"
+                          && v.status(now: now)["timers"] == "none running")
                     v.recentRequests = [("hi", t)]
                     check("facts: one request is not a repeat", v.recentFacts(now: t.addingTimeInterval(30))["repeated"] == nil)
                     v.recentRequests = []; sent = []
@@ -1667,6 +1678,30 @@ import EventKit
                 m.book.add(name: "nod", about: "nods", when: ["any"], script: "scene = { 2 }")
 
                 let log = "# Changelog\n\n## Unreleased\n\n- not yet\n\n## 0.10.0 — x\n\n- ten\n\n## 0.9.1 — x\n\n- fix\n\n## 0.9.0 — x\n\n- nine\n"
+                do {
+                    let update = Model(), d = UserDefaults.standard
+                    let prior = d.object(forKey: "lastVersion")
+                    defer { d.set(prior, forKey: "lastVersion") }
+                    var messages: [[String: Any]] = []
+                    update.engine = "cloud"; update.online = true; update.testSend = { messages.append($0) }
+                    let noon = Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: Date())!
+                    d.set("0.9.0", forKey: "lastVersion"); update.newsDue = noon
+                    update.unread = true; update.tellNews(now: noon, changelog: log, version: "0.10.0")
+                    let held = update.updateInvitation == nil && !update.heldUnasked.isEmpty
+                    update.unread = false; update.heldUnasked = []; update.newsDue = noon; d.set("0.9.0", forKey: "lastVersion")
+                    update.tellNews(now: noon, changelog: log, version: "0.10.0")
+                    let shown = update.updateInvitation == noon && update.text.contains("0.10.0")
+                    update.updateInvitation = Date()
+                    update.input = "Що нового?"; update.submit()
+                    let offered = messages.last { $0["type"] as? String == "user" }?["updateInvitation"] as? Bool == true
+                    update.finish(); update.input = "Any new videos?"; update.submit()
+                    let consumed = messages.last { $0["type"] as? String == "user" }?["updateInvitation"] == nil
+                    update.finish(); update.updateInvitation = Date().addingTimeInterval(-601)
+                    update.input = "Anything new?"; update.submit()
+                    check("release invitation follows actual presentation, expires and only accompanies the next direct question",
+                          held && shown && offered && consumed && messages.last { $0["type"] as? String == "user" }?["updateInvitation"] == nil)
+                    update.finish()
+                }
                 check("versions compare as numbers, and what's new is read from the changelog", AppVersion.isNewer("0.10.0", than: "0.9.3") && !AppVersion.isNewer("0.9.0", than: "0.9.0") && AppVersion.isNewer("1.0", than: "0.99.9")
                       && AppVersion.news(log, after: "0.9.0", upTo: "0.10.0") == ["ten", "fix"] && AppVersion.news(log, after: "0.10.0", upTo: "0.10.0").isEmpty)
                 giveTestPastimes()

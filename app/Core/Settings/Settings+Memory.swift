@@ -50,8 +50,13 @@ extension SettingsView {
                 }
                 // Its notes about you, written when a conversation goes quiet; nothing is taken from one in which something private was read.
                 let notes = Notes.all
+                if !notes.isEmpty {
+                    Text(Language.pick("Deleting a personal note starts a new chat and cancels any offline retry. Other notes stay saved.",
+                                       "Видалення особистої нотатки починає нову розмову та скасовує запит, що очікує на з’єднання. Інші нотатки залишаться."))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 ForEach(notes, id: \.self) { line in
-                    LabeledContent { Button(Language.pick("Delete", "Видалити")) { model.deleteMemory(line) } }
+                    LabeledContent { Button(Language.pick("Delete", "Видалити")) { model.deleteMemory(line) }.disabled(model.busy) }
                         label: { Text(verbatim: line); Text(Language.pick("its notes about you", "його нотатки про вас")) }
                 }
                 // What its looks learned about how you take it: its own sentences, given back to it after a restart.

@@ -1,4 +1,4 @@
-# The two demo GIFs on the README: each character says hello in its speech card, is asked how many tasks there are
+# --short renders the three README examples. The default renders two longer character demos: each character says hello in its speech card, is asked how many tasks there are
 # today and answers with a short list, dances, looks Saturn up and shows its photo (spoken and in its card), then is
 # asked to draw an XOR diagram on the screen: it runs there and draws it line by line with its pencil, then runs back;
 # last it plays hide and seek: it hides behind a window, a little of it showing, and is found by a click on that part.
@@ -6,12 +6,17 @@
 # the app's style (a rounded card in SF Rounded; screen marks as red rounded strokes). The photo is NASA's Cassini
 # view of Saturn (public domain, tools/demo-saturn.png), as look_up shows it from Wikipedia.
 # python3 tools/demo-gifs.py [folder]   (default docs/; needs Pillow) — writes demo-octopus.gif and demo-alpaca.gif.
-import math, subprocess, sys, tempfile
+import argparse, math, subprocess, tempfile
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parent.parent
-OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "docs"
+parser = argparse.ArgumentParser(description="Render Buddy examples with the character player and sample data.")
+parser.add_argument("folder", nargs="?", type=Path, default=ROOT / "docs")
+parser.add_argument("--short", action="store_true", help="Render the three individual README examples")
+args = parser.parse_args()
+OUT = args.folder
+OUT.mkdir(parents=True, exist_ok=True)
 FONT = "/System/Library/Fonts/SFNSRounded.ttf"
 BG, INK, SOFT, EDGE, MARK = (238, 238, 238), (34, 34, 38), (120, 120, 128), (214, 214, 220), (229, 72, 77)
 W, TOP, SCALE, FPS = 560, 190, 6, 15     # the canvas, the room above the creature, pixels per grid unit, frames a second
@@ -140,7 +145,7 @@ def drawing(draw, share):
         draw.text((x, y), text, font=f, fill=MARK); tip = (box[2], spot[1])
     return tip
 
-def make(character, plan):
+def make(character, plan, name=None):
     scenes, pen = plan["scenes"], plan["pen"]
     home = (HOME, TOP)
     start = (STROKES[0][0][0] - pen[0], STROKES[0][0][1] - pen[1])                   # its pencil on the first line
@@ -180,8 +185,29 @@ def make(character, plan):
             if last is not None and canvas.tobytes() == last: durations[-1] += 1000 / FPS; continue
             last = canvas.tobytes(); frames.append(canvas); durations.append(1000 / FPS)
     paletted = [f.quantize(colors=128, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE) for f in frames]
-    out = OUT / f"demo-{character}.gif"
+    out = OUT / f"demo-{name or character}.gif"
     paletted[0].save(out, save_all=True, append_images=paletted[1:], duration=[round(d) for d in durations], loop=0, optimize=True, disposal=1)
     print(out, len(frames), "pictures")
 
-for character, plan in SHOWS.items(): make(character, plan)
+if args.short:
+    def clip(name, character, scenes):
+        make(character, {**SHOWS[character], "scenes": scenes}, name)
+
+    clip("briefing", "alpaca", [
+        ("talking", 2.6, ("card", ["You have 3 open stickers.", "One is due today."], [])),
+        ("listening", 1.7, ("asked", "Which one?")),
+        ("thinking", 0.5, None),
+        ("talking", 2.5, ("card", ["“Send the invoice” is due today."], [])),
+    ])
+    clip("draw", "octopus", [
+        ("listening", 1.6, ("asked", "Draw an XOR gate.")),
+        ("running", 0.9, None, "go"), ("penning", 5, None, "draw"),
+        ("running", 0.8, None, "back"), ("celebrating", 1.3, None),
+    ])
+    clip("hide", "alpaca", [
+        ("listening", 1.6, GAME_Q), ("running", 1.1, None, "hide"),
+        ("idle", 2.4, None, "hidden"), ("running", 1.1, None, "found"),
+        ("celebrating", 1.7, FOUND),
+    ])
+else:
+    for character, plan in SHOWS.items(): make(character, plan)

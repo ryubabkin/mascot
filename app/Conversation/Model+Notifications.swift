@@ -169,7 +169,7 @@ import ServiceManagement
         guard let last, AppVersion.isNewer(version, than: last) else { return }
         let points = AppVersion.news(changelog, after: last, upTo: version)
         guard !points.isEmpty else { return }
-        moveLine("You, the app, were just updated from version \(last) to \(version). What's new: \(points.prefix(8).joined(separator: " | ")).",
-                 Language.pick("I'm version \(version) now. Ask me what's new.", "Я тепер версії \(version). Спитайте, що нового."))
+        if moveLine("You, the app, were just updated from version \(last) to \(version). What's new: \(points.prefix(8).joined(separator: " | ")).",
+                 Language.pick("I'm version \(version) now. Ask me what's new.", "Я тепер версії \(version). Спитайте, що нового."), now: now) { updateInvitation = now }
     }
 }
