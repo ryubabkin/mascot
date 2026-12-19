@@ -162,7 +162,19 @@ struct Mark: Equatable {
         return result
     }
     @Published private var activeSpaces: [UInt32: UInt64] = [:]
+    // Only marks created during this uninterrupted demo may be shown to viewers.
+    private var demoStart: Int?
+    func sharing(_ active: Bool, hidden: Bool) {
+        let demo = active && !hidden
+        if demo != (demoStart != nil) {
+            demoStart = demo ? nextID : nil
+            geometryRevision += 1
+            detach()
+        }
+        setHidden(hidden)
+    }
     func visible(_ mark: Drawn) -> Bool {
+        if let demoStart, mark.id <= demoStart { return false }
         guard let id = mark.displayID else { return Model.underTest }
         guard let space = mark.space else { return Model.underTest }
         return activeSpaces[id] == space

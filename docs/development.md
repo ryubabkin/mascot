@@ -173,3 +173,15 @@ On macOS with Node, Python 3, Pillow and the system SF Rounded font, run from th
 The renderer uses [the character player](../tools/demo-frames.mjs) with sample text, simulated cards, a drawn window and screen marks. The longer examples also use `tools/demo-saturn.png`. Check the first frame, the point of contact and the loop before publishing. No desktop recording or live model response is required.
 
 [All guides](README.md) · [Back to Buddy](../README.md)
+
+## Usage measurements
+
+Buddy reads the local debug log on demand, off the UI thread. The sheet uses the current day and up to six preceding local calendar days. Missing days, prior versions and periods with logging off can leave the sample incomplete. Session counts include classified turns only. A continuing bridge session can still miss the prompt cache.
+
+- New input includes writes. Cache share divides reads by reads plus new input. A turn with at least 20,000 new tokens counts as large.
+- First text is the app's first recorded words. Judge wait includes any blocking preparation. Neither measures time to audible speech. Unknown timings are omitted from medians.
+- Context snapshots and completed turns are separate samples. The Mac tool count measures loaded definitions. Deferred definitions have a separate estimate.
+- Summary events can lack duration or size metadata. The app keeps positive token counts as `compact_before` and `compact_after`. The privacy flag on a summary controls clearing of prior read state.
+- Background allowance units use the existing charge ledger. The look detail is a subset. Older logs without look charges use diagnostic look entries instead. These units cannot determine subscription usage.
+
+The offline suite runs `--selftest-usage-report` on synthetic events and saves a rendered sample in its temporary output folder.

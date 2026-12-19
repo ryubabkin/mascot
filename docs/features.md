@@ -68,8 +68,8 @@ Try “Set a timer for five minutes.” Repeat that request while it is running.
 
 ### During calls and screen sharing
 
-- **In a call** (a calling app, or a browser using the microphone): no speech, chimes or sounds, no listening for "Hey Buddy", and alerts show as silent cards. Calling it by hand still works, and its answers then show without being spoken. It doesn't move by itself, but a scene you asked for still plays ("jump on one leg").
-- **Sharing or recording the screen** hides Buddy on all displays when capture is detected. To give a demo, right-click Buddy before sharing, open **Settings → your character’s name → Behaviour** and turn off **Hide Buddy while screen sharing**. Buddy and its conversation stay visible, including typed input and approval requests. Stickers, drawings and unsolicited alerts stay hidden. The switch takes effect immediately and stays set until you change it.
+- **In a call outside a screen-sharing demo** (a calling app, or a browser using the microphone): no speech, chimes or sounds, no listening for "Hey Buddy", and alerts show as silent cards. Calling it by hand still works, and its answers then show without being spoken. It doesn't move by itself, but a scene you asked for still plays ("jump on one leg").
+- **Sharing or recording the screen** hides Buddy on all displays when capture is detected. To give a demo, right-click Buddy before sharing, open **Settings → your character’s name → Behaviour** and turn off **Hide Buddy while screen sharing**. Buddy and its conversation stay visible, including typed input and approval requests. New demo drawings are visible. Direct replies can be spoken during a demo call if speech is on. Typed requests also need **Speak also when I typed the request**. Earlier drawings, stickers and alerts stay hidden. The switch takes effect immediately and stays set until you change it.
 - **Reduce motion** (macOS): it doesn't move about by itself: no scenes or gestures you didn't ask for, no running to where it acts.
 
 ### Moving between desktops and screens

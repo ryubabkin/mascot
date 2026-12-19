@@ -79,6 +79,7 @@ extension SettingsView {
                 Toggle(Language.pick("Debug log", "Журнал налагодження"), isOn: $debug)
                     .help(tip("Kinds of requests, tools, tokens and times; never what was said.", "Види запитів, інструменти, токени й час; ніколи не сказане."))
                 if FileManager.default.fileExists(atPath: UsageLog.standard.file.path) {
+                    UsageReportButton(sharing: model.presenting)
                     Button(Language.pick("Show the debug log", "Показати журнал налагодження")) { NSWorkspace.shared.activateFileViewerSelecting([UsageLog.standard.file]) }
                 }
             }

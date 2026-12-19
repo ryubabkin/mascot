@@ -783,6 +783,7 @@ export function createBridge(deliver, overrides = {}) {
         this.submitted = performance.now();
         this.firstText = undefined;
         this.firstVisible = undefined;
+        this.sessionPath = this.sent ? "reuse" : resuming ? "resume" : "start";
         this.sent = content;
         queue.push({ type: "user", message: { role: "user", content }, parent_tool_use_id: null }); wake?.();
       },
@@ -866,6 +867,7 @@ export function createBridge(deliver, overrides = {}) {
             const timing = s.compactStart;
             s.compactStart = null;
             deliver({ type: "compacted", ok: !kept && markedSince === null,
+              before: m.compact_metadata.pre_tokens, after: m.compact_metadata.post_tokens,
               ...(timing ? { compact_ms: Math.round(performance.now() - timing.at), requestId: timing.requestId } : {}) });
           }
           if (m.type === "result") {
@@ -893,7 +895,7 @@ export function createBridge(deliver, overrides = {}) {
               ...(!s.event && !s.stopped && !stage.silent && m.subtype === "success" && !m.is_error && stage.told.length ? { told: stage.told } : {}),
               ...(s.firstText != null && s.submitted != null ? { sdk_text_ms: Math.round(s.firstText - s.submitted),
                 ...(s.firstVisible != null ? { visible_ms: Math.round(s.firstVisible - s.submitted) } : {}) } : {}),
-              usage: turnUsage(m.usage, cost),
+              sessionPath: s.sessionPath, usage: turnUsage(m.usage, cost),
               error: m.subtype !== "success" || m.is_error ? (m.result ?? m.errors?.join("; ") ?? m.subtype) : "" });
             s.stopped = false; s.event = false; s.over?.(); s.over = null;
           }

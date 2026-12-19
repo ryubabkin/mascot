@@ -74,6 +74,7 @@ import EventKit
         builder(args)
         parallelBuilder(args)
         features(args)
+        usageReport(args)
         lines(args)
         // A test asked for wrongly must not start a second copy of the app.
         if args.count > 1, args[1].hasPrefix("--selftest") {

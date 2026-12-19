@@ -296,10 +296,15 @@ extension SelfTests {
         check("CHAR-064 demo preference persists and allows direct replies and gestures",
               UserDefaults.standard.object(forKey: "hideBuddyWhileSharing") as? Bool == false &&
               !model.buddyHidden && model.showsCloud && model.movesForUser)
-        check("CHAR-064 a demo still holds alerts, autonomous motion, stickers and drawings",
-              model.presenting && model.holdingAlerts && !model.mayMove && !BoardWall.shown && model.whiteboard.hidden)
+        check("CHAR-064 a demo holds alerts, autonomous motion, stickers and earlier drawings",
+              model.presenting && model.holdingAlerts && !model.mayMove && !BoardWall.shown &&
+              !model.whiteboard.hidden && model.whiteboard.showing.isEmpty)
+        model.drawOnScreen([mark], on: model.screenAreas()[0], act: ("", nil))
+        check("CHAR-064 new demo ink is visible and erasable without exposing private ink",
+              model.whiteboard.showing.count == 1 && model.whiteboard.showing.first?.since != nil &&
+              model.status(now: start + 6)["drawing"] != nil && model.whiteboard.marks.count == 2)
         model.hideBuddyWhileSharing = true
-        check("CHAR-064 restoring privacy immediately hides an open reply", model.buddyHidden && !model.showsCloud)
+        check("CHAR-064 restoring privacy immediately hides an open reply", model.buddyHidden && !model.showsCloud && model.whiteboard.hidden)
         model.text = ""
         check("CHAR-066 no private display available for an urgent alert",
               model.urgentGate(now: start + 6).held != nil)
@@ -319,6 +324,7 @@ extension SelfTests {
         model.text = "Reminder"; model.urgent = true
         model.hideBuddyWhileSharing = false
         model.watchSharing(now: start + 8)
+        check("CHAR-064 a second demo does not restore earlier demo marks", model.whiteboard.showing.isEmpty)
         check("CHAR-064 a demo hides an in-flight urgent message", !model.buddyHidden && !model.showsCloud)
         model.hideBuddyWhileSharing = true
         check("CHAR-064 CHAR-066 urgency cannot expose the shared desktop",
@@ -337,6 +343,30 @@ extension SelfTests {
         check("CHAR-066 one click dismisses the private alert", !model.urgent && model.text.isEmpty)
         model.urgent = true; model.text = ""; model.finish()
         check("an empty result leaves no alert", !model.urgent)
+        check("CHAR-064 private marks return after capture", model.whiteboard.showing.count == 2)
+        model.inCallNow = true
+        model.begin("test", "", direct: true)
+        check("an ordinary call stays quiet", model.speaker.muted)
+        model.presenting = true
+        model.begin("test", "", direct: true)
+        check("hidden sharing stays quiet", model.speaker.muted)
+        model.hideBuddyWhileSharing = false
+        model.begin("test", "")
+        check("indirect speech stays quiet in demos", model.speaker.muted)
+        model.quiet = false
+        model.begin("test", "", direct: true)
+        check("a direct voice question can be spoken in a demo call", !model.speaker.muted)
+        model.quiet = true
+        let settings = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
+        for enabled in [false, true] {
+            UserDefaults.standard.setVolatileDomain(settings.merging(["speakTyped":enabled]) { _, new in new }, forName: UserDefaults.argumentDomain)
+            model.typed = "test"; model.busy = false; model.sendTyped()
+            check("demo respects typed speech preference", model.busy && model.speaker.muted == !enabled)
+        }
+        UserDefaults.standard.setVolatileDomain(settings, forName: UserDefaults.argumentDomain)
+        model.hideBuddyWhileSharing = true
+        check("restoring privacy mutes an ongoing demo", model.speaker.muted)
+        model.presenting = false
         print("failures:", wrong)
         exit(wrong == 0 ? 0 : 1)
     }

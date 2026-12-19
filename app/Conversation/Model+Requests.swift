@@ -153,7 +153,7 @@ extension Model {
     // Empties the cloud of the last answer.
     // Every path that clears the cloud is the user's own doing (a click, a wake, a dropped file, a request), so a remark
     // shown, not spoken, is seen by then; an event turn of its own drops it untold first (begin).
-    func clearAnswer() { attention.closed(); if pendingNews != nil { settleNews(.interrupted, now: Date()); unread = false }; text = ""; offeredReplacement = nil; replaceNote = nil; hours = []; card = nil; failed = false; place = nil; link = nil; urgent = false; partsWaiting = [] }
+    func clearAnswer() { simpleReplyUntil = nil; spokeAt = nil; attention.closed(); if pendingNews != nil { settleNews(.interrupted, now: Date()); unread = false }; text = ""; offeredReplacement = nil; replaceNote = nil; hours = []; card = nil; failed = false; place = nil; link = nil; urgent = false; partsWaiting = [] }
     // A reply in parts (<next/>, bridge/stage-filter.mjs; the morning briefing, a topic each): each later part waits until the
     // one before has been said, then takes the bubble and is said. Not spoken (typed, silent, speech off): one bubble.
     var partsSpoken: Bool { !silentTurn && !speaker.muted && (speaker.enabled || Self.underTest) }      // self-tests run with speech off
@@ -191,7 +191,32 @@ extension Model {
         // Words with a link under them (show_link, or news its look told) stay for the click.
         guard !busy, !speaking, !text.isEmpty, link == nil, offeredReplacement == nil, !speaker.muted, !speaker.cutShort, !silentTurn, !unread, !urgent, card == nil, hours.isEmpty, approvals.isEmpty, questions.isEmpty, notices.isEmpty,
               !typing, clip == nil, screenshot == nil, attachments.isEmpty, hiding == nil, chase == nil, !failed else { return }
-        text = ""; link = nil; resultShownUntil = nil
+        text = ""; link = nil; resultShownUntil = nil; simpleReplyUntil = nil
+    }
+
+    // Give a small informational reply reading time even when no audio callback arrives.
+    // Keep interactive, unread, interrupted and multi-part replies available.
+    func scheduleSimpleReply(now: Date) {
+        guard !unread, !urgent, !silentReply, !silentTurn, !failed, !speaker.cutShort,
+              partsWaiting.isEmpty, eventTurn == nil, pendingNews == nil, morningActive == nil,
+              !text.isEmpty || card != nil else { return }
+        var length = text.count
+        if let card {
+            guard card.kind == "list", card.items.count <= 5 else { return }
+            length += card.title.count + card.note.count
+            for item in card.items { length += item.text.count + item.detail.count + item.when.count }
+        }
+        guard length <= 320 else { return }
+        simpleReplyUntil = now.addingTimeInterval(max(Self.readingTime, Double(length) / 12))
+    }
+
+    func expireSimpleReply(now: Date) {
+        guard let until = simpleReplyUntil, now >= until, !busy, !speaking, !buddyHidden,
+              !speaker.cutShort, !unread, !urgent, !failed, !typing, !transcribing,
+              approvals.isEmpty, questions.isEmpty, notices.isEmpty, attachments.isEmpty,
+              partsWaiting.isEmpty, hours.isEmpty, link == nil, place == nil, offeredReplacement == nil,
+              clip == nil, screenshot == nil, pendingNews == nil, characterOffer == nil else { return }
+        clearAnswer()
     }
 
     func detach(_ path: String) { attachments.removeAll { $0 == path }; if attachments.isEmpty { typed = "" } }
@@ -268,7 +293,7 @@ extension Model {
             recentRequests = Array((recentRequests + [(asked, Date())]).suffix(30))
             rhythm.request(at: Date()); rhythmChanged()
         }
-        begin(q, freshPending ? Self.freshLine : "On it...")
+        begin(q, freshPending ? Self.freshLine : "On it...", direct: !overheardNext && !resent)
         let start = ProcessInfo.processInfo.systemUptime
         var requestLog: [String: Any] = ["event": "request", "engine": engine, "turn": turn]
         if UsageLog.enabled, let voiceEnd, voiceEnd >= 0, voiceEnd <= start {
@@ -322,9 +347,11 @@ extension Model {
         } catch { fail(error.localizedDescription) }
     }
 
-    func begin(_ question: String, _ placeholder: String, fresh: Bool = true) {
+    func begin(_ question: String, _ placeholder: String, fresh: Bool = true, direct: Bool = false) {
         speaker.newReply()
-        speaker.muted = (quiet && !UserDefaults.standard.bool(forKey: "speakTyped")) || inCallNow
+        let demoReply = direct && presenting && !buddyHidden
+        speaker.muted = (quiet && !UserDefaults.standard.bool(forKey: "speakTyped")) ||
+            ((presenting || inCallNow) && !demoReply)
         clearAnswer(); unread = false; resultShownUntil = nil
         if characterOffer?.stage != .adding { characterOffer = nil }      // a new request goes first; one being added stays to say how it went
         usedTool = false; ignoreDone = false; mapAsked = false
@@ -596,6 +623,9 @@ extension Model {
             if flag("ok") { forgetRead() }
             var info: [String: Any] = ["event": "compacted", "ok": flag("ok")]
             if let ms = m["compact_ms"] as? Int { info["compact_ms"] = ms }
+            for key in ["before", "after"] {
+                if let n = m[key] as? Int, n > 0 { info["compact_" + key] = n }
+            }
             if let id = m["requestId"] as? Int { info["turn"] = id }
             record(info)
         case "memory_deleted":
@@ -768,6 +798,9 @@ extension Model {
             if morningActive?.turn == turn && (!flag("ok") || flag("stopped")) { pauseMorning() }
             let use = m["usage"] as? [String: Any] ?? [:]
             var line: [String: Any] = ["event": "done", "turn": turn, "ok": flag("ok"), "ms": Int(Date().timeIntervalSince(turnStarted) * 1000)]
+            if let path = m["sessionPath"] as? String, ["start", "resume", "reuse"].contains(path) {
+                line["by"] = path
+            }
             if let firstWords { line["first_ms"] = Int(firstWords.timeIntervalSince(turnStarted) * 1000) }
             for key in ["sdk_text_ms", "visible_ms"] { if let n = m[key] as? NSNumber { line[key] = n } }
             for key in ["input", "created", "cached", "output", "cost"] { if let n = use[key] as? NSNumber { line[key] = n } }
@@ -806,6 +839,7 @@ extension Model {
                 finishTextWork()
                 if !text.isEmpty || card != nil { answeredAt = Date() }
                 keepIfSlow(Date().timeIntervalSince(turnStarted) >= Notices.longTask)
+                scheduleSimpleReply(now: Date())
                 finish()
             }
         case "error":
@@ -846,7 +880,11 @@ extension Model {
         if awake && !ears.capturing && !transcribing && now > awakeUntil { sleep() }
         speaker.playback.expire(now)
         speaker.heal(now: now)
-        if let at = spokeAt, now.timeIntervalSince(at) >= Self.afterSpeaking { spokeAt = nil; dropSpokenAnswer() }
+        if let at = spokeAt, !busy, !speaking, partsWaiting.isEmpty, now.timeIntervalSince(at) >= Self.afterSpeaking {
+            spokeAt = nil
+            dropSpokenAnswer()
+        }
+        expireSimpleReply(now: now)
         if let p = performance, now.timeIntervalSince(performedSince) >= p.duration { performance = nil }    // over: nothing more to look at
         if let later = sceneLater {      // the scene that had to wait: now, if it is free in time
             if now > later.until {

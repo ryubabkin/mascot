@@ -132,6 +132,9 @@ check("reply: a script, or nothing; a pick is no longer read", readReply("none")
 }
 check("scenes and outfits need visible action and working contact", criticFor({manual:{}}).includes("Follow the working end") &&
   criticFor({manual:{}}).includes("essential action") && guideFor({manual:{}}).includes("effect follows that contact"));
+check("scene instructions and review cover real contact and release", ["across the face", "release"].every(term =>
+  [criticFor({ manual: {} }), guideFor({ manual: {} })].every(prompt => prompt.includes(term))) &&
+  criticFor({ manual: {} }).includes("unsupported prop"));
 check("critic requires explicit approval", readVerdict("ok").ok && readVerdict("OK, looks fine").unseen && readVerdict("").unseen
   && readVerdict("broken: the creature is cut off <at> the left\nmore").broken === "the creature is cut off at the left" && readVerdict("```\nBroken: x\n```").broken === "x");
 check("critic: its task holds the character and the user's limits", criticFor({ manual: { name: "Octo", about: "An octopus." }, style: "No food." }).includes("animation of Octo") && criticFor({ manual: { name: "Octo", about: "" }, style: "No food." }).includes("No food.") && !criticFor({ manual: { name: "", about: "" } }).includes("{"));

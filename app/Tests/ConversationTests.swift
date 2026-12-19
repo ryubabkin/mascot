@@ -775,6 +775,34 @@ import EventKit
                 let m = Model(); m.testSend = { _ in }
                 m.card = Card(list)
                 check("a card opens the cloud", m.showsCloud)
+                do {
+                    let demo = Model(), now = Date()
+                    demo.testSend = { _ in }
+                    demo.begin("question", "", direct: true)
+                    demo.receive(["type":"delta", "turn":demo.turn, "text":"Here you go."])
+                    demo.receive(["type":"card", "turn":demo.turn, "card":list])
+                    demo.receive(["type":"done", "turn":demo.turn, "ok":true])
+                    demo.expireSimpleReply(now: now + 4)
+                    let readable = demo.card != nil
+                    demo.speaking = true
+                    demo.expireSimpleReply(now: now + 12)
+                    let held = demo.card != nil
+                    demo.speaking = false
+                    demo.expireSimpleReply(now: now + 13)
+                    check("simple list waits for reading and speech then closes", readable && held && demo.card == nil && demo.text.isEmpty)
+                    demo.text = "Hi"; demo.speaker.muted = true; demo.scheduleSimpleReply(now: now)
+                    demo.expireSimpleReply(now: now + 9)
+                    check("short text expires without audio", demo.text.isEmpty)
+                    demo.text = "Read me"; demo.scheduleSimpleReply(now: now); demo.unread = true
+                    demo.expireSimpleReply(now: now + 15)
+                    check("unread results survive a reading deadline", demo.text == "Read me")
+                    demo.unread = false; demo.clearAnswer(); demo.text = "Next answer"
+                    demo.expireSimpleReply(now: now + 20)
+                    check("old deadline cannot clear a replacement", demo.text == "Next answer")
+                    demo.speaker.muted = false; demo.spokeAt = now; demo.busy = true
+                    demo.tick(now: now + 3); demo.busy = false; demo.tick(now: now + 4)
+                    check("speech finishing before the tool returns still clears the answer", demo.text.isEmpty)
+                }
                 m.clicked(); check("a click closes it", m.card == nil && !m.showsCloud)
                 m.card = Card(list); m.input = "next question"; m.submit()
                 check("a new request clears the old card", m.card == nil)

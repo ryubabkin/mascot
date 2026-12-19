@@ -27,6 +27,7 @@ suites() {
   run 120 app-typing-window "$app" --selftest-typing-window "$out/typing.png"
   run 120 app-hide "$app" --selftest-hide "$out/hide.png"
   run 120 app-settings "$app" --selftest-settings "$out/settings"
+  run 30 app-usage-report "$app" --selftest-usage-report "$out/usage-report.png"
   run 60 app-board "$app" --selftest-board "$out/board.png"
   run 60 app-board-memory "$app" --selftest-board-memory
   run 60 app-sticker-carry "$app" --selftest-sticker-carry

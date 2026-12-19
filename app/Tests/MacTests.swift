@@ -660,8 +660,8 @@ extension SelfTests {
                     timing.receive(["type": "delta", "turn": number, "text": "Private example"])
                     for _ in 0..<2 { timing.receive(["type": "tool", "name": "timer", "turn": number]) }
                     timing.speaker.phase("phrase")
-                    timing.receive(["type": "compacted", "requestId": number, "compact_ms": 345, "ok": false])
-                    timing.receive(["type": "done", "turn": number, "ok": true, "usage": ["input": 12]])
+                    timing.receive(["type": "compacted", "requestId": number, "compact_ms": 345, "before": 70000, "after": 32000, "ok": false])
+                    timing.receive(["type": "done", "turn": number, "ok": true, "sessionPath": "resume", "usage": ["input": 12]])
                     for phase in ["buffer", "playback", "cue", "cue"] { timing.speaker.phase(phase) }
                     await settle()
                     let rows = events.entries()
@@ -676,7 +676,8 @@ extension SelfTests {
                               rows.contains { $0["event"] as? String == kind && $0["turn"] as? Int == number }
                           })
                     check("debug: compaction duration stays numeric and timing never contains content",
-                          rows.contains { $0["compact_ms"] as? Int == 345 } &&
+                          rows.contains { $0["compact_ms"] as? Int == 345 && $0["compact_before"] as? Int == 70000 && $0["compact_after"] as? Int == 32000 }
+                          && rows.contains { $0["event"] as? String == "done" && $0["by"] as? String == "resume" } &&
                           UsageLog.clean(["turn": "Private example", "compact_ms": "345", "audio": Data(), "text": "Private example"]).isEmpty &&
                           timed.allSatisfy { Set($0.keys).isSubset(of: ["time", "event", "kind", "turn", "ms"]) })
                     timing.turn += 1

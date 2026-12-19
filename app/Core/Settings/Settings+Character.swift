@@ -162,10 +162,10 @@ extension SettingsView {
                 Text(Language.pick(
                     !ScreenWatch.available ? "This macOS setup cannot detect screen sharing or recording." :
                         model.hideBuddyWhileSharing ? "Hides Buddy on all displays during detected screen sharing or recording." :
-                        "Viewers can see what you type, replies and approval requests during sharing or recording. Stickers, drawings and alerts stay hidden.",
+                        "Viewers can see your input, replies, approvals and new drawings. Direct answers can be spoken even in a call. Earlier drawings, stickers and alerts stay hidden.",
                     !ScreenWatch.available ? "Ця система macOS не може виявити показ або запис екрана." :
                         model.hideBuddyWhileSharing ? "Під час виявленого показу або запису екрана Buddy ховається на всіх дисплеях." :
-                        "Під час показу або запису екрана глядачі бачать ваш текст, відповіді й запити на дозвіл. Наліпки, малюнки та сповіщення залишаються прихованими."
+                        "Глядачі бачать ваш текст, відповіді, запити на дозвіл і нові малюнки. Buddy може озвучувати прямі відповіді навіть під час дзвінка. Попередні малюнки, наліпки та сповіщення приховані."
                 )).foregroundStyle(.secondary)
             }
         }

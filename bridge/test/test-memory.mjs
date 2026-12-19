@@ -142,6 +142,8 @@ check("P4: keep detailed guidance in stable context and the brief timing cue onl
   && !cloud.text.includes("privately choose") && resumed.text.includes("Before the stage line, privately choose compatible options using notes.")
   && !resumed.text.includes("Check your notes") && !resumed.text.includes("azurite")
   && !resumed.text.includes("personal restrictions and discarded alternatives"));
+check("usage: first, reused and resumed requests have a fixed category, never a session id",
+  events.filter(m => m.type === "done").slice(0,5).map(m => m.sessionPath).join() === "start,start,reuse,reuse,resume");
 const cloudHook = latestHooks.PostCompact[0].hooks[0];
 const local = await ask("local", "What colour did I choose?");
 check("CORE-073 returning to local restores all facts", ["marigold", "periwinkle", "saffron", "violet", "azurite"].every(s => contains(local, s)));

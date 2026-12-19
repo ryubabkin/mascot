@@ -218,12 +218,24 @@ import ServiceManagement
     var heldUnasked: [String] = []
     var partCues: [Int: [(offset: Int, action: () -> Void)]] = [:]
     var partsWaiting: [String] = [] { didSet { if partsWaiting.isEmpty { partCues.removeAll() } } }     // the reply's later parts, not yet shown or said
-    // The preference affects Buddy alone. Capture still protects the board and holds alerts.
+    // Demo mode permits direct interaction. Capture still protects the board and holds alerts.
     @Published var hideBuddyWhileSharing = UserDefaults.standard.object(forKey: "hideBuddyWhileSharing") as? Bool ?? true {
-        didSet { UserDefaults.standard.set(hideBuddyWhileSharing, forKey: "hideBuddyWhileSharing") }
+        didSet {
+            UserDefaults.standard.set(hideBuddyWhileSharing, forKey: "hideBuddyWhileSharing")
+            if presenting { updateSharing() }
+        }
     }
     var buddyHidden: Bool { presenting && hideBuddyWhileSharing }
-    @Published var presenting = false { didSet { BoardWall.presenting = presenting; whiteboard.setHidden(presenting) } }
+    @Published var presenting = false { didSet { BoardWall.presenting = presenting; updateSharing() } }
+    func updateSharing() {
+        whiteboard.sharing(presenting, hidden: buddyHidden)
+        if buddyHidden {
+            speaker.muted = true
+            speaker.stop()
+        } else if !presenting && !busy && !speaking {
+            speaker.muted = inCallNow || (quiet && !UserDefaults.standard.bool(forKey: "speakTyped"))
+        }
+    }
     var sharedHolds = false             // capture is active or has only just stopped
     @Published var urgent = false       // what is shown is urgent: under a "!", kept until a click
     var urgentEvent: Int?               // an event turn to be shown under the "!", not spoken (Unasked.swift)
@@ -287,6 +299,7 @@ import ServiceManagement
     // Lines the app says in the character's own words (Model+Voice.swift).
     var recentRequests: [(text: String, at: Date)] = []      // for the mood: the same question again, a flurry, a long quiet
     var noticeShownAt: [String: Date] = [:]                  // when a card went up, for those that go by themselves
+    var simpleReplyUntil: Date?
     var spokeAt: Date?                                       // when it last stopped speaking: a said answer then goes
     // Each read is told, not only the first: a compaction keeps the last turns word for word, so the helper needs to know
     // when the last one was.

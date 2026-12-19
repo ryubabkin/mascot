@@ -7,6 +7,14 @@ tagged `v<version>`.
 
 ## Unreleased
 
+## 1.6.7 — 2026-12-19
+
+- Screen-sharing demos show new drawings and allow direct voice replies even in a call. Earlier drawings and alerts stay private. Typed requests still follow the speech setting.
+- Short replies and simple lists close after reading time. Interactive cards and unread results stay available.
+- Scene creation and review check how the character touches an object and what happens after letting go.
+- When a debug log exists, **Settings → Advanced → Health → View usage** shows local activity for today or the last seven days. Subscription limits are tracked separately.
+- Buddy starts a fresh background session sooner, carrying forward its recent observations and learned notes. This leaves the conversation and the timing of looks alone.
+
 ## 1.6.6 — 2026-12-19
 
 - Buddy can acknowledge a dismissal with a gesture and stop listening for a follow-up. It has clearer guidance for distinguishing praise, a goodbye and words meant for someone else.

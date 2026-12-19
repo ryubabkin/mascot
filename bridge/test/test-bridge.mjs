@@ -658,7 +658,7 @@ await bridge({ type: "stop", turn: 15 }); await wait(100);
   const notes = existsSync(file) ? readFileSync(file, "utf8").trim().split("\n") : [];
   check("compaction: the NOTES: block of its summary becomes the notes, cleaned (its closing tag too), and the app is told what was added and that it was compacted",
     notes[0] === "Plans a trip to Lisbon in March." && notes[1].length === 200 && notes.length === 2
-    && got.some(m => m.type === "noted" && m.added.length === 2) && got.some(m => m.type === "compacted" && m.ok === true && m.requestId === 2 && m.compact_ms >= 0) && got.some(m => m.type === "done" && m.turn === 2), { notes, got });
+    && got.some(m => m.type === "noted" && m.added.length === 2) && got.some(m => m.type === "compacted" && m.ok === true && m.requestId === 2 && m.compact_ms >= 0 && m.before === 50000 && m.after === 9000) && got.some(m => m.type === "done" && m.turn === 2), { notes, got });
   // A change of who it is, told once, may be summarised away: after a compaction it is told again with the next request.
   await b({ type: "character", pack: "octopus", name: "Inky", kept: [] }); await b({ type: "user", text: "hello", turn: 21 }); await wait(150);
   const toldOnce = asked.at(-1).includes("Your name is now Inky");
@@ -1197,14 +1197,15 @@ rmSync(dir, { recursive: true, force: true });
   check("look: a cache re-read counts a tenth against the day", JSON.parse(readFileSync(join(folder, "looks-today.json"), "utf8")).tokens === 5000 && answers.at(-1).usage.tokens === 5000, answers.at(-1));
   rmSync(join(folder, "looks-today.json")); around.close();
   // Its size: past it, a fresh session told a record of the looks and what it learned.
-  around = made({ size: 5000 }); opened = 0; prompts.length = 0; answers.length = 0;
+  const lookLimit = JSON.parse(readFileSync(new URL("../../assistant/config/config.json", import.meta.url))).around.sessionTokens;
+  around = made({ size: lookLimit, daily: 120000 }); opened = 0; prompts.length = 0; answers.length = 0;
   reply = () => '<stage silent="yes" then="dancing" look="5" tell="4" pace="20" learned="The user likes music. A shake means: less, for now." why="music playing"/>';
-  await around.look(look(1)); tokens = 6000; await around.look(look(2, ["own"], "14:07 the time you chose to look again")); tokens = 3000;
+  tokens = 32000; await around.look(look(1)); tokens = 32001; await around.look(look(2, ["own"], "14:07 the time you chose to look again")); tokens = 3000;
   check("look: what it learned is kept, never sent to the app; its why is sent", !answers.some(x => "learned" in x) && answers.length === 2 && answers.every(x => x.why === "music playing"), answers);
   check("look: what it learned is kept, a sentence a line", readFileSync(join(folder, "looks.md"), "utf8") === "The user likes music.\nA shake means: less, for now.\n" && readLookNotes(folder) === "The user likes music. A shake means: less, for now.");
   await around.look(look(3, ["shook"], "14:08 the user shook you"));
   check("look: the record a fresh session is told leaves out what its body did and what it skipped (it chose them again)", !/then=|skip=/.test(prompts[2].text.split(".)")[0]), prompts[2]);
-  check("look: past its size the next look starts a fresh session, told a record of the looks and what it learned", opened === 2 && prompts[2].session === 2
+  check("look: past its size the next look starts a fresh session, told a record of the looks and what it learned", opened === 2 && prompts[1].session === 1 && prompts[2].session === 2 && answers[2].usage.session === "size"
     && prompts[2].text.startsWith('(Your earlier looks, as a record: 14:02 sound: you look=5, selected #4, pace=20; 14:07 own: you look=5, selected #4, pace=20.)')
     && prompts[2].text.includes("(What you wrote you have learned about how this user takes you: The user likes music. A shake means: less, for now.)"), prompts[2]);
   writeFileSync(join(folder, "looks.md"), "A shake means: less, for now.\n");
