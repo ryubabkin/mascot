@@ -16,6 +16,7 @@ iteration() {
   run 15 helper-cache node test/test-cache.mjs
   run 15 helper-session-review node test/test-session-review.mjs
   run 15 helper-latency node "$src/tools/latency.mjs" --selftest
+  run 15 helper-reflection node "$src/tools/reflection.mjs" --selftest
 }
 suites() {
   for t in keys preferences sharing plan diagnostics news-queue attention reflection drawings hand-tools rehearsal wardrobe selection moods boredom conversation tools reliability cards notices chase chase-window quick incremental hearing \

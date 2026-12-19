@@ -44,9 +44,10 @@ export function parseStage(attributes) {
     const description = alt || gesture || face;
     return { type: "stage", ...(description ? { nonverbal: description } : {}), scene: gesture, face, end: attr(attributes, "end") === "yes" };
   }
+  const from = nameOf(attr(attributes, "from")), during = nameOf(attr(attributes, "during"));
   const wearrequest = attr(attributes, "wearrequest").trim();
   const keep = attr(attributes, "keep");      // whether a slow answer waits on screen until seen; unsaid: the app's way
-  return { type: "stage", ...(wearrequest ? { wearrequest, ...wardrobe(attributes) } : {}), scene, face: faceOf(attributes), end: attr(attributes, "end") === "yes", ...(scene === "new" ? { what: plain(attr(attributes, "what"), 120), ...(attr(attributes, "wait") === "yes" ? { wait: true } : {}) } : {}),
+  return { type: "stage", ...(wearrequest ? { wearrequest, ...wardrobe(attributes) } : {}), scene, face: faceOf(attributes), end: attr(attributes, "end") === "yes", ...(scene === "new" ? { what: plain(attr(attributes, "what"), 120), ...(from ? { from } : {}), ...(during && during !== "new" ? { during } : {}), ...(attr(attributes, "wait") === "yes" ? { wait: true } : {}) } : {}),
     ...(keep === "yes" || keep === "no" ? { keep: keep === "yes" } : {}) };
 }
 

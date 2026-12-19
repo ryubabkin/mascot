@@ -8,6 +8,7 @@ struct Sketch: Codable, Equatable {
     enum State: String, Codable { case kept, rejected }
     var name: String, about: String, when: [String], script: String
     var occasions = ""           // what it suits, in its own words
+    var reflected = false
     var state = State.kept, shown = 0, reason = "", made = Date()
     var uses: [String] = []      // the app's moments it is done at (Repertoire.events): then it can't be taken out
 
@@ -18,6 +19,7 @@ struct Sketch: Codable, Equatable {
         name = try c.decode(String.self, forKey: .name); script = try c.decode(String.self, forKey: .script)
         about = (try? c.decode(String.self, forKey: .about)) ?? ""; when = (try? c.decode([String].self, forKey: .when)) ?? ["any"]
         state = (try? c.decode(State.self, forKey: .state)) ?? .kept;      // "trial", from before, reads as kept
+        reflected = (try? c.decode(Bool.self, forKey: .reflected)) ?? false
         shown = (try? c.decode(Int.self, forKey: .shown)) ?? 0
         reason = (try? c.decode(String.self, forKey: .reason)) ?? ""; made = (try? c.decode(Date.self, forKey: .made)) ?? Date()
         uses = (try? c.decode([String].self, forKey: .uses)) ?? []
@@ -56,7 +58,7 @@ struct Sketch: Codable, Equatable {
 
     // A scene just written goes in. One of the same name stays, and the new one is called "… two".
     // retire: one its look named to let go for it, when it is not one a moment uses.
-    @discardableResult func add(name: String, about: String, when: [String], occasions: String = "", script: String, retire: String? = nil) -> Sketch? {
+    @discardableResult func add(name: String, about: String, when: [String], occasions: String = "", script: String, retire: String? = nil, reflected: Bool = false, preserving: String? = nil) -> Sketch? {
         guard var clean = Performance.cleanName(name), !script.isEmpty, script.count <= Self.longestScript else { return nil }
         if scenes.contains(where: { $0.name == clean && $0.state == .kept }) {
             guard let free = ["two", "three", "four", "five"].map({ "\(clean) \($0)" }).first(where: { n in Performance.cleanName(n) == n && !scenes.contains { $0.name == n } }) else { return nil }
@@ -64,13 +66,14 @@ struct Sketch: Codable, Equatable {
         }
         scenes.removeAll { $0.name == clean }
         // Only while there is still no room: one removed meanwhile made it, and the named one stays.
-        if let retire, full, let i = scenes.firstIndex(where: { $0.name == retire && $0.uses.isEmpty && $0.state != .rejected }) { scenes.remove(at: i) }
+        if let retire, retire != preserving, full, let i = scenes.firstIndex(where: { $0.name == retire && $0.uses.isEmpty && $0.state != .rejected }) { scenes.remove(at: i) }
         let tags = when.filter(Repertoire.tags.contains)
         var new = Sketch(name: clean, about: String(about.prefix(200)), when: tags.isEmpty ? ["any"] : tags, script: script)
+        new.reflected = reflected
         new.occasions = String(occasions.prefix(200))
         scenes.append(new)
         // Room is made by letting go of the oldest that was removed, then the oldest no moment uses.
-        while scenes.count > Self.most, let i = scenes.firstIndex(where: { $0.state == .rejected }) ?? scenes.firstIndex(where: { $0.uses.isEmpty && $0.name != clean }) { scenes.remove(at: i) }
+        while scenes.count > Self.most, let i = scenes.firstIndex(where: { $0.state == .rejected }) ?? scenes.firstIndex(where: { $0.uses.isEmpty && $0.name != clean && $0.name != preserving }) { scenes.remove(at: i) }
         if scenes.count > Self.most { scenes.removeAll { $0.name == clean }; save(); return nil }
         save(); return new
     }

@@ -18,6 +18,12 @@ Buddy can choose to draw, wait or do nothing. A drawing from a quiet look goes t
 
 Per character, Buddy can keep one new autonomous scene every seven days. It may try twice in a rolling week, at least a day apart, subject to the usual allowance. A failed review leaves room for a fresh decision later. No retry runs automatically. A restart keeps the attempt dates. Requests you make yourself are separate.
 
+### Do these scenes get used?
+
+Run `node tools/reflection.mjs` from the project folder for a local count across characters. It reads the sketchbooks only when invoked. It prints counts without names, scripts or feedback. Only scenes saved by quiet reflection since tracking began have an origin marker. Older scenes stay unclassified.
+
+The report separates unseen scenes, those shown once, those shown repeatedly and those rejected. Event assignments can overlap the playback counts. Removed entries disappear from the totals. A replay means Buddy used the scene again. It tells you nothing on its own about whether you liked it. These counts never trigger a drawing or a deletion.
+
 ## Repeated activities
 
 Buddy chooses its own activities. Each look can see the last five starts, approximate play time for the four most played activities in the past two hours, and how often it chose the same set over what span. A quick burst of looks can repeat a choice without adding play time. These facts stay with each character’s fatigue record and help it decide whether to continue, change activities or rest.

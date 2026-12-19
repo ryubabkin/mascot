@@ -600,7 +600,7 @@ await bridge({ type: "stop", turn: 15 }); await wait(100);
   const stage = got.filter(m => m.type === "stage"), words = got.filter(m => m.type === "delta").map(m => m.text).join("");
   check("stage: one message under the request's number, the words without the line", stage.length === 1 && stage[0].turn === 3 && stage[0].scene === "cheer" && stage[0].face === "happy" && stage[0].end === true && words === "See you!", { stage, words });
   check("stage: the instructions name every scene of the character and the kept ones, and no placeholder is left",
-    ["- juggling: juggles three balls (fits: day)", "- celebrating: a short burst of joy\n", "- moonwalk: slides backwards (suits: a b party b)"].every(l => prompt.includes(l)) && !prompt.includes("Bad/Name") && !/\{(scenes|creature|body)\}/.test(prompt), { prompt: prompt.slice(prompt.indexOf("Your scenes"), prompt.indexOf("Your scenes") + 300) });
+    ["- juggling: juggles three balls (fits: day)", "- celebrating: a short burst of joy\n", "- moonwalk: slides backwards (suits: a b party b) [saved]", 'during="built-in scene name"', 'from="exact name"'].every(l => prompt.includes(l)) && !prompt.includes("Bad/Name") && !/\{(scenes|creature|body)\}/.test(prompt), { prompt: prompt.slice(prompt.indexOf("Your scenes"), prompt.indexOf("Your scenes") + 300) });
   check("stable tool instructions precede the changing scene and clothing catalogs",
     prompt.indexOf("# Tools loaded when needed") < prompt.indexOf("- juggling:") &&
     prompt.indexOf("- juggling:") < prompt.indexOf("## Current clothing\nfixture-cap") &&
@@ -613,7 +613,7 @@ await bridge({ type: "stop", turn: 15 }); await wait(100);
   await b({ type: "character", pack: "octopus", name: "Captain", kept: [] });
   await b({ type: "user", text: "who are you", turn: 6 }); await wait(150);
   check("a scene made while the session lives is told once with the next request; a new name is told in a few words once, not the whole description again",
-    asked[1].startsWith("(Your scenes now") && asked[1].includes("- kite: flies a kite") && asked[2].startsWith("and again") && asked[3].startsWith("(Who you are has changed") && asked[3].includes("Captain") && !asked[3].includes("moonwalk")
+    asked[1].startsWith("(Your scenes now") && asked[1].includes("- kite: flies a kite [saved]") && asked[2].startsWith("and again") && asked[3].startsWith("(Who you are has changed") && asked[3].includes("Captain") && !asked[3].includes("moonwalk")
     && !asked[3].includes("## How you talk") && asked[3].indexOf("who you are") < 0 && asked[3].length < 1200, asked.map(a => a.slice(0, 60)));
   await b({ type: "user", text: "morning", turn: 7, held: ["07:10, held for quiet hours: \"Call the plumber\" came due.", 5] }); await wait(150);
   await b({ type: "user", text: "thanks", turn: 8 }); await wait(150);

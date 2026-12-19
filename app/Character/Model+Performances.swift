@@ -18,17 +18,23 @@ import ServiceManagement
     var movesForUser: Bool { mayPerform && !reduceMotion() && !focusing && !buddyHidden }
     // A new scene, written for this reply (scene="new").
     // aside: drawn to keep, not to play now (a look's new scene while another plays): what plays now is left alone.
-    func askPerformer(_ movement: String, asked: Bool, unasked: Bool = false, waits: Bool = false, retire: String? = nil, aside: Bool = false, now: Date = Date()) {
+    func askPerformer(_ movement: String, asked: Bool, unasked: Bool = false, waits: Bool = false, retire: String? = nil, aside: Bool = false, from: String = "", now: Date = Date()) {
         if aside { performId += 1; setAside[performId] = asked }
         else {
             if let old = awaiting { setAside[old.id] = old.asked }      // still kept when it comes
             performId += 1; awaiting = (performId, asked, now); performAsked = now; awaitingWanted = movement
         }
         if let retire { sceneRetire[performId] = retire }
-        if unasked { drawingUnasked.insert(performId) } else if asked { drawingAsked[performId] = (movement, now) }
+        if unasked { drawingUnasked.insert(performId) } else if asked { drawingAsked[performId] = (movement, now, nil) }
         if waits { drawingWaited.insert(performId) }
         let given: [String: Any] = [:], worn = outfit.things
-        send(["type": "write_scene", "id": performId, "unasked": unasked, "character": CharacterPack.chosen.id, "wanted": movement, "lessons": book.lessons, "examples": book.examples, "given": given, "worn": worn])
+        var request: [String: Any] = ["type": "write_scene", "id": performId, "unasked": unasked, "character": CharacterPack.chosen.id, "wanted": movement, "lessons": book.lessons, "examples": book.examples, "given": given, "worn": worn]
+        if asked, !unasked, !from.isEmpty, let source = book.named(from)?.script, source.utf16.count <= 6000 {
+            drawingAsked[performId]?.source = from
+            request["source"] = source
+            request["examples"] = book.examples.filter { $0 != source }
+        }
+        send(request)
     }
     // The reply's stage direction (assistant/prompts/BODY.md): the scene its body plays, its face, whether the conversation
     // is over, or that the words were not meant for it. The words never wait for a scene that has to be written.
@@ -86,7 +92,17 @@ import ServiceManagement
         if !byUser, !mayGoUnasked(moving: true, now: now) { return }
         // Celebrating is the reply's own choice; a scene the user gave to celebrations plays in its place.
         if scene == "celebrating", actOut("celebration", now: now) { stagedTurn = turn; forUser = mine(); return }
-        if act(scene, what: m["what"] as? String ?? "", unasked: !byUser, waits: byUser && m["wait"] as? Bool == true, now: now) { stagedTurn = turn; forUser = mine() }
+        if act(scene, what: m["what"] as? String ?? "", unasked: !byUser, waits: byUser && m["wait"] as? Bool == true, from: byUser ? m["from"] as? String ?? "" : "", now: now) {
+            stagedTurn = turn; forUser = mine()
+            // A short built-in gesture needs no second film or writer. Leave the
+            // awaited id intact so the reviewed scene can take over immediately.
+            if byUser, scene == "new", !silentTurn, !dragging, !listening, !transcribing,
+               errandMood == nil, performance == nil, askedMood == nil,
+               let during = m["during"] as? String,
+               let own = playable.first(where: { $0.name.lowercased() == during }) {
+                perform(Performance(name: own.name, about: own.about, mood: own.mood, seconds: own.seconds), now: now, counts: false)
+            }
+        }
     }
     func receiveCue(face: String, scene: String) {
         guard busy, !silentReply, !silentTurn else { return }
@@ -135,10 +151,10 @@ import ServiceManagement
     // Whether anything began: "new" needs what to draw, and a name it has.
     // unasked: drawn by its own choice (a look, a turn of its own), paid from the day's allowance (bridge/allowance.mjs).
     // waits: the user asked to see it (wait="yes"); one the reply chose by itself doesn't keep them waiting.
-    @discardableResult func act(_ scene: String, what: String, unasked: Bool = false, waits: Bool = false, retire: String? = nil, now: Date) -> Bool {
+    @discardableResult func act(_ scene: String, what: String, unasked: Bool = false, waits: Bool = false, retire: String? = nil, from: String = "", now: Date) -> Bool {
         if scene == "new" {
             guard !what.isEmpty else { return false }
-            askPerformer(what, asked: true, unasked: unasked, waits: waits, retire: retire, now: now)
+            askPerformer(what, asked: true, unasked: unasked, waits: waits, retire: retire, from: from, now: now)
         } else if let own = playable.first(where: { $0.name.lowercased() == scene }) {
             record(["event": "performance", "kind": "built in"]); perform(Performance(name: own.name, about: own.about, mood: own.mood, seconds: own.seconds), now: now)
         } else if let sketch = book.named(scene) {
@@ -166,7 +182,7 @@ import ServiceManagement
         }
         if let timing = m["timing"] as? [String: Any] {
             var metrics: [String: Any] = ["event": "performance", "kind": "timing"]
-            for key in ["queue_ms", "write_ms", "render_ms", "review_ms", "repair_ms", "repairs", "review_pass", "review_reject", "review_unseen", "writer_reused", "writer_cached", "writer_output"] {
+            for key in ["queue_ms", "write_ms", "render_ms", "review_ms", "repair_ms", "repairs", "review_pass", "review_reject", "review_unseen", "writer_init_ms", "writer_reused", "writer_cached", "writer_output"] {
                 if let value = timing[key] as? Int, value >= 0 { metrics[key] = value }
             }
             if metrics.count > 2 { record(metrics) }
@@ -177,7 +193,7 @@ import ServiceManagement
             let refused = m["blocked"] as? Bool == true || m["spent"] as? Bool == true || m["interrupted"] as? Bool == true
             // The book may have filled or the named slot become protected while the critic worked.
             let room = reflection?.id != id || !book.full || (retire.flatMap(book.named)?.uses.isEmpty == true)
-            let keptAs = asked && room && !refused ? keep(m, retire: retire) : nil, kept = keptAs != nil
+            let keptAs = asked && room && !refused ? keep(m, retire: retire, reflected: reflection?.id == id, preserving: told?.source) : nil, kept = keptAs != nil
             if reflection?.id == id {
                 reflection = nil
                 if kept { boredom.lastDrawn = now; boredom.drawingResult = .kept }
@@ -206,7 +222,7 @@ import ServiceManagement
         if let performAsked { record(["event": "performance", "ms": Int(now.timeIntervalSince(performAsked) * 1000), "tokens": m["tokens"] as? Int ?? 0]) }
         if let looked = m["looked"] as? Int { record(["event": "performance", "kind": "checked", "ms": looked, "tokens": m["criticTokens"] as? Int ?? 0]) }
         // A new scene goes into the sketchbook whatever happens next, so it is there another time.
-        let new = wanted.asked ? keep(m, retire: retire) : nil
+        let new = wanted.asked ? keep(m, retire: retire, preserving: told?.source) : nil
         if new != nil, byItself { scenesDrawn(now: now) }      // counted once it is there: one not drawn cost little or nothing
         // Not drawn: nothing more to do than say so, with the writer's or critic's reason in the log too.
         if new == nil {
@@ -497,9 +513,9 @@ import ServiceManagement
         sceneWaiting.removeAll(); sceneLater = nil
     }
     // A written scene into the sketchbook, as a performance to play.
-    func keep(_ m: [String: Any], retire: String? = nil) -> Performance? {
+    func keep(_ m: [String: Any], retire: String? = nil, reflected: Bool = false, preserving: String? = nil) -> Performance? {
         guard let script = m["script"] as? String, let film = Film(m["film"]),
-              let sketch = book.add(name: film.name, about: film.about, when: film.when, occasions: film.occasions, script: script, retire: retire) else { return nil }
+              let sketch = book.add(name: film.name, about: film.about, when: film.when, occasions: film.occasions, script: script, retire: retire, reflected: reflected, preserving: preserving) else { return nil }
         return Performance(name: sketch.name, about: sketch.about, when: sketch.when, scene: .init(script: script, film: film))
     }
     // A rule for the scenes it makes up, said aloud ("no scenes with food"): added to the user's own style notes.

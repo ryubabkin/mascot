@@ -277,7 +277,7 @@ import ServiceManagement
     var performId = 0, awaiting: (id: Int, asked: Bool, at: Date)?
     var forUser: (perform: Int, film: Int)?        // the new or kept scene of a reply to the user's own request (movesForUser)
     var sceneRetire: [Int: String] = [:]
-    var drawingAsked: [Int: (what: String, at: Date)] = [:]      // new scenes the conversation asked for, until each comes, whatever came between
+    var drawingAsked: [Int: (what: String, at: Date, source: String?)] = [:]      // new scenes the conversation asked for, until each comes, whatever came between
     var sceneLearning = SceneLearning()
     var reflection: (id: Int, began: Date)?
     var drawingUnasked: Set<Int> = []     // scenes being written that its looks began by themselves, by id

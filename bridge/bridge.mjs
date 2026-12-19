@@ -286,8 +286,8 @@ export function createBridge(deliver, overrides = {}) {
   // Each scene with the occasions it proposes itself for, and its reflex condition (when) apart.
   // Its own scenes, less those the user took out in Settings (sent by the app with the character).
   const ownScenes = () => described.list.filter(d => !(persona.removed ?? []).includes(d.name));
-  const sceneLines = () => [...ownScenes().map(d => [d.name, d.about, d.when, d.moment, d.occasions]), ...kept.map(k => [k.name, k.about, "", "", k.occasions])]
-    .map(([n, about, when, moment, occasions]) => `- ${n}: ${about || n}${occasions ? ` (suits: ${occasions})` : ""}${when && when !== "any" ? ` (fits: ${when})` : ""}${moment ? ` (the app also plays it by itself, for: ${moment})` : ""}`).join("\n") || "- (none yet)";
+  const sceneLines = () => [...ownScenes().map(d => [d.name, d.about, d.when, d.moment, d.occasions]), ...kept.map(k => [k.name, k.about, "", "", k.occasions, true])]
+    .map(([n, about, when, moment, occasions, saved]) => `- ${n}: ${about || n}${occasions ? ` (suits: ${occasions})` : ""}${when && when !== "any" ? ` (fits: ${when})` : ""}${moment ? ` (the app also plays it by itself, for: ${moment})` : ""}${saved ? " [saved]" : ""}`).join("\n") || "- (none yet)";
   let builderConversation = Symbol();
   let looksOn = false;                       // Settings, looking at the screen when asked: off by default
   let hearsOn = false;                       // Settings, hearing what the Mac plays when asked: off by default

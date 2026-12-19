@@ -51,6 +51,8 @@ import Foundation
         m.usageLog = nil
         try? FileManager.default.removeItem(at: log.file)
         guard let sketch = m.book.named("fold"), let rendered = Film(film) else { print("FAIL missing sketch"); exit(1) }
+        let reopened = try? JSONDecoder().decode(Sketch.self, from: JSONEncoder().encode(sketch))
+        check("a silent reflection retains its origin before its first playback", reopened?.reflected == true && reopened?.shown == 0)
         m.perform(Performance(name: sketch.name, scene: .init(script: sketch.script, film: rendered)), now: later)
         check("one eligible follow-up per showing", m.sceneLearning.request(turn: 5, eligible: true, now: later) &&
               !m.sceneLearning.request(turn: 6, eligible: true, now: later))
@@ -80,6 +82,31 @@ import Foundation
         m.sceneArrived(id: pending ?? -1, success, now: later)
         check("a book that filled during review cannot lose an unrelated scene",
               pending != nil && m.book.full && m.book.kept.map(\.name) == names && m.boredom.lastDrawn == nil)
+        let firstName = names[0]
+        m.book.add(name: "variation", about: "different", when: ["any"], script: "new", preserving: firstName)
+        check("saving a variation in a full book protects the original", m.book.named(firstName) != nil && m.book.named("variation") != nil)
+        giveTestPastimes()
+        let r = Model()
+        r.reduceMotion = { false }; r.busy = true
+        var sent: [[String: Any]] = []
+        r.testSend = { if $0["type"] as? String == "write_scene" { sent.append($0) } }
+        r.book.add(name: "first fold", about: "paper", when: ["any"], script: "original")
+        guard let gesture = r.playable.first?.name else { print("FAIL missing gesture"); exit(1) }
+        let stage: [String: Any] = ["scene": "new", "from": "first fold", "what": "folds paper twice", "wait": true, "during": gesture]
+        r.take(stage: stage, now: later)
+        check("one local gesture accompanies one request with the exact saved source",
+              sent.count == 1 && sent.first?["source"] as? String == "original" && r.askedMood?.name == gesture && r.awaiting?.id == r.performId)
+        r.sceneArrived(id: r.performId, success, now: later)
+        check("reviewed result replaces the gesture and leaves the source intact",
+              r.askedMood == nil && r.performance?.name == "fold" && r.book.named("fold")?.reflected == false && r.book.named("first fold")?.script == "original")
+        r.dropPerformance()
+        r.book.reject("first fold")
+        r.take(stage: stage, now: later)
+        check("a rejected source is unavailable", sent.count == 2 && sent.last?["source"] == nil)
+        r.dropPerformance()
+        r.reduceMotion = { true }
+        r.take(stage: stage, now: later)
+        check("reduce motion prevents both gesture and commission", sent.count == 2 && r.askedMood == nil)
         exit(wrong == 0 ? 0 : 1)
     }
 

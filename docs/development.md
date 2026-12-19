@@ -78,12 +78,16 @@ The sampler keeps the endpoints and both sides of the largest change. A colour c
 
 ### Scene timing
 
-The first scene request uses the regular creative guide. On the one correction turn, the writer may return a full script, decline, or supply up to 12 literal replacements in the form `{"edits":[["exact original text","replacement"]]}`. Each nonblank search string must occur exactly once in the original draft, and the spans must be disjoint. All edits apply together in memory. A missing, ambiguous, overlapping or oversized patch releases nothing. The normal player and visual critic check the complete reconstructed script. A review outage holds that corrected draft for a matching retry. Costumes and existing library scenes use their usual paths.
+The conversation chooses replay, variation or invention. A direct `scene="new"` may carry `from` for a saved script and `during` for one immediate built-in gesture. The app resolves the source from the active character’s kept scenes. Variations use an isolated writer and allow edits on the first turn as well as a full script or a decline. A repair receives the composed draft. All paths require normal rendering and review.
+
+An ordinary first scene request uses the regular creative guide. On the one correction turn, the writer may return a full script, decline, or supply up to 12 literal replacements in the form `{"edits":[["exact original text","replacement"]]}`. Each nonblank search string must occur exactly once in the original draft, and the spans must be disjoint. All edits apply together in memory. A missing, ambiguous, overlapping or oversized patch releases nothing. The normal player and visual critic check the complete reconstructed script. A review outage holds that corrected draft for a matching retry. Costumes and existing library scenes use their usual paths.
 
 
 The player checks the character source on each manual lookup. It keeps one successful immutable manual in memory and uses it only for identical source. Scene rendering and approval have their own independent checks.
 
 The writer can continue when the next direct request adds exactly its own first approved script to the two most recent examples. That script is already in the conversation. The extension lasts one request. An example edit, a changed manual, style, model, costume, lessons or a switch to background work starts a fresh session. Requests with identical guide and examples retain the existing call and idle limits. Each new scene still gets an independent visual review.
+
+When the SDK sends its initial session event, `writer_init_ms` measures the interval from submitting the first message to observing that event. It overlaps writing time and excludes preparation before submission. It does not measure time to first token.
 
 When generation runs, `writer_reused` is 1 for an existing session and 0 for a new one. If the model reports usage, `writer_cached` counts cache reads and `writer_output` counts generated tokens across writing and repair, excluding critic usage. Both are already included in the writer's token total. Session reuse does not guarantee cache reuse.
 

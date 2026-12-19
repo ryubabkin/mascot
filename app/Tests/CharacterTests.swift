@@ -1056,7 +1056,7 @@ import EventKit
                     r.sceneArrived(id: firstAside, ["none": true, "spent": true,
                         "timing": ["queue_ms": 0, "write_ms": 810, "render_ms": 31, "repair_ms": 45, "review_ms": 211,
                                    "repairs": 1, "review_pass": 1, "review_reject": 1, "review_unseen": 0,
-                                   "writer_reused": 1, "writer_cached": 920, "writer_output": 132, "why": "private", "tokens": 999]], now: day)
+                                   "writer_init_ms": 57, "writer_reused": 1, "writer_cached": 920, "writer_output": 132, "why": "private", "tokens": 999]], now: day)
                     check("visual review counts survive the log allowlist", asideLog.entries().contains {
                         $0["kind"] as? String == "timing" && $0["review_pass"] as? Int == 1 &&
                         $0["review_reject"] as? Int == 1 && $0["review_unseen"] as? Int == 0
@@ -1064,7 +1064,7 @@ import EventKit
                     check("writer timing keeps only the numeric measurements", asideLog.entries().contains {
                         $0["kind"] as? String == "timing" && $0["queue_ms"] as? Int == 0 && $0["write_ms"] as? Int == 810 &&
                         $0["render_ms"] as? Int == 31 && $0["review_ms"] as? Int == 211 && $0["repair_ms"] as? Int == 45 &&
-                        $0["writer_reused"] as? Int == 1 && $0["writer_cached"] as? Int == 920 && $0["writer_output"] as? Int == 132 &&
+                        $0["writer_init_ms"] as? Int == 57 && $0["writer_reused"] as? Int == 1 && $0["writer_cached"] as? Int == 920 && $0["writer_output"] as? Int == 132 &&
                         $0["repairs"] as? Int == 1 && $0["why"] == nil && $0["tokens"] == nil
                     })
                     UserDefaults.standard.setVolatileDomain(asideArgued, forName: UserDefaults.argumentDomain); r.usageLog = logBefore

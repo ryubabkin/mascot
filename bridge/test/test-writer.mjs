@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { createPlayer } from "../player.mjs";
 import { inflateSync } from "node:zlib";
 import { createWriter, guideFor, readReply, readRepair, readVerdict, criticFor, readWorn } from "../writer.mjs";
+import { parseStage } from "../stage-filter.mjs";
 import { sheet, reviewFrames } from "../frames.mjs";
 import { findProgram, loadConfig } from "../config.mjs";
 
@@ -24,6 +25,7 @@ function pretend(lines, verdicts = []) {
     const critic = options.systemPrompt.startsWith("You check");
     (critic ? critics : systems).push(options);
     const it = (async function* () {
+      yield {type:"system",subtype:"init"};
       for await (const u of prompt) {
         (critic ? shown : told).push(u.message.content);
         const text = critic ? verdicts.shift() ?? "ok" : lines.shift() ?? "none";
@@ -40,6 +42,57 @@ function pretend(lines, verdicts = []) {
 }
 const writerWith = (lines, style = "", verdicts = []) => { const p = pretend(lines, verdicts); return { ...p, writer: createWriter({ query: p.query, claude: "claude", cleanEnv: () => ({}), models: { sonnet: "s", opus: "o" }, player, style: () => style }) }; };
 const ask = { character: "octopus", wanted: "wave", model: "sonnet" };
+{
+  const order = [];
+  const probe = { ...player,
+    async manual(character) {
+      order.push("start");
+      const result = await player.manual(character);
+      order.push("ready");
+      return result;
+    },
+    script(...args) { order.push("example"); return player.script(...args); }
+  };
+  const w = createWriter({query:pretend(["none"]).query, claude:"claude", models:{sonnet:"s"}, player:probe});
+  await w.write(ask);
+  check("example reads overlap manual lookup", order[0] === "start" && order[1] === "example" && order.at(-1) === "ready");
+  w.close();
+}
+{
+  const stage = parseStage('scene="new" from="Tail Wave" during="working" what="wave"');
+  check("only a new scene can carry a reference and a local waiting gesture", stage.from === "tail wave" && stage.during === "working" &&
+    !parseStage('scene="working" from="x"').from && !parseStage('scene="new" during="new"').during);
+  const patch = JSON.stringify({edits:[["tail wave","slow wave"],["seconds: 2","seconds: 3"]]});
+  const {writer, told, critics, systems} = writerWith([patch,good,good]);
+  const variation = await writer.write({...ask,source:good});
+  await writer.write(ask);
+  await writer.write({...ask,unasked:true,source:good});
+  check("a variation uses the selected source in isolation and still passes visual review",
+    JSON.parse(told[0]).source === good && !JSON.parse(told[2]).source && systems.length === 3 &&
+    systems[0].systemPrompt.includes("Variation request") && !systems[1].systemPrompt.includes("Variation request") &&
+    critics.length === 3 && variation.film?.seconds === 3 && variation.script.includes("slow wave") &&
+    Number.isInteger(variation.timing.writer_init_ms));
+  writer.close();
+}
+{
+  const first = JSON.stringify({edits:[["tail wave","slow wave"]]});
+  const fix = JSON.stringify({edits:[["slow wave","fixed wave"]]});
+  const {writer,told,critics} = writerWith([first,fix], "", ["broken: misplaced arm","ok"]);
+  const r = await writer.write({...ask,source:good});
+  check("a rejected variation is repaired against the composed script and reviewed again",
+    critics.length === 2 && JSON.parse(told[1]).script?.includes("slow wave") && r.script?.includes("fixed wave"));
+  writer.close();
+}
+{
+  const w = writerWith([good,good,good], "", ["fail","broken: grip","ok","ok"]);
+  const request = {...ask,source:good};
+  const held = await w.writer.write(request);
+  const fixed = await w.writer.write(request);
+  const fresh = await w.writer.write(ask);
+  check("a held variation repair leaves no script in the next ordinary session",
+    held.blocked && fixed.script === good && fresh.timing.writer_reused === 0 && w.systems.length === 3);
+  w.writer.close();
+}
 {
   const next = good.replace("tail wave","next wave");
   const {writer,systems,critics} = writerWith([good,next,good,good]);
