@@ -32,6 +32,7 @@ character = {
 - Few controls, each a whole gesture of this body (the snake: rear, lean, tail, curl, flare, slither), not a joint angle.
 - Recognisable at a glance at this size: a clear silhouette, two or three colours, the three or four features that make it itself.
 - Eyes large enough to read: they carry every mood.
-- One control for travelling its own way (walk, slither, hop, roll), which a scene switches on while the app moves it.
+- One control for travelling its own way (walk, slither, hop, roll). In `running.js`, animate it and look along `given.dir` (−1 left, 1 right).
+- Movement while drawing is mandatory too. In `penning.js`, give `scene.penTip` as the centre of a visible rectangular or oval nib no larger than one grid cell. Start without ink. In `character.draw`, alternate two visible travel poses for `c.travelStep` 0 and 1, and follow `c.look[0]` in each. Keep the grip and nib still. Review the left and right runs and all four drawing poses before offering the character.
 
 Two whole examples: `../characters/octopus/character.js` (legs and arms) and `examples/snake/character.js` (neither).

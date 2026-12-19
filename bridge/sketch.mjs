@@ -20,6 +20,36 @@ const scripts = (folder, kind) => { try { return readdirSync(join(folder, kind))
 // Standing as it is, with nothing set: what a character looks like before any scene.
 const standing = `scene = { name: "standing", about: "stands as it is", when: "any", seconds: 2, draw(t, k, d, creature) { creature({}); } };`;
 
+// Compare actual rendered pixels, so changing only metadata or invisible shapes
+// cannot satisfy the movement contract. The builder also reviews the pictures.
+function picture(frame) {
+  return sheet({ frames: [frame] }, { count: 1, across: 1, scale: 6 }).png;
+}
+async function checkMotion(character, scene, name, shot, right) {
+  const render = given => bake({ character, scene, given });
+  if (name === "running") {
+    const left = await render({ dir: -1 });
+    shot("running-left", left);
+    const first = picture(left.frames[0]), other = picture(right.frames[0]);
+    if (!left.frames.some((frame, i) => right.frames[i] && !picture(frame).equals(picture(right.frames[i]))))
+      throw new Error("Show the direction of travel. Look left with given.dir -1 and right with 1.");
+    if (![left,right].every((film,i) => film.frames.some(frame => !picture(frame).equals(i ? other : first))))
+      throw new Error("Animate travel in both directions. A still pose glides.");
+  }
+  if (name !== "penning") return;
+  const grip = await render({ grip: 1 }), steps = await render({ grip: 1, stride: 1 });
+  const poses = steps.frames.slice(0, 4);
+  shot("drawing-steps", { frames: poses });
+  const [x,y] = grip.penTip ?? [];
+  const tip = grip.frames[0].find(c => (c[0] === "r" || c[0] === "e") && c[3] <= 1 && c[4] <= 1 &&
+    Math.abs(c[1] + c[3]/2 - x) < 0.05 && Math.abs(c[2] + c[4]/2 - y) < 0.05);
+  if (!tip || !poses.every(frame => frame.some(c => JSON.stringify(c) === JSON.stringify(tip))))
+    throw new Error("Set scene.penTip to the centre of the small visible nib in frame zero. Keep it fixed through every travelStep.");
+  const [a,b,c,d] = poses.map(picture);
+  if (a.equals(b) || c.equals(d)) throw new Error("Move the feet or body on c.travelStep 0 and 1 while drawing in both directions.");
+  if (a.equals(c) || b.equals(d)) throw new Error("Look along c.look while drawing in both travel steps.");
+}
+
 // One character folder, looked at whole. Never throws: what is wrong is in the report.
 export async function inspect(folder, { pictures = null, only = null } = {}) {
   const report = { ok: false, name: "", about: "", scenes: [], worn: [], missing: [], failed: {}, notes: [] };
@@ -35,7 +65,9 @@ export async function inspect(folder, { pictures = null, only = null } = {}) {
   const shot = (name, film) => { if (pictures) { mkdirSync(pictures, { recursive: true }); writeFileSync(join(pictures, `${name}.png`), sheet(film).png); } };
   for (const s of wanted) {
     try {
-      const film = await bake({ character, scene: s === "standing" ? standing : readFileSync(join(folder, "scenes", `${s}.js`), "utf8"), given: { dir: 1 } });
+      const scene = s === "standing" ? standing : readFileSync(join(folder, "scenes", `${s}.js`), "utf8");
+      const film = await bake({ character, scene, given: { dir: 1 } });
+      if (s === "running" || s === "penning") await checkMotion(character, scene, s, shot, film);
       // Each scene says what it shows, and a scene of its own the moments it suits (the app's moods have theirs in required.json).
       if (s !== "standing" && !film.about) throw new Error("scene.about is empty: one line, what it shows");
       if (s !== "standing" && !film.occasions && !moods.includes(s)) throw new Error("scene.occasions is empty: one line, the moments it suits");
@@ -70,12 +102,17 @@ export async function page(folder) {
   const needed = required(), all = scripts(folder, "scenes"), worn = scripts(folder, "worn");
   const films = [...needed.filter(r => all.includes(r.name)).map(r => ({ name: r.name, scene: r.name, about: r.about, part: "Scenes the app needs" })),
     ...all.filter(s => !needed.some(r => r.name === s)).map(s => ({ name: s, scene: s, about: "", part: "Its own scenes" })),
+    ...(all.includes("penning") ? [{ name: "drawing-steps", scene: "penning", about: "drawing steps, looking left then right, tip held still", given: { grip: 1, stride: 1 }, part: "Scenes the app needs" }] : []),
     ...(all.includes("running") ? [{ name: "running-left", scene: "running", about: "running the other way", given: { dir: -1 }, part: "Scenes the app needs" }] : []),
     ...worn.map(w => ({ name: `worn-${w}`, scene: all.includes(w === "umbrella" ? "talking" : "idle") ? (w === "umbrella" ? "talking" : "idle") : null, about: "", worn: [w], given: { [w]: 1, sign: "heart" }, part: "Things it wears" }))];
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   for (const f of films) {
     try {
       const film = await bake({ character, scene: f.scene ? readFileSync(join(folder, "scenes", `${f.scene}.js`), "utf8") : standing, worn: (f.worn ?? []).map(w => readFileSync(join(folder, "worn", `${w}.js`), "utf8")), given: { dir: 1, ...f.given } });
+      if (f.given?.stride) {
+        // Slow down the four poses so the direction and contact can be inspected.
+        film.frames = film.frames.slice(0,4).flatMap(frame => Array(6).fill(frame));
+      }
       writeFileSync(join(out, `${f.name}.gif`), gif(film));
       report.films.push(f.name); f.about ||= film.about || (f.worn ? `with ${f.worn[0]} on` : "");
     } catch (e) { report.failed[f.name] = e.message; f.failed = e.message; }

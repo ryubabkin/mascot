@@ -612,14 +612,33 @@ extension SelfTests {
             let raw: [String: Any] = ["fps": 15, "seconds": 1, "penTip": [16.0, 4.0],
                 "frames": Array(repeating: [["r", 16, 4, 1, 1, "#222222", 1] as [Any]], count: 15)]
             let key = CharacterPack.chosen.id + "/penning"
-            m.films[key] = Film(raw); m.filmFresh.insert(key)
+            let grip = [["r",15.75,3.75,0.5,0.5,"#222222",1] as [Any]]
+            var resting = raw
+            resting["frames"] = Array(repeating: grip, count: 15)
+            m.films[key] = Film(resting); m.filmFresh.insert(key)
+            var moving = raw
+            moving["frames"] = (0..<15).map { i in [["r", i % 4, 7, 1, 1, "#884400", 1] as [Any]] + grip }
+            m.films[key + " stride=1"] = Film(moving); m.filmFresh.insert(key + " stride=1")
+            var gait = DrawingSteps()
+            let a = CGPoint(x: 100, y: 0), b = CGPoint(x: 90, y: 0), c = CGPoint(x: 0, y: 0)
+            let left = gait.advance(from: a, to: b, mirrored: false)
+            let raised = gait.advance(from: b, to: c, mirrored: false)
+            let still = gait.advance(from: c, to: c, mirrored: false)
+            let mirrored = gait.advance(from: c, to: b, mirrored: true)
+            let right = gait.advance(from: b, to: a, mirrored: false)
+            check("drawing looks along motion, steps by distance and compensates for a mirrored grip",
+                  left == 0 && raised == 1 && still == raised && mirrored < 2 && right >= 2)
+            check("mismatched pencil positions cannot replace a measured pose",
+                  DrawingSteps.poses(Film(moving), grip: Film(raw)!, erasing: false) == nil)
             var feet = CGPoint(x: -900, y: 450), worst = 0.0, samples = 0
+            var steps = Set<Int>()
             let runner = Errands(model: m, anchor: { feet }, move: { feet = $0 })
             var measured = 0.0
             let contact = board.$marks.sink { current in
                 let point = feet
                 guard m.errandMood == .penning, m.heldTool?.kind == .pencil, let mark = current.first, let p = mark.progress, p > measured, p < 1 else { return }
                 measured = p
+                if let frame = m.tracingPose, frame.count == 2 { steps.insert(Int(frame[0].box.minX)) }
                 let ink = mark.mark.contact(in: display.size, progress: p)
                 worst = max(worst, hypot(point.x + (m.tracingMirrored ? -72 : 72) - display.minX - ink.x, point.y + 66 - display.maxY + ink.y))
                 samples += 1
@@ -636,6 +655,7 @@ extension SelfTests {
             try? await Task.sleep(for: .milliseconds(70))
             check("moving a window freezes ink during the new approach", frozen > 0 && frozen < 1 && board.marks.first?.progress == frozen)
             while !runner.idle && Date() < deadline { try? await Task.sleep(for: .milliseconds(16)) }
+            check("actual tracing alternates its feet while travelling right", steps.contains(2) && steps.contains(3))
             check("rehearsed contact stays exact through release", worst < 0.01 && samples > 10 && board.marks.first?.progress == 1 && m.tracingPose == nil && m.heldTool == nil)
             board.clear(); m.drawOnScreen([line], on: display, act: ("none", 0))
             let beforeSwitch = feet

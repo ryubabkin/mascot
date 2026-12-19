@@ -21,6 +21,15 @@ The app has no drawing of the mascot in it. Everything it shows comes from small
 
 How the player and films work is in [development.md](development.md#the-player-and-films). The contract for a character is `assistant/scripts/CHARACTER.md`; an example is `assistant/scripts/examples/snake/`.
 
+## Required movement
+
+Every character needs both of these actions. A snake can slither and a bird can flap.
+
+- In `running.js`, animate travel in place. Show leftward travel for `given.dir === -1` and rightward travel for `1`. Buddy moves the window and can carry an object on either side.
+- In `penning.js`, start with the pencil touching the page and no ink. Set `scene.penTip` to the centre of a visible rectangle or oval at most one grid cell across and one high. Keep the grip and nib fixed. In `character.draw`, show two phases of movement for `c.travelStep` values 0 and 1. Look along `c.look[0]` independently of the grip. Buddy selects the phase by distance travelled and handles mirroring near screen edges.
+
+The checker renders both runs and four drawing poses before installation. It checks for visible differences and a stationary nib. Review the previews too. Check that the eyes face the correct way and that the movement comes from the creature itself. A blinking light can change pixels without conveying a step.
+
 ## A character is one folder
 
 A character is one folder, whole, the same wherever it is:

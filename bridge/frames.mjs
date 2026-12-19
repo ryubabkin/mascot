@@ -28,18 +28,35 @@ export function reviewFrames({ frames, poses = [] }) {
   }
   if (frames.length <= 6) return frames;
   const width = room.x1 - room.x0, height = room.y1 - room.y0;
-  let previous, largest = -1, jump = 1;
+  let previous, first, largest = -1, jump = 1;
+  // A brief disappearance can be smaller than a pose change. Find channels
+  // that changed once and then returned, ignoring repeating motion.
+  const start = new Uint16Array(width * height * 3), end = new Uint16Array(start.length);
   for (const [index, frame] of frames.entries()) {
     const pixels = Buffer.alloc(width * height * 3, 0xe4);
     paint(frame, pixels, width, 0, 0, 1, false);
     if (previous) {
       let change = 0;
-      for (let i = 0; i < pixels.length; i++) change += Math.abs(previous[i] - pixels[i]);
+      for (let i = 0; i < pixels.length; i++) {
+        const delta = Math.abs(previous[i] - pixels[i]);
+        if (!delta) continue;
+        change += delta;
+        if (!start[i]) start[i] = index;
+        else if (!end[i]) end[i] = index;
+        else start[i] = frames.length;
+      }
       if (change > largest) { largest = change; jump = index; }
     }
+    first ??= pixels;
     previous = pixels;
   }
   const chosen = new Set([0, jump - 1, jump, frames.length - 1]);
+  const scores = new Uint16Array(frames.length);
+  for (let i = 0; i < start.length; i++) {
+    if (start[i] < end[i] && first[i] === previous[i]) scores[Math.floor((start[i] + end[i] - 1) / 2)]++;
+  }
+  const peak = Math.max(...scores);
+  if (peak) chosen.add(scores.indexOf(peak));
   while (chosen.size < 6) {
     const sorted = [...chosen].sort((a, b) => a - b);
     let gap = 0, middle;

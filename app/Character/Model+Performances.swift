@@ -164,6 +164,13 @@ import ServiceManagement
             let why = Self.plainWhy(m["why"] as? String ?? "")
             return "was not drawn" + (m["interrupted"] as? Bool == true ? ": a newer request stopped it" : m["blocked"] as? Bool == true ? ": the critic stopped it" : "") + (why.isEmpty ? "" : " (\(why))")
         }
+        if let timing = m["timing"] as? [String: Any] {
+            var metrics: [String: Any] = ["event": "performance", "kind": "timing"]
+            for key in ["queue_ms", "write_ms", "render_ms", "review_ms", "repair_ms", "repairs", "writer_reused", "writer_cached", "writer_output"] {
+                if let value = timing[key] as? Int, value >= 0 { metrics[key] = value }
+            }
+            if metrics.count > 2 { record(metrics) }
+        }
         // What one costs, for its looks: the last drawn, writer and critic together.
         if m["script"] != nil, let tokens = m["tokens"] as? Int { UserDefaults.standard.set(tokens + (m["criticTokens"] as? Int ?? 0), forKey: "sceneTokens") }
         if let asked = setAside.removeValue(forKey: id) {
@@ -297,6 +304,7 @@ import ServiceManagement
         if mood != .idle, let idle = film(for: .idle, at: now) { return idle.film.frame(at: idle.position, round: true) }
         return []
     }
+    func pencilSteps() -> Film? { film(for: .penning, at: Date(), stride: true)?.film }
     func pencilFilm() -> Film? { film(for: .penning, at: Date())?.film }
 
     // How long the scene for this mood lasts, from its film or, before that comes, from what its script says; nil
@@ -310,7 +318,7 @@ import ServiceManagement
     func filmWait(for mood: Mood, at now: Date) -> Double? {
         film(for: mood, at: now).map { $0.film.wait(from: $0.position, round: $0.round) }
     }
-    private func film(for mood: Mood, at now: Date, dir: Int = 0, preparing: (name: String, face: Expression?)? = nil) -> (film: Film, position: Double, round: Bool)? {
+    private func film(for mood: Mood, at now: Date, dir: Int = 0, stride: Bool = false, preparing: (name: String, face: Expression?)? = nil) -> (film: Film, position: Double, round: Bool)? {
         guard mood != .performing else { return nil }
         let pack = CharacterPack.chosen
         var mood = mood
@@ -319,13 +327,14 @@ import ServiceManagement
         // leaves off what goes there (player-run.mjs).
         var given: [String: Any] = [:], worn = outfit.things
         // Running goes some way: a game gives it, a walk keeps its own (none, and the scene had no way to look).
-        if mood == .running { given["dir"] = dir != 0 ? dir : walkDir }
+        if mood == .running { given["dir"] = dir != 0 ? dir : (travelDir ?? walkDir) }
+        if stride { given["stride"] = 1 }
         // A pastime is the scene of its own name; every other mood is the scene named as the mood.
         let asked = askedPastime(at: now)
         let scene = preparing?.name ?? (mood == .pastime ? asked ?? pastime?.name ?? "idle" : mood.rawValue)
         let combined = cuedGesture != nil && askedMood?.began == cuedGesture && askedMood?.mood == mood
         let expressionToDraw = preparing == nil ? expression(at: now) : preparing?.face
-        if let face = expressionToDraw, preparing != nil || combined || Expression.shows(in: mood) {
+        if let face = expressionToDraw, mood != .running, !stride, preparing != nil || combined || Expression.shows(in: mood) {
             if let eyes = face.eyes { given["eyes"] = eyes.rawValue }
             if let mouth = face.mouth { given["mouth"] = mouth.rawValue }
             if let sign = face.sign { given["sign"] = "\(sign)"; worn.append("sign") }
@@ -338,6 +347,12 @@ import ServiceManagement
         if !filmFresh.contains(key) { askFilm(key, scene: scene, given: given, worn: worn, now: now) }
         if films[key] == nil, !filmLooked.contains(key) { filmLooked.insert(key); if let old = filmCache.read(key) { remember(old, as: key) } }
         if preparing != nil { return nil }
+        // A generic cached running film can face the wrong way. A writing film
+        // would move the pencil and draw its own lines during a desktop stroke.
+        if stride || mood == .running {
+            guard let exact = films[key] else { return nil }
+            return (exact, now.timeIntervalSinceReferenceDate, true)
+        }
         // A cached fallback must not bring back clothing that has come off.
         let base = "\(pack.id)/\(scene)"
         let previous = films[key] == nil && !worn.isEmpty ? filmOrder.last { candidate in

@@ -79,28 +79,55 @@ export function createWriter({ query, claude, cleanEnv = () => ({ ...process.env
       }
     }
     const q = query({ prompt: input(), options: quietOptions({ cleanEnv, claude, model, system }) });
-    return { q, calls: 0, tokens: 0, key: model + "\n" + system, replies: q[Symbol.asyncIterator](),
+    return { q, calls: 0, tokens: 0, replies: q[Symbol.asyncIterator](),
       ask(content) { queue.push({ type: "user", message: { role: "user", content }, parent_tool_use_id: null }); wake?.(); },
       close() { closed = true; wake?.(); q.close?.(); } };
   }
   function close() { clearTimeout(idle); session?.close(); session = null; }
-  async function answer(s, content) {
+  async function answer(s, content, timing) {
     s.calls++; s.ask(content);
     let said = "";
     while (true) {
       const { value: m, done } = await s.replies.next();
       if (done) throw new Error("the writer's session ended");
       if (m.type === "assistant") for (const b of m.message.content) if (b.type === "text") said += b.text;
-      if (m.type === "result") { s.tokens += used(m.usage); if (m.is_error) throw new Error(String(m.result ?? m.subtype).slice(0, 200)); return said.trim() || String(m.result ?? "").trim(); }
+      if (m.type === "result") {
+        s.tokens += used(m.usage);
+        if (timing && m.usage) {
+          timing.writer_cached = (timing.writer_cached ?? 0) + (m.usage.cache_read_input_tokens ?? 0);
+          timing.writer_output = (timing.writer_output ?? 0) + (m.usage.output_tokens ?? 0);
+        }
+        if (m.is_error) throw new Error(String(m.result ?? m.subtype).slice(0, 200));
+        return said.trim() || String(m.result ?? "").trim();
+      }
     }
   }
   const timed = (work, ms, stop = close) => { let t; return Promise.race([work, new Promise((_, no) => { t = setTimeout(() => { stop(); no(new Error("the writer took too long")); }, ms); })]).finally(() => clearTimeout(t)); };
 
-  async function system({ character, lessons, examples }) {
-    const own = (Array.isArray(examples) ? examples : []).filter(e => typeof e === "string"), base = shipped.map(n => { try { return player.script(character, n); } catch { return ""; } }).filter(Boolean);
-    return guideFor({ manual: await player.manual(character), style: style(), lessons, examples: [...own.slice(-1), ...base, ...own.slice(0, -1).reverse()] });
+  async function writerFor(m, cost) {
+    const { character, lessons } = m, model = models[m.model] ?? models.sonnet;
+    const own = (Array.isArray(m.examples) ? m.examples : []).filter(e => typeof e === "string").slice(-2);
+    const base = shipped.map(n => { try { return player.script(character, n); } catch { return ""; } }).filter(Boolean);
+    const manual = await player.manual(character), rules = style(), guide = readFileSync(guideFile, "utf8");
+    if (cost.expired) throw new Error("writer expired");
+    const context = JSON.stringify([character, model, manual, guide, rules, lessons, base, m.worn, m.given, !!m.unasked]);
+    const examples = JSON.stringify(own);
+    // The last approved script is already the writer's reply. Allow one direct
+    // follow-up with that exact addition. Never carry a changed guide across.
+    if (session && (session.paired || session.calls >= freshAfter || session.context !== context ||
+        (session.examples !== examples && session.followUp !== examples))) close();
+    if (!session) {
+      const prompt = guideFor({ manual, style: rules, lessons, examples: [...own.slice(-1), ...base, ...own.slice(0, -1).reverse()] }, guide);
+      session = open(prompt, model);
+      session.context = context;
+    }
+    session.paired = session.calls > 0 && session.examples !== examples;
+    session.examples = examples;
+    session.newest = own.slice(-1);
+    session.followUp = null;
+    cost.timing.writer_reused = Number(session.calls > 0);
+    return session;
   }
-  const sessionFor = (sys, model) => { if (session && (session.calls >= freshAfter || session.key !== model + "\n" + sys)) close(); return (session ??= open(sys, model)); };
 
   // Keep a draft in memory when review was unavailable. A matching request retries
   // review before spending another generation. The writer processes one job at a time.
@@ -171,35 +198,47 @@ export function createWriter({ query, claude, cleanEnv = () => ({ ...process.env
 
   // What a scene cost is told with it: the writer's tokens and the critic's, beside the critic's time.
   // Kept in `cost` as it goes, so a scene that fails or takes too long still tells what it spent.
-  async function writeOne(m, cost) {
-    const model = models[m.model] ?? models.sonnet;
-    const s = sessionFor(await system(m), model);
-    cost.writer = s; cost.from = s.tokens;
-    return writeWith(m, s, cost);
+  async function measure(cost, field, run) {
+    const start = performance.now();
+    try { return await run(); }
+    finally { cost.timing[field] += Math.round(performance.now() - start); }
   }
   const spent = cost => ({ tokens: cost.writer ? cost.writer.tokens - cost.from : 0, criticTokens: cost.critic });
-  async function writeWith(m, s, cost) {
+  async function writeWith(m, cost) {
+    // A held draft can go straight to review even after its writer has been closed.
+    const generate = (field, prompt) => measure(cost, field, async () => {
+      if (!cost.writer) {
+        cost.writer = await writerFor(m, cost);
+        cost.from = cost.writer.tokens;
+      }
+      return readReply(await answer(cost.writer, JSON.stringify(prompt), cost.timing));
+    });
     const mends = 1;
     clearTimeout(idle);
     try {
       const wearing = (Array.isArray(m.worn) ? m.worn : []).filter(w => typeof w === "string" && /^[a-z][a-z0-9-]{0,39}$/.test(w)).slice(0, 4);
-      const key = JSON.stringify(["scene", m.character, m.wanted, wearing, m.given, style()]);
+      const key = JSON.stringify(["scene", m.character, m.wanted, wearing, m.given, style(), m.model, m.lessons, m.examples, !!m.unasked]);
       const draft = resume(key);
-      let got = draft ?? readReply(await answer(s, JSON.stringify({ wanted: text(m.wanted, limits.wanted), wearing })));
+      let got = draft ?? await generate("write_ms", { wanted: text(m.wanted, limits.wanted), wearing });
       if (!got.script) return got;
       let looked = 0;
       for (let tries = 0; ; tries++) {
         let why, blocked = false;
         try {
-          const film = await player.filmOf(m.character, got.script, m.given, m.worn);
+          const film = await measure(cost, "render_ms", () => player.filmOf(m.character, got.script, m.given, m.worn));
+          if (cost.expired) return { none: true };
           // A scene goes into its book with what it shows and the moments it suits, or the looks can't choose it fairly.
           if (!film.about || !film.occasions) throw new Error("the scene needs about (one line: what it shows) and occasions (one line: the moments it suits)");
           const stamp = fingerprint(m, film);
-          const seen = await look(m, film, wearing);
+          const seen = await measure(cost, "review_ms", () => look(m, film, wearing));
+          if (cost.expired) return { none: true };
           looked += seen.ms; cost.critic += seen.tokens ?? 0;
           if (seen.unseen) return { ...hold(key, got), looked };
           if (seen.ok) {
             if (stamp !== fingerprint(m, film)) return { none: true, blocked: true, why: "review policy changed", looked };
+            if (stamp && !m.unasked && !draft && cost.writer.calls === 1) {
+              cost.writer.followUp = JSON.stringify([...cost.writer.newest, got.script]);
+            }
             approve(stamp);
             return { script: got.script, film, looked };
           }
@@ -207,7 +246,9 @@ export function createWriter({ query, claude, cleanEnv = () => ({ ...process.env
         } catch (e) { why = e.message; }
         if (tries >= mends) return { none: true, why, blocked, looked };
         // One chance to mend it: a script that doesn't run, shows nothing, or was stopped by the critic is told why.
-        got = readReply(await answer(s, JSON.stringify({ ...(draft ? { script: got.script, wanted: m.wanted } : {}), failed: text(why, 260), do: "Reply with the corrected script only." })));
+        if (cost.expired) return { none: true };
+        cost.timing.repairs++;
+        got = await generate("repair_ms", { ...(draft ? { script: got.script, wanted: text(m.wanted, limits.wanted), wearing } : {}), failed: text(why, 260), do: "Reply with the corrected script only." });
         if (!got.script) return { none: true, why, blocked, looked };
       }
     } finally { idle = setTimeout(close, idleMs); idle.unref?.(); }
@@ -277,8 +318,21 @@ export function createWriter({ query, claude, cleanEnv = () => ({ ...process.env
   return {
     replay,
     // One at a time. Never rejects: a failure is "none".
-    write: m => { const cost = { writer: null, from: 0, critic: 0 }; return queued(() => timed(writeOne(m, cost), patience).catch(e => { close(); throw e; }), !m.unasked).then(r => ({ ...r, ...spent(cost) }))
-      .catch(e => { process.stderr.write(`writer: ${e.message}\n`); return { none: true, why: e.message, ...spent(cost) }; }); },
+    write: m => {
+      const entered = performance.now();
+      const cost = { writer: null, from: 0, critic: 0, timing: { write_ms: 0, render_ms: 0, review_ms: 0, repair_ms: 0, repairs: 0 } };
+      return queued(async () => {
+        cost.timing.queue_ms = Math.round(performance.now() - entered);
+        try {
+          const result = await timed(writeWith(m, cost), patience, () => { cost.expired = true; close(); });
+          return { ...result, ...spent(cost), timing: cost.timing };
+        } catch (e) {
+          close();
+          process.stderr.write(`writer: ${e.message}\n`);
+          return { none: true, why: e.message, ...spent(cost) };
+        }
+      }, !m.unasked);
+    },
     wear: m => { const cost = { writer: null, from: 0, critic: 0 }; return queued(() => timed(wearOne(m, cost), patience, () => cost.writer?.close()), m.unasked === false).then(r => ({ ...r, ...spent(cost) }))
       .catch(e => { process.stderr.write(`writer wear: ${e.message}\n`); return { none: true, why: e.message, ...spent(cost) }; }); },
     lessons: m => queued(() => timed(lessonsOne(m), patience * 2)).catch(e => { process.stderr.write(`writer lessons: ${e.message}\n`); return null; }),

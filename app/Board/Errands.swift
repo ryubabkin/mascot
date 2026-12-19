@@ -381,6 +381,7 @@ import Combine
             if let revision = act.eraseRevision, revision != model.whiteboard.geometryRevision { queue = []; continue }
             let kind: HandTool? = act.pointing != nil || act.erasing ? .hand : act.strokes.isEmpty ? nil : .pencil
             if let kind { model.heldTool = HeldTool(kind, model: model) }
+            if !act.strokes.isEmpty || act.writing != nil { _ = model.pencilSteps() }
             defer { if kind != nil { putAway() } }
             if let job = act.pointing, job.revision != revision { continue }
             if act.carrying != nil || kind != nil || joinable {
@@ -494,6 +495,7 @@ import Combine
                 } else { move(p) }
             }
         }
+        var gait = DrawingSteps()
         if !act.erasing { board.prepareTracing(ids) }
         let end = act.erasing ? 0.0 : 1.0
         for (plan, time) in zip(plans, times) {
@@ -544,7 +546,9 @@ import Combine
                     model.heldTool = tool
                     model.errandMood = .penning
                 }
+                let before = anchor()
                 move(pose.at)
+                gait.follow(model, grip: film, from: before, to: anchor(), mirrored: mirrored, erasing: act.erasing)
                 guard board.advance(plan, to: next, at: anchor(), mirrored: mirrored, erasing: act.erasing) else {
                     board.cancelUnstarted(ids); drawings.removeAll { $0.strokes == act.strokes }; return
                 }
@@ -579,13 +583,16 @@ import Combine
         guard active(), var tool = model.heldTool else { return }
         tool.left = left; tool.display = display; tool.pose = film.frames[0]; tool.tip = tip
         model.heldTool = tool; model.errandMood = .penning
+        var gait = DrawingSteps()
         var progress = 0.0, last = ProcessInfo.processInfo.systemUptime
         while active() {
             let now = ProcessInfo.processInfo.systemUptime
             progress = min(1, progress + min(0.05, now - last) / max(0.5, writing.seconds))
             last = now
+            let before = anchor()
             move(CGPoint(x: frame.minX + progress * frame.width - offset, y: y))
             guard active() else { return }
+            gait.follow(model, grip: film, from: before, to: anchor(), mirrored: left, erasing: false)
             let reached = anchor().x + offset
             writing.reveal(reached)
             if abs(reached - frame.maxX) < 0.01 { break }
@@ -613,9 +620,12 @@ import Combine
         guard !interrupted, !stopped, generation == errand else { return }
         let revision = model.desktopRevision
         // Turning mid-carry teleports the note to the opposite hand.
-        if carrying == nil { model.walkDir = target.x < start.x ? -1 : 1 }
+        let direction = target.x == start.x ? model.walkDir : (target.x < start.x ? -1 : 1)
+        if carrying == nil { model.walkDir = direction }
         carrying?(start, model.walkDir)
         guard distance > 4 else { move(target); carrying?(target, model.walkDir); return }
+        model.travelDir = direction
+        defer { model.travelDir = nil }
         model.errandMood = .running; model.errandScene = nil
         let duration = Self.walkTime(distance, pace: pace), began = Date()
         while !interrupted && !stopped {

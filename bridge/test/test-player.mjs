@@ -68,8 +68,17 @@ check("player: its process has no network", /ERR_ACCESS_DENIED/.test(denied), { 
 
 for (const id of ["octopus", "alpaca"]) {
   const writing = await player.film(id, "penning");
+  const stride = await player.film(id, "penning", {stride:1});
+  const pencil = JSON.stringify(writing.frames[0].slice(-6));
+  check(id + " keeps the same pencil during each step and both looks",
+    stride.frames.length === 15 && new Set(stride.frames.map(f=>JSON.stringify(f))).size === 4 &&
+    stride.frames.every(f=>JSON.stringify(f.slice(-6)) === pencil));
+  const feet = f => f.filter(s=>s[0]==="r" && s[2]>=6);
+  check(id + " feet alternate during tracing", JSON.stringify(feet(stride.frames[0])) !== JSON.stringify(feet(stride.frames[1])));
+
   if (id === "octopus") {
     const eyes = frame => frame.filter(c => c[5] === "#1f1714");
+    check("drawing eyes follow left and right travel", eyes(stride.frames[0])[0][1] < eyes(stride.frames[2])[0][1]);
     check("the held desktop grip does not freeze the initial blink", eyes(writing.frames[0]).length >= 2 &&
       JSON.stringify(eyes(writing.frames[0])) === JSON.stringify(eyes(writing.frames[3])));
   }
@@ -173,6 +182,22 @@ check("player: a scene is at most twelve seconds", capped.seconds === limits.sec
   writeFileSync(join(whole, "scenes", "broken.js"), `scene = { seconds: 2, draw() { nothing.here(); } };`);
   const bad = await inspect(whole);
   check("sketch: a scene that fails is named with the reason", bad.ok === false && /failed/.test(bad.failed["scenes/broken.js"] ?? ""), bad.failed);
+  check("motion is mandatory even when both files exist", /direction/.test(bad.failed["scenes/running.js"]) &&
+    /penTip/.test(bad.failed["scenes/penning.js"]));
+  const runFile = join(whole,"scenes","running.js"), penFile = join(whole,"scenes","penning.js");
+  const runScene = `scene = {about:"travels",seconds:2,draw(t,k,d,creature,given){creature({slither:1, look:[given.dir,0],lean:given.dir*0.5})}};`;
+  const penScene = `scene = {about:"writes",seconds:2,penTip:[16,4],draw(t,k,d,creature){
+    creature({}); d.px(15.75,3.75,0.5,0.5,"#111111");
+  }};`;
+  writeFileSync(runFile,runScene);writeFileSync(penFile,penScene);
+  const body = join(whole, "character.js"), originalBody = readFileSync(body,"utf8");
+  writeFileSync(body,originalBody.replaceAll("c.travelStep","undefined"));
+  const frozen = await inspect(whole,{only:["penning"]});
+  check("a direction change alone is not a drawing gait", /travelStep/.test(frozen.failed["scenes/penning.js"]));
+  writeFileSync(body,originalBody.replace("const look = c.look", "const look = [0,0]"));
+  const blind = await inspect(whole,{only:["penning"]});
+  check("a moving body must also look both ways", /c.look/.test(blind.failed["scenes/penning.js"]));
+  writeFileSync(body,originalBody);
   writeFileSync(join(whole, "scenes", "broken.js"), calm);
   const noOcc = await inspect(whole);
   writeFileSync(join(whole, "scenes", "broken.js"), calm.replace('about: "stands", ', 'occasions: "a test", '));
@@ -187,15 +212,30 @@ check("player: a scene is at most twelve seconds", capped.seconds === limits.sec
   writeFileSync(join(whole, "character.md"), "---\nname: Sprig\n---\n\nYou are {name}, a shy snake.\n");
   const shown = await page(whole), html = readFileSync(join(whole, "look", "scenes.html"), "utf8"), idle = readFileSync(join(whole, "look", "idle.gif"));
   check("sketch: page writes every scene as a looping GIF and one page showing them all, the ones the app needs first, with each thing to wear",
-    !Object.keys(shown.failed).length && shown.films.length === needed.length + 4 + 1 + 1 && idle.subarray(0, 6).toString() === "GIF89a" && idle.includes(Buffer.from("NETSCAPE2.0")) && idle.at(-1) === 0x3b
+    !Object.keys(shown.failed).length && shown.films.includes("drawing-steps") && shown.films.length === needed.length + 4 + 1 + 1 + 1 && idle.subarray(0, 6).toString() === "GIF89a" && idle.includes(Buffer.from("NETSCAPE2.0")) && idle.at(-1) === 0x3b
     && html.indexOf(`src="${needed[0].name}.gif"`) < html.indexOf('src="tea.gif"') && html.includes('src="worn-hat.gif"') && html.includes("Things it wears"), shown);
   writeFileSync(join(whole, "notes.txt"), "the maker's own notes");
+  writeFileSync(runFile,calm);
+  const blocked = await fails(install(whole, {into}));
+  check("install rejects an otherwise complete character that glides", /running.js/.test(blocked) && !existsSync(join(into,"sprig")));
+  writeFileSync(runFile,runScene);
   const done = await install(whole, { into }).catch(e => ({ error: e.message }));
   check("sketch: it is copied whole, as a folder, with who it is in words; the pictures and other files stay behind", readFileSync(join(into, "sprig", "character.md"), "utf8").includes("a shy snake")
     && existsSync(join(into, "sprig", "character.json")) && !existsSync(join(into, "sprig", "look")) && !existsSync(join(into, "sprig", "notes.txt")), done);
   const made = join(work, "made-worn"), both = createPlayer({ own: into, made }), film = await both.film("sprig", "idle", {}, ["hat", "umbrella"]).catch(e => ({ error: e.message }));
   check("sketch: a whole character is put in place, and the player shows it beside the shipped ones", done.id === "sprig" && done.scenes === needed.length + 4 && both.characters().at(-1).id === "sprig" && both.characters().at(-1).own === true && both.characters().filter(c => c.own).length === 1
     && film.frames?.length === 30 && both.scenes("sprig").includes("tea") && both.worn("sprig").join() === "hat" && (await both.manual("sprig")).name === "Sprig" && (await both.film("octopus", "idle")).frames.length > 0, { done, error: film.error });
+  const sourcePath = join(into,"sprig","character.js"), original = readFileSync(sourcePath,"utf8");
+  const beforeEdit = await both.manual("sprig");
+  check("manual: exact source reuses immutable controls", Object.isFrozen(beforeEdit) && beforeEdit === await both.manual("sprig"));
+  try {
+    writeFileSync(sourcePath, original.replaceAll("Sprig","Spike"));
+    const afterEdit = await both.manual("sprig");
+    check("manual: same size edit refreshes controls", afterEdit.name === "Spike" && afterEdit !== beforeEdit);
+    writeFileSync(sourcePath, "invalid script!");
+    check("manual: a failed update never returns the previous controls", !!await fails(both.manual("sprig")));
+  } finally { writeFileSync(sourcePath, original); }
+  check("manual: repaired character can be read", (await both.manual("sprig")).name === "Sprig");
   cpSync(join(into, "sprig"), join(into, "octopus"), { recursive: true }); writeFileSync(join(into, "octopus", "character.json"), JSON.stringify({ format: 1, id: "octopus" }));
   writeFileSync(join(into, "octopus", "character.js"), "character = null;");
   const counted = both.characters().length;

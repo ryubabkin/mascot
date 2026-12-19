@@ -25,7 +25,10 @@ import ServiceManagement
     func expression(at now: Date) -> Expression? { expression.flatMap { now < $0.until ? $0.face : nil } }
 
     func mood(at now: Date) -> Mood {
-        if tracingPose != nil && errandMood == .penning && !dragging && hiding == nil && chase == nil && leftAt == nil { return .penning }
+        if !dragging && hiding == nil && chase == nil && leftAt == nil {
+            if tracingPose != nil && errandMood == .penning { return .penning }
+            if travelDir != nil && errandMood == .running { return .running }
+        }
         if leftAt != nil { return .leaving }
         if let looking = lookingAs.last { return looking }
         if !approvals.isEmpty || !questions.isEmpty || needsSpeechModel { return .asking }

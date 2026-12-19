@@ -68,6 +68,51 @@ extension Film {
     }
 }
 
+// The first four stride frames are two alternating steps looking left, then right.
+// Count actual travel, excluding jumps when the pen is lifted or changes sides.
+struct DrawingSteps {
+    private var distance = 0.0
+    private var direction = 1
+    mutating func advance(from start: CGPoint, to end: CGPoint, mirrored: Bool) -> Int {
+        let dx = end.x - start.x
+        if abs(dx) > 0.01 { direction = dx < 0 ? -1 : 1 }
+        distance += hypot(dx, end.y - start.y)
+        let localLeft = (direction < 0) != mirrored
+        return (localLeft ? 0 : 2) + Int(distance / 72) % 2
+    }
+
+    private var frames: [[Film.Shape]]?
+    private var checked = false
+
+    // Use the actual displacement. A blocked move keeps the feet still too.
+    @MainActor mutating func follow(_ model: Model, grip: Film, from start: CGPoint, to end: CGPoint, mirrored: Bool, erasing: Bool) {
+        guard start != end else { return }
+        if !checked, let steps = model.pencilSteps() {
+            checked = true
+            frames = Self.poses(steps, grip: grip, erasing: erasing)
+        }
+        guard let frames else { return }
+        let pose = frames[advance(from: start, to: end, mirrored: mirrored)]
+        if model.tracingPose != pose { model.heldTool?.pose = pose }
+    }
+
+    // Keep only frames whose nib exactly matches the measured grip.
+    // Unknown grips keep the original contact pose.
+    @MainActor static func poses(_ steps: Film?, grip: Film, erasing: Bool) -> [[Film.Shape]]? {
+        guard let steps, steps.frames.count >= 4, let tip = grip.contactTip else { return nil }
+        let poses = steps.frames.prefix(4), point = HandTool.grid(tip)
+        guard let nib = grip.frames[0].first(where: {
+            ($0.kind == .rect || $0.kind == .oval) && $0.box.width <= 1 && $0.box.height <= 1 &&
+            abs($0.box.midX - point.x) < 0.05 && abs($0.box.midY - point.y) < 0.05
+        }), poses.allSatisfy({ $0.contains(nib) }) else { return nil }
+        if !erasing { return Array(poses) }
+        // Erasing is only available for the removable pencil recognised by pointingHand.
+        let pencil = grip.frames[0].suffix(6)
+        guard grip.pointingHand != nil, poses.allSatisfy({ $0.count > 6 && $0.suffix(6).elementsEqual(pencil) }) else { return nil }
+        return poses.map { Array($0.dropLast(6)) }
+    }
+}
+
 struct HeldTool {
     let kind: HandTool, owner: String, revision: Int, outfit: Outfit
     var left: Bool

@@ -74,6 +74,18 @@ When resuming interrupted speech, the conversation receives the playback context
 
 The player (`bridge/player.mjs`) runs a script in a separate Node process that can read only its own script, with no network, no environment and 6 seconds, and returns a film: frames of rectangles, ovals and lines (15 a second, at most 12 seconds, at most 400 shapes a frame). The app (`app/Character/Film.swift`) checks every number and colour before it plays a film. Films are also saved (`films/` in the data folder) so the mascot shows at once at the next start; each is drawn afresh once per run. A scene names the spots it uses itself (`covers`); a costume may set the body's colour (`coat`). The critic sees six frames drawn as one picture (`bridge/frames.mjs`).
 
+The sampler keeps the endpoints and both sides of the largest change. A colour channel that changes once and returns to its original value votes for the midpoint of the interval. The most votes can claim one slot. Remaining slots fill the largest gaps. Costumes use their existing multi-pose samples. The review policy includes the sampler, so an older approval may require a fresh review. A successful review retry can reuse a draft in memory without opening a writer. If the critic rejects the draft, the writer receives the script and feedback for one repair.
+
+### Scene timing
+
+The player checks the character source on each manual lookup. It keeps one successful immutable manual in memory and uses it only for identical source. Scene rendering and approval have their own independent checks.
+
+The writer can continue when the next direct request adds exactly its own first approved script to the two most recent examples. That script is already in the conversation. The extension lasts one request. An example edit, a changed manual, style, model, costume, lessons or a switch to background work starts a fresh session. Requests with identical guide and examples retain the existing call and idle limits. Each new scene still gets an independent visual review.
+
+When generation runs, `writer_reused` is 1 for an existing session and 0 for a new one. If the model reports usage, `writer_cached` counts cache reads and `writer_output` counts generated tokens across writing and repair, excluding critic usage. Both are already included in the writer's token total. Session reuse does not guarantee cache reuse.
+
+With debug logging enabled, look for a `performance` event of kind `timing`. The numeric fields are `queue_ms` before the job starts, `write_ms` for first generation including writer setup, `render_ms` for all player calls, `review_ms` for all visual checks including image preparation, `repair_ms` for corrective writing and `repairs` for the attempt count. Timings are rounded to milliseconds. Zero can indicate skipped work or a sub-millisecond operation. Missing timing data is possible on timeouts and errors. The existing total and critic durations overlap these measurements. No request, script or response text is included in the timing record.
+
 ### Some implementation details
 
 - **Street View:** the search runs out of sight: Google's own page is loaded in hidden windows inside the app (a few at once), first at the place, then on the nearest paths and roads (from Apple's walking directions), then in rings round it. Google's own photo nearest the place wins over someone's photosphere, and only that view opens, once, turned toward the place. The conversation is told how far the view is and which kind it is. A view found (or none) is remembered for a month: positions and view ids only. If Google's page doesn't answer out of sight, the tries open in the browser one by one. Chrome's tab is reused through a fixed script (`app/Places/StreetView.swift`).

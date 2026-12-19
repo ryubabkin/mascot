@@ -1072,7 +1072,7 @@ rmSync(dir, { recursive: true, force: true });
 { const sent = [], folder = mkdtempSync(join(tmpdir(), "ca-allowb-")), asked = [];
   const follower = async () => { asked.push("lookup"); return []; };
   let stopped = false;
-  const writer = { write: async () => stopped ? { none: true, blocked: true, why: "the picture is broken: " + "x".repeat(300), tokens: 5 } : ({ script: "s", film: {}, tokens: 700, criticTokens: 300 }), wear: async () => ({ none: true, tokens: 0 }) };
+  const writer = { write: async () => stopped ? { none: true, blocked: true, why: "the picture is broken: " + "x".repeat(300), tokens: 5 } : ({ script: "s", film: {}, tokens: 700, criticTokens: 300, timing: { render_ms: 15 } }), wear: async () => ({ none: true, tokens: 0 }) };
   const b = createBridge(m => sent.push(m), { query: () => ({ [Symbol.asyncIterator]: async function* () {} }), instructions: "test", connectorChecks: [], userFolder: folder, follower, writer, allowanceNow: () => new Date(2026, 11, 11, 12) });
   await b({ type: "engine", engine: "cloud" }); await wait(20);
   await b({ type: "allowance", tokens: 1500, quietFrom: 0, quietTo: 0 });
@@ -1080,6 +1080,7 @@ rmSync(dir, { recursive: true, force: true });
   await b({ type: "write_scene", id: 2, unasked: true, character: "octopus", wanted: "a spin" }); await wait(30);
   await b({ type: "write_scene", id: 3, character: "octopus", wanted: "a spin" }); await wait(30);
   const scenes = sent.filter(m => m.type === "scene"), spent = sent.filter(m => m.type === "spent");
+  check("scene generation forwards measured timings", scenes[0]?.timing?.render_ms === 15);
   check("allowance: a scene drawn unasked is paid from the day's allowance and told by part; past it, none is drawn unasked; one the user asked for still is",
     scenes.length === 3 && scenes[0].script === "s" && scenes[1].none === true && scenes[1].spent === true && scenes[2].script === "s" && spent.length === 1 && spent[0].part === "scene" && spent[0].tokens === 1000,
     { scenes, spent });

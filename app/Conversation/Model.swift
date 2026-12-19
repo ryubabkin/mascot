@@ -482,7 +482,8 @@ import ServiceManagement
     var errandMood: Mood? {       // an act where it happens (Errands.swift)
         didSet { if oldValue != nil && errandMood == nil { errandEnded = Date() } }
     }
-    var walkDir = 1                 // which way it walks there: 1 right, -1 left (its running scene looks that way)
+    var walkDir = 1                  // side holding the sticker throughout a carry
+    @Published var travelDir: Int?    // horizontal direction of the current run
     var lookingAs: [Mood] = []      // visible looks and listens under way (Look.swift), the latest last
     var errandScene: (mood: Mood, since: Date)?     // the act's scene, from its start (again each time it plays again)
     let whiteboard = Whiteboard()   // what it has drawn over the screen (Whiteboard.swift)

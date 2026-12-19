@@ -7,6 +7,13 @@ tagged `v<version>`.
 
 ## Unreleased
 
+## 1.6.8 — 2026-12-19
+
+- Buddy looks where it runs, even when carrying a sticker. When Buddy draws or writes on a sticker, its steps follow the distance it travels and the pencil stays on the line. New characters must show both directions and move while drawing.
+- The scene critic can see brief changes that a larger movement used to hide. When review resumes after an outage, Buddy can check the saved draft without starting the writer again.
+- A follow-up scene can reuse the previous writer when its own approved script is the only change to the examples. Every new scene still gets reviewed.
+- The optional debug log separates scene queue time, writing, rendering, review and repairs. It also shows writer reuse, cache reads and generated tokens.
+
 ## 1.6.7 — 2026-12-19
 
 - Screen-sharing demos show new drawings and allow direct voice replies even in a call. Earlier drawings and alerts stay private. Typed requests still follow the speech setting.

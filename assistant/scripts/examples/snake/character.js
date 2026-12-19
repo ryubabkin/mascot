@@ -35,10 +35,10 @@ draw returns, in grid units for the pose drawn: mouth {x,y} (the middle of the m
     const q = v => Math.round(v * 4) / 4;
     const cl = (v, a, b) => Math.max(a, Math.min(b, v));
     const hop = cl(c.hop ?? 0, 0, 2), rear = cl(c.rear ?? 0, -1, 1), lean = cl(c.lean ?? 0, -1, 1);
-    const tail = cl(c.tail ?? 0, 0, 1), curl = cl(c.curl ?? 0, 0, 1), flare = cl(c.flare ?? 0, 0, 1), slither = cl(c.slither ?? 0, 0, 1);
+    const tail = cl(c.tail ?? 0, 0, 1), curl = cl(c.curl ?? 0, 0, 1), flare = cl(c.flare ?? 0, 0, 1), slither = c.travelStep == null ? cl(c.slither ?? 0, 0, 1) : 1;
     const lift = q(hop);
     const P = (x, y, w, h, col, a) => d.px(q(x), q(y) - lift, w, h, col, a);
-    const st = d.step(t, 6);
+    const st = c.travelStep ?? d.step(t, 6);
     const off = q((st % 2 ? 0.5 : -0.5) * slither);
     const ob = -off, ot = off;
     const bob = d.step(t, 1.5) % 3 === 0 ? 0.25 : 0;
@@ -109,7 +109,7 @@ draw returns, in grid units for the pose drawn: mouth {x,y} (the middle of the m
     P(hx - 1.25, headTop + 4, 0.5, 0.5, SHADE); P(hx + 0.75, headTop + 4, 0.5, 0.5, SHADE);
 
     // eyes
-    const blink = t % 4.3 < 0.15;
+    const blink = c.blink ?? (t % 4.3 < 0.15);
     let eyes = c.eyes ?? "open";
     if (eyes === "open" && blink) eyes = "closed";
     const look = c.look ?? [0, 0];
@@ -132,7 +132,7 @@ draw returns, in grid units for the pose drawn: mouth {x,y} (the middle of the m
     else P(hx - 1, mY, 2, 0.35, SHADE);
 
     // forked tongue
-    const auto = (t % 3.7) < 0.5 ? (d.step(t, 8) % 2 ? 1 : 0.5) : 0;
+    const auto = c.legs === "walk" ? 0 : (t % 3.7) < 0.5 ? (d.step(t, 8) % 2 ? 1 : 0.5) : 0;
     const k = cl(c.tongue ?? (m === "open" ? 0 : auto), 0, 1);
     if (k > 0) {
       const len = Math.round((0.75 + 1.25 * k) * 4) / 4, ty = mY + 0.25;

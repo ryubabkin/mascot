@@ -48,11 +48,19 @@ import EventKit
                 final class Spot { var p = NSPoint(x: 300, y: 200) }
                 let model = Model(); model.testSend = { _ in }; model.userPresent = { true }; model.reduceMotion = { false }; model.arrivedAt = .distantPast
                 let ink: [String: Any] = ["fps": 15, "seconds": 1, "penTip": [16.0, 4.0],
-                    "frames": Array(repeating: [["r", 16, 4, 1, 1, "#222222", 1] as [Any]], count: 15)]
+                    "frames": Array(repeating: [["r", 15.75, 3.75, 0.5, 0.5, "#222222", 1] as [Any]], count: 15)]
                 let key = CharacterPack.chosen.id + "/penning"
                 model.films[key] = Film(ink); model.filmFresh.insert(key)
-                var hold = false
-                let feet = Spot(), legs = Errands(model: model, anchor: { feet.p }, move: { if !hold { feet.p = $0 } })
+                var stepping = ink
+                stepping["frames"] = (0..<15).map { i in
+                    [["r", i % 4, 7, 1, 1, "#884400", 1] as [Any], ["r", 15.75, 3.75, 0.5, 0.5, "#222222", 1]]
+                }
+                model.films[key + " stride=1"] = Film(stepping); model.filmFresh.insert(key + " stride=1")
+                var hold = false, phases = Set<Int>()
+                let feet = Spot(), legs = Errands(model: model, anchor: { feet.p }, move: { point in
+                    if let frame = model.tracingPose, frame.count == 2 { phases.insert(Int(frame[0].box.minX) % 2) }
+                    if !hold { feet.p = point }
+                })
                 legs.length = { _ in 0.6 }
                 let screenOf: (NSRect) -> NSRect = { _ in NSScreen.main?.visibleFrame ?? .zero }
                 var endings = 0
@@ -86,12 +94,13 @@ import EventKit
                     contact = tool.kind == .pencil && abs(feet.p.x + (tool.left ? -tip.x : tip.x) - panel.frame.minX - edge) < 0.01
                     hold = true
                     try? await Task.sleep(for: .milliseconds(130))
-                    frozen = clip.frame.minX == edge
+                    frozen = clip.frame.minX == edge && model.tracingPose == tool.pose
                     hold = false
                     break
                 }
                 check("sticker reveal follows the actual pencil and freezes with the body", contact && frozen)
                 await waitDone()
+                check("the sticker writer takes both steps while the pencil reveals the text", phases == [0, 1])
                 let placed = wall.places["aaaa1"].map { NSRect(x: $0[0], y: $0[1], width: BoardWall.window.width, height: BoardWall.window.height) }
                 let down = held.map { same($0.frame, placed) && $0.level == BoardWall.level && $0.contentView is DraggablePicture && $0.alphaValue == 1 } ?? false
                 check("a new sticker comes small in its hands, raised above the windows, and moves with it", added?.kind == .added && inHands)

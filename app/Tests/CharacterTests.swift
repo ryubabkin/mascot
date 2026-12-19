@@ -1045,7 +1045,15 @@ import EventKit
                     let asideLog = UsageLog(file: FileManager.default.temporaryDirectory.appending(path: "ca-aside-\(UUID().uuidString).jsonl")), logBefore = r.usageLog; r.usageLog = asideLog
                     let asideArgued = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
                     UserDefaults.standard.setVolatileDomain(asideArgued.merging(["debug": true]) { _, new in new }, forName: UserDefaults.argumentDomain)
-                    r.sceneArrived(id: firstAside, ["none": true, "spent": true], now: day)
+                    r.sceneArrived(id: firstAside, ["none": true, "spent": true,
+                        "timing": ["queue_ms": 0, "write_ms": 810, "render_ms": 31, "repair_ms": 45, "review_ms": 211,
+                                   "repairs": 1, "writer_reused": 1, "writer_cached": 920, "writer_output": 132, "why": "private", "tokens": 999]], now: day)
+                    check("writer timing keeps only the numeric measurements", asideLog.entries().contains {
+                        $0["kind"] as? String == "timing" && $0["queue_ms"] as? Int == 0 && $0["write_ms"] as? Int == 810 &&
+                        $0["render_ms"] as? Int == 31 && $0["review_ms"] as? Int == 211 && $0["repair_ms"] as? Int == 45 &&
+                        $0["writer_reused"] as? Int == 1 && $0["writer_cached"] as? Int == 920 && $0["writer_output"] as? Int == 132 &&
+                        $0["repairs"] as? Int == 1 && $0["why"] == nil && $0["tokens"] == nil
+                    })
                     UserDefaults.standard.setVolatileDomain(asideArgued, forName: UserDefaults.argumentDomain); r.usageLog = logBefore
                     let spentLogged = asideLog.entries().contains { $0["event"] as? String == "performance" && $0["kind"] as? String == "allowance spent" }
                     r.applyLook(["type": "looked", "id": id, "scene": "new", "what": "a skip"], now: night)
@@ -1474,6 +1482,20 @@ import EventKit
             _ = m.filmShapes(for: .running, at: t0, dir: -1)
             check("a game tells it which way it runs", of("film").contains { ($0["given"] as? [String: Any])?["dir"] as? Int == -1 })
             sent = []; m.walkDir = 1; _ = m.filmShapes(for: .running, at: t0)
+            let traveler = Model()
+            var directions: [Int] = []
+            traveler.testSend = { if let given = $0["given"] as? [String: Any], let dir = given["dir"] as? Int { directions.append(dir) } }
+            traveler.walkDir = 1
+            traveler.listening = true
+            traveler.errandMood = .running
+            traveler.travelDir = -1
+            check("listening during a trip keeps the running feet", traveler.mood(at: t0) == .running)
+            _ = traveler.filmShapes(for: .running, at: t0)
+            traveler.travelDir = 1
+            _ = traveler.filmShapes(for: .running, at: t0)
+            traveler.travelDir = nil
+            check("listening resumes at the destination", traveler.mood(at: t0) == .listening)
+            check("a carry can look left then right while the sticker stays on one side", directions == [-1, 1] && traveler.walkDir == 1)
             check("a walk runs the way it goes too, never with no way to look", of("film").contains { ($0["given"] as? [String: Any])?["dir"] as? Int == 1 })
             UserDefaults.standard.setVolatileDomain(prefs, forName: UserDefaults.argumentDomain)
             print("failures:", wrong); exit(wrong == 0 ? 0 : 1)

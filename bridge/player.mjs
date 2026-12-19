@@ -143,6 +143,7 @@ export const playerFor = (folder, config = loadConfig()) => createPlayer({
 export function createPlayer({ shipped = shippedCharacters, extra = [], own = null, made = null, options } = {}) {
   const roots = [shipped, ...extra, own].filter(r => typeof r === "string" && r);
   const replays = new Map(), sources = new WeakMap();
+  let lastManual;
   const ids = root => { try { return readdirSync(root).filter(d => characterId(d) && manifest(join(root, d), d)).sort(); } catch { return []; } };
   const where = character => { for (const r of roots) if (ids(r).includes(character)) return join(r, character); return null; };
   // A script is read only as a plain file of its own: a link could hand the scene writer any file on the Mac.
@@ -221,7 +222,15 @@ export function createPlayer({ shipped = shippedCharacters, extra = [], own = nu
       const plain = (v, most) => String(v ?? "").replace(/[^\p{L}\p{N} ,.;:!?'()-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, most);
       return all.map(s => { const d = Array.isArray(said?.[s]) ? said[s] : []; return { name: s, about: plain(d[0], 200), when: plain(d[1], 60).toLowerCase(), seconds: within(d[2], 1, limits.seconds) ? d[2] : 0, loop: d[3] === true, occasions: plain(d[4], 200), ...(moments[s] ? { moment: plain(moments[s], 200) } : {}) }; });
     },
-    async manual(character) { if (!name(character)) throw new Error("no such character"); return manualOf(read(character, "character.js"), options); },
+    async manual(character) {
+      if (!name(character)) throw new Error("no such character");
+      // Check the actual file on each use. Only the last successful, immutable manual stays in memory.
+      const source = read(character, "character.js");
+      if (lastManual?.source === source) return lastManual.value;
+      const value = Object.freeze(await manualOf(source, options));
+      lastManual = { source, value };
+      return value;
+    },
     script(character, scene) { return name(character) && name(scene) ? read(character, `scenes/${scene}.js`) : ""; },
   };
 }

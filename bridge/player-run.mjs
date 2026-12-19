@@ -48,7 +48,7 @@ const { d, __frame } = (() => {
     between: (a, b, k) => num(a) + (num(b) - num(a)) * Math.max(0, Math.min(1, num(k))),
   };
   // One frame: what the scene drew at this moment, as text.
-  const frame = (t, k) => { cmds.length = 0; shade = 1; scene.draw(t, k, d, c => pose(t, c), given); return JSON.stringify([["s", shade], ...cmds]); };
+  const frame = (t, k, step) => { cmds.length = 0; shade = 1; scene.draw(t, k, d, c => pose(t, c, step), given); return JSON.stringify([["s", shade], ...cmds]); };
   return { d, __frame: frame };
 })();`, box);
 // Only text and numbers cross back: a value of another kind is the script's own object, and is not touched here.
@@ -76,14 +76,21 @@ vm.runInContext(`{
   // What is on the head first: it reports its own top (over), so what comes after (a sign, an umbrella) sits over it.
   worns.sort((a, b) => (b && b.on === "head") - (a && a.on === "head"));
 }`, box, { timeout: 200 });
-vm.runInContext(`pose = (t, c) => {
+vm.runInContext(`pose = (t, c, step) => {
   c = Object.assign({}, c || {});
   for (const w of worns) Object.assign(c, w.controls || {});
   // Desktop tools hold frame zero. The normal blink also starts at zero.
   if (t === 0 && given.grip === 1 && c.blink == null) c.blink = false;
   if (given.eyes) c.eyes = given.eyes;
   if (given.mouth) c.mouth = given.mouth;
-  const p = Object.assign({}, character.draw(d, t, c));
+  // Freeze the scene's grip and all props. Only the character advances its feet.
+  // Walk in place so a profile character never swaps the side holding the pen.
+  if (step != null) {
+    c.legs = "walk"; c.dir = 0; c.travelStep = step % 2; c.blink = false;
+    c.watch = null; c.eyes = "open"; c.look = [step < 2 ? -0.9 : 0.9, 0];
+  }
+  const bodyTime = step == null ? t : (step % 2) * 0.13;
+  const p = Object.assign({}, character.draw(d, bodyTime, c));
   // over: the top of whatever is on its head, where a sign floats and thinking dots rise; its head's top until a hat
   // says otherwise. top stays the head itself, which glasses and a held umbrella go by.
   if (p.top && Number.isFinite(+p.top.x) && Number.isFinite(+p.top.y)) p.over = { x: +p.top.x, y: +p.top.y };
@@ -96,9 +103,10 @@ vm.runInContext(`pose = (t, c) => {
   }
   return p;
 }`, box);
-const length = Number(text("String(+scene.seconds)")), seconds = Math.max(1, Math.min(most, Number.isFinite(length) ? length : 0)), frames = [];
+const stride = given.grip === 1 && given.stride === 1;
+const length = Number(text("String(+scene.seconds)")), seconds = stride ? 1 : Math.max(1, Math.min(most, Number.isFinite(length) ? length : 0)), frames = [];
 for (let i = 0; i < Math.round(seconds * fps); i++) {
-  const t = i / fps, frame = vm.runInContext(`__frame(${t}, ${t / seconds})`, box, { timeout: 200 });
+  const t = i / fps, frame = vm.runInContext(stride ? `__frame(0, 0, ${i % 4})` : `__frame(${t}, ${t / seconds})`, box, { timeout: 200 });
   if (typeof frame !== "string") throw new Error("a frame is not text");
   frames.push(frame);
 }

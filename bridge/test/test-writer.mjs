@@ -40,6 +40,49 @@ function pretend(lines, verdicts = []) {
 }
 const writerWith = (lines, style = "", verdicts = []) => { const p = pretend(lines, verdicts); return { ...p, writer: createWriter({ query: p.query, claude: "claude", cleanEnv: () => ({}), models: { sonnet: "s", opus: "o" }, player, style: () => style }) }; };
 const ask = { character: "octopus", wanted: "wave", model: "sonnet" };
+{
+  const next = good.replace("tail wave","next wave");
+  const {writer,systems,critics} = writerWith([good,next,good,good]);
+  const first = await writer.write({...ask, examples:["old","recent"]});
+  const second = await writer.write({...ask, wanted:"another wave", examples:["recent",good]});
+  const third = await writer.write({...ask, examples:["recent",good]});
+  check("one approved addition reuses the writer once, each scene gets its own critic",
+    systems.length === 2 && critics.length === 3 && first.timing.writer_reused === 0 &&
+    second.timing.writer_reused === 1 && third.timing.writer_reused === 0 &&
+    second.timing.writer_cached === 2000 && second.timing.writer_output === 100 && systems[1].systemPrompt.includes("tail wave"));
+  writer.close();
+}
+{
+  const agent = pretend(Array(12).fill(good));
+  let style = "";
+  const writer = createWriter({query:agent.query,cleanEnv:()=>({}),models:{sonnet:"s",opus:"o"},player,style:()=>style});
+  const original = {...ask,examples:["old","recent"]};
+  await writer.write(original);
+  const changed = {...ask,examples:["edited",good]};
+  const edits = [changed, {...changed,lessons:"Do not repeat."}, {...changed,model:"opus"},
+    {...changed,worn:["hat"]}, {...changed,unasked:true}, {...changed,unasked:true,examples:[good,good]}];
+  const responses = [];
+  for(const item of edits) responses.push(await writer.write(item));
+  style = "No props.";
+  responses.push(await writer.write(edits.at(-1)));
+  check("changed examples, lessons, model, costume, request type or style start fresh",
+    responses.every(r=>r.timing?.writer_reused === 0) && agent.systems.at(-1).systemPrompt.includes(style));
+  writer.close();
+}
+{
+  const {writer,systems} = writerWith([good,good],"",["fail","ok"]);
+  const held = await writer.write(ask);
+  const different = await writer.write({...ask,lessons:"Use a different grip."});
+  check("changed guidance never resumes a held draft",held.blocked && different.tokens === 3100 && systems.length === 2);
+  writer.close();
+}
+{
+  const {writer,systems} = writerWith([good,good,good],"",["broken: fix","ok","ok"]);
+  await writer.write(ask);
+  const changed = await writer.write({...ask,examples:[good]});
+  check("a corrected draft cannot extend the session across an example change", systems.length === 2 && changed.timing.writer_reused === 0);
+  writer.close();
+}
 
 {
   const { writer, told } = writerWith([]);
@@ -102,6 +145,17 @@ check("reply: a script, or nothing; a pick is no longer read", readReply("none")
   const picked = reviewFrames({ frames });
   check("critic samples endpoints and a one-frame disappearance", picked.length === 6 && picked[0] === frames[0] && picked.at(-1) === frames.at(-1) && picked.includes(frames[17]));
 }
+for (const repeat of [false, true]) for (const duration of [1, 2, 4, 8]) {
+  const frames = Array.from({ length: 60 }, (_, i) => [
+    ["r", repeat ? 8 * (Math.floor(i / 5) % 2) : (i < 10 ? 0 : 8), 0, 7, 6, "#0044ff", 1],
+    ...(i >= 22 && i < 22 + duration ? [] : [["r", 18, 4, 2, 2, "#ff0000", 1]])
+  ]);
+  const ids = reviewFrames({ frames }).map(f => frames.indexOf(f));
+  const change = repeat ? (duration === 8 ? 30 : 5) : 10;
+  check(`critic sees a prop lost for ${duration} frames during ${repeat ? "repeated" : "single"} movement, still six chronological frames`,
+    ids.length === 6 && ids.every((i,n) => !n || i > ids[n-1]) && [0,change-1,change,59].every(i => ids.includes(i)) &&
+    ids.some(i => i >= 22 && i < 22 + duration), {ids});
+}
 {
   const reviewFile = join(removeOnExit(mkdtempSync(join(tmpdir(), "buddy-review-"))), "reviews.json");
   const agent = pretend([good], ["ok", "broken: hat hides eyes", "fail", "ok"]);
@@ -146,6 +200,7 @@ check("critic: its task holds the character and the user's limits", criticFor({ 
   check("cost: a scene tells what writing it and checking it spent, cached reads counted in full; the next in the same session only its own",
     r.script === good && r.tokens === 3100 && r.criticTokens === 600 && second.tokens === 3100 && second.criticTokens === 600, { r, second }); writer.close(); }
 { const { writer } = writerWith([good, good], "", ["broken: a second hat", "ok"]); const r = await writer.write(ask);
+  check("writer usage includes the correction without counting critic tokens", r.timing.writer_cached === 4000 && r.timing.writer_output === 200);
   check("cost: a scene mended once tells the sum of both tries, each counted once", r.script === good && r.tokens === 6200 && r.criticTokens === 1200, r); writer.close(); }
 { const { writer } = writerWith([broken, "error"]); const r = await writer.write(ask);
   check("cost: a scene whose writer failed still tells what it spent", r.none === true && r.tokens === 4100 && r.criticTokens === 0, r); writer.close(); }
@@ -153,8 +208,10 @@ check("critic: its task holds the character and the user's limits", criticFor({ 
   check("critic: a scene it stops is sent back once to be mended, with what is wrong", r.script === good && r.film && told.length === 2 && /a second hat/.test(told[1]) && shown.length === 2); writer.close(); }
 { const { writer } = writerWith([good, good], "", ["broken: nothing moves", "broken: nothing moves"]); const r = await writer.write(ask);
   check("critic: one it stops twice is not shown", r.none === true && r.blocked === true && !r.film); writer.close(); }
-{ const { writer } = writerWith([good], "", ["fail"]); const r = await writer.write(ask);
+{ const { writer, systems } = writerWith([good], "", ["fail"]); const r = await writer.write(ask);
+  writer.close();
   const retried = await writer.write(ask);
+  check("review retry after idle skips writer startup", systems.length === 1 && retried.timing.write_ms === 0 && retried.criticTokens === 600);
   check("critic outage holds the draft for review on retry", r.blocked && !r.script && retried.script === good && retried.tokens === 0); writer.close(); }
 { const { writer, told } = writerWith([good], "No food.", ["fail"]); const r = await writer.write(ask);
   check("critic with user limits: a scene nobody looked at is held back, and not sent to be mended", r.none === true && r.blocked === true && !r.script && told.length === 1, r); writer.close(); }
@@ -165,6 +222,23 @@ check("guide: \"$&\" or a slot's name inside a filled part stays as written",
 { const p = pretend([good]), w = createWriter({ query: p.query, claude: "claude", cleanEnv: () => ({}), models: { sonnet: "s", opus: "o" }, player: { ...player, script() { throw new Error("none"); } }, style: () => "" });
   await w.write({ ...ask, examples: ["scene = { name: \"older\" };", "scene = { name: \"newest\" };"] }); const sys = p.systems[0].systemPrompt;
   check("writer: a character with none of the shipped scenes still gets two examples, its own", sys.includes('name: "newest"') && sys.includes('name: "older"')); w.close(); }
+{
+  const agent = pretend([good,good], ["fail","broken: lost contact","ok"]);
+  const slow = async function* (params) {
+    for await (const event of agent.query(params)) {
+      if (event.type === "result") await new Promise(resolve => setTimeout(resolve, 8));
+      yield event;
+    }
+  };
+  const writer = createWriter({ query: slow, claude:"claude", cleanEnv:()=>({}), models:{sonnet:"s",opus:"o"}, player });
+  const [held, repaired] = await Promise.all([writer.write(ask),writer.write(ask)]);
+  const t = repaired.timing;
+  check("elapsed stages include queue, writer, both reviews and correction with no private fields",
+    held.timing.write_ms >= 5 && t.queue_ms >= 5 && t.write_ms === 0 && t.review_ms >= 10 &&
+    t.render_ms >= 0 && t.repair_ms >= 5 && t.repairs === 1 && Object.keys(t).length === 9 && t.writer_cached === 2000 && t.writer_output === 100 &&
+    repaired.script === good && JSON.parse(agent.told[1]).script === good && agent.shown.length === 3, {t});
+  writer.close();
+}
 check("guide: two examples at most, the character's newest own one first", guideFor({ manual: { name: "", about: "", controls: "" }, examples: ["A1", "B2", "C3"] }, "{examples}") === "A1\n\nB2");
 check("guide: a made-up character name or missing parts do no harm", guideFor({ manual: { name: "", about: "", controls: "" } }, "{name}|{about}|{controls}|{style}|{lessons}|{examples}") === "a small creature||||" + "|(none yet)");
 
