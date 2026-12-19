@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { bake, checkFilm, childArgs, createPlayer, limits, required, shutIn } from "../player.mjs";
-import { inspect, install, page, exportCharacter } from "../sketch.mjs";
+import { inspect, install, review, exportCharacter } from "../sketch.mjs";
 import { cpSync, mkdtempSync, writeFileSync, existsSync, mkdirSync, readdirSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -89,6 +89,9 @@ for (const id of ["octopus", "alpaca"]) {
 
   if (id === "octopus") {
     const eyes = frame => frame.filter(c => c[5] === "#1f1714");
+    const reading = await player.film(id, "reading");
+    check("front-facing reading starts at the reader's left and penning uses its own right",
+      eyes(reading.frames[3])[0][1] > eyes(reading.frames[9])[0][1] && writing.penTip[0] < 8);
     check("drawing eyes follow left and right travel", eyes(stride.frames[0])[0][1] < eyes(stride.frames[2])[0][1]);
     check("the held desktop grip does not freeze the initial blink", eyes(writing.frames[0]).length >= 2 &&
       JSON.stringify(eyes(writing.frames[0])) === JSON.stringify(eyes(writing.frames[3])));
@@ -112,10 +115,21 @@ const brolly = await player.film("octopus", "idle", {}, ["umbrella"]);
 {
   const overlap = (a,b) => [1,2].every(i => a[i] < b[i]+b[i+2] && b[i] < a[i]+a[i+2]);
   const tip = f => f.filter(r => r[5] === "#bf5440").at(-1);
+  for (const [id,name,dir] of [["octopus","reading",1],["octopus","book",1],["alpaca","reading",-1]]) {
+    const film = await player.film(id,name);
+    const pages = film.frames.map(f => f.filter(r => r[5] === "#faf5e6")).filter(p => p.length === 3);
+    const middle = r => r[1] + r[3]/2;
+    check(id + " " + name + " page moves around the spine from the reader’s right to left",
+      pages.length > 4 && dir * (middle(pages[0][2])-middle(pages[4][2])) < 0 &&
+      Math.min(...pages.map(p => p[2][3])) < pages[0][2][3]/2);
+  }
+  const heart = await player.film("octopus","drawing");
+  check("each heart pixel appears at the pencil nib",heart.frames.slice(0,Math.floor(heart.frames.length*0.75)).every(f =>
+    f.at(-1)[5] === "#332926" && overlap(f.at(-1), f.filter(r => r[5] === "#ff3b30").at(-1))));
   const search = await player.film("octopus","searching");
   const lenses = search.frames.map(f => f.find(r => r[5] === "#9eccff"));
   check("searching: moving lens over the eye, handle in the hand throughout", new Set(lenses.map(r => r[1])).size > 1 &&
-    search.frames.every((f,i) => overlap(lenses[i],["r",11.5,3,0,0]) && overlap(tip(f),f.at(-1))));
+    search.frames.every((f,i) => overlap(lenses[i],["r",4.5,3,0,0]) && f.some(r => r[5] === "#bf5440" && r[1] < 1 && overlap(r,f.at(-1)))));
   for (const scene of ["idle","running","dancing"]) {
     const rain = scene === "idle" ? brolly : await player.film("octopus",scene,{},["umbrella"]);
     check("umbrella: protects the crown and stays in the hand while " + scene, rain.frames.every(f => {
@@ -208,7 +222,15 @@ check("player: a scene is at most twelve seconds", capped.seconds === limits.sec
   writeFileSync(body,originalBody.replace("const look = c.look", "const look = [0,0]"));
   const blind = await inspect(whole,{only:["penning"]});
   check("a moving body must also look both ways", /c.look/.test(blind.failed["scenes/penning.js"]));
+  writeFileSync(body, originalBody + "\n{const draw=character.draw;character.draw=function(d,t,c,...rest){return draw.call(this,d,t,{...c,eyes:'open',mouth:'none'},...rest)}}");
+  const flat = await inspect(whole,{only:["standing"]});
+  check("creator rejects a character whose animated face ignores every expression", /expression probes/.test(flat.failed["character.js"]));
   writeFileSync(body,originalBody);
+  const item = join(whole,"worn","hat.js"), hat = readFileSync(item,"utf8");
+  writeFileSync(item, hat + "\n{const draw=worn.draw;worn.draw=(d,t,p,c,g)=>{if(g.dir===-1)throw Error('lost grip');return draw(d,t,p,c,g)}}");
+  const slipped = await inspect(whole,{only:["running"]});
+  check("a wearable that breaks only moving left is reported by the creator", Boolean(slipped.failed["worn/hat.js"]));
+  writeFileSync(item,hat);
   writeFileSync(join(whole, "scenes", "broken.js"), calm);
   const noOcc = await inspect(whole);
   writeFileSync(join(whole, "scenes", "broken.js"), calm.replace('about: "stands", ', 'occasions: "a test", '));
@@ -221,7 +243,11 @@ check("player: a scene is at most twelve seconds", capped.seconds === limits.sec
   symlinkSync(join(whole, "character.js"), join(whole, "scenes", "linked.js")); const linked = await fails(install(whole, { into })); rmSync(join(whole, "scenes", "linked.js"));
   check("sketch: a character that ships can't be replaced, an id must be plain, and a link inside is refused", /already a character/.test(shippedId) && /character.json/.test(oddId) && /not a plain file/.test(linked), { shippedId, oddId, linked });
   writeFileSync(join(whole, "character.md"), "---\nname: Sprig\n---\n\nYou are {name}, a shy snake.\n");
-  const shown = await page(whole), html = readFileSync(join(whole, "look", "scenes.html"), "utf8"), idle = readFileSync(join(whole, "look", "idle.gif"));
+  const batch = await review(whole);
+  check("one review produces checks, contact sheets and desktop-size playback",
+    existsSync(join(whole, "look", "idle.png")) && existsSync(batch.page) &&
+    readFileSync(join(whole, "look", "idle.gif")).readUInt16LE(6) === 252 && batch.ok === true);
+  const shown = batch, html = readFileSync(join(whole, "look", "scenes.html"), "utf8"), idle = readFileSync(join(whole, "look", "idle.gif"));
   check("sketch: page writes every scene as a looping GIF and one page showing them all, the ones the app needs first, with each thing to wear",
     !Object.keys(shown.failed).length && shown.films.includes("drawing-steps") && shown.films.length === needed.length + 4 + 1 + 1 + 1 && idle.subarray(0, 6).toString() === "GIF89a" && idle.includes(Buffer.from("NETSCAPE2.0")) && idle.at(-1) === 0x3b
     && html.indexOf(`src="${needed[0].name}.gif"`) < html.indexOf('src="tea.gif"') && html.includes('src="worn-hat.gif"') && html.includes("Things it wears"), shown);

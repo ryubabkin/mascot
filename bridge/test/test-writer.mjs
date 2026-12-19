@@ -307,6 +307,15 @@ check("critic: its task holds the character and the user's limits", criticFor({ 
   check("cost: a scene whose writer failed still tells what it spent", r.none === true && r.tokens === 4100 && r.criticTokens === 0, r); writer.close(); }
 { const { writer, told, shown } = writerWith([good, good], "", ["broken: a second hat on top of the first", "ok"]); const r = await writer.write(ask);
   check("critic: a scene it stops is sent back once to be mended, with what is wrong", r.script === good && r.film && told.length === 2 && /a second hat/.test(told[1]) && shown.length === 2); writer.close(); }
+for (const same of [true, false]) {
+  const { writer, told, shown } = writerWith([good, good, good], "", ["broken: frozen", "broken: grip slips", "ok"]);
+  const blocked = await writer.write(ask);
+  const again = await writer.write(same ? ask : { ...ask, wanted: "another action" });
+  check("an explicit retry alone gets the latest critique and still needs approval " + same,
+    blocked.blocked && !blocked.film && again.film && shown.length === 3 && told.length === 3 &&
+    (same ? /grip slips/.test(JSON.parse(told[2]).previousReview) : !JSON.parse(told[2]).previousReview));
+  writer.close();
+}
 { const { writer } = writerWith([good, good], "", ["broken: nothing moves", "broken: nothing moves"]); const r = await writer.write(ask);
   check("two rejections and no pass", r.timing.review_reject === 2 && r.timing.review_pass === 0);
   check("critic: one it stops twice is not shown", r.none === true && r.blocked === true && !r.film); writer.close(); }

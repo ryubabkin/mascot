@@ -15,6 +15,7 @@ import EventKit
             // The characters as the helper lists them, before any test asks for one (the app knows none by heart).
             if CharacterPack.listedCharacters().isEmpty { CharacterPack.setScripted(shippedListed()) }
         }
+        idleCost(args)
         speech(args)
         wake(args)
         playbackPosition(args)

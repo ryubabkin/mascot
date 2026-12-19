@@ -64,3 +64,26 @@ const pick = await answer("Answer the user briefly." + notesPrompt(["The user av
 assert.match(pick,/pear/i);
 assert.doesNotMatch(pick,/peanut/i);
 console.log(JSON.stringify({test:"P1–P4: compact, tidy, respect a restriction without a repeated hint",pass:true}));
+
+// A stale plan and a second wording of a durable preference. Keep a future
+// plan and the personal facts. This fixture never touches the user's notes.
+const study = [
+  "The user likes sitting in quiet train carriages.",
+  "For rail journeys the user prefers quiet carriages.",
+  "The user plans to visit Elmport on 2001-03-04.",
+  "The user plans to visit Larkhaven on 2099-03-04.",
+  "The user's favourite flower is a dahlia.",
+  "Buddy and the user have a recurring joke about a dancing turnip.",
+  "The user asked to remember that their bicycle is named Indigo."
+];
+const result = await createTidier({query, claude, cleanEnv, model})(study);
+assert.ok(result);
+const combined = result.join("\n");
+assert.doesNotMatch(combined, /Elmport/i);
+for (const fact of ["Larkhaven","dahlia","turnip","Indigo"]) assert.match(combined,new RegExp(fact,"i"));
+assert.equal(result.filter(l => /quiet/i.test(l)).length,1);
+const trip = await answer("Use only these personal notes." + notesPrompt(result),
+  "Where am I planning to go? Only the place name.");
+assert.match(trip,/Larkhaven/i);
+assert.doesNotMatch(trip,/Elmport|Indigo|dahlia|turnip/i);
+console.log(JSON.stringify({test:"P6 memory: duplicate preference, expired plan, future recall without unrelated details",pass:true}));

@@ -84,4 +84,32 @@ for (const [message, category] of [
   assert.equal(answers.at(-1).error, category);
   assert.deepEqual(logs, ["look failed: " + category]);
 }
+
+// An open SDK session costs no model turn until a request actually arrives.
+// Measure a quiet helper separately from the SDK process and the native app.
+{
+  const { createBridge } = await import("../bridge.mjs");
+  let sessions = 0, requests = 0;
+  const bridge = createBridge(() => {}, {
+    userFolder: removeOnExit(mkdtempSync(join(tmpdir(), "buddy-idle-"))),
+    instructions: "test", connectorChecks: [], player:{describe:async () => [], worn:() => []},
+    query: ({prompt}) => {
+      sessions++;
+      return {
+        async *[Symbol.asyncIterator]() { for await (const message of prompt) requests++; },
+        close() {}, mcpServerStatus:async () => []
+      };
+    }
+  });
+  await bridge({type:"warm"});
+  await bridge({type:"warm"});
+  const start = performance.now(), cpu = process.cpuUsage();
+  await new Promise(resolve => setTimeout(resolve, 5000));
+  const elapsed = performance.now() - start, used = process.cpuUsage(cpu);
+  console.log("IDLE_HELPER", JSON.stringify({sessions, requests, elapsed,
+    cpuPercent:(used.user + used.system) / (elapsed * 10), residentBytes:process.memoryUsage.rss()}));
+  assert.equal(sessions,1);
+  assert.equal(requests,0);
+  await bridge({type:"new"});
+}
 console.log("Activity checks passed");

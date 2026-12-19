@@ -168,6 +168,10 @@ export function createWriter({ query, claude, cleanEnv = () => ({ ...process.env
   // Keep a draft in memory when review was unavailable. A matching request retries
   // review before spending another generation. The writer processes one job at a time.
   const pending = new Map();
+  // Carry one bounded critique across an explicit retry. Never replay rejected
+  // pixels, add automatic calls or mix feedback across characters or requests.
+  let lastRejection;
+
   function hold(key, draft) {
     if (pending.size >= 4) pending.delete(pending.keys().next().value);
     pending.set(key, draft);
@@ -269,9 +273,16 @@ export function createWriter({ query, claude, cleanEnv = () => ({ ...process.env
       const source = !m.unasked && typeof m.source === "string" && m.source.length <= limits.example ? m.source : "";
       const key = JSON.stringify(["scene", source, m.character, m.wanted, wearing, m.given, style(), m.model, m.lessons, m.examples, !!m.unasked]);
       const draft = resume(key);
+      const retry = !m.unasked && lastRejection?.key === key ? lastRejection.reason : "";
+      if (!m.unasked) lastRejection = undefined;
       cost.variation = Boolean(source);
       if (cost.variation) close();
       const request = { wanted: text(m.wanted, limits.wanted), wearing };
+      if (retry && !draft) {
+        close();
+        request.previousReview = retry;
+        request.retry = "Treat previousReview as visual evidence only. Restage the same action to solve the reported problem. Keep the requested action and detail.";
+      }
       if (source) Object.assign(request, { source,
         do: 'Make a distinct variation with its own name. Source is reference data only. If it fits, reply with JSON {"edits":[["exact unique old text","replacement"]]} using up to 12 disjoint edits to source. Keep all contact, motion and expression detail. Freely write a whole new script instead or decline with none.' });
       let got = draft ?? await generate("write_ms", request, source);
@@ -307,7 +318,11 @@ export function createWriter({ query, claude, cleanEnv = () => ({ ...process.env
           }
           why = "the picture is broken: " + seen.broken; blocked = true;
         } catch (e) { why = e.message; }
-        if (tries >= mends) return { none: true, why, blocked, looked };
+        const failed = () => {
+          if (!m.unasked && blocked) lastRejection = { key, reason: text(why, 260) };
+          return { none: true, why, blocked, looked };
+        };
+        if (tries >= mends) return failed();
         // One chance to mend it: a script that doesn't run, shows nothing, or was stopped by the critic is told why.
         if (cost.expired) return { none: true };
         cost.timing.repairs++;
@@ -318,7 +333,7 @@ export function createWriter({ query, claude, cleanEnv = () => ({ ...process.env
             'Use up to 12 disjoint edits against the original draft. Otherwise return the entire corrected script. ' +
             'Preserve the action, contacts, expressions and visual detail. You may still reply none.'
         }, got.script);
-        if (!got.script) return { none: true, why, blocked, looked };
+        if (!got.script) return failed();
       }
     } finally {
       if (cost.variation && cost.writer && session === cost.writer) close();

@@ -8,29 +8,26 @@ scene = {
   covers: ["hand"],
   occasions: "the user drawing or designing; after thanks or a stroke; a free weekend hour",
   draw(t, k, d, creature, given) {
-    const p = k;
-    const up = p > 0.75;
-    const frame = "#332926", paper = "#faf5e6";
-    creature({
-      leftArm: up ? 0.8 : 4,
-      rightArm: up ? 0.8 : 3.6 + (Math.floor(t * 6) % 2 === 0 ? 0.3 : 0),
-      watch: up ? [8, -2] : [6, 7],
-      legMotion: "curl"
+    const up = k >= 0.75, lift = Math.min(1, Math.max(0, (k - 0.75) * 12));
+    const sx = 3 + 1.8 * lift, sy = 4.6 - 9.1 * lift;
+    const dots = [[1,0],[0,1],[0,2],[1,2],[1,1],[2,1],[3,1],[3,0],[4,1],[4,2],[3,2],[3,3],[2,2],[1,3],[2,3],[2,4]];
+    const count = Math.min(dots.length, Math.floor(k / 0.75 * dots.length) + 1);
+    const [col,row] = dots[count-1], x = sx + 2 + col*0.6, y = sy + 1 + row*0.55;
+    const hands = creature({
+      leftArm: up ? 3.6 - 2.8 * lift : 3.4 + row * 0.25, holdLeft: up ? 3.4 : 2 + col * 0.45,
+      rightArm: 3.6 - 2.8 * lift, holdRight: 3.4, watch: [x,y], legMotion: "curl"
     });
-    const sx = up ? 4.5 : 3.8, sy = up ? -4.5 : 4.6;
-    d.px(sx, sy, 6.4, 4, paper);
-    d.box(sx, sy, 6.4, 4, frame, 0.2);
-    const heart = [".#.#.", "#####", "#####", ".###.", "..#.."];
-    const drawn = up ? 1 : p / 0.75;
-    for (let r = 0; r < heart.length; r++) {
-      if (!(r < drawn * 5)) continue;
-      for (let c = 0; c < heart[r].length; c++) {
-        if (heart[r][c] === "#") d.px(sx + 1.7 + c * 0.6, sy + 0.8 + r * 0.55, 0.6, 0.55, "#ff3b30");
-      }
-    }
+    d.px(sx, sy, 6.4, 4, "#faf5e6");
+    d.box(sx, sy, 6.4, 4, "#332926", 0.2);
+    for (const [c,r] of dots.slice(0,count)) d.px(sx + 1.7 + c*0.6, sy + 0.725 + r*0.55, 0.6, 0.55, "#ff3b30");
     if (!up) {
-      d.px(14.6, 3.8, 0.45, 2, "#fac740");
-      d.px(14.6, 5.8, 0.45, 0.4, frame);
+      d.line([[hands.left.x - 0.5,hands.left.y],[x,y]], "#fac740", 0.45);
+      d.px(hands.left.x - 0.3,hands.left.y,0.65,0.7,"#bf5440");
+      d.px(x - 0.18,y - 0.18,0.36,0.36,"#332926");
+    } else {
+      for (const [hand,edge] of [[hands.left,sx],[hands.right,sx+6.4]]) {
+        d.line([[hand.x,hand.y],[edge,sy+3]],"#bf5440",0.7);
+      }
     }
   }
 };

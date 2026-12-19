@@ -76,6 +76,18 @@ export function notesFor(home, engine) {
   return lines.filter(line => source[id(line)] === "cloud");
 }
 
+// Deduplicate prompt text only after applying engine visibility. Preserve
+// the first spelling, case, numbers, punctuation and every stored line.
+export function contextNotes(home, engine) {
+  const seen = new Set();
+  return notesFor(home, engine).filter(line => {
+    const key = line.normalize("NFC");
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 function atomic(file, data) {
   const directory = staging(dirname(file));
   mkdirSync(directory, { recursive: true, mode: 0o700 });

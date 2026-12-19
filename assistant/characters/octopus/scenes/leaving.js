@@ -12,7 +12,7 @@ scene = {
     const up = Math.floor(t * 8) % 2 === 0;
     creature({
       sink: sunk,
-      rightArm: waving ? (up ? 0 : 1.5) : 3,
+      leftArm: waving ? (up ? 0 : 1.5) : 3,
       legMotion: "still"
     });
   }

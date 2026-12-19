@@ -28,7 +28,7 @@ enum HandTool: String, CaseIterable {
                          y: min(display.maxY - 120, max(display.minY, hit.midY - 80)))
         }
         func stance(for hand: CGPoint) -> CGPoint {
-            CGPoint(x: contact.x + (mirrored ? hand.x : -hand.x), y: contact.y - hand.y)
+            CGPoint(x: contact.x + (mirrored ? abs(hand.x) : -abs(hand.x)), y: contact.y - hand.y)
         }
     }
 
@@ -61,10 +61,11 @@ extension Film {
         let body = Array(frame.dropLast(6)), grip = pen[1].box
         let near = grip.insetBy(dx: -1, dy: -1)
         guard let hand = body.filter({ $0.kind == .rect && $0.amount > 0 && $0.box.intersects(near) })
-            .max(by: { $0.box.maxX < $1.box.maxX }) else { return nil }
+            .max(by: { tip.x < 0 ? $0.box.minX > $1.box.minX : $0.box.maxX < $1.box.maxX }) else { return nil }
         // Outer edge of the hand (or muzzle for characters holding the pen there).
         let y = hand.box.intersection(near).midY
-        return (body, CGPoint(x: (hand.box.maxX - 8) * 9, y: 102 - y * 9))
+        let outside = tip.x < 0 ? hand.box.minX : hand.box.maxX
+        return (body, CGPoint(x: (outside - 8) * 9, y: 102 - y * 9))
     }
 }
 

@@ -443,14 +443,26 @@ extension Model {
                 return mark.since.map { now.timeIntervalSince($0) >= mark.mark.drawing } ?? false
             }
             let state = done ? "your marks are on the screen now" : begun ? "drawing unfinished" : "drawing queued"
-            s["drawing"] = state + "; \"clean up\" or \"clear that\" means the drawing (clear_marks), not the stickers"
+            let kinds = drawing.suffix(3).reversed().map { $0.mark.kind.rawValue }.joined(separator: ", ")
+            s["drawing"] = "\(state), \(drawing.count) marks, newest first, \(kinds). Clear that refers to ink, clear_marks."
         }
         if let coming = briefingComing(now: now) { s["morning briefing"] = coming }
         // A new scene it asked for and is still waiting for, so it knows one is on the way.
         if let heldTool, heldTool.kind == .pencil, heldTool.fits(self) {
             s["in hand"] = heldTool.kind.rawValue + (heldTool.pose == nil ? " in transit" : " in use")
         }
-        if !drawingAsked.isEmpty { s["new scenes being drawn"] = drawingAsked.sorted { $0.key < $1.key }.map { "\"\($0.value.what)\", asked at \(Self.hourMinute.string(from: $0.value.at))" }.joined(separator: "; ") }
+        if !requestPrivate && !overheardNext && !privateTalk {
+            // Status keys have a 20-character limit at the bridge. Keep both
+            // pending requests visible without sending an ever-growing list.
+            if !drawingAsked.isEmpty {
+                let latest = drawingAsked.sorted { $0.key > $1.key }.prefix(2)
+                let hints = latest.map { "\($0.value.what.prefix(42)) at \(Self.hourMinute.string(from: $0.value.at))" }
+                s["pending scenes"] = "\(drawingAsked.count), newest first, " + hints.joined(separator: ", ")
+            }
+            if let performance, now >= performedSince, now.timeIntervalSince(performedSince) < performance.duration {
+                s["playing scene"] = performance.name
+            }
+        }
         s["your version"] = AppVersion.label
         s["wearing"] = outfit.things.isEmpty ? "nothing" : outfit.things.joined(separator: " and ")
         // Facts only: numbers, never a conclusion such as "low" or "late"; the time goes with every request.

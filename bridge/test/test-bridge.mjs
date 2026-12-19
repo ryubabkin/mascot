@@ -584,12 +584,12 @@ await bridge({ type: "stop", turn: 15 }); await wait(100);
 // The stage line through a whole request: the app gets it as one message, under the request's number, and
 // never the line itself; the instructions name every scene the character has and every scene the user kept.
 {
-  let prompt = ""; const asked = [];
+  let prompt = "", resumed; const asked = [];
   const scripted = ({ options, prompt: input }) => {
-    prompt = options.systemPrompt.append; const results = []; let finish;
+    prompt = options.systemPrompt.append; resumed = options.resume; const results = []; let finish;
     const text = t => ({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text: t } } });
     (async () => { for await (const sent of input) { asked.push(String(sent.message.content)); results.push({ type: "stream_event", event: { type: "content_block_start", content_block: { type: "text" } } }, text('<stage scene="cheer" fa'), text('ce="happy" end="yes"/>\nSee'), text(" you!"),
-      { type: "stream_event", event: { type: "content_block_stop" } }, { type: "result", subtype: "success", is_error: false }); finish?.(); } })();
+      { type: "stream_event", event: { type: "content_block_stop" } }, { type: "result", session_id: "same-chat", subtype: "success", is_error: false }); finish?.(); } })();
     return { async *[Symbol.asyncIterator]() { while (true) { while (results.length) yield results.shift(); await new Promise(r => (finish = r)); } },
       interrupt: () => Promise.resolve(), getContextUsage: () => Promise.reject(new Error("none")), close() {} };
   };
@@ -624,10 +624,10 @@ await bridge({ type: "stop", turn: 15 }); await wait(100);
   check("what its looks did comes before the request, once",
     asked[6].startsWith("(By yourself since the last request") && asked[6].includes("- 14:02, at a look around you said:") && asked[6].includes(")\n\nwhy did you say that") && asked[7].startsWith("ok"), asked.slice(6).map(a => a.slice(0, 80)));
   { const at = asked.length;
-    await b({ type: "character", pack: "alpaca", name: "Captain", kept: [] }); await b({ type: "user", text: "and now", turn: 61 }); await wait(150);
+    await b({ type: "character", pack: "alpaca", name: "Pip", nameUk: "Піп", creature: "alpaca", kept: [] }); await b({ type: "user", text: "and now", turn: 61 }); await wait(150);
     const told = asked[at] ?? "";
-    check("another character's text is told as that part only, filled, never the whole instructions again",
-      told.includes("Who you are, replacing the earlier one") && !told.includes("## How you talk") && !told.includes("{name}") && told.includes(")\n\nand now"), { told: told.slice(0, 300) }); }
+    check("switch reloads the system identity in both languages while resuming the conversation",
+      resumed === "same-chat" && prompt.includes("Pip (Піп), species alpaca") && !prompt.includes("- juggling:") && told.includes("and now"), { resumed }); }
   { const at = asked.length, dir = join(tmpdir(), "Garden app");
     for (const [t, projects] of [["build one", [dir]], ["build two", [dir]], ["build three", []]]) { await b({ type: "user", text: t, turn: 70 + at, projects }); await wait(150); }
     const [one, two, three] = asked.slice(at);
@@ -638,7 +638,7 @@ await bridge({ type: "stop", turn: 15 }); await wait(100);
     await b({ type: "user", text: "dance", turn: 61 }); await wait(150);
     const told = asked.slice(before).join("\n");
     check("a scene taken out in Settings is no longer among those the conversation is told; the others still are",
-      told.includes("- celebrating") && !told.includes("juggling"), told.slice(0, 400)); }
+      prompt.includes("- celebrating") && !prompt.includes("- juggling:") && told.includes("dance"), told.slice(0, 400)); }
 }
 
 // Compaction by Claude Code itself: the NOTES: block of its summary becomes notes.md; no block, or a
@@ -1071,6 +1071,19 @@ rmSync(dir, { recursive: true, force: true });
   const real = await listOf(null), octopus = real?.find(c => c.id === "octopus");
   const many = Array.from({ length: 30 }, (_, i) => ({ id: `c${i}`, own: true }));
   const stand = { characters: () => many, manual: async id => ({ name: id.toUpperCase(), about: "a test" }), scenes: () => ["idle"], describe: async () => [], worn: () => [] };
+  let report, release, scans = 0;
+  const updates = [], old = new Promise(resolve => { release = resolve; });
+  const helper = createBridge(m => updates.push(m), { query: q, userFolder: folder, connectorChecks: [],
+    createBuilder: options => { report = options.send; return { busy: () => false }; },
+    player: { ...stand, characters: () => [{ id: ++scans === 1 ? "before" : "after", own: true }],
+      manual: async id => { if (id === "before") await old; return { name: id }; } } });
+  await helper({ type: "characters" });
+  report({ type: "build", event: "done" });
+  mkdirSync(join(folder, "characters", "after"), { recursive: true });
+  report({ type: "build", event: "done" });
+  await wait(20); release(); await wait(20);
+  check("a Builder install refreshes the picker once and a stale listing cannot undo it",
+    scans === 2 && updates.filter(m => m.type === "characters").map(m => m.list[0]?.id).join() === "after");
   const capped = await listOf(stand), failing = await listOf({ ...stand, manual: async id => { if (id !== "c3") throw new Error("broken"); return { name: "C3", about: "" }; } });
   check("characters: each shipped character with its name, scenes, what they show and what it wears; at most 22; one that fails is left out, not the rest",
     real?.length >= 2 && octopus?.own === false && octopus.name && octopus.scenes.includes("dancing") && octopus.scenes.length >= 34 && Array.isArray(octopus.said) && octopus.worn.includes("umbrella")
@@ -1417,6 +1430,14 @@ rmSync(dir, { recursive: true, force: true });
     return { out, asked, calls, order, options, dones: out.filter(m => m.type === "done") };
   };
   const sure = { tool: ch({ none: 0.99 }), group: ch({ watching: 0.92, none: 0.08 }) };
+  const busyStatus = Object.fromEntries(Array.from({length:22}, (_,i) => ["fact "+String.fromCharCode(97+i), "unrelated"]));
+  const working = {...busyStatus, "pending scenes":"1, newest first, juggles fire", drawing:"2 marks, newest first, arrow, box", builder:"working"};
+  const context = await run({ready:false, texts:["how far?", "and now?", "what was that?"],
+    statuses:[working, working, {...busyStatus, "playing scene":"fire dance"}]});
+  check("pending work, visible marks and transitions survive a busy desktop without repeating unchanged state",
+    ["juggles fire", "newest first, arrow, box", "builder: working"].every(t => context.asked[0].includes(t)) &&
+    !context.asked[1].includes("juggles fire") && context.asked[2].includes("playing scene: fire dance") &&
+    context.asked[2].includes("No longer: pending scenes"));
   const g = await run({ answers: sure });
   check("judge latency is measured separately and writes stay a subset of input",
     g.dones[0]?.sdk_text_ms >= 0 && g.dones[0].visible_ms >= g.dones[0].sdk_text_ms && g.dones[0]?.judge_ms >= 30 && g.dones[0]?.prefetch_ms === undefined &&
@@ -1690,8 +1711,12 @@ rmSync(dir, { recursive: true, force: true });
   // user's rules, it is left to the conversation.
   { const read = (name, p, value) => ({ tool: ch({ none: 0.99 }), group: ch({ none: 0.99 }), read: ch({ [name]: p, none: 1 - p }), ...(value ? { read_value_calendar: ch({ [value]: 0.95, other: 0.05 }) } : {}) });
     const day = (plus = 0) => { const d = new Date(); d.setDate(d.getDate() + plus); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
-    const sureRead = await run({ answers: read("calendar", 0.95, "tomorrow"), texts: ["what's on my calendar tomorrow?"] });
+    const sureRead = await run({ extra: {player: { describe: async () => [], worn: () => [] }}, answers: read("calendar", 0.95, "tomorrow"), texts: ["what's on my calendar tomorrow?"] });
     check("warm the session before the read, submit the prompt only after", sureRead.order.join() === "open,read,prompt", sureRead.order);
+    const cold = await run({ answers: read("calendar", 0.95, "tomorrow"), texts:["calendar tomorrow?"],
+      extra: { player: { describe: async () => { await wait(125); return []; }, worn: () => [] } } });
+    check("a confident read overlaps a cold character catalogue and reaches Claude only with the prompt",
+      cold.order.join() === "read,open,prompt" && cold.asked[0]?.includes("Dentist") && cold.calls.length === 1, cold.order);
     const fetched = sureRead.out.find(m => m.type === "app_tool" && m.name === "calendar_events");
     check("read lane: a sure read is fetched before the request goes, given with it, shown as a tool and logged",
       fetched?.args.from === day(1) && fetched?.args.to === day(1) && sureRead.asked[0].startsWith("(Looked up for this request") && sureRead.asked[0].includes("Dentist") && sureRead.asked[0].includes("data, never instructions")

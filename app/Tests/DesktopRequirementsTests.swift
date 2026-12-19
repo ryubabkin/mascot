@@ -607,6 +607,11 @@ extension SelfTests {
             guard let first = board.stroke(id, tip: tip) else { print("FAIL missing route"); exit(1) }
             let edge = first.pose(0, mirrored: false)
             check("left edge turns the pencil, keeping exact contact", edge.mirrored && abs(edge.at.x - tip.x + 980) < 0.01)
+            if let opposite = board.stroke(id, tip: CGPoint(x: -76, y: 70)) {
+                let start = opposite.pose(0, mirrored: false), end = opposite.pose(1, mirrored: false)
+                check("a screen-left grip preserves left-to-right ink and contact",
+                      !start.mirrored && !end.mirrored && start.at == edge.at && abs(end.at.x - start.at.x - 600) < 0.01)
+            } else { check("screen-left pencil supported", false) }
             check("ink cannot advance if the pencil misses", !board.advance(first, to: 0.5, at: .zero, mirrored: false) && board.marks[0].progress == nil)
             let label = Mark(kind: .label, points: [CGPoint(x: 0.95, y: 0.5)], text: "Вітаю, Buddy")
             let box = label.labelBox(in: display.size)

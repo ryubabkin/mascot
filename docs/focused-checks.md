@@ -1,5 +1,26 @@
 # Focused Buddy checks
 
+## Follow-ups and background work
+
+19 December 2026 · P6.3–P6.7
+
+Three matched pairs with a simulated 40 ms judge, 250 ms character catalogue and 180 ms calendar read reached the simulated SDK prompt in a median 436 ms before and 253 ms after overlapping the approved read with remaining setup. This deliberately slow catalogue isolates the opportunity. A warm catalogue can save little or nothing. This measures prompt submission only.
+
+Three real Jev decisions with the same synthetic question and simulated app returned in 313, 235 and 183 ms. All three routed the requested calendar read. The latter two overlapped catalogue preparation. The SDK received the simulated result once on each turn. An unavailable judge leaves the conversation in charge. The test used no actual calendar or user request.
+
+In a two-turn, tool-free Claude probe the first description of a box, arrow and cross left their order ambiguous. The answer incorrectly named the box. With the newest mark explicitly first, Claude identified the cross and distinguished a pending scene from its later playback. This probe used invented status updates.
+
+A synthetic Claude cleanup combined two wordings of a travel preference, dropped an expired plan and retained a future one. A new session retrieved only the future destination. Local and cloud note visibility and the unchanged storage file were checked separately. This small study cannot establish general recall accuracy.
+
+The five-second idle probes measure individual processes with synthetic inputs. Installed Buddy, its model processes, audio, desktop rendering and long-interval jobs were outside this measurement. CPU is percent of one core. Resident memory includes shared pages. These samples are diagnostics, not performance targets.
+
+| Process | CPU | Resident memory | Interrupt wakeups | Model prompts |
+|---|---:|---:|---:|---:|
+| Native test app, 19 heartbeat ticks | 0.22% | 22.2 MiB | 20 | 0 |
+| Node helper, one simulated SDK session | 0.004% | 86.3 MiB | Unmeasured | 0 |
+
+The creator tests include missing travel poses, a moving pencil grip, an unresponsive expression and an accessory that fails only during leftward movement. Both shipped characters passed movement and expression probes and rendered their four accessories at rest and during travel. A character may express emotion with any body plan. See [the format](character-format.md).
+
 ## Scene writing and review trial
 
 19 December 2026 · P6.1 and P6.2

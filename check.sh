@@ -25,6 +25,7 @@ suites() {
     run 120 "app-$t" "$app" "--selftest-$t"
   done
   # Muted local playback, timed separately from model loading and drawing.
+  run 30 app-idle-cost "$app" --selftest-idle-cost
   run 180 app-speech-delay "$app" --selftest-speech-delay
   run 120 app-typing-window "$app" --selftest-typing-window "$out/typing.png"
   run 120 app-hide "$app" --selftest-hide "$out/hide.png"

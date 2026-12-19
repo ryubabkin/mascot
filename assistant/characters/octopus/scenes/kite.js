@@ -6,15 +6,15 @@ scene = {
   covers: ["hand"],
   occasions: "a windy day; a dry weekend or day off, in daylight",
   draw(t, k, d, creature, given) {
-    creature({
-      rightArm: 0.8 + Math.sin(t * 2) * 0.3,
-      watch: [15, -6],
+    const hand = creature({
+      leftArm: 0.8 + Math.sin(t * 2) * 0.3,
+      watch: [1, -6],
       legMotion: "seaweed"
-    });
-    const ax = 13.5 + Math.sin(t * 1.3) * 1.2;
+    }).left;
+    const ax = 2.5 + Math.sin(t * 1.3) * 1.2;
     const ay = -7 + Math.sin(t * 2.1) * 0.6;
     // string: quadratic curve from the hand to the kite's bottom
-    const p0 = [15.2, 0.6], c = [16.5, -3], p2 = [ax, ay + 1.6];
+    const p0 = [hand.x, hand.y], c = [-0.5, -3], p2 = [ax, ay + 1.6];
     const pts = [];
     for (let i = 0; i <= 24; i++) {
       const s = i / 24, m = 1 - s;

@@ -7,7 +7,7 @@ scene = {
   draw(t, k, d, creature, given) {
     const s = Math.floor(t * 3);
     creature({
-      rightArm: s % 2 === 0 ? 0 : 1,
+      leftArm: s % 2 === 0 ? 0 : 1,
       legMotion: "wave"
     });
     const orange = "#ff9500";

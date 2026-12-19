@@ -610,6 +610,8 @@ import EventKit
                       stickers == ["ab12cd penning -1.0", "ab12cd none 0.0"] && actReply?["id"] as? Int == 32 && actReply?["text"] as? String == "You walk there and play penning once through (7.2 s).")
                 // The user's rule: a drawing doesn't come from the air. The marks begin once it is there.
                 let waitedForIt = m.whiteboard.marks.allSatisfy { $0.since == nil }
+                check("a follow-up sees the number and kind of marks without their contents",
+                      m.status(now: Date())["drawing"]?.contains("3 marks, newest first, cross, arrow, box") == true)
                 check("waiting for contact is not visible ink", m.status(now: Date())["drawing"]?.contains("queued") == true)
                 arrivals.forEach { $0() }
                 check("the marks begin once the creature is there, not before; the words come at once", waitedForIt && m.whiteboard.marks.allSatisfy { $0.since != nil } && m.text == "Your words go up here, then over to me.")

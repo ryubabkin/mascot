@@ -8,18 +8,18 @@ scene = {
   draw(t, k, d, creature, given) {
     const frame = "#332926";
     const blue = "#9eccff";
-    creature({
-      rightArm: (t % 2) < 0.8 ? 2.2 : 3,
+    const hand = creature({
+      leftArm: (t % 2) < 0.8 ? 2.2 : 3,
       watch: [6, -3],
       legMotion: "seaweed"
-    });
+    }).left;
     // the wand
-    d.px(15.6, 0.2, 0.3, 2.4, frame);
-    d.box(15, -1.2, 1.6, 1.6, frame, 0.3);
+    d.line([[hand.x,hand.y],[0.3,0.2]], frame, 0.3);
+    d.box(-0.5, -1.2, 1.6, 1.6, frame, 0.3);
     // the bubbles
     for (let i = 0; i < 5; i++) {
       const life = (t * 0.8 + i * 0.55) % 2.8;
-      const x = 15.4 - life * 3.2 - (i % 2);
+      const x = 0.1 + life * 3.2 + (i % 2);
       const y = -1.6 - life * 1.6 + Math.sin(t * 3 + i) * 0.3;
       const r = 0.7 + (i % 3) * 0.25;
       if (life < 2.4) {

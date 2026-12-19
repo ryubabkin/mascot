@@ -31,7 +31,7 @@ import { connectorList, offRules } from "./connectors.mjs";
 import { stampLog } from "./log.mjs";
 import { closedFolders, privateHistoryPaths, userClosed, builderPolicy, settingsTrouble, policy, lean } from "./policy.mjs";
 import { quickLine, timeLine } from "./quick.mjs";
-import { deleteNote, memoryGeneration, preserveRequests, memoryPaths, notesFor, saveNotes, notesFrom, compactHook } from "./notes.mjs";
+import { contextNotes, deleteNote, memoryGeneration, preserveRequests, memoryPaths, notesFor, saveNotes, notesFrom, compactHook } from "./notes.mjs";
 // The policy and the quick lane's lines live in modules of their own; they are still taken from here.
 export { closedFolders, ownRules, builderRules, claudeSettings, userClosed, builderPolicy, settingsTrouble, policy, lean } from "./policy.mjs";
 export { quickLine, timeLine } from "./quick.mjs";
@@ -371,11 +371,42 @@ export function createBridge(deliver, overrides = {}) {
   const sessionAdvisor = () => engine === "cloud" ? advisorFor(chosenModel, talkAdvisor, config.builder.models) : null;
   let off = [], readOnly = new Set(), listed = "";   // connectors: switched off, and the tools that only read
   const copies = overrides.copies ?? join(userFolder, "builds");
+  // The standalone installer swaps a folder atomically. Check the parent only
+  // at task completion, so ordinary builds need no player work or polling.
+  function characterStamp() {
+    try { return statSync(join(notesHome, "characters"), { bigint: true }).mtimeNs; }
+    catch { return null; }
+  }
+  let catalogueRevision = 0, listedAt = characterStamp();
+  async function refreshCharacters() {
+    const revision = ++catalogueRevision, stamp = characterStamp();
+    const title = v => typeof v === "string" ? v.replace(/[^\p{L}\p{N} ,.'()-]/gu, "").trim().slice(0, 30) : "";
+    try {
+      const list = await Promise.all(player.characters().slice(0, 22).map(async c => {
+        try {
+          const manual = await player.manual(c.id), m = manifest(c.folder, c.id) ?? {};
+          return { id: c.id, own: c.own, shipped: c.shipped, folder: c.folder,
+            title: title(m.title) || manual.name, titleUk: title(m.titleUk) || title(m.title) || manual.name,
+            name: manual.name, about: manual.about, scenes: player.scenes(c.id), said: await player.describe(c.id), worn: player.worn(c.id) };
+        } catch (e) { process.stderr.write(`characters: ${c.id}: ${e.message}\n`); return null; }
+      }));
+      if (revision !== catalogueRevision) return;
+      listedAt = stamp;
+      send({ type: "characters", list: list.filter(Boolean) });
+    } catch (e) { process.stderr.write(`characters: ${e.message}\n`); }
+  }
+  function builderMessage(message) {
+    deliver(message);
+    if (message.type === "build" && ["done", "failed", "stopped"].includes(message.event) && listedAt !== characterStamp()) {
+      described = { pack: null, list: [] }; describing = null;
+      refreshCharacters();
+    }
+  }
   // Reuse the existing one-minute plan observation. Until verified, a task
   // belongs only to this helper process (Symbols never serialize to JSON).
   let builderOwner = Symbol();
   const builder = overrides.builder ?? (overrides.createBuilder ?? createBuilder)({
-    query: overrides.query ?? query, send: m => deliver(m), models: config.builder.models, limits: config.builder, copies, owner: () => builderOwner, conversation: () => builderConversation, nextId: () => nextId++,
+    query: overrides.query ?? query, send: builderMessage, models: config.builder.models, limits: config.builder, copies, owner: () => builderOwner, conversation: () => builderConversation, nextId: () => nextId++,
     closed: () => closedList(), constrained: () => builderConstrained,
     // A test with a stand-in for Claude has no session files, and must not look in the real folder.
     keptFile: overrides.keptFile ?? null, sessions: overrides.sessions ?? (overrides.query ? "" : () => join(engineSetup("cloud").env.CLAUDE_CONFIG_DIR ?? `${home}/.claude`, "projects")),
@@ -517,7 +548,9 @@ export function createBridge(deliver, overrides = {}) {
   // Keep the changing catalog after the invariant body and tool instructions.
   // The initial catalog still belongs to the system prompt, including after compaction.
   function selfText(later) {
-    const p = selfParts(), start = character(p.rules + "\n\n" + p.character, pack, persona) + p.setup;
+    const p = selfParts(), start = character(p.rules + "\n\n" + p.character, pack, persona) + p.setup +
+      "\n\nYour current character is " + fillOf(persona).name + " (" + fillOf(persona).nameUk + "), species " + fillOf(persona).creature +
+      ". Use the identity and body above even when earlier conversation or notes describe a different character.";
     if (!p.body) return start;
     return start + "\n\n" + character(p.body, pack, persona).replace("{scenes}", "See the current scenes list below.").replace("{worn}", "the current clothing list below") + later +
       "\n\n## Current scenes\n" + sceneLines() + "\n\n## Current clothing\n" + clothingList();
@@ -539,7 +572,7 @@ export function createBridge(deliver, overrides = {}) {
       note += `(${named ? "Who you are" : "Your instructions"} ${named ? "has" : "have"} changed since this conversation began. ${named}${parts.length ? `${named ? "\n\n" : ""}${parts.map(p => p[0].toUpperCase() + p.slice(1)).join("\n\n")}` : ""})\n\n`;
     }
     if (engine === "cloud" && scenes !== s.scenes) { s.scenes = scenes; note += `(Your scenes now, replacing the earlier list:\n${scenes})\n\n`; }
-    const notes = notesFor(notesHome, s.engine);
+    const notes = contextNotes(notesHome, s.engine);
     const encoded = JSON.stringify(notes);
     if (encoded !== s.notes) {
       note += changedNotes(s.notes ? JSON.parse(s.notes) : null, notes);
@@ -621,7 +654,7 @@ export function createBridge(deliver, overrides = {}) {
   function start() {
     monitor.release();
     ensureNotes();
-    const initialNotes = notesFor(notesHome, engine);
+    const initialNotes = contextNotes(notesHome, engine);
     const { env: engineEnv, model, isDefault } = engineSetup(engine, chosenModel);
     const settings = permissions();
     if (isDefault) delete settings.hooks;   // already loaded with the profile: don't run them twice
@@ -747,7 +780,7 @@ export function createBridge(deliver, overrides = {}) {
         const given = Object.entries(status && typeof status === "object" && !Array.isArray(status) ? status : {})
           .filter(([k, v]) => /^[a-z][a-z ]{0,19}$/.test(k) && typeof v === "string" && v.trim());
         // A repeated request and existing timers matter even on a busy desktop.
-        const priority = new Set(["last delivered topic", "briefing paused", "repeated", "timers", "screen access", "selection access"]);
+        const priority = new Set(["last delivered topic", "briefing paused", "repeated", "timers", "screen access", "selection access", "pending scenes", "playing scene", "drawing", "in hand", "builder"]);
         const facts = given.filter(([k]) => k !== "stickers")
           .sort(([a], [b]) => Number(priority.has(b)) - Number(priority.has(a))).slice(0, 20)
           .map(([k, v]) => `${k}: ${v.replace(/[^\p{L}\p{N} ,.'_\-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 120)}`);
@@ -1352,23 +1385,20 @@ export function createBridge(deliver, overrides = {}) {
               // conversation is needed, its normal launch reports any error.
               try { session = start(); } catch { /* retry on demand */ }
             });
-            [answers] = await Promise.all([asking, prepare]);
-          }
-          // Sure of a quick action: the app does it with no conversation turn at all. Sure of a read: it is fetched now
-          // and comes with the request, so the conversation answers without calling the tool first.
-          quick = answers && !playback ? quickFor(m, answers) : null;
-          const wanted = answers && !quick && !playback ? quickDecision(readLane, answers, readSure, "read") : null;
-          if (wanted && turn === asked && (asked === null || stoppedBefore !== asked)) {
-            const readStart = performance.now();
-            // A non-quick read needs the conversation even if the read fails.
-            // Start the SDK while the app works. The prompt stays queued until
-            // we have the result and have checked for Stop or a newer turn.
-            if (!session && engine === "cloud" && m.offline !== true) {
-              applyRequestSettings();
-              session = start();
-            }
-            read = await prefetch(wanted);
-            readMs = Math.round(performance.now() - readStart);
+            answers = await asking;
+            quick = answers && !playback ? quickFor(m, answers) : null;
+            const wanted = answers && !quick && !playback ? quickDecision(readLane, answers, readSure, "read") : null;
+            // A cold character catalogue can outlast the judge. Only an already
+            // authorized, high-confidence read can overlap the remaining setup.
+            // Do not send a prompt until both finish and the turn is still live.
+            if (wanted && turn === asked && (asked === null || stoppedBefore !== asked) &&
+                engine === "cloud" && judgedGroups() && !jev.failing && m.offline !== true) {
+              const readStart = performance.now();
+              await Promise.all([prepare, prefetch(wanted).then(result => {
+                read = result;
+                readMs = Math.round(performance.now() - readStart);
+              })]);
+            } else await prepare;
           }
         } finally { if (waits) judgeWaiting--; }
         const timing = { waited: Date.now() - t0, judge_ms: judgeMs, prefetch_ms: readMs };
@@ -1490,13 +1520,7 @@ export function createBridge(deliver, overrides = {}) {
         .then(() => ({ type: "character_installed", folder: m.folder, id: m.id, ok: true }), e => ({ type: "character_installed", folder: m.folder, id: m.id, ok: false, why: String(e.message).slice(0, 200) }))
         .then(r => { if (r.ok && described.pack === m.id) described = { pack: null, list: [] }; send(r); if (r.ok) handle({ type: "characters" }); });
     } else if (m.type === "characters") {
-      // Every character, shipped or of the user's own making: what the app needs to offer it and to know what it can
-      // show. "about" says what each scene shows, when it fits and how long it is, in the scene's own words: the app
-      // keeps no list of pastimes of its own.
-      // One that fails to read is left out, not the whole list.
-      Promise.all(player.characters().slice(0, 22).map(async c => { try { const manual = await player.manual(c.id); const m = manifest(c.folder, c.id) ?? {}, title = v => (typeof v === "string" ? v.replace(/[^\p{L}\p{N} ,.'()-]/gu, "").trim().slice(0, 30) : "");
-        return { id: c.id, own: c.own, shipped: c.shipped, folder: c.folder, title: title(m.title) || manual.name, titleUk: title(m.titleUk) || title(m.title) || manual.name, name: manual.name, about: manual.about, scenes: player.scenes(c.id), said: await player.describe(c.id), worn: player.worn(c.id) }; } catch (e) { process.stderr.write(`characters: ${c.id}: ${e.message}\n`); return null; } }))
-        .then(list => send({ type: "characters", list: list.filter(Boolean) }), e => { process.stderr.write(`characters: ${e.message}\n`); send({ type: "characters", list: [] }); });
+      refreshCharacters();
     } else if (m.type === "write_scene") {
       // What to show, for the chosen character: a scene it has, or (when asked for) a new one, which comes back with its film.
       // Cloud only. Not awaited: it runs beside the reply.
@@ -1580,11 +1604,17 @@ export function createBridge(deliver, overrides = {}) {
       if (judgeWaiting) for (const finish of [...appCalls.values()]) finish({ ok: false, text: "The user stopped the request." });
       send({ type: "done", ok: true, stopped: true, error: "" });   // nothing is running here
     } else if (m.type === "character" && typeof m.pack === "string" && /^[a-z0-9-]{1,30}$/.test(m.pack)) {
-      // Another character, name, voice or character text: they are in the instructions, so the next request is told (selfChange).
+      // Within one character, name and voice edits still use selfChange.
       const next = { name: clean(m.name, ""), nameUk: clean(m.nameUk, ""), gender: m.gender === "female" ? "female" : "male", creature: m.creature, body: m.body,
         kept: (Array.isArray(m.kept) ? m.kept : []).slice(0, 60).filter(k => /^[a-z][a-z0-9' -]{0,29}$/.test(k?.name ?? "")).map(k => ({ name: k.name, about: plainWords(k.about, 160), occasions: plainWords(k.occasions, 160) })),
         removed: (Array.isArray(m.removed) ? m.removed : []).slice(0, 100) };     // only compared with the scenes' own names
-      if (m.pack !== pack || JSON.stringify(next) !== JSON.stringify(persona)) { pack = m.pack; persona = next; kept = next.kept; }     // told with the next request (selfChange)
+      // Resume the same history with a new system prompt. A one-turn correction
+      // alone leaves the prior character's identity in the system instructions.
+      if (m.pack !== pack) {
+        drop();
+        around.close();
+      }
+      pack = m.pack; persona = next; kept = next.kept;
     } else if (m.type === "wake_judge" && Number.isInteger(m.id)) {
       judgeWake(m);
     } else if (m.type === "judge" && typeof m.on === "boolean") {

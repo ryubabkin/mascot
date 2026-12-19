@@ -28,6 +28,10 @@ Every character needs both of these actions. A snake can slither and a bird can 
 - In `running.js`, animate travel in place. Show leftward travel for `given.dir === -1` and rightward travel for `1`. Buddy moves the window and can carry an object on either side.
 - In `penning.js`, start with the pencil touching the page and no ink. Set `scene.penTip` to the centre of a visible rectangle or oval at most one grid cell across and one high. Keep the grip and nib fixed. In `character.draw`, show two phases of movement for `c.travelStep` values 0 and 1. Look along `c.look[0]` independently of the grip. Buddy selects the phase by distance travelled and handles mirroring near screen edges.
 
+Before installation the checker compares five expression pairs on the standing body. The character must visibly respond to at least one of the changes. The checker makes no assumption about how many eyes, mouths or limbs the body has. Use the expression previews to judge whether each emotion reads at desktop size.
+
+The checker also renders each wearable at rest and while running left and right, with exceptions reported against the accessory file. Inspect the previews for slipping and scale. A script can run without throwing and still draw a misplaced accessory.
+
 The checker renders both runs and four drawing poses before installation. It checks for visible differences and a stationary nib. Review the previews too. Check that the eyes face the correct way and that the movement comes from the creature itself. A blinking light can change pixels without conveying a step.
 
 ## A character is one folder
@@ -56,3 +60,9 @@ The builder's `make-character` skill runs the six sittings described in [charact
 - **Install:** `node bridge/sketch.mjs install <folder>` installs a folder with `character.json`, the same as dropping it on the mascot. Both check every script in the shut-away player first and copy only plain script and text files, into `characters/<id>/` in the data folder.
 
 [All guides](README.md) · [Back to Buddy](../README.md)
+
+### Checking orientation and scale
+
+Run `node bridge/sketch.mjs review <folder>` for validation, contact sheets and a desktop-size gallery in one pass. Use `look <folder> scene1 scene2` for a smaller batch. Installation stays separate.
+
+Start with a clear silhouette, expressive eyes and a few contrasting shapes at nine points per cell. For a character facing you, its right hand is on your left. A reader scans its own page from its left to its right and turns a page the other way around the spine. On a right-handed guitar, the player’s left hand frets and the right strums. Respect the character’s handedness. Leave text, arrows, and desktop ink in the viewer’s coordinates.

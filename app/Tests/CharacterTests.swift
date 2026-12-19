@@ -1413,7 +1413,10 @@ import EventKit
             check("a stage line with no scene, or one it doesn't have, moves nothing and asks no writer", m.performance == nil && m.askedMood == nil && of("write_scene").count == writes)
             new("dance a jig", "dances a jig")
             m.sceneArrived(id: of("write_scene").last?["id"] as? Int ?? -1, ["script": "scene = { 4 }", "film": film("jig")], now: Date().addingTimeInterval(90))
-            check("however long a scene it asked for took, it plays when it comes", m.performance?.name == "jig" && m.status(now: Date())["new scenes being drawn"] == nil)
+            check("however long a scene it asked for took, it plays when it comes", m.performance?.name == "jig" && m.status(now: Date())["pending scenes"] == nil)
+            check("a follow-up can identify the playing scene only during its performance",
+                  m.status(now: m.performedSince)["playing scene"] == "jig" &&
+                  m.status(now: m.performedSince.addingTimeInterval(60))["playing scene"] == nil)
             // Only a scene the user asked to see is waited for, with its thinking scene.
             m.performance = nil; m.arrivedAt = .distantPast; m.dizzyUntil = .distantPast; m.pettedUntil = .distantPast; m.celebrateUntil = .distantPast
             stage("draw me a cat", ["scene": "new", "what": "draws a cat", "wait": true]); m.busy = false; m.speaking = false
@@ -1430,7 +1433,10 @@ import EventKit
             m.performance = nil; m.lookDone = []
             // Asked for a scene, then asked how it is going. The new request sets the scene aside.
             new("juggle fire", "juggles fire"); let fire = of("write_scene").last?["id"] as? Int ?? -1
-            new("how is it going", ""); let statusSent = (of("user").last?["status"] as? [String: String])?["new scenes being drawn"] ?? ""
+            new("how is it going", ""); let statusSent = (of("user").last?["status"] as? [String: String])?["pending scenes"] ?? ""
+            m.overheardNext = true
+            check("an overheard turn gets no pending scene descriptions", m.status(now: Date())["pending scenes"] == nil)
+            m.overheardNext = false
             m.sceneArrived(id: fire, ["none": true, "blocked": true, "why": "the picture is broken:\n the \"mascot\" is missing in \(NSHomeDirectory())/x"])
             let stoppedTold = m.lookDone.last ?? ""
             new("spin", "spins"); let spin = of("write_scene").last?["id"] as? Int ?? -1; new("and now?", "")

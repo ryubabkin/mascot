@@ -7,6 +7,14 @@ tagged `v<version>`.
 
 ## Unreleased
 
+## 1.6.10 — 2026-12-19
+
+- Switching characters refreshes Buddy’s identity while keeping the conversation. Characters installed by Builder appear in the picker without restarting.
+- Buddy reads from the reader’s perspective, turns pages around the spine and keeps the pencil on the ink when drawing with either grip.
+- Character Builder combines checks and desktop-size previews, so you can judge how a design looks at its actual size.
+- Buddy can adapt a saved animation and use the previous critic’s feedback when you retry a rejected scene. Each new scene still needs visual approval.
+- Debug reports give more detail about scene reviews, hand contact, voice selection, briefing order and delayed notifications.
+
 ## 1.6.9 — 2026-12-19
 
 - Buddy holds voluntary updates while your Mac sleeps or the screen is locked. Topic searches keep their remaining time, and interrupted news can come up again after you return.

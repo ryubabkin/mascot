@@ -5,13 +5,14 @@ import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { createBuilder, freeEdit, makeCopy, changedFiles, pickProject, projectFolder, runsByItself, changesNote } from "../builder.mjs";
+import { instructions, createBuilder, freeEdit, makeCopy, changedFiles, pickProject, projectFolder, runsByItself, changesNote } from "../builder.mjs";
 import { createBridge, policy, ownRules, builderRules, builderPolicy, lean, ownSkills } from "../bridge.mjs";
 import { fileURLToPath } from "node:url";
 import { alwaysAsk, preApproved } from "../mac-tools.mjs";
 
 let failures = 0;
 const check = (name, pass, extra = {}) => { if (!pass) failures++; console.log(JSON.stringify({ test: name, pass: Boolean(pass), ...(pass ? {} : extra) })); };
+check("Builder batches sandboxed checks and separates installation", instructions.includes("Batch independent read-only checks") && instructions.includes("Keep installation, external access"));
 const throws = fn => { try { fn(); return false; } catch { return true; } };
 const wait = ms => new Promise(r => setTimeout(r, ms));
 

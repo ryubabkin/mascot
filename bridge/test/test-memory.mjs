@@ -5,7 +5,7 @@ import { mkdtempSync, appendFileSync, readFileSync, writeFileSync, unlinkSync, m
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { expand, loadConfig } from "../config.mjs";
-import { deleteNote, memoryPaths, notesFor, saveNotes } from "../notes.mjs";
+import { contextNotes, deleteNote, memoryPaths, notesFor, saveNotes } from "../notes.mjs";
 import { remember } from "../vault-tools.mjs";
 import { privateHistoryPaths } from "../policy.mjs";
 import { createBridge } from "../bridge.mjs";
@@ -92,6 +92,17 @@ let failures = 0;
 function check(test, pass) {
   if (!pass) failures++;
   console.log(JSON.stringify({ test, pass }));
+}
+{
+  const h = removeOnExit(mkdtempSync(join(tmpdir(), "buddy-context-")));
+  const a = "Favourite café is Blue.", b = a.normalize("NFD");
+  saveNotes(h,"local",[b],true);
+  saveNotes(h,"cloud",[a,"Meeting at 14:00.", "Meeting at 15:00.", "Case A", "Case a"],true);
+  const snapshot = readFileSync(join(h,"notes.md"),"utf8");
+  check("memory deduplicates only canonical matches after engine filtering, with no writes",
+    contextNotes(h,"local")[0] === b && contextNotes(h,"local").length === 5 &&
+    contextNotes(h,"cloud")[0] === a && contextNotes(h,"cloud").length === 5 &&
+    notesFor(h,"local").length === 6 && readFileSync(join(h,"notes.md"),"utf8") === snapshot);
 }
 await ask("local", fact);
 appendFileSync(file, legacy + "\n");

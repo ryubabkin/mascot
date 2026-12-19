@@ -51,7 +51,7 @@ async function checkMotion(character, scene, name, shot, right) {
 }
 
 // One character folder, looked at whole. Never throws: what is wrong is in the report.
-export async function inspect(folder, { pictures = null, only = null } = {}) {
+export async function inspect(folder, { pictures = null, only = null, onScene } = {}) {
   const report = { ok: false, name: "", about: "", scenes: [], worn: [], missing: [], failed: {}, notes: [] };
   let character;
   try { character = readFileSync(join(folder, "character.js"), "utf8"); } catch { report.failed["character.js"] = "there is no character.js"; return report; }
@@ -73,18 +73,38 @@ export async function inspect(folder, { pictures = null, only = null } = {}) {
       if (s !== "standing" && !film.occasions && !moods.includes(s)) throw new Error("scene.occasions is empty: one line, the moments it suits");
       if (s !== "standing") report.scenes.push(s);
       shot(s, film);
+      if (s !== "standing") onScene?.(s, film);
     } catch (e) { report.failed[`scenes/${s}.js`] = e.message; }
   }
-  // Each thing to wear, on it as it stands: it must still draw, with the thing on.
+  // Runtime playback tolerates a broken accessory. The creator needs to
+  // surface that failure, including when a body point moves during travel.
   for (const w of worn) {
-    try { shot(`worn-${w}`, await bake({ character, scene: standing, worn: [readFileSync(join(folder, "worn", `${w}.js`), "utf8")], given: { [w]: 1 } })); report.worn.push(w); }
+    try {
+      const item = readFileSync(join(folder, "worn", `${w}.js`), "utf8");
+      const render = (scene, dir) => bake({ character, scene, worn:[item], strict:true, given:{[w]:1, dir} });
+      shot(`worn-${w}`, await render(standing, 1));
+      if (report.scenes.includes("running")) {
+        const run = readFileSync(join(folder, "scenes", "running.js"), "utf8");
+        for (const dir of [-1,1]) shot(`worn-${w}-run-${dir < 0 ? "left" : "right"}`, await render(run, dir));
+      }
+      report.worn.push(w);
+    }
     catch (e) { report.failed[`worn/${w}.js`] = e.message; }
   }
   const needed = required();
   report.missing = needed.map(r => r.name).filter(n => !all.includes(n));
   // The expression of a reply is set from outside: every character must take the app's words for eyes and mouth without breaking.
+  const expressions = [];
   for (const [eyes, mouth] of [["happy", "smile"], ["wide", "o"], ["sad", "frown"], ["wink", "grin"], ["cross", "open"]]) {
-    try { await bake({ character, scene: standing, given: { eyes, mouth } }); } catch (e) { report.failed["character.js"] = `with eyes "${eyes}" and mouth "${mouth}": ${e.message}`; break; }
+    try {
+      const film = await bake({ character, scene: standing, given: { eyes, mouth } });
+      expressions.push(film.frames);
+      shot(`expression-${eyes}-${mouth}`, film);
+    } catch (e) { report.failed["character.js"] = `with eyes "${eyes}" and mouth "${mouth}": ${e.message}`; break; }
+  }
+  if (expressions.length === 5 && !expressions.slice(1).some(frames =>
+      frames.some((frame,i) => !picture(frame).equals(picture(expressions[0][i]))))) {
+    report.failed["character.js"] = "All expression probes look identical. Show a visible change for the supplied eyes or mouth controls.";
   }
   if (!worn.includes("hat")) report.notes.push("no worn/hat.js: it will go without the winter cap");
   report.ok = !only?.length && !report.missing.length && !Object.keys(report.failed).length;
@@ -94,7 +114,19 @@ export async function inspect(folder, { pictures = null, only = null } = {}) {
 // Every scene as a GIF that loops, and one page that shows them all, for the user to agree the scenes on: the ones
 // the app needs first, each with what it is for, then its own; then each thing to wear on it as it idles or talks.
 // Writes <folder>/look/<name>.gif and <folder>/look/scenes.html; what failed is in the report, as for look.
-export async function page(folder) {
+export async function review(folder) {
+  // Bake once. Encode immediately so we never keep the whole pack in memory.
+  const ready = new Map(), pictures = join(folder, "look");
+  const checks = await inspect(folder, { pictures, onScene(name, film) {
+    writeFileSync(join(pictures, name + ".gif"), gif(film, { scale: 9 }));
+    ready.set(name, film.about);
+  } });
+  const preview = await page(folder, ready);
+  return { ...checks, page: preview.page, films: preview.films, failed: { ...checks.failed, ...preview.failed },
+    ok: checks.ok && !Object.keys(preview.failed).length };
+}
+
+export async function page(folder, ready = new Map()) {
   const out = join(folder, "look"), report = { pictures: out, page: join(out, "scenes.html"), films: [], failed: {} };
   let character;
   try { character = readFileSync(join(folder, "character.js"), "utf8"); } catch { report.failed["character.js"] = "there is no character.js"; return report; }
@@ -108,12 +140,16 @@ export async function page(folder) {
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   for (const f of films) {
     try {
+      if (f.name === f.scene && ready.has(f.name)) {
+        report.films.push(f.name); f.about ||= ready.get(f.name);
+        continue;
+      }
       const film = await bake({ character, scene: f.scene ? readFileSync(join(folder, "scenes", `${f.scene}.js`), "utf8") : standing, worn: (f.worn ?? []).map(w => readFileSync(join(folder, "worn", `${w}.js`), "utf8")), given: { dir: 1, ...f.given } });
       if (f.given?.stride) {
         // Slow down the four poses so the direction and contact can be inspected.
         film.frames = film.frames.slice(0,4).flatMap(frame => Array(6).fill(frame));
       }
-      writeFileSync(join(out, `${f.name}.gif`), gif(film));
+      writeFileSync(join(out, `${f.name}.gif`), gif(film, { scale: 9 }));
       report.films.push(f.name); f.about ||= film.about || (f.worn ? `with ${f.worn[0]} on` : "");
     } catch (e) { report.failed[f.name] = e.message; f.failed = e.message; }
   }
@@ -122,8 +158,8 @@ export async function page(folder) {
     `<figure>${f.failed ? `<div class="bad">${esc(f.failed)}</div>` : `<img src="${esc(f.name)}.gif" alt="${esc(f.name)}">`}<figcaption><b>${esc(f.name)}</b> ${esc(f.about)}</figcaption></figure>`).join("")}</div>`).join("");
   writeFileSync(report.page, `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(name)}: every scene</title><style>
 body{font:14px -apple-system,sans-serif;margin:24px;background:#f6f5f2;color:#222}h1{font-size:20px}h2{font-size:16px;margin-top:28px}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}figure{margin:0;background:#fff;border-radius:10px;padding:10px}
-img{width:100%;image-rendering:pixelated;border-radius:6px}figcaption{font-size:12px;color:#555;margin-top:6px}.bad{color:#b00;font-size:12px;padding:20px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(272px,1fr));gap:14px}figure{margin:0;background:#fff;border-radius:10px;padding:10px}
+img{width:252px;max-width:100%;image-rendering:pixelated;border-radius:6px}figcaption{font-size:12px;color:#555;margin-top:6px}.bad{color:#b00;font-size:12px;padding:20px}
 </style></head><body><h1>${esc(name)}: every scene, playing</h1>
 <p>${films.length} films. Say which to change, and how.</p>${parts}</body></html>`);
   return report;
@@ -211,11 +247,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [job, folder, ...rest] = process.argv.slice(2);
   try {
     if (job === "export") { console.log(JSON.stringify(exportCharacter(folder, rest[0] ?? "."), null, 1)); process.exit(0); }
-    if (!folder || !existsSync(folder)) throw new Error("usage: node sketch.mjs look|page|check|install <folder> ... (or export <id> <folder>)");
+    if (!folder || !existsSync(folder)) throw new Error("usage: node sketch.mjs look|page|review|check|install <folder> ... (or export <id> <folder>)");
     if (job === "look") console.log(JSON.stringify({ ...await inspect(folder, { pictures: join(folder, "look"), only: rest }), pictures: join(folder, "look"), limits: { seconds: limits.seconds, shapesPerFrame: limits.perFrame } }, null, 1));
+    else if (job === "review") { const r = await review(folder); console.log(JSON.stringify(r, null, 1)); process.exitCode = r.ok ? 0 : 1; }
     else if (job === "page") { const r = await page(folder); console.log(JSON.stringify(r, null, 1)); process.exit(Object.keys(r.failed).length ? 1 : 0); }
     else if (job === "check") { const r = await inspect(folder); console.log(JSON.stringify(r, null, 1)); process.exit(r.ok ? 0 : 1); }
     else if (job === "install") console.log(JSON.stringify(await install(folder), null, 1));
-    else throw new Error("usage: node sketch.mjs look|page|check|install <folder> ...");
+    else throw new Error("usage: node sketch.mjs look|page|review|check|install <folder> ...");
   } catch (e) { console.error(e.message); process.exit(1); }
 }

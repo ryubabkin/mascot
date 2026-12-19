@@ -66,7 +66,7 @@ With the quick judge on, the judge picks the group a request needs before it goe
 
 Tools that always ask (`alwaysAsk`) and tools that never do (`preApproved`) are listed at the end of `bridge/mac-tools.mjs`. The app checks that `quit_process` quits only the very processes its card showed.
 
-In grouped mode, a Jev call that holds up the conversation gets at most 400 ms for the network response, including the body. A separate approved read or scene preparation can take longer. On a timeout the conversation proceeds with normal tool discovery. The next eligible request can probe Jev without waiting or asking for a group or advance read. The usual timeout for nonblocking calls is 800 ms.
+In grouped mode, a Jev call that holds up the conversation gets at most 400 ms for the network response, including the body. A separate approved read or scene preparation can take longer. Once Jev identifies a high-confidence, permitted read, it may overlap the remaining character catalogue preparation. The prompt waits for both results. Writes never use this path. The existing policy and hook checks still apply. On a timeout the conversation proceeds with normal tool discovery. The next eligible request can probe Jev without waiting or asking for a group or advance read. The usual timeout for nonblocking calls is 800 ms.
 
 When resuming interrupted speech, the conversation receives the playback context. Jev receives only eligible new user text and can suggest a face or requested attention and animation feedback. No group selection, advance read or quick action is requested for that turn. Private, local and overheard request restrictions still apply.
 
@@ -77,6 +77,16 @@ The player (`bridge/player.mjs`) runs a script in a separate Node process that c
 The sampler keeps the endpoints and both sides of the largest change. A colour channel that changes once and returns to its original value votes for the midpoint of the interval. The most votes can claim one slot. Remaining slots fill the largest gaps. If an interior drawing exactly repeats another and sits away from adjacent samples, Buddy looks inside the same interval for the pose most different from its nearest visual match at grid resolution. It keeps every distinct drawing and the six-frame budget. The approval receipt changes if the resulting evidence changes. Sampling can still miss a short defect. Costumes use their existing multi-pose samples. The review policy includes the sampler, so an older approval may require a fresh review. A successful review retry can reuse a draft in memory without opening a writer. If the critic rejects the draft, the writer receives the script and feedback for one repair.
 
 Concurrent requests with identical character, script, inputs and outfit share the same sandbox render in the four-entry film cache. A failed render can be retried. Replays of a previously approved in-memory film recheck its full receipt before skipping image preparation. A queued replay checks again before using a concurrent approval.
+
+### Follow-up context and memory
+
+The app reports `pending scenes` with the total and up to two short descriptions, and `playing scene` during playback. Private and overheard turns omit these fields. Drawing status gives a count and up to three recent mark kinds without coordinates or label text. The bridge prioritizes these fields, the held tool and builder status within the existing twenty facts. It sends changes and removals, then restores current facts after compaction.
+
+The conversation deduplicates canonically equivalent Unicode lines after engine filtering. It preserves original spelling and order. Stored notes, explicit saves, deletions and tidy previews keep their existing ownership rules. The synthetic memory check exercises consolidation, an expired plan, a future plan, personal recall and deletion.
+
+### Idle audit
+
+In the temporary test build, `--selftest-idle-cost` exercises the native 250 ms heartbeat with external services disconnected. It reports process CPU, resident memory, physical footprint, interrupt wakeups and model requests. The helper activity test opens a simulated SDK twice, waits five seconds and checks it kept one session with zero prompts. These checks enforce behavior. Timings and memory vary with the host. See the [measurements](focused-checks.md#follow-ups-and-background-work).
 
 ### Scene timing
 

@@ -8,6 +8,8 @@ Reply in exactly one of these ways, with no other text:
 1. A new script: JavaScript that assigns `scene`, with no code fence.
 2. none   when it can't be shown at all (it needs scenery, other characters, a long story).
 
+Use the character’s viewpoint for its hands and reading direction. For a front-facing reader, its right hand is on screen left and its gaze scans its own page from screen right to left. Arm control names may describe screen sides. Keep lettering presented to the user, diagrams and arrows in viewer coordinates. Turn a page around its spine from the reader’s right to their left, opposite to their reading sweep. For a right-handed guitarist facing us, the neck extends screen right, the fretting hand follows the neck and the strumming hand crosses the strings over the body. Respect explicitly requested handedness. Never reverse the whole scene to switch hands.
+
 ## The script
 scene = { name: "one to three plain words", about: "one line: what it does", occasions: "one line: the moments it suits", when: "any", seconds: 4 to 10, draw(t, k, d, creature, given) { ... } }
 - occasions: free words for the moments the assistant could choose it for, such as "good news; a job finished" or "a rainy evening; waiting". Name moments it can tell (the time, the weather, a sound, what the user is doing), as wide as they truly are: never "any quiet moment".

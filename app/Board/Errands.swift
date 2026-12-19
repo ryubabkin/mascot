@@ -177,9 +177,9 @@ import Combine
             try? await Task.sleep(for: .milliseconds(16))
         }
         guard active(), anchor() == job.aim.at, model.shows(.penning), let hand = model.pencilFilm()?.pointingHand,
-              hand.point.x > 0, var tool = model.heldTool else { return }
+              hand.point.x != 0, var tool = model.heldTool else { return }
         let aim = job.aim, stance = aim.stance(for: hand.point)
-        tool.left = aim.mirrored
+        tool.left = aim.mirrored != (hand.point.x < 0)
         tool.display = job.display
         tool.pose = hand.body
         tool.tip = hand.point
@@ -264,7 +264,7 @@ import Combine
         let ink = marks.filter { ($0.progress ?? 0) > 0 }
         // Walk separately to each mark so crossing displays uses the normal route.
         // A stopped wipe leaves a shorter stroke, never a drawing to auto-resume.
-        if !ink.isEmpty, let hand = model.pencilFilm()?.pointingHand, hand.point.x > 0,
+        if !ink.isEmpty, let hand = model.pencilFilm()?.pointingHand, hand.point.x != 0,
            marks.allSatisfy({ $0.progress != nil || $0.since == nil }) {
             var acts: [Act] = []
             for mark in ink {
@@ -580,7 +580,7 @@ import Combine
     private func write(_ writing: Writing, errand: Int, revision: Int) async {
         guard let frame = writing.frame(), let film = model.pencilFilm(), let tip = film.contactTip,
               model.shows(.penning), let display = NSScreen.screens.first(where: { $0.frame.contains(frame) })?.frame else { return }
-        let left = frame.minX - tip.x < display.minX
+        let left = frame.minX - tip.x < display.minX || frame.maxX - tip.x > display.maxX
         let offset = left ? -tip.x : tip.x
         let y = max(display.minY, frame.midY - tip.y)
         func active() -> Bool {
