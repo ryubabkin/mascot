@@ -1,5 +1,20 @@
 # Focused Buddy checks
 
+## 19 December 2026 · Routing, memory and scene review after 1.6.9
+
+These live probes used synthetic requests, simulated app tools and isolated working folders. They measure the providers and the helper. They exclude desktop and speech playback latency. See [how to interpret the evaluations](development.md#interpreting-the-focused-evaluations).
+
+| Check | Observation |
+|---|---|
+| Repeat handling | Both clock answers were correct. Both timer requests checked the empty list and created one five-minute timer. None of the four mentioned repetition. The separate timer controls passed 6/6, including the two cases where a matching timer must survive without duplication. |
+| Jev | Ten English tasks ran twice per setting with alternating order. Expected routing was met in 20/20 with Jev and 18/20 without. Both off misses showed a card without consulting the scene list. Median completion was 2.177 s with Jev and 2.191 s without. Jev won 11 pairs, with median paired savings of 407 ms. |
+| Claude usage | The benchmark averaged 14,313 weighted units with Jev and 16,464 without. This counts cache reads at one tenth and excludes the judge's own usage. Median read completion improved from 2.30 s to 1.76 s. Routine map and sticker actions slowed from 2.05 s to 2.65 s. |
+| Cache | Eight matched short questions excluded four seed turns. Median first text fell from 1.507 s in fresh conversations to 0.985 s in retained ones. New input fell from 74,272 to 9,388 tokens, but input including cache reads rose from 279,159 to 297,620. Long unrelated histories need separate testing. |
+| Memory | Synthetic recall, cleanup, deletion and remembered constraints passed. A missing stage line in the first background run incorrectly received two points for inaction. The corrected grader counts an incomplete decision as zero for all its measures. A new run completed all ten decisions and met 16/18 measures. Both misses concerned whether to repeat a welcomed scene and remember that reaction. |
+| Scene review | Four scene requests took 20.83–39.74 s. Two first drafts passed and two needed one correction each. All four passed final review. First writing took 16.76–18.90 s, and local rendering took 50–118 ms per job. The separate guitar run confirmed that the new counters retained both the rejection and subsequent approval. |
+
+The small sample supports preserving user control over Jev, retaining relevant conversation context and keeping the critic before display. It does not establish a typical rejection rate or justify requiring a specific reaction.
+
 ## 19 December 2026 · Follow-ups, actions and memory (P5, 1.6.6)
 
 The combined pass reported **80 groups passed, 0 failed** before the final wording changes. The scored sets also report misses that do not fail a group. This pass used Claude on synthetic inputs and the local timer simulator. It did not operate real timers or a microphone.

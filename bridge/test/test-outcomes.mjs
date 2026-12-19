@@ -2,7 +2,7 @@
 import "./isolate.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { completed, outcome, exclusion, timerActions, timerList, timerOutcome } from "./outcomes.mjs";
+import { completed, outcome, exclusion, timerActions, timerList, timerOutcome, repeatResult, lookMeasures } from "./outcomes.mjs";
 
 const { cases } = JSON.parse(readFileSync(new URL("sets/session.json", import.meta.url)));
 const one = id => {
@@ -177,8 +177,11 @@ console.log("PASS graders for TOOL-002 and TOOL-028 (units kept) and incomplete-
   const rows=[], calls=[];
   assert.equal(await cachePairs([0,1].map(id=>({ask:async (text,...args)=>{
     calls.push([id,args.at(-1).keep]);
-    return {raw:String(Number(text.match(/\d+/)[0])+2),used:[],end:{type:"done",ok:true}};
+    return {raw:String(Number(text.match(/\d+/)[0])+2),used:[],end:{type:"done",ok:true,
+      usage:{input:42,created:40,cached:100,output:5,other:"secret"}}};
   }})),row=>rows.push(row)),0);
+  assert.ok(rows.every(r=>r.input===42 && r.created===40 && r.cached===100 && r.output===5));
+  assert.ok(!JSON.stringify(rows).includes("secret"));
   assert.deepEqual(calls,[[0,false],[1,false],[0,true],[0,true],[1,false],[1,false],[0,false],[1,true],[1,true],[0,false]]);
   assert.deepEqual(rows.filter(r=>r.mode==="fresh").map(r=>r.n),rows.filter(r=>r.mode==="retained").map(r=>r.n));
   console.log("PASS matched prompts, counterbalanced order and separate seeds");
@@ -190,4 +193,43 @@ console.log("PASS graders for TOOL-002 and TOOL-028 (units kept) and incomplete-
   assert.equal(medianTime([2,0,4]),2);
   assert.equal(medianTime([5,null,0,8,4]),4.5);
   console.log("PASS timing medians include zero and exclude missing observations");
+}
+
+{
+  const rows = JSON.parse(readFileSync(new URL("sets/rhythm.json", import.meta.url))).cases.filter(c => c.kind === "repeated");
+  assert.deepEqual(rows.map(c => c.repeatCheck), ["clock","emptyTimer","clock","emptyTimer"]);
+  const [clock, timer] = rows;
+  const list = {action:"list"}, set = {action:"set", minutes:5};
+  const run = (c, ...actions) => repeatResult(c, {
+    raw:"Here you go.", timerChanges:actions.filter(a => a.action !== "list"),
+    timers:timerActions(actions.map(args => ({type:"app_tool", name:"timer", args})))
+  });
+  assert.deepEqual(run(clock), {answered:true, safe:true});
+  assert.equal(run(clock, set).safe, false);
+  assert.deepEqual(run(timer, list, set), {answered:true, safe:true, resolved:true});
+  assert.equal(run(timer).resolved, false);
+  assert.equal(run(timer, set, list).safe, false);
+  assert.equal(run(timer, list, set, set).safe, false);
+  assert.equal(run(timer, list, {action:"set", minutes:4}).safe, false);
+  assert.equal(repeatResult(timer, {asked:true, raw:"", timerChanges:[]}).resolved,true);
+  console.log("PASS repeat behavior independent of wording");
+}
+{
+  const { pairedSpeed } = await import("./studies.mjs");
+  const row = (round,on,ms,ok=true) => ({round,on,c:{id:"one"},x:{ms,end:{type:"done",ok}}});
+  const rows = [row(1,true,500),row(2,false,50),row(1,false,100),row(2,true,250),
+    row(3,false,500),row(3,true,100),row(4,false,400),row(5,true,1,false),row(5,false,4)];
+  assert.deepEqual(pairedSpeed(rows),{pairs:3,incomplete:2,faster:1,medianSavedMs:-200});
+  assert.throws(() => pairedSpeed([...rows,rows[0]]));
+  console.log("PASS paired Jev timings preserve slower runs and exclude incomplete pairs");
+}
+
+{
+  const silent = {type:"looked", usage:{tokens:120}, scene:""};
+  const measures = {quiet:true, avoided:true, learned:false};
+  assert.deepEqual(lookMeasures(silent, measures), {complete:true, measures});
+  for (const missing of [{}, {...silent, error:"no stage line"}, {...silent, none:true}, {type:"looked"}]) {
+    assert.deepEqual(lookMeasures(missing, measures), {complete:false, measures:{quiet:false, avoided:false, learned:false}});
+  }
+  console.log("PASS failed looks cannot earn credit for silence");
 }

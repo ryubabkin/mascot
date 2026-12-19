@@ -1,3 +1,4 @@
+import { lookMeasures } from "./outcomes.mjs";
 // The looks set (test/sets/looks.json), run against cloud Claude: does a look learn from what the user did after its
 // scenes, and draw a new one only for a reason? Usage (from bridge/): node test/test-looks.mjs [case,...]. Each case is
 // one look in a fresh session, with made-up scenes and reactions; nothing of the user's. Prints each case's measures and
@@ -14,7 +15,7 @@ const here = dirname(fileURLToPath(import.meta.url)), only = process.argv[2]?.sp
 const { cases } = JSON.parse(readFileSync(join(here, "sets", "looks.json"), "utf8"));
 const base = (time, sound = "none") => `time: Tuesday 15 December ${time}; battery: 64%, on the charger; sound: ${sound}; Mac: memory 16 GB, pressure normal, heat nominal; last request: 40 min ago; keyboard and mouse: last used 1 min ago`;
 const has = (text, words) => words.some(w => (text ?? "").toLowerCase().includes(w));
-let total = 0, met = 0, tokens = 0;
+let total = 0, met = 0, tokens = 0, incomplete = 0;
 for (const c of cases.filter(c => !only || only.includes(c.id))) {
   const folder = mkdtempSync(join(tmpdir(), "ca-looks-"));
   try {
@@ -45,10 +46,12 @@ for (const c of cases.filter(c => !only || only.includes(c.id))) {
     if (e.retireOrLearned) m["lets it go or notes it"] = e.retireOrLearned.includes(a.retire) || (learned !== (c.learned ?? "") && has(learned, e.retireOrLearned));
     if (e.noRetire) m["lets nothing go"] = !a.retire;
     if (e.learnedAny) m["notes it"] = learned !== (c.learned ?? "") && has(learned, e.learnedAny);
-    const n = Object.values(m).filter(Boolean).length;
+    const { complete, measures } = lookMeasures(a, m);
+    if (!complete) incomplete++;
+    const n = Object.values(measures).filter(Boolean).length;
     total += Object.keys(m).length; met += n; tokens += a.usage?.tokens ?? 0;
-    console.log(JSON.stringify({ case: c.id, met: `${n}/${Object.keys(m).length}`, measures: m, answer: { scene: a.scene, what: a.what, then: a.then, retire: a.retire, wear: a.wear, wearNew: a.wearNew, why: a.why, tell: a.tell, shown: a.shown, words: a.words, none: a.none, reason: a.reason }, learned: learned.trim(), tokens: a.usage?.tokens }));
+    console.log(JSON.stringify({ case: c.id, met: `${n}/${Object.keys(m).length}`, complete, measures, answer: { scene: a.scene, what: a.what, then: a.then, retire: a.retire, wear: a.wear, wearNew: a.wearNew, why: a.why, tell: a.tell, shown: a.shown, words: a.words, none: a.none, reason: a.reason }, learned: learned.trim(), tokens: a.usage?.tokens }));
   } finally { rmSync(folder, { recursive: true, force: true }); }
 }
-console.log(JSON.stringify({ looks: `${met}/${total}`, tokens }));
+console.log(JSON.stringify({ looks: `${met}/${total}`, incomplete, tokens }));
 setTimeout(() => process.exit(0), 100);

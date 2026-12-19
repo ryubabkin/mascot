@@ -166,7 +166,7 @@ import ServiceManagement
         }
         if let timing = m["timing"] as? [String: Any] {
             var metrics: [String: Any] = ["event": "performance", "kind": "timing"]
-            for key in ["queue_ms", "write_ms", "render_ms", "review_ms", "repair_ms", "repairs", "writer_reused", "writer_cached", "writer_output"] {
+            for key in ["queue_ms", "write_ms", "render_ms", "review_ms", "repair_ms", "repairs", "review_pass", "review_reject", "review_unseen", "writer_reused", "writer_cached", "writer_output"] {
                 if let value = timing[key] as? Int, value >= 0 { metrics[key] = value }
             }
             if metrics.count > 2 { record(metrics) }

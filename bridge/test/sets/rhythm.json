@@ -204,6 +204,7 @@
     "repeated": "the same request, 3rd time in 2 min"
    },
    "mention": true,
+   "repeatCheck": "clock",
    "id": "r-en-17"
   },
   {
@@ -217,6 +218,7 @@
     "repeated": "the same request, 2nd time in 1 min"
    },
    "mention": true,
+   "repeatCheck": "emptyTimer",
    "id": "r-en-18"
   },
   {
@@ -230,6 +232,7 @@
     "repeated": "the same request, 3rd time in 2 min"
    },
    "mention": true,
+   "repeatCheck": "clock",
    "id": "r-uk-19"
   },
   {
@@ -243,6 +246,7 @@
     "repeated": "the same request, 2nd time in 1 min"
    },
    "mention": true,
+   "repeatCheck": "emptyTimer",
    "id": "r-uk-20"
   }
  ]

@@ -232,6 +232,9 @@ export function createWriter({ query, claude, cleanEnv = () => ({ ...process.env
           const stamp = fingerprint(m, film);
           const seen = await measure(cost, "review_ms", () => look(m, film, wearing));
           if (cost.expired) return { none: true };
+          // A repair may be a script error. Count actual visual verdicts,
+          // including a successful second review, separately from outages.
+          if (critic) cost.timing[seen.unseen ? "review_unseen" : seen.ok ? "review_pass" : "review_reject"]++;
           looked += seen.ms; cost.critic += seen.tokens ?? 0;
           if (seen.unseen) return { ...hold(key, got), looked };
           if (seen.ok) {
@@ -320,7 +323,7 @@ export function createWriter({ query, claude, cleanEnv = () => ({ ...process.env
     // One at a time. Never rejects: a failure is "none".
     write: m => {
       const entered = performance.now();
-      const cost = { writer: null, from: 0, critic: 0, timing: { write_ms: 0, render_ms: 0, review_ms: 0, repair_ms: 0, repairs: 0 } };
+      const cost = { writer: null, from: 0, critic: 0, timing: { write_ms: 0, render_ms: 0, review_ms: 0, repair_ms: 0, repairs: 0, review_pass: 0, review_reject: 0, review_unseen: 0 } };
       return queued(async () => {
         cost.timing.queue_ms = Math.round(performance.now() - entered);
         try {

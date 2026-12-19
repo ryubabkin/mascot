@@ -39,7 +39,9 @@ export async function cachePairs(lanes,report) {
     const sample=async (l,mode,n)=>{
       const r=await l.ask(`What is ${n} plus 2? Just the number.`,"en",false,undefined,0,undefined,undefined,{keep:mode==="retained"});
       const ok=completed(r.end) && r.raw.trim().replace(/[.!]$/,"")===String(n+2) && r.used.length===0;
-      report({block,mode,n,ok,...caseTiming(r)});
+      const usage = r.end?.usage ?? {};
+      const count = key => Number.isSafeInteger(usage[key]) && usage[key] >= 0 ? usage[key] : null;
+      report({block,mode,n,ok,...caseTiming(r),input:count("input"),created:count("created"),cached:count("cached"),output:count("output")});
       if(!ok)misses++;
     };
     await sample(keep,"seed",10+block);
@@ -54,4 +56,22 @@ export async function cachePairs(lanes,report) {
 export function medianTime(values) {
   const times=values.filter(x=>Number.isFinite(x) && x>=0).sort((a,b)=>a-b);
   return times.length ? (times[(times.length-1)>>1]+times[times.length>>1])/2 : "-";
+}
+
+// Each repetition uses both settings. Preserve the pairing even when the
+// run order alternates. Positive savings mean the judge finished sooner.
+export function pairedSpeed(rows) {
+  const pairs = new Map();
+  for (const { c, round, on, x } of rows) {
+    const key = JSON.stringify([c.id, round]);
+    const pair = pairs.get(key) ?? {};
+    if (Object.hasOwn(pair, on)) throw Error("Duplicate setting in pair");
+    pair[on] = completed(x.end) && Number.isFinite(x.ms) && x.ms >= 0 ? x.ms : null;
+    pairs.set(key, pair);
+  }
+  const savings = [...pairs.values()].filter(p => p.true != null && p.false != null)
+    .map(p => p.false - p.true).sort((a,b) => a - b);
+  const n = savings.length;
+  return { pairs: n, incomplete: pairs.size - n, faster: savings.filter(x => x > 0).length,
+    medianSavedMs: n ? (savings[(n-1)>>1] + savings[n>>1]) / 2 : null };
 }

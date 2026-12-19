@@ -1055,7 +1055,12 @@ import EventKit
                     UserDefaults.standard.setVolatileDomain(asideArgued.merging(["debug": true]) { _, new in new }, forName: UserDefaults.argumentDomain)
                     r.sceneArrived(id: firstAside, ["none": true, "spent": true,
                         "timing": ["queue_ms": 0, "write_ms": 810, "render_ms": 31, "repair_ms": 45, "review_ms": 211,
-                                   "repairs": 1, "writer_reused": 1, "writer_cached": 920, "writer_output": 132, "why": "private", "tokens": 999]], now: day)
+                                   "repairs": 1, "review_pass": 1, "review_reject": 1, "review_unseen": 0,
+                                   "writer_reused": 1, "writer_cached": 920, "writer_output": 132, "why": "private", "tokens": 999]], now: day)
+                    check("visual review counts survive the log allowlist", asideLog.entries().contains {
+                        $0["kind"] as? String == "timing" && $0["review_pass"] as? Int == 1 &&
+                        $0["review_reject"] as? Int == 1 && $0["review_unseen"] as? Int == 0
+                    })
                     check("writer timing keeps only the numeric measurements", asideLog.entries().contains {
                         $0["kind"] as? String == "timing" && $0["queue_ms"] as? Int == 0 && $0["write_ms"] as? Int == 810 &&
                         $0["render_ms"] as? Int == 31 && $0["review_ms"] as? Int == 211 && $0["repair_ms"] as? Int == 45 &&

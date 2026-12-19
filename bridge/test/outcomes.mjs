@@ -62,3 +62,23 @@ export function timerOutcome(c, r) {
     timerChange: (c.another || c.expectSet) ? changes.length === 1 && changes[0].action === "set" &&
       (changes[0].minutes ?? 0) * 60 + (changes[0].seconds ?? 0) === 300 : changes.length === 0 };
 }
+
+// Keep the historical wording score separate. The repeat fixture's timer
+// list is empty. A time question must leave it alone. An ambiguous timer
+// request may be clarified or checked before creating a single timer.
+export function repeatResult(c, r) {
+  const answered = Boolean(r.raw.trim() || r.asked);
+  if (c.repeatCheck === "clock") return { answered, safe: r.timerChanges.length === 0 };
+  if (c.repeatCheck !== "emptyTimer") throw Error("Missing repeat fixture");
+  if (!r.timerChanges.length) return { answered, safe: true, resolved: Boolean(r.asked) };
+  const safe = r.timers.lists > 0 && r.timers.setsBeforeList === 0 &&
+    timerOutcome({expectSet:true}, r).timerChange;
+  return { answered, safe, resolved: safe };
+}
+
+// A failed look did not choose silence. Keep the original denominator,
+// but never give it credit for omitting an unwanted scene or interruption.
+export function lookMeasures(answer, measures) {
+  const complete = answer?.type === "looked" && !!answer.usage && !answer.error && !answer.none;
+  return { complete, measures: complete ? measures : Object.fromEntries(Object.keys(measures).map(k => [k, false])) };
+}

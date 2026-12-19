@@ -86,6 +86,8 @@ When generation runs, `writer_reused` is 1 for an existing session and 0 for a n
 
 With debug logging enabled, look for a `performance` event of kind `timing`. The numeric fields are `queue_ms` before the job starts, `write_ms` for first generation including writer setup, `render_ms` for all player calls, `review_ms` for all visual checks including image preparation, `repair_ms` for corrective writing and `repairs` for the attempt count. Timings are rounded to milliseconds. Zero can indicate skipped work or a sub-millisecond operation. Missing timing data is possible on timeouts and errors. The existing total and critic durations overlap these measurements. No request, script or response text is included in the timing record.
 
+Each completed scene job also reports `review_pass`, `review_reject` and `review_unseen`. A rejected draft followed by a successful correction contributes one rejection and one pass. An unavailable critic or an unreadable reply counts as unseen. For a rejection rate per completed visual decision, divide rejections by passes plus rejections. Report unseen reviews separately. A repair can also fix a script that failed to render. The repair count alone cannot identify critic rejections. Older logs may have no verdict counts.
+
 ### Some implementation details
 
 - **Street View:** the search runs out of sight: Google's own page is loaded in hidden windows inside the app (a few at once), first at the place, then on the nearest paths and roads (from Apple's walking directions), then in rings round it. Google's own photo nearest the place wins over someone's photosphere, and only that view opens, once, turned toward the place. The conversation is told how far the view is and which kind it is. A view found (or none) is remembered for a month: positions and view ids only. If Google's page doesn't answer out of sight, the tries open in the browser one by one. Chrome's tab is reused through a fixed script (`app/Places/StreetView.swift`).
@@ -213,3 +215,13 @@ In a build with these diagnostics, enable debug logging for the short period you
 - **Notifications.** Use a disposable followed item. Lock the screen, wake during a call and start sharing before ending the call. Check that the hold remains while sharing, including the short recovery interval. After sharing ends, the item can be reconsidered. The model chooses whether to speak. The boundary list shows sleep or lock, call and sharing transitions. Pending counts refer to the current delivery batch. Delivery totals count batches, including user-requested ones. They do not identify individual items.
 
 The automated tests use simulated desktop states and synthetic topics. A real call, physical sleep and another viewer's screen still need an attended check. Switch debug logging back off when finished if it was previously off.
+
+### Interpreting the focused evaluations
+
+The following commands run from `bridge/` with a cloud test profile. They use live models, synthetic questions and simulated app tools. Run `node test/test-outcomes.mjs` for the offline checks of the scoring code.
+
+- `node test/test-sets.mjs rhythm` prints `REPEAT_RESULT` for repeated requests. Inspect answers and timer changes separately from the historical mention score. The clock check verifies an answer with no timer change. It cannot verify the time expressed in prose. The ambiguous timer fixture has an empty list and no prior inventory. Compare it with the six explicit controls in `node test/test-sets.mjs timers`.
+- `node test/test-sets.mjs speed` needs a configured Jev test key. `PAIRED_SPEED` compares the same case and repetition with Jev on and off. Positive median savings mean Jev finished sooner. Incomplete pairs are counted separately. Check accuracy alongside timings.
+- `node test/test-sets.mjs cache-pairs` compares a fresh conversation with a retained one. Exclude seeds. In each `STUDY` row, `input` includes cache writes (`created`). Add `cached` for total input processed. A missing figure is unknown.
+- `node test/test-looks.mjs` scores responses to synthetic situations. The `incomplete` count tracks missing or failed decisions. An incomplete response receives no credit, including for staying quiet.
+- `node test/test-writer.mjs cloud` generates and reviews a sample scene. `SCENE_TIMING` includes the review counts described in [scene timing](#scene-timing).

@@ -8,7 +8,7 @@
 // Model judgements are scores. Incomplete runs and incorrect keyed answers fail separately.
 import "./isolate.mjs";
 import { saveNotes } from "../notes.mjs";
-import { completed, outcome, exclusion, timerActions, timerList, timerOutcome } from "./outcomes.mjs";
+import { completed, outcome, exclusion, timerActions, timerList, timerOutcome, repeatResult } from "./outcomes.mjs";
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
@@ -223,10 +223,11 @@ async function speed(set) {
   for (let r = 0; r < set.repeat; r++) for (const c of set.cases) for (const on of (r + set.cases.indexOf(c)) % 2 ? [false, true] : [true, false]) {
     const x = await lanes[on].ask(c.text, c.lang, undefined, undefined, set.warm_ms), u = x.end.usage ?? {};
     const turns = 1 + x.used.length - x.reads, right = completed(x.end) && (c.tool === null || x.used.includes(c.tool) || (c.quick && x.end.quick === c.quick));
-    rows.push({ c, on, x, u, turns, right });
+    rows.push({ c, round: r, on, x, u, turns, right });
     console.log(`${c.id} ${on ? "on " : "off"} ${right ? "ok  " : "MISS"}${x.end.quick ? " quick" : ""}${x.end.read ? " read" : ""} waited ${x.end.waited ?? "-"} tool ${x.tool ?? "-"} first ${x.first ?? "-"} all ${x.ms} turns<=${turns} in ${u.input ?? 0}+${u.cached ?? 0} out ${u.output ?? 0} [${x.used.join(", ")}]`);
   }
-  const { medianTime: med } = await import("./studies.mjs");
+  const { medianTime: med, pairedSpeed } = await import("./studies.mjs");
+  console.log("PAIRED_SPEED", JSON.stringify(pairedSpeed(rows)));
   const tok = list => Math.round(list.reduce((n, r) => n + (r.u.input ?? 0) + (r.u.output ?? 0) + (r.u.cached ?? 0) / 10, 0) / Math.max(1, list.length));
   console.log("\nspeed, medians (ms from the request; tokens to Claude per request, cache reads at a tenth):");
   for (const kind of [...new Set(set.cases.map(c => c.kind)), "all"]) for (const on of [true, false]) {
@@ -335,6 +336,11 @@ for (const name of sets) {
     const text = c.text;
     const files = c.files?.map(f => { const p = join(l.work, f); writeFileSync(p, circlePng()); return p; });
     const r = await l.ask(text, c.lang, Boolean(c.before), c.status, 0, files, c.timerSnapshot, {before:c.before});
+    if (name === "rhythm" && c.kind === "repeated" && completed(r.end)) {
+      const effect = repeatResult(c, r);
+      console.log("REPEAT_RESULT", c.id, JSON.stringify(effect));
+      // Keep this observational, like the other rhythm measures. The timers set enforces changes.
+    }
     const ok = completed(r.end) ? grade[name](c, r) : { ran: false };
     if (ok.translation === false || ok.calculation === false || ok.unit === false || ok.timerChange === false) failures++;
     const all = Object.values(ok).every(Boolean);

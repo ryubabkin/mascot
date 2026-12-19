@@ -200,6 +200,8 @@ check("critic: its task holds the character and the user's limits", criticFor({ 
   check("cost: a scene tells what writing it and checking it spent, cached reads counted in full; the next in the same session only its own",
     r.script === good && r.tokens === 3100 && r.criticTokens === 600 && second.tokens === 3100 && second.criticTokens === 600, { r, second }); writer.close(); }
 { const { writer } = writerWith([good, good], "", ["broken: a second hat", "ok"]); const r = await writer.write(ask);
+  check("a successful repair retains both visual verdicts", r.timing.review_pass === 1 &&
+    r.timing.review_reject === 1 && r.timing.review_unseen === 0);
   check("writer usage includes the correction without counting critic tokens", r.timing.writer_cached === 4000 && r.timing.writer_output === 200);
   check("cost: a scene mended once tells the sum of both tries, each counted once", r.script === good && r.tokens === 6200 && r.criticTokens === 1200, r); writer.close(); }
 { const { writer } = writerWith([broken, "error"]); const r = await writer.write(ask);
@@ -207,10 +209,14 @@ check("critic: its task holds the character and the user's limits", criticFor({ 
 { const { writer, told, shown } = writerWith([good, good], "", ["broken: a second hat on top of the first", "ok"]); const r = await writer.write(ask);
   check("critic: a scene it stops is sent back once to be mended, with what is wrong", r.script === good && r.film && told.length === 2 && /a second hat/.test(told[1]) && shown.length === 2); writer.close(); }
 { const { writer } = writerWith([good, good], "", ["broken: nothing moves", "broken: nothing moves"]); const r = await writer.write(ask);
+  check("two rejections and no pass", r.timing.review_reject === 2 && r.timing.review_pass === 0);
   check("critic: one it stops twice is not shown", r.none === true && r.blocked === true && !r.film); writer.close(); }
 { const { writer, systems } = writerWith([good], "", ["fail"]); const r = await writer.write(ask);
   writer.close();
   const retried = await writer.write(ask);
+  check("an unavailable review is separate from a rejection and from the retry", r.timing.review_unseen === 1 &&
+    r.timing.review_reject === 0 && r.timing.review_pass === 0 &&
+    retried.timing.review_unseen === 0 && retried.timing.review_pass === 1);
   check("review retry after idle skips writer startup", systems.length === 1 && retried.timing.write_ms === 0 && retried.criticTokens === 600);
   check("critic outage holds the draft for review on retry", r.blocked && !r.script && retried.script === good && retried.tokens === 0); writer.close(); }
 { const { writer, told } = writerWith([good], "No food.", ["fail"]); const r = await writer.write(ask);
@@ -235,7 +241,7 @@ check("guide: \"$&\" or a slot's name inside a filled part stays as written",
   const t = repaired.timing;
   check("elapsed stages include queue, writer, both reviews and correction with no private fields",
     held.timing.write_ms >= 5 && t.queue_ms >= 5 && t.write_ms === 0 && t.review_ms >= 10 &&
-    t.render_ms >= 0 && t.repair_ms >= 5 && t.repairs === 1 && Object.keys(t).length === 9 && t.writer_cached === 2000 && t.writer_output === 100 &&
+    t.render_ms >= 0 && t.repair_ms >= 5 && t.repairs === 1 && Object.keys(t).length === 12 && t.writer_cached === 2000 && t.writer_output === 100 &&
     repaired.script === good && JSON.parse(agent.told[1]).script === good && agent.shown.length === 3, {t});
   writer.close();
 }
@@ -248,6 +254,7 @@ if (process.argv[2] === "cloud") {
   const real = createWriter({ query, claude: findProgram("claude") ?? "claude", cleanEnv: env, models: config.builder.models, player });
   const started = Date.now();
   const r = await real.write({ character: "octopus", wanted: "plays a little guitar", model: "sonnet" });
+  console.log("SCENE_TIMING", JSON.stringify(r.timing));
   check("cloud: asked for something new, it writes a scene that runs", r.script && r.film?.frames.length >= 30 && r.film.name, { seconds: (Date.now() - started) / 1000, name: r.film?.name, about: r.film?.about, why: r.why });
   real.close();
 }
