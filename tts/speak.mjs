@@ -1,7 +1,7 @@
 // Speech helper: Kokoro for English, Supertonic 3 or HolosTTS for Ukrainian. JSON lines on stdin/stdout.
 // In:  {"warm":"kokoro"|"supertonic"|"holos"}   {"id":1,"text":"...","engine":"kokoro","voice":"af_heart","speed":1}
 //      {"cancel":7}  (drop everything up to id 7)
-// Out: {"ready":true}   {"id":1,"audio":"<a WAV, base64>"}   {"id":1,"error":"..."}
+// Out: {"ready":true}   {"id":1,"engine":"kokoro","voice":"af_heart","audio":"<a WAV, base64>"}   {"id":1,"error":"..."}
 // The sound is never written to a file: it goes to the app through the pipe.
 // A model is loaded only when first needed. The app restarts the helper when the language changes,
 // releasing any engines loaded for bilingual speech.
@@ -122,7 +122,7 @@ async function speak({ id, text, voice, engine: name, speed }) {
     const trimmed = trimSilence(samples, rate);
     process.stderr.write(`trimmed ${((samples.length - trimmed.length) / rate).toFixed(2)} s of silence\n`);
     // The sound goes to the app through the pipe and is never a file: what is said stays in memory.
-    await send({ id, audio: wav(trimmed, rate).toString("base64") });
+    await send({ id, engine: name, voice, audio: wav(trimmed, rate).toString("base64") });
   } catch (e) { send({ id, error: String(e.message ?? e) }); }
 }
 

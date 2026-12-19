@@ -63,12 +63,14 @@ import EventKit
                 })
                 legs.length = { _ in 0.6 }
                 let screenOf: (NSRect) -> NSRect = { _ in NSScreen.main?.visibleFrame ?? .zero }
+                var gripReports = [[String: Any]]()
                 var endings = 0
                 // As the window does: the change claimed, its acts, and the note let go however the errand ends.
                 @MainActor func act(_ id: String, seconds: Double = 0.6, writing: Double = 0.6) -> StickerCarry? {
                     wall.refresh()
                     guard let change = wall.claim(id) else { return nil }
                     let carry = StickerCarry(id: id, change: change, board: wall, screen: screenOf, stands: { (feet.p, model.walkDir) })
+                    carry.onContact = { gripReports.append($0) }
                     let acts = carry.acts(scene: "penning", seconds: seconds, writing: writing)
                     guard legs.whyStays(asked: false, change: true) == nil else { carry.finish(); return carry }       // as the window does: it may not act now
                     if let before = legs.join(acts, ended: { endings += 1; carry.ended() }, began: { carry.begin() }), before > 0 { carry.wait() }
@@ -100,6 +102,10 @@ import EventKit
                 }
                 check("sticker reveal follows the actual pencil and freezes with the body", contact && frozen)
                 await waitDone()
+                print("Sticker grip summary", gripReports)
+                check("one contact summary covers the panel's trip",
+                      gripReports.count == 1 && (gripReports.first?["samples"] as? Int ?? 0) > 1 &&
+                      gripReports.first?["misses"] as? Int == 0)
                 check("the sticker writer takes both steps while the pencil reveals the text", phases == [0, 1])
                 let placed = wall.places["aaaa1"].map { NSRect(x: $0[0], y: $0[1], width: BoardWall.window.width, height: BoardWall.window.height) }
                 let down = held.map { same($0.frame, placed) && $0.level == BoardWall.level && $0.contentView is DraggablePicture && $0.alphaValue == 1 } ?? false

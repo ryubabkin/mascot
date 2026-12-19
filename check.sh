@@ -18,7 +18,7 @@ iteration() {
   run 15 helper-latency node "$src/tools/latency.mjs" --selftest
 }
 suites() {
-  for t in keys preferences sharing plan news-queue attention reflection drawings hand-tools rehearsal wardrobe selection moods boredom conversation tools reliability cards notices chase chase-window quick incremental hearing \
+  for t in keys preferences sharing plan diagnostics news-queue attention reflection drawings hand-tools rehearsal wardrobe selection moods boredom conversation tools reliability cards notices chase chase-window quick incremental hearing \
            controls character nonverbal performance film sketchbook opening playback voice textwork pasteboard uk quit fixes wake timers builder parallel-builder features lines; do
     run 120 "app-$t" "$app" "--selftest-$t"
   done

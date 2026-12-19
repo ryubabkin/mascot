@@ -12,12 +12,43 @@ function day(time) {
 const timing = n => Number.isFinite(n) && n >= 0;
 
 async function report(lines, date) {
-  const rows = [];
+  const rows = [], playback = { en: [], uk: [] };
+  const diagnostics = { contact: {}, travel: { left: 0, right: 0, wrong: 0 },
+    voice: { match: 0, mismatch: 0, unavailable: 0, unverified: 0 },
+    briefing: [], boundaries: [], delivery: { interrupted: 0, spoken: 0, acknowledged: 0 } };
+  const number = n => timing(n) ? n : 0;
+  const holds = n => Number.isInteger(n) && n >= 0 && n <= 7;
   let current;
   for await (const line of lines) {
     let e;
     try { e = JSON.parse(line); } catch { continue; }
     if (!e || typeof e.time !== "string") continue;
+    // These events can precede a conversation, or follow its last turn.
+    if (["contact","travel","voice route","briefing topic","attention boundary","delivery"].includes(e.event)) {
+      if (day(e.time) !== date) continue;
+      if (e.event === "contact" && ["pencil","erase","writing","sticker"].includes(e.kind)) {
+        const c = diagnostics.contact[e.kind] ??= { samples: 0, misses: 0, worstPoints: 0, poseChanges: 0 };
+        c.samples += number(e.samples);
+        c.misses += number(e.misses);
+        c.worstPoints = Math.max(c.worstPoints, number(e.gap_pt));
+        c.poseChanges += number(e.pose_changes);
+      } else if (e.event === "travel" && ["left","right"].includes(e.kind)) {
+        diagnostics.travel[e.kind]++;
+        if (!e.ok) diagnostics.travel.wrong++;
+      } else if (e.event === "voice route" && ["en","uk"].includes(e.kind)) {
+        if (["match","mismatch","unavailable","unverified"].includes(e.outcome)) diagnostics.voice[e.outcome]++;
+        if (timing(e.ms)) playback[e.kind].push(e.ms);
+      } else if (e.event === "briefing topic" &&
+                 ["planned","opening","started","skipped","interrupted","spoken","acknowledged","expired"].includes(e.outcome)) {
+        diagnostics.briefing.push({ slot: number(e.slot), total: number(e.total), stage: e.outcome });
+      } else if (e.event === "attention boundary" && holds(e.holds)) {
+        diagnostics.boundaries.push({ sleep: !!(e.holds & 1), call: !!(e.holds & 2),
+          sharing: !!(e.holds & 4), pending: number(e.pending) });
+      } else if (e.event === "delivery" && ["interrupted","spoken","acknowledged"].includes(e.kind)) {
+        diagnostics.delivery[e.kind]++;
+      }
+      continue;
+    }
     if (e.event === "request") {
       current = Number.isSafeInteger(e.turn) && day(e.time) === date ? { turn: e.turn } : null;
       if (current) {
@@ -60,7 +91,9 @@ async function report(lines, date) {
   const buffered = paired.filter(r => r.phrase <= r.buffer && r.buffer <= r.playback);
   measure("phrase_to_buffer", buffered.map(r => r.buffer - r.phrase));
   measure("buffer_to_playback", buffered.map(r => r.playback - r.buffer));
-  return { date, requests: rows.length, paired: paired.length,
+  measure("queue_to_playback_en", playback.en);
+  measure("queue_to_playback_uk", playback.uk);
+  return { date, diagnostics, requests: rows.length, paired: paired.length,
     beforeSpeech: { measured: spoken.length, earlierTool: before.length,
       slowWithEarlierTool: before.filter(r => r.playback >= 6000).length },
     noPlayback: rows.filter(r => !timing(r.playback)).length,
@@ -95,6 +128,22 @@ if (process.argv[2] === "--selftest") {
   assert.equal(after.beforeSpeech.earlierTool,0);
   assert.equal(after.phases.tool_to_delta,undefined);
   assert.ok(!JSON.stringify(r).includes("secret"));
+  const sample = await report([
+    {event:"contact", kind:"pencil", samples:3, misses:1, gap_pt:5},
+    {event:"travel", kind:"left", ok:false},
+    {event:"voice route", kind:"uk", outcome:"match", ms:250},
+    {event:"briefing topic", slot:2, total:4, outcome:"interrupted"},
+    {event:"attention boundary", holds:6, pending:1},
+    {event:"delivery", kind:"spoken"},
+    {event:"contact", kind:"secret"}, {event:"briefing topic", outcome:"secret"},
+    {event:"travel", kind:"right", ok:false, time:"2024-01-01"}
+  ].map(e => JSON.stringify({ time, detail:"secret", ...e })), day(time));
+  const d = sample.diagnostics;
+  assert.deepEqual([d.contact.pencil.worstPoints, d.travel.wrong, d.voice.match, sample.phases.queue_to_playback_uk.median], [5,1,1,250]);
+  assert.deepEqual(d.briefing, [{slot:2, total:4, stage:"interrupted"}]);
+  assert.deepEqual(d.boundaries, [{sleep:false, call:true, sharing:true, pending:1}]);
+  assert.equal(d.delivery.spoken, 1);
+  assert.ok(!JSON.stringify(sample).includes("secret"));
   console.log("PASS paired timing, overlapping requests, restart and privacy");
 } else {
   const date = process.argv[2] ?? day(Date.now());

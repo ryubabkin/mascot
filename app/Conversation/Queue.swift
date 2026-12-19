@@ -412,7 +412,7 @@ struct Remark: Codable, Equatable {
         guard let batch = pendingNews else { return }
         pendingNews = nil
         let items = recordDelivery(batch, outcome, now: now)
-        record(["event": "delivery", "kind": outcome.rawValue, "by": batch.audio == nil ? "display" : "audio"])
+        record(["event": "delivery", "kind": outcome.rawValue, "holds": diagnosticHolds, "pending": batch.numbers.count, "by": batch.audio == nil ? "display" : "audio"])
         if outcome != .interrupted, let first = items.first {
             let ids = items.map { String($0.n) }.joined(separator: ", ")
             recentTopic = (now, first.stickerId != nil ? "stickers. For details call board_list." : ["feed", "topic"].contains(first.category) ? "Followed updates, IDs \(ids). Use follows news with these IDs." : first.category)

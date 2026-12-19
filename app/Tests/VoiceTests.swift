@@ -717,9 +717,18 @@ import EventKit
                 s.onChange = { speaking = $0 }
                 phases = []
                 s.onPhase = { phases.append($0) }
+                let priorDebug = UserDefaults.standard.object(forKey: "debug")
+                UserDefaults.standard.set(true, forKey: "debug")
+                var routes = [[String: Any]]()
+                s.onRoute = { routes.append($0) }
                 s.warmUp(); s.say("Ready.", always: true)
                 let deadline = Date().addingTimeInterval(30)
                 while speaking && Date() < deadline { try? await Task.sleep(for: .milliseconds(20)) }
+                UserDefaults.standard.set(priorDebug, forKey: "debug")
+                s.onRoute = nil
+                check("muted playback confirms the selected English route",
+                      routes.count == 1 && routes.first?["kind"] as? String == "en" &&
+                      routes.first?["outcome"] as? String == "match" && routes.first?["ms"] is Int)
                 check("warm-up finished before timing", !speaking && !starts.isEmpty)
                 check("an unrelated alert cannot supply a previous reply's buffer or playback", phases.isEmpty)
                 s.newReply()

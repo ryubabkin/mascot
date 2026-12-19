@@ -42,6 +42,7 @@ import EventKit
         attention(args)
         reflection(args)
         plan(args)
+        diagnostics(args)
         newsQueue(args)
         drawings(args)
         handTools(args)

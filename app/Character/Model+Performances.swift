@@ -327,7 +327,11 @@ import ServiceManagement
         // leaves off what goes there (player-run.mjs).
         var given: [String: Any] = [:], worn = outfit.things
         // Running goes some way: a game gives it, a walk keeps its own (none, and the scene had no way to look).
-        if mood == .running { given["dir"] = dir != 0 ? dir : (travelDir ?? walkDir) }
+        if mood == .running {
+            let facing = dir != 0 ? dir : (travelDir ?? walkDir)
+            given["dir"] = facing
+            if travelDir != nil { observedRunDirection = facing }
+        }
         if stride { given["stride"] = 1 }
         // A pastime is the scene of its own name; every other mood is the scene named as the mood.
         let asked = askedPastime(at: now)

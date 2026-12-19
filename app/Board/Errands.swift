@@ -461,6 +461,8 @@ import Combine
     }
 
     private func trace(_ act: Act, film: Film, errand: Int) async {
+        var contact: ContactCheck? = UsageLog.enabled ? ContactCheck() : nil
+        defer { if let report = contact?.report(act.erasing ? .erase : .pencil) { model.record(report) } }
         let hand = act.erasing ? film.pointingHand : nil
         guard !act.erasing || hand != nil else { return }
         let tip = hand?.point ?? film.drawingTip, board = model.whiteboard, ids = Set(act.strokes)
@@ -547,8 +549,16 @@ import Combine
                     model.errandMood = .penning
                 }
                 let before = anchor()
+                let prior = model.tracingPose
                 move(pose.at)
                 gait.follow(model, grip: film, from: before, to: anchor(), mirrored: mirrored, erasing: act.erasing)
+                if contact != nil, let held = model.heldTool, let nib = held.tip {
+                    let origin = anchor(), display = plan.drawn.display
+                    let actual = CGPoint(x: origin.x + (held.left ? -nib.x : nib.x), y: origin.y + nib.y)
+                    let point = plan.drawn.mark.contact(in: display.size, progress: next)
+                    contact?.sample(actual, CGPoint(x: display.minX + point.x, y: display.maxY - point.y),
+                                    changed: prior != model.tracingPose)
+                }
                 guard board.advance(plan, to: next, at: anchor(), mirrored: mirrored, erasing: act.erasing) else {
                     board.cancelUnstarted(ids); drawings.removeAll { $0.strokes == act.strokes }; return
                 }
@@ -584,6 +594,8 @@ import Combine
         tool.left = left; tool.display = display; tool.pose = film.frames[0]; tool.tip = tip
         model.heldTool = tool; model.errandMood = .penning
         var gait = DrawingSteps()
+        var contact: ContactCheck? = UsageLog.enabled ? ContactCheck() : nil
+        defer { if let report = contact?.report(.writing) { model.record(report) } }
         var progress = 0.0, last = ProcessInfo.processInfo.systemUptime
         while active() {
             let now = ProcessInfo.processInfo.systemUptime
@@ -594,6 +606,8 @@ import Combine
             guard active() else { return }
             gait.follow(model, grip: film, from: before, to: anchor(), mirrored: left, erasing: false)
             let reached = anchor().x + offset
+            contact?.sample(CGPoint(x: reached, y: anchor().y + tip.y),
+                            CGPoint(x: frame.minX + frame.width * progress, y: frame.midY))
             writing.reveal(reached)
             if abs(reached - frame.maxX) < 0.01 { break }
             progress = max(0, min(1, (reached - frame.minX) / frame.width))
@@ -625,7 +639,12 @@ import Combine
         carrying?(start, model.walkDir)
         guard distance > 4 else { move(target); carrying?(target, model.walkDir); return }
         model.travelDir = direction
-        defer { model.travelDir = nil }
+        model.observedRunDirection = nil
+        defer {
+            if let facing = model.observedRunDirection,
+               let report = ContactCheck.run(dx: anchor().x - start.x, facing: facing) { model.record(report) }
+            model.travelDir = nil
+        }
         model.errandMood = .running; model.errandScene = nil
         let duration = Self.walkTime(distance, pace: pace), began = Date()
         while !interrupted && !stopped {

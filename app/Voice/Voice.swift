@@ -266,6 +266,15 @@ struct PlaybackPosition {
         guard let onPhase, phases.insert(name).inserted else { return }
         onPhase(name)
     }
+    var onRoute: (([String: Any]) -> Void)?
+    private var routeChecks = [Int: VoiceCheck]()
+    private func checkedCue(_ id: Int, engine: String?, voice: String?, cue: (() -> Void)?) -> (() -> Void)? {
+        guard let check = routeChecks.removeValue(forKey: id) else { return cue }
+        return { [weak self] in
+            self?.onRoute?(check.playback(engine: engine, voice: voice, at: ProcessInfo.processInfo.systemUptime))
+            cue?()
+        }
+    }
     var onSpoken: ((String, String) -> Void)?  // (voice engine, sentence), for tests
     var onChange: ((Bool) -> Void)?
     private(set) var hushed = false         // true while stop() reports the end: speech was cut off, not finished
@@ -356,13 +365,21 @@ struct PlaybackPosition {
         if runs.count > 1 { for (index, run) in runs.enumerated() { say(run.text, always: always, reply: reply, cue: index == 0 ? cue : nil) }; return }
         if !always { phase("phrase") }
         let uk = runs.first?.ukrainian ?? Language.isUkrainian
-        guard let model = Self.selected(uk) else { audioProgress.failed += 1; return }
+        let started = ProcessInfo.processInfo.systemUptime
+        guard let model = Self.selected(uk) else {
+            audioProgress.failed += 1
+            onRoute?(["event": "voice route", "kind": uk ? "uk" : "en", "outcome": "unavailable"])
+            return
+        }
+        let check = onRoute != nil && UsageLog.enabled
+            ? VoiceCheck(uk: uk, engine: model.engine, voice: model.voice, start: started) : nil
         if model.engine == "apple" {
             guard let voice = uk ? Self.ukrainianVoice : AVSpeechSynthesisVoice(identifier: model.voice)
             else { audioProgress.failed += 1; return }
             let spell = uk && Self.hasLatin(text)
             if spell && (try? kokoro.start()) == nil { audioProgress.failed += 1; return }
             nextId += 1
+            routeChecks[nextId] = check
             let request: [String: Any]? = spell ? ["id": nextId, "text": text, "engine": "spell-uk"] : nil
             queue.append((nextId, text, nil, false, "apple", voice, spell ? nil : text, !always,
                           playbackCue(text, reply: reply, timed: !always, cue: cue), request))
@@ -377,6 +394,7 @@ struct PlaybackPosition {
             lastPiece = piece.count
             nextId += 1
             let id = nextId
+            if index == 0 { routeChecks[id] = check }
             let request = Self.request(id: id, text: piece, engine: model.engine, voice: model.voice)
             queue.append((id, piece, nil, false, model.engine, nil, nil, !always,
                           playbackCue(piece, reply: reply, timed: !always, cue: index == 0 ? cue : nil), request))
@@ -488,6 +506,8 @@ struct PlaybackPosition {
             } else { queue[i].failed = true }
         } else if let audio = (m["audio"] as? String).flatMap({ Data(base64Encoded: $0) }), !audio.isEmpty {
             queue[i].audio = audio
+            let cue = checkedCue(id, engine: m["engine"] as? String, voice: m["voice"] as? String, cue: queue[i].cue)
+            queue[i].cue = cue
             if i == 0 && queue[i].timed && !phases.contains("playback") { phase("buffer") }
         } else { queue[i].failed = true }
         advance()
@@ -509,11 +529,13 @@ struct PlaybackPosition {
     private func advance() {
         while player == nil && !appleTalking, let first = queue.first {
             if first.failed {
+                routeChecks[first.id] = nil
                 queue.removeFirst()
                 audioProgress.failed += 1
             } else if let voice = first.apple, let words = first.prepared {
                 queue.removeFirst()
-                sayWithApple(words, voice: voice, cue: first.cue)
+                let cue = checkedCue(first.id, engine: "apple", voice: voice.language == "uk-UA" ? voice.language : voice.identifier, cue: first.cue)
+                sayWithApple(words, voice: voice, cue: cue)
             } else if let audio = first.audio {
                 queue.removeFirst()
                 guard let p = Self.player(audio, engine: first.engine) else { audioProgress.failed += 1; continue }
@@ -594,6 +616,7 @@ struct PlaybackPosition {
         openingWait?.cancel(); openingWait = nil
         _ = filter.flush()
         if nextId > 0 { kokoro.send(["cancel": nextId]) }
+        routeChecks.removeAll()
         queue = []
         player?.stop(); player = nil
         onPhase = nil; phases.removeAll()

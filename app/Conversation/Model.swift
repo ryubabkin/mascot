@@ -130,6 +130,7 @@ import ServiceManagement
     var boardMemory = BoardMemory()
     var boardMemoryFile: URL? { didSet { if let f = boardMemoryFile, let c = Store.load(BoardMemory.self, from: f, template: BoardMemory()) { boardMemory = c } } }
     var userPresent: () -> Bool = { true }        // someone used the keyboard or pointer in the last two minutes
+    var openingTopicCount: Int?
     var morningHeld: (day: String, text: String)?   // the morning briefing, gathered, waiting for a free moment to be told
     var morningQueue = [MorningPart]()
     var morningPaused = false
@@ -226,7 +227,7 @@ import ServiceManagement
         }
     }
     var buddyHidden: Bool { presenting && hideBuddyWhileSharing }
-    @Published var presenting = false { didSet { BoardWall.presenting = presenting; updateSharing() } }
+    @Published var presenting = false { didSet { BoardWall.presenting = presenting; updateSharing(); traceAvailability() } }
     func updateSharing() {
         whiteboard.sharing(presenting, hidden: buddyHidden)
         if buddyHidden {
@@ -236,7 +237,7 @@ import ServiceManagement
             speaker.muted = inCallNow || (quiet && !UserDefaults.standard.bool(forKey: "speakTyped"))
         }
     }
-    var sharedHolds = false             // capture is active or has only just stopped
+    var sharedHolds = false { didSet { traceAvailability() } }             // capture is active or has only just stopped
     @Published var urgent = false       // what is shown is urgent: under a "!", kept until a click
     var urgentEvent: Int?               // an event turn to be shown under the "!", not spoken (Unasked.swift)
     var judgeKey: () -> String = { Model.underTest ? "" : JudgeKey.read() }      // the self-tests never read the real one
@@ -341,7 +342,8 @@ import ServiceManagement
     var soundKinds: (_ playing: Bool) -> [SoundKind.Label] = { _ in [] }      // the app's listener; tests give their own
     // In a call (a calling app or a browser using a microphone): no speech, chimes or sounds, and no
     // listening for "Hey Buddy"; alerts show as silent cards. Calling it by hand still works.
-    var inCallNow = false
+    var diagnosticHolds = 0
+    var inCallNow = false { didSet { traceAvailability() } }
     var weatherNow: ((String) async -> Weather?)?
     var pettedUntil = Date.distantPast, dizzyUntil = Date.distantPast
     var sensed = Date.distantPast, weatherAsked = Date.distantPast, weatherCity = "", weather: Weather?, weatherTold: String?, weatherAheadTold: String?
@@ -484,6 +486,7 @@ import ServiceManagement
         didSet { if oldValue != nil && errandMood == nil { errandEnded = Date() } }
     }
     var walkDir = 1                  // side holding the sticker throughout a carry
+    var observedRunDirection: Int?
     @Published var travelDir: Int?    // horizontal direction of the current run
     var lookingAs: [Mood] = []      // visible looks and listens under way (Look.swift), the latest last
     var errandScene: (mood: Mood, since: Date)?     // the act's scene, from its start (again each time it plays again)
@@ -517,6 +520,7 @@ import ServiceManagement
 
     // Sleep, display sleep and session lock can overlap. Count their union once.
     func desktopAvailabilityChanged(now: Date) {
+        traceAvailability()
         if desktopUnavailable {
             if followLookup != nil && topicPausedAt == nil { topicPausedAt = now }
             // Reassess queued news at wake instead of playing a stale decision.
@@ -660,6 +664,7 @@ import ServiceManagement
         countdownFile = Setup.dataFolder.appending(path: "timers.json")
         loadCountdowns()
         usageLog = .standard
+        speaker.onRoute = { [weak self] in self?.record($0) }
         lookAtScreen = { await ScreenLook.pictures() }
         macSound.set(on: UserDefaults.standard.bool(forKey: "hearMac"))
         let listener = SoundListener()

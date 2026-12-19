@@ -21,6 +21,7 @@ struct MorningPart {
     var summary: String? = nil
     var numbers: [Int] = []
     var hint: String = ""
+    var slot = 0, slots = 0
 }
 
 @MainActor extension Model {
@@ -181,13 +182,19 @@ struct MorningPart {
     // the quick lane answered, or one that failed first, never gives it, and it is told in a turn of its own as before.
     func briefingSent(now: Date) {
         guard let m = morningHeld else { return }
-        morningHeld = nil; boardMemory.morningDay = m.day; saveBoardMemory()
+        traceOpening(); morningHeld = nil; boardMemory.morningDay = m.day; saveBoardMemory()
         record(["event": "briefing", "kind": "told with the request"])
     }
     // A request that carried it and ended with no answer (an error, a newer request): it is the briefing's own turn's again.
     func settleBriefingTurn() { if let carried = briefingTurn, carried != turn || !busy { briefingTurn = nil } }
+    private func traceOpening() {
+        guard let count = openingTopicCount else { return }
+        record(["event": "briefing topic", "slot": 1, "total": count, "outcome": "opening"])
+        openingTopicCount = nil
+    }
     func pauseMorning() {
         if let active = morningActive {
+            tracePart(active.part, .interrupted)
             morningQueue.insert(active.part, at: 0)
             morningActive = nil
         }
@@ -198,6 +205,8 @@ struct MorningPart {
     func advanceMorning(now: Date) {
         guard morningHeld == nil, !morningPaused, morningActive != nil || !morningQueue.isEmpty else { return }
         guard boardMemory.morningDay == BoardMemory.dayKey(now), preference("boardMorning", true) else {
+            if let active = morningActive { tracePart(active.part, .expired) }
+            for part in morningQueue { tracePart(part, .expired) }
             morningQueue.removeAll(); morningActive = nil; return
         }
         guard !busy, !speaking, eventTurn == nil, partsWaiting.isEmpty else { return }
@@ -215,7 +224,7 @@ struct MorningPart {
         let waiting = Set(waitingFacts(now: now).map(\.n))
         while let part = morningQueue.first {
             guard enabled.contains(part.topic), part.topic != "Stickers" || Self.stickersToClaude && !boardMemory.quiet(on: now),
-                  part.numbers.allSatisfy(waiting.contains) else { morningQueue.removeFirst(); continue }
+                  part.numbers.allSatisfy(waiting.contains) else { tracePart(part, .skipped); morningQueue.removeFirst(); continue }
             let audio = speaker.audioProgress
             if let words = part.summary {
                 turn += 1; eventTurn = turn
@@ -226,12 +235,14 @@ struct MorningPart {
             } else {
                 guard happened("briefing", "Morning briefing continuation. Speak only this topic in one short part. No greeting, no other topics or task names. " + part.text) else { return }
             }
+            tracePart(part, .started)
             morningActive = (turn, morningQueue.removeFirst(), audio)
             return
         }
     }
 
     func finishMorningPart(_ part: MorningPart, outcome: NewsOutcome, now: Date) {
+        tracePart(part, outcome == .spoken ? .spoken : outcome == .acknowledged ? .acknowledged : .interrupted)
         guard outcome != .interrupted else { return }
         if !part.numbers.isEmpty {
             _ = recordDelivery(NewsDelivery(numbers: part.numbers, fromLook: false), outcome, now: now)
@@ -249,7 +260,15 @@ struct MorningPart {
         guard let m = morningHeld, m.day == BoardMemory.dayKey(now), spokeToday, unaskedHold(now: now) == nil else { return }
         // Answered already today, it doesn't greet them again; said first, so no cut drops it.
         let answered = lastAnswered.map { a in boardMemory.dayStartedAt.map { a >= $0 } ?? false } ?? false
-        if briefingTurn == nil, happened("briefing", (answered ? "You have already answered the user today: don't greet them again. " : "") + m.text) { morningHeld = nil; boardMemory.morningDay = m.day; saveBoardMemory(); record(["event": "briefing", "kind": "told"]) }
+        if briefingTurn == nil, happened("briefing", (answered ? "You have already answered the user today: don't greet them again. " : "") + m.text) { traceOpening(); morningHeld = nil; boardMemory.morningDay = m.day; saveBoardMemory(); record(["event": "briefing", "kind": "told"]) }
+    }
+    func numberedParts(_ facts: [MorningPart]) -> [MorningPart] {
+        facts.enumerated().map { index, fact in
+            var part = fact
+            part.slot = index + 1; part.slots = facts.count
+            tracePart(part, .planned)
+            return part
+        }
     }
     func morningBriefing(now: Date) async {
         let today = BoardMemory.dayKey(now)
@@ -259,7 +278,8 @@ struct MorningPart {
         // The day counts as briefed once it is told (tellMorningLate): one gathered and lost to a restart is gathered again.
         if morningHeld?.day != today { record(["event": "briefing", "kind": "gathered", "count": facts.count]) }
         morningPaused = false; morningActive = nil
-        morningQueue = facts
+        morningQueue = numberedParts(facts)
+        openingTopicCount = facts[0].topic == "This day" ? facts.count : nil
         // The opening may accompany the user's greeting. Every subsequent topic has its own turn.
         let first = facts[0].topic == "This day" ? morningQueue.removeFirst().text : "Acknowledge the morning briefly. The app delivers all topics separately."
         morningHeld = (today, "The morning briefing (set in Settings), gathered at \(Self.hourMinute.string(from: now)): " + dayWords()

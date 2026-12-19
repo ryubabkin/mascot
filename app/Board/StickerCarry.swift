@@ -12,6 +12,8 @@ import AppKit
     private let board: BoardWall, token: Int, behind: Bool      // behind: another errand on this note has it now
     private let screen: (NSRect) -> NSRect           // the visible part of the screen a frame is on
     private let stands: () -> (NSPoint, Int)          // where the creature stands now, and which way it faces
+    var onContact: (([String: Any]) -> Void)?
+    private var contact = ContactCheck()
     private var done = false, fadeFrom: NSPoint?
     private weak var clip: NSView?
 
@@ -116,7 +118,14 @@ import AppKit
     private func follow(_ at: NSPoint, _ dir: Int, fading: Bool = false) {
         guard !done, kind != .changed else { return }
         guard BoardWall.shown else { return finish() }          // the board hid meanwhile (a shared screen)
-        change.panel.setFrame(Self.held(at: at, facing: dir), display: true)
+        let expected = Self.held(at: at, facing: dir)
+        change.panel.setFrame(expected, display: true)
+        if onContact != nil {
+            // AppKit rounds each window coordinate independently. Retain the
+            // Euclidean gap but judge alignment by the board's per-axis rule.
+            let actual = change.panel.frame
+            contact.sample(actual.origin, expected.origin, aligned: Self.near(actual, expected))
+        }
         if fading, let from = change.from {
             let start = fadeFrom ?? at, end = Self.away(from: from, on: screen(from)); fadeFrom = start
             let whole = max(1, abs(end.x - start.x)), left = abs(end.x - at.x)
@@ -152,6 +161,7 @@ import AppKit
     // However it ends: the note as the board has it now, where the board has it (a removed one gone).
     func finish() {
         guard !done else { return }
+        if let report = contact.report(.sticker) { onContact?(report) }
         done = true; clip = nil
         change.panel.alphaValue = 1; lower()
         if kind == .removed, board.carried[id]?.count ?? 0 <= 1 { change.panel.orderOut(nil) }      // not from another errand's hands
