@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createPlayer } from "../player.mjs";
 import { inflateSync } from "node:zlib";
-import { createWriter, guideFor, readReply, readVerdict, criticFor, readWorn } from "../writer.mjs";
+import { createWriter, guideFor, readReply, readRepair, readVerdict, criticFor, readWorn } from "../writer.mjs";
 import { sheet, reviewFrames } from "../frames.mjs";
 import { findProgram, loadConfig } from "../config.mjs";
 
@@ -247,6 +247,53 @@ check("guide: \"$&\" or a slot's name inside a filled part stays as written",
 }
 check("guide: two examples at most, the character's newest own one first", guideFor({ manual: { name: "", about: "", controls: "" }, examples: ["A1", "B2", "C3"] }, "{examples}") === "A1\n\nB2");
 check("guide: a made-up character name or missing parts do no harm", guideFor({ manual: { name: "", about: "", controls: "" } }, "{name}|{about}|{controls}|{style}|{lessons}|{examples}") === "a small creature||||" + "|(none yet)");
+
+{
+  const edits = (...pairs) => JSON.stringify({ edits:pairs });
+  const fix = edits(["0.5 : 1.5","0.8 : 1.8"]);
+  const fixed = good.replace("0.5 : 1.5", "0.8 : 1.8");
+  const patch = (...pairs) => readRepair(edits(...pairs), good);
+  check("literal, unordered edits stay relative to one draft",
+    patch(["1.5","$&"],["tail wave","1.5"]).script === good.replace("1.5", () => "$&").replace("tail wave","1.5"));
+  check("no guessing at missing, repeated, overlapping or malformed edits",
+    [patch(["missing","x"]), readRepair(edits([" ","x"]),"scene=1 +2"), patch(["a","x"]), patch(["tail wave","x"],["tail","y"]),
+     patch(["tail wave","x"],["missing","y"]), patch(["tail wave",3]), patch(["scene =","other ="]),
+     patch(["tail wave","tail wave"]), patch(), readRepair('{"edits":',good), readRepair("none",good),
+     readRepair(edits(["a","b"]),"scene = 'aa'"), readRepair(edits(["aa","b"]),"scene = 'aaa'"),
+     readRepair(edits(["a","b"]),"scene = 'a"+"z".repeat(60000)+"'"),
+     readRepair(edits(["x","yy"]),"scene = 'x"+"z".repeat(59989)+"'")].every(r=>r.none && !r.script));
+  const many = Array.from({length:13}, (_, i) => ["[" + i + "]","x"]);
+  const long = good + "// " + many.map(([s]) => s).join("");
+  check("the edit limit applies only to local repairs",
+    readRepair(edits(...many.slice(0,12)),long).script === good + "// " + "x".repeat(12) + "[12]" &&
+    readRepair(edits(...many),long).none && readRepair(JSON.stringify({edits:[["tail","x"]],other:true}),good).none);
+  check("a full rewrite is still an option",readRepair(good,broken).script === good);
+  const { writer, told, shown } = writerWith([good, fix], "", ["broken: the grip slips", "ok"]);
+  const r = await writer.write(ask);
+  check("a localized correction is rendered and reviewed again before release",r.script === fixed &&
+    r.film?.frames.length === 30 && r.timing.review_pass === 1 && r.timing.review_reject === 1 &&
+    shown.length === 2 && shown[0][0].source.data !== shown[1][0].source.data &&
+    told.length === 2 && JSON.parse(told[1]).failed.includes("grip slips") &&
+    JSON.parse(told[1]).do.includes("edits") && !told[0].includes("edits"));
+  writer.close();
+  for (const [reply, times] of [[fix,2], [edits(["missing","x"]),1], ["none",1]]) {
+    const w = writerWith([good,reply], "", ["broken: grip", "broken: grip"]);
+    const result = await w.writer.write(ask);
+    check("a second rejection, ambiguous edit or refusal releases nothing", result.blocked && !result.script &&
+      !result.film && w.shown.length === times && w.told.length === 2);
+    w.writer.close();
+  }
+  const invalid = writerWith([good, edits(["d.step", "d.missing"])], "", ["broken: grip","ok"]);
+  const failed = await invalid.writer.write(ask);
+  check("a patch cannot bypass the player", failed.none && !failed.film && invalid.shown.length === 1);
+  invalid.writer.close();
+  const held = writerWith([good,fix], "", ["broken: grip","fail","ok"]);
+  const wait = await held.writer.write(ask), resume = await held.writer.write(ask);
+  check("review outage holds only the corrected draft for the matching retry",
+    wait.blocked && !wait.film && resume.script === fixed && held.told.length === 2 &&
+    held.shown.length === 3 && held.shown[1][0].source.data === held.shown[2][0].source.data);
+  held.writer.close();
+}
 
 if (process.argv[2] === "cloud") {
   const { query } = await import("./cloud-usage.mjs"), config = loadConfig();

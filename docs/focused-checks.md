@@ -1,5 +1,16 @@
 # Focused Buddy checks
 
+## 19 December 2026 · Scene repair
+
+Two controlled probes supplied damaged drafts to the repair path with the same live writer and visual critic. The bubble script had a misspelled drawing call. The guitar had a floating shape. These tests started with a supplied draft, so their times exclude initial generation.
+
+| Probe | Full rewrite | Local edit | Result after review |
+|---|---:|---:|---|
+| Soap bubble | 9.58 s | 1.38 s | All 105 frames matched the original approved scene |
+| Guitar | 11.91 s | 1.72 s | Both methods removed the floating oval and returned identical scripts |
+
+Times cover corrective writing only. A separate six-brief trial across two characters asked for more compact first drafts. Median first writing moved from 20.05 s to 19.51 s, and one of the compact drafts remained blocked after correction. The original guide was retained. These single runs per brief do not establish a general speedup. See [scene timing](development.md#scene-timing) for the correction format and safeguards.
+
 ## 19 December 2026 · Routing, memory and scene review after 1.6.9
 
 These live probes used synthetic requests, simulated app tools and isolated working folders. They measure the providers and the helper. They exclude desktop and speech playback latency. See [how to interpret the evaluations](development.md#interpreting-the-focused-evaluations).

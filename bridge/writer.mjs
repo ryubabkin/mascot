@@ -9,6 +9,7 @@ import { quietOptions } from "./quiet.mjs";
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
+import { limits as playerLimits } from "./player.mjs";
 import { sheet, reviewFrames } from "./frames.mjs";
 
 const wornFile = fileURLToPath(new URL("../assistant/scripts/WORN.md", import.meta.url));
@@ -23,6 +24,36 @@ const unfenced = s => String(s ?? "").trim().replace(/^```(?:\w+)?\s*|\s*```$/g,
 export function readReply(reply) {
   const r = unfenced(reply);
   return /\bscene\s*=/.test(r) ? { script: r } : { none: true };
+}
+
+// Optional shorthand on the one repair turn. All matches refer to this
+// original draft. Never guess at a location or apply only part of a change.
+export function readRepair(reply, draft) {
+  const raw = unfenced(reply);
+  if (!raw.startsWith("{")) return readReply(raw);
+  const none = { none: true };
+  if (raw.length > playerLimits.script || draft.length > playerLimits.script) return none;
+  let patch;
+  try { patch = JSON.parse(raw); } catch { return none; }
+  if (Object.keys(patch).length !== 1) return none;
+  const edits = patch.edits;
+  if (!Array.isArray(edits) || !edits.length || edits.length > 12) return none;
+  const spans = [];
+  for (const pair of edits) {
+    if (!Array.isArray(pair) || pair.length !== 2 || !pair.every(x => typeof x === "string")) return none;
+    const [before, after] = pair;
+    const start = draft.indexOf(before);
+    if (!before.trim() || start < 0 || start !== draft.lastIndexOf(before)) return none;
+    spans.push({ start, end: start + before.length, after });
+  }
+  let script = "", cursor = 0;
+  for (const { start, end, after } of spans.sort((a,b) => a.start - b.start)) {
+    if (start < cursor) return none;
+    script += draft.slice(cursor, start) + after;
+    cursor = end;
+  }
+  script += draft.slice(cursor);
+  return script.length <= playerLimits.script && script !== draft ? readReply(script) : none;
 }
 
 // A thing to wear that came back: its script with its name, what it is and its spot; or nothing.
@@ -206,12 +237,13 @@ export function createWriter({ query, claude, cleanEnv = () => ({ ...process.env
   const spent = cost => ({ tokens: cost.writer ? cost.writer.tokens - cost.from : 0, criticTokens: cost.critic });
   async function writeWith(m, cost) {
     // A held draft can go straight to review even after its writer has been closed.
-    const generate = (field, prompt) => measure(cost, field, async () => {
+    const generate = (field, prompt, original) => measure(cost, field, async () => {
       if (!cost.writer) {
         cost.writer = await writerFor(m, cost);
         cost.from = cost.writer.tokens;
       }
-      return readReply(await answer(cost.writer, JSON.stringify(prompt), cost.timing));
+      const reply = await answer(cost.writer, JSON.stringify(prompt), cost.timing);
+      return original ? readRepair(reply, original) : readReply(reply);
     });
     const mends = 1;
     clearTimeout(idle);
@@ -251,7 +283,13 @@ export function createWriter({ query, claude, cleanEnv = () => ({ ...process.env
         // One chance to mend it: a script that doesn't run, shows nothing, or was stopped by the critic is told why.
         if (cost.expired) return { none: true };
         cost.timing.repairs++;
-        got = await generate("repair_ms", { ...(draft ? { script: got.script, wanted: text(m.wanted, limits.wanted), wearing } : {}), failed: text(why, 260), do: "Reply with the corrected script only." });
+        got = await generate("repair_ms", {
+          ...(draft ? { script: got.script, wanted: text(m.wanted, limits.wanted), wearing } : {}),
+          failed: text(why, 260),
+          do: 'For this repair only, you may reply with JSON {"edits":[["exact unique old text","replacement"]]} for a local fix. ' +
+            'Use up to 12 disjoint edits against the original draft. Otherwise return the entire corrected script. ' +
+            'Preserve the action, contacts, expressions and visual detail. You may still reply none.'
+        }, got.script);
         if (!got.script) return { none: true, why, blocked, looked };
       }
     } finally { idle = setTimeout(close, idleMs); idle.unref?.(); }

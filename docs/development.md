@@ -78,6 +78,9 @@ The sampler keeps the endpoints and both sides of the largest change. A colour c
 
 ### Scene timing
 
+The first scene request uses the regular creative guide. On the one correction turn, the writer may return a full script, decline, or supply up to 12 literal replacements in the form `{"edits":[["exact original text","replacement"]]}`. Each nonblank search string must occur exactly once in the original draft, and the spans must be disjoint. All edits apply together in memory. A missing, ambiguous, overlapping or oversized patch releases nothing. The normal player and visual critic check the complete reconstructed script. A review outage holds that corrected draft for a matching retry. Costumes and existing library scenes use their usual paths.
+
+
 The player checks the character source on each manual lookup. It keeps one successful immutable manual in memory and uses it only for identical source. Scene rendering and approval have their own independent checks.
 
 The writer can continue when the next direct request adds exactly its own first approved script to the two most recent examples. That script is already in the conversation. The extension lasts one request. An example edit, a changed manual, style, model, costume, lessons or a switch to background work starts a fresh session. Requests with identical guide and examples retain the existing call and idle limits. Each new scene still gets an independent visual review.
