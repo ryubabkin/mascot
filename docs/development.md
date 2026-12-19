@@ -179,10 +179,11 @@ The [glossary](glossary.md) has the words users meet. These are for people chang
 
 On macOS with Node, Python 3, Pillow and the system SF Rounded font, run from the repository root.
 
+- `python3 tools/demo-gifs.py --gallery` renders the feature tour with the bundled characters and the example snake.
 - `python3 tools/demo-gifs.py --short` renders the README briefing, drawing and hide-and-seek examples.
 - `python3 tools/demo-gifs.py` renders the longer [character demos](characters.md#try-a-character).
 
-The renderer uses [the character player](../tools/demo-frames.mjs) with sample text, simulated cards, a drawn window and screen marks. The longer examples also use `tools/demo-saturn.png`. Check the first frame, the point of contact and the loop before publishing. No desktop recording or live model response is required.
+The renderer uses [the character player](../tools/demo-frames.mjs) with sample text, simulated cards, a drawn window and screen marks. The lookup and longer examples also use `tools/demo-saturn.png`. Check the first frame, the point of contact and the loop before publishing. No desktop recording or live model response is required.
 
 [All guides](README.md) · [Back to Buddy](../README.md)
 

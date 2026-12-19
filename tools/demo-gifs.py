@@ -1,3 +1,4 @@
+# --gallery renders the feature gallery, including the example snake.
 # --short renders the three README examples. The default renders two longer character demos: each character says hello in its speech card, is asked how many tasks there are
 # today and answers with a short list, dances, looks Saturn up and shows its photo (spoken and in its card), then is
 # asked to draw an XOR diagram on the screen: it runs there and draws it line by line with its pencil, then runs back;
@@ -14,6 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 parser = argparse.ArgumentParser(description="Render Buddy examples with the character player and sample data.")
 parser.add_argument("folder", nargs="?", type=Path, default=ROOT / "docs")
 parser.add_argument("--short", action="store_true", help="Render the three individual README examples")
+parser.add_argument("--gallery", action="store_true", help="Render individual feature examples with sample data")
 args = parser.parse_args()
 OUT = args.folder
 OUT.mkdir(parents=True, exist_ok=True)
@@ -151,11 +153,12 @@ def make(character, plan, name=None):
     start = (STROKES[0][0][0] - pen[0], STROKES[0][0][1] - pen[1])                   # its pencil on the first line
     with tempfile.TemporaryDirectory() as tmp:
         subprocess.run(["node", str(ROOT / "tools/demo-frames.mjs"), tmp, character]
-                       + [f"{s[0]}:{s[1]}" + {"go": ":1", "back": ":-1", "hide": ":1", "found": ":-1"}.get(s[3] if len(s) > 3 else None, "") for s in scenes], check=True)
-        files = sorted(Path(tmp).glob("*.png"))
+                       + [f"{s[0]}:{s[1]}" + {"carry": ":1", "return": ":-1", "go": ":1", "back": ":-1", "hide": ":1", "found": ":-1"}.get(s[3] if len(s) > 3 else None, "") for s in scenes], check=True)
+        files = sorted(Path(tmp).glob("[0-9]*.png"))
         counts = {}
         for f in files: counts[int(f.name[:2])] = counts.get(int(f.name[:2]), 0) + 1
         frames, durations, last, drawn, at, ended, game = [], [], None, False, home, start, False
+        distance, direction = 0, 1
         bottom = TOP + (plan["top"] + 11) * SCALE - 18                                             # the tail ends just over its head
         for file in files:
             n, i = int(file.name[:2]), int(file.name[3:7]); s = scenes[n]; k = i / max(1, counts[n] - 1)
@@ -165,13 +168,32 @@ def make(character, plan, name=None):
             if above == GAME_Q: game, drawn = True, False                                            # a window comes to the front: the marks go
             if move == "draw" or drawn:                                                            # the marks stay on the screen
                 tip = drawing(draw, min(1, k / 0.92) if move == "draw" else 1); drawn = True
-                if move == "draw": at = ended = (tip[0] - pen[0], tip[1] - pen[1])
+                if move == "draw":
+                    target = (tip[0] - pen[0], tip[1] - pen[1])
+                    distance += math.dist(at, target)
+                    if abs(target[0] - at[0]) > 0.01:
+                        direction = 1 if target[0] > at[0] else -1
+                    # 72 desktop points per step at nine points per grid cell.
+                    phase = (2 if direction > 0 else 0) + int(distance / (8 * SCALE)) % 2
+                    file = Path(tmp) / f"step-{phase}.png"
+                    at = ended = target
             if move == "go": at = toward(home, start, k)
             if move == "back": at = toward(ended, home, k)
             if move == "hide": at = toward(home, HIDE, k)
             if move == "hidden": at = HIDE
             if move == "found": at = toward(HIDE, home, k)
             if move is None: at = home
+            if (name == "scene" and not above) or character == "snake": at = (W//2 - 16*SCALE, TOP-54)
+            if name == "sticker":
+                goal = (335, TOP)
+                at = toward(home, goal, k) if move == "carry" else toward(goal, home, k) if move == "return" else home
+                for col, text in enumerate(("Open", "In progress", "Resolved")):
+                    draw.text((18+col*185, 88), text, font=font(15, True), fill=SOFT)
+                    draw.line((18+col*185, 114, 177+col*185, 114), fill=EDGE, width=2)
+                sx = (at if move in (None, "carry") else goal)[0] + 133
+                draw.rounded_rectangle((sx, 211, sx+86, 283), 5, fill="#FFE9A1")
+                draw.text((sx+9, 221), "Train", font=font(15, True), fill=INK)
+                draw.text((sx+9, 242), "ticket", font=font(15), fill=INK)
             creature = Image.open(file).convert("RGB"); mask = Image.eval(creature.convert("L"), lambda v: 0 if v == 238 else 255)
             canvas.paste(creature, (round(at[0]), round(at[1])), mask)
             if game: window(draw)
@@ -179,6 +201,7 @@ def make(character, plan, name=None):
                 spot = (HIDE[0] + 70, HIDE[1] + 72)
                 pointer(draw, toward((WINDOW[0] + 120, 120), spot, min(1, k / 0.8) ** 0.7), k > 0.85)
             head_x = home[0] + (plan["head"] + 8) * SCALE
+            if above and above[0] == "panel": panel(draw, above, k)
             if above and above[0] == "card": card(draw, head_x, bottom, above[1], above[2], i)
             if above and above[0] == "picture": picture(canvas, draw, head_x, bottom, *above[1:], i)
             if above and above[0] == "asked": asked(draw, above[1])
@@ -189,7 +212,115 @@ def make(character, plan, name=None):
     paletted[0].save(out, save_all=True, append_images=paletted[1:], duration=[round(d) for d in durations], loop=0, optimize=True, disposal=1)
     print(out, len(frames), "pictures")
 
-if args.short:
+def panel(draw, event, k):
+    # Illustrative sample data only. Keep the question visible above the answer.
+    _, question, kind, title, rows = event
+    if question: asked(draw, question)
+    if not title: return
+    x, y = 224, 92
+    width = 312
+    height = 48 + 30 * len(rows) + (34 if kind == "approve" else 0)
+    draw.rounded_rectangle((x+1, y+3, x+width+1, y+height+3), 16, fill=(218,218,223))
+    draw.rounded_rectangle((x, y, x+width, y+height), 16, fill="white", outline=EDGE)
+    def label(text, px, py, color=INK, bold=False):
+        f = font(16 if bold else 15, bold)
+        assert px + draw.textlength(text, font=f) < x+width-8, text
+        draw.text((px, py), text, font=f, fill=color)
+    label(title, x+16, y+12, bold=True)
+    for j, row in enumerate(rows):
+        yy = y+45+30*j
+        if kind == "chart":
+            text, value = row
+            label(text, x+16, yy)
+            end = x+72+value*15
+            draw.rounded_rectangle((x+72, yy+4, end, yy+15), 5, fill="#1974CB")
+            label(str(value), end+8, yy)
+        elif kind == "tasks":
+            draw.ellipse((x+17, yy+5, x+26, yy+14), fill="#13845D" if "passed" in row else "#C57908")
+            label(row, x+36, yy)
+        elif kind == "text" and j == 0:
+            draw.rounded_rectangle((x+12, yy-2, x+width-12, yy+22), 4, fill="#DBEDFF")
+            label(row, x+16, yy)
+        else:
+            label(row, x+16, yy, "#175CAA" if kind == "link" and j == len(rows)-1 else INK)
+    if kind == "approve":
+        by = y+height-38
+        label("Cancel", x+128, by+3, SOFT)
+        draw.rounded_rectangle((x+210, by, x+294, by+27), 11, fill="#006FD6")
+        label("Allow", x+234, by+3, "white")
+        pointer(draw, toward((544, 295), (x+257, by+16), min(1, k*1.25)), k>.9)
+
+def gallery():
+    plans = {**SHOWS, "snake": {"head": 8, "top": -3, "pen": (0, 0)}}
+    def story(name, character, scenes):
+        make(character, {**plans[character], "scenes": scenes}, name)
+    def ask(q): return ("listening", 1.9, ("asked", q))
+    def show(scene, seconds, q, title, *rows, kind="plain"):
+        return (scene, seconds, ("panel", q, kind, title, rows))
+    def answer(*lines): return ("talking", 3.1, ("card", lines, []))
+
+    story("creator", "snake", [
+        ("greet", 7, ("asked", "A little snake that waves with its tail."))])
+    story("nod", "alpaca", [ask("Give me a nod when you’re ready."), ("nodding", 2, None)])
+    story("companion", "octopus", [
+        show("working", 2, "", "Claude Code", "Garden   ·   Running tests"),
+        show("asking", 3.4, "", "Garden needs you", "Claude Code is waiting for input.", "Return to the session", kind="link")])
+    q = "Add a weekly export to my journal app."
+    story("feature", "alpaca", [
+        ask(q), show("asking", 2.5, q, "Journal", "Add a Markdown export and tests", kind="approve"),
+        show("coding", 2.4, "", "Journal", "Working on a separate branch…"),
+        show("talking", 3.5, "", "Journal · Ready for review", "Added weekly Markdown export.", "Export tests passed.", "Review the branch", kind="link")])
+    q = "Why is my Mac slow?"
+    story("health", "octopus", [ask(q), show("thinking", 2.7, q, "Memory use", "Video editor   ·   6.2 GB", "Browser   ·   2.1 GB"),
+        answer("The video editor is using the most.", "Are you still exporting?")])
+    q = "Will it rain during my walk?"
+    story("weather", "alpaca", [ask(q), show("searching", 1.3, q, "Kyiv", "Checking the hourly forecast…"),
+        show("talking", 4, q, "Kyiv   ·   Rain likely after 3 pm", "1 pm     18 °C    Cloudy", "2 pm     18 °C    Cloudy", "3 pm     17 °C    Showers")])
+    q = "Run the tests in Atlas."
+    story("builder", "octopus", [
+        ask(q), show("asking", 2.4, q, "Atlas", "Run the project tests", kind="approve"),
+        show("coding", 2.6, "", "Atlas", "Tests running…", kind="tasks"),
+        show("talking", 3.4, "", "Atlas · Test report", "18 passed   ·   1 failed", "The date test crosses midnight.", "No files changed.")])
+    story("parallel", "alpaca", [
+        show("coding", 2.2, "", "Two projects", "Atlas   ·   Testing", "Garden   ·   Checking links", kind="tasks"),
+        show("listening", 1.8, "How’s Atlas doing?", "Two projects", "Atlas   ·   Testing", "Garden   ·   Checking links", kind="tasks"),
+        show("talking", 3.5, "How’s Atlas doing?", "Two projects", "Atlas   ·   19 tests passed", "Garden   ·   Checking links", kind="tasks")])
+    q = "Translate the selection into Ukrainian."
+    story("translate", "alpaca", [
+        show("listening", 2.2, q, "Selection", "The train leaves at noon.", kind="text"),
+        show("reading", 1.3, q, "Selection", "The train leaves at noon.", kind="text"),
+        show("talking", 3.6, q, "Українською", "The train leaves at noon.", "Потяг вирушає опівдні.", kind="text")])
+    story("lookup", "octopus", [("listening", 1.8, LOOK_Q), ("searching", 1.3, None), ("talking", 4, LOOK_A)])
+    q = "What did we decide about the launch?"
+    story("notes", "alpaca", [ask(q), show("reading", 1.8, q, "Project notes", "Launch review.md", "Meeting notes.md"),
+        show("talking", 3.8, q, "Launch review", "Invite beta testers on Monday.", "Wait for feedback before release.")])
+    q = "What needs my approval in this file?"
+    story("file", "octopus", [show("listening", 2, q, "Proposal.pdf", "2 pages"),
+        show("reading", 1.8, q, "Proposal.pdf", "Reading the proposal…"),
+        show("talking", 3.6, q, "Two decisions", "Choose a venue by Friday.", "Confirm the guest list by May 8.")])
+    q = "Any new videos from my follows?"
+    story("follows", "octopus", [ask(q), show("searching", 1.4, q, "Your follows", "Checking channels…"),
+        show("talking", 3.8, q, "One new video", "Night Sky   ·   12 min", "How to spot Saturn’s rings", kind="link")])
+    q = "Show me the weekly totals."
+    story("chart", "alpaca", [show("reading", 2.5, q, "Trips.csv", "Train, Train, Walk, Bike…"),
+        show("talking", 4, q, "Trips this week", ("Train", 9), ("Walk", 6), ("Bike", 3), kind="chart")])
+    story("scene", "octopus", [ask("Can you juggle?"), ("juggling", 4.8, None), ("celebrating", 1.3, None)])
+    story("focus", "alpaca", [ask("Start a 25-minute focus session."),
+        show("working", 2.2, "", "Focus", "25:00"),
+        show("working", 1.3, "", "Focus", "00:01"),
+        answer("Time for a short break.")])
+    story("calendar", "octopus", [ask("When can I fit in a half-hour walk?"),
+        show("reading", 2.6, "", "Today", "10:00–10:30   Team meeting", "11:00–11:45   Design review"),
+        answer("You have half an hour at 10:30.", "That’s just before design review.")])
+    story("memory", "alpaca", [ask("Remember that I prefer short hikes."), answer("I’ll keep that in mind."),
+        ask("What kind of walks do I like?"), answer("You prefer short hikes.")])
+    story("sticker", "octopus", [ask("Mark the train ticket resolved."),
+        ("running", 1.9, None, "carry"), ("running", 1.1, None, "return"),
+        ("celebrating", 2.4, None, "done")])
+
+if args.gallery:
+    gallery()
+elif args.short:
     def clip(name, character, scenes):
         make(character, {**SHOWS[character], "scenes": scenes}, name)
 
