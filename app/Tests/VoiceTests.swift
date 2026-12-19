@@ -699,6 +699,13 @@ import EventKit
                 let early = f.feed("Bruce Lee was a martial artist, ")
                 check("the first clause is spoken before the sentence ends", early == ["Bruce Lee was a martial artist,"])
                 check("a short opening is not cut off", { var g = SpeechFilter(); return g.feed("Yes, ").isEmpty }())
+                func ready(_ text: String) -> Bool {
+                    var filter = SpeechFilter(); _ = filter.feed(text)
+                    return filter.completeOpening
+                }
+                check("only a complete opening can go before a slow tool",
+                      ready("I’ll look it up.") && ready("Зараз перевірю.") &&
+                      ["Still writing", "Ask Dr.", "At вул.", "Version 3.", "Read [this.", "Open https://example.", "Use `code."].allSatisfy { !ready($0) })
                 let s = Speaker(); s.volume = 0
                 var phases: [String] = []
                 s.onPhase = { phases.append($0) }
@@ -715,6 +722,15 @@ import EventKit
                 while speaking && Date() < deadline { try? await Task.sleep(for: .milliseconds(20)) }
                 check("warm-up finished before timing", !speaking && !starts.isEmpty)
                 check("an unrelated alert cannot supply a previous reply's buffer or playback", phases.isEmpty)
+                s.newReply()
+                s.feed("I will check now.")
+                try? await Task.sleep(for: .milliseconds(400))
+                let earlySentence = s.heldWords.isEmpty
+                s.stop()
+                s.newReply(); s.feed("A new file."); s.feed("swift")
+                try? await Task.sleep(for: .milliseconds(350))
+                check("a paused complete opening goes early and a continuing filename stays together", earlySentence && s.heldWords == "A new file.swift")
+                s.stop()
                 let intact = await compareOpening(s, head: "I moved the meeting to Friday because ", tail: "the room was booked for Thursday.")
                 check("English streaming keeps both pieces intact", intact)
                 var baseline: Double?

@@ -700,6 +700,10 @@ export function createBridge(deliver, overrides = {}) {
       // Its notes are written from the summary of each compaction.
       // Whether the notes may come from it is decided as it starts, before its end clears the marks.
       hooks: { PreCompact: [{ hooks: [async () => { me.compactStart = { at: performance.now(), requestId: me.busy ? me.turn : null };
+        // A foreground pause can last several seconds. An idle summary must
+        // never open a card, nor should a stale hook affect a later request.
+        if (me.busy && session === me && !me.event && !me.userStopped && me.turn != null)
+          deliver({ type: "compacting", turn: me.turn });
         me.notesShut = me.private || notesClosed;
         me.compactingNotes = JSON.stringify(notesFor(notesHome, me.engine));
         return {}; }] }],
@@ -725,7 +729,9 @@ export function createBridge(deliver, overrides = {}) {
         if (p.wear.some(name => !available.includes(name))) delete p.wear;
       }
     } else if (p.type === "part") s.reply += "\n\n"; else { s.reply += p.text; if (p.text.trim()) { s.spoke = true; s.firstVisible ??= performance.now(); } } send(p.type === "stage" || p.type === "part" ? p : { type: "delta", text: p.text }); } };
-    let spent = 0;      // the session reports its cost so far; each reply's share is the difference
+    // A resumed SDK can start with a lifetime total or a new counter. The
+    // first reading is diagnostic only until there is a comparable baseline.
+    let spent = resuming ? null : 0;
     const s = me = { q, busy: false, judged, advisor, policy, given: new Set(), groupText: macServer.groupText, reply: "", model, engine, notes: JSON.stringify(initialNotes), self: overrides.instructions ? null : selfNow(), scenes: sceneLines(), off: JSON.stringify(off),     // its model, and the connectors switched off, now
       // The local time goes along, so "tomorrow at five" and "in twenty minutes" can be worked out.
       push(text, language, files, body, status, overheard) {
@@ -867,6 +873,7 @@ export function createBridge(deliver, overrides = {}) {
             const timing = s.compactStart;
             s.compactStart = null;
             deliver({ type: "compacted", ok: !kept && markedSince === null,
+              preparation: precompute === true ? "on" : precompute === false ? "off" : "default",
               before: m.compact_metadata.pre_tokens, after: m.compact_metadata.post_tokens,
               ...(timing ? { compact_ms: Math.round(performance.now() - timing.at), requestId: timing.requestId } : {}) });
           }
@@ -882,11 +889,13 @@ export function createBridge(deliver, overrides = {}) {
               send({ type: "context", used: u.totalTokens, max: u.maxTokens, percent: u.percentage, parts });
             })
               .catch(e => process.stderr.write(`context usage: ${e.message}\n`));
-            const total = m.total_cost_usd ?? 0, cost = total >= spent ? total - spent : total;
+            const total = Number.isFinite(m.total_cost_usd) && m.total_cost_usd >= 0 ? m.total_cost_usd : null;
+            const cost = total !== null && spent !== null && total >= spent ? total - spent : undefined;
             spent = total;
+            const accounted = { ...turnUsage(m.usage, cost), ...(total === null ? {} : { sdk_total: total }) };
             if (s.quick) {     // the quick lane answered this turn: its cost goes with the quick lane's done
               if (!s.event && !s.private && !talkPrivate && !s.askedPrivate && engine === "cloud") around.heard(s.asked, "");      // the quick lane answered it
-              s.quickUsage = turnUsage(m.usage, cost);
+              s.quickUsage = accounted;
               s.quick = false; s.stopped = false; s.event = false; s.over?.(); s.over = null; continue;
             }
             // What was said goes to the next look, in memory only; not words overheard, a private request, or a conversation in which something private was read.
@@ -895,7 +904,7 @@ export function createBridge(deliver, overrides = {}) {
               ...(!s.event && !s.stopped && !stage.silent && m.subtype === "success" && !m.is_error && stage.told.length ? { told: stage.told } : {}),
               ...(s.firstText != null && s.submitted != null ? { sdk_text_ms: Math.round(s.firstText - s.submitted),
                 ...(s.firstVisible != null ? { visible_ms: Math.round(s.firstVisible - s.submitted) } : {}) } : {}),
-              sessionPath: s.sessionPath, usage: turnUsage(m.usage, cost),
+              sessionPath: s.sessionPath, usage: accounted,
               error: m.subtype !== "success" || m.is_error ? (m.result ?? m.errors?.join("; ") ?? m.subtype) : "" });
             s.stopped = false; s.event = false; s.over?.(); s.over = null;
           }
@@ -1315,7 +1324,7 @@ export function createBridge(deliver, overrides = {}) {
           let late; await Promise.race([s.ending, new Promise(r => { late = setTimeout(r, patience); late.unref?.(); })]); clearTimeout(late);
           if (session === s && s.busy && s.quick) { session = null; s.close(); s.over?.(); }      // and the next one waiting goes on
         }
-        // The judge's group goes with the request, so the request waits for the judge (its own time-out, 0.8 s, is the border).
+        // The judge's group goes with the request, so the request waits for the judge (the grouped request has a 400 ms deadline).
         // Meanwhile no quiet-time work, and an event is dropped (it would take the turn); the scenes are read alongside.
         // The judge switched on or off while the session worked (it couldn't be dropped then): the request goes on in a
         // session that fits, decided before the wait, so a judge switched on is waited for (and again after it, below).
@@ -1332,7 +1341,19 @@ export function createBridge(deliver, overrides = {}) {
         };
         let answers, quick = null, read = null, readMs;
         try {
-          [answers] = waits ? await Promise.all([asking, describeScenes()]) : [undefined];
+          if (waits) {
+            // Prepare the same idle SDK session as warm(). No prompt, private
+            // read or tool call until the judge, stop and settings checks finish.
+            const prepare = describeScenes().then(() => {
+              if (session || engine !== "cloud" || !judgedGroups() || m.offline ||
+                  turn !== asked || (asked !== null && stoppedBefore === asked)) return;
+              applyRequestSettings();
+              // Optional warm-up. A quick action needs no SDK. If the
+              // conversation is needed, its normal launch reports any error.
+              try { session = start(); } catch { /* retry on demand */ }
+            });
+            [answers] = await Promise.all([asking, prepare]);
+          }
           // Sure of a quick action: the app does it with no conversation turn at all. Sure of a read: it is fetched now
           // and comes with the request, so the conversation answers without calling the tool first.
           quick = answers && !playback ? quickFor(m, answers) : null;

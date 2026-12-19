@@ -357,7 +357,7 @@ extension Model {
         usedTool = false; ignoreDone = false; mapAsked = false
         copyBack = nil; silentTurn = false; copied = false; translating = false; pendingGame = nil
         celebrateUntil = .distantPast; lookCalledOff = false; turnStarted = Date(); firstWords = nil; if fresh { if let event = eventTurn { send(["type": "stop", "turn": event]); eventTurn = nil }; turn += 1 }; silentReply = false; endsConversation = false; keepMarked = nil
-        activity = placeholder; dropPerformance(); busy = true; usedSource = nil
+        compacting = false; activity = placeholder; dropPerformance(); busy = true; usedSource = nil
     }
 
     func finish() {
@@ -365,7 +365,7 @@ extension Model {
         if eventTurn == turn { eventTurn = nil }
         if urgent && text.isEmpty && card == nil && hours.isEmpty { urgent = false }      // nothing shown: nothing to click
         pendingLook = nil; pendingSound = nil     // a picture or sound not handed over goes with the turn
-        busy = false; activity = ""; approvals.removeAll { !$0.builder }; questions.removeAll { !$0.builder }
+        compacting = false; busy = false; activity = ""; approvals.removeAll { !$0.builder }; questions.removeAll { !$0.builder }
         onTurnEnd?()
         applyWaitingSetup()
     }
@@ -622,7 +622,11 @@ extension Model {
             // the last turns, which a compaction keeps word for word (then "ok" is false). Its size and summary stay shown.
             if flag("ok") { forgetRead() }
             var info: [String: Any] = ["event": "compacted", "ok": flag("ok")]
-            if let ms = m["compact_ms"] as? Int { info["compact_ms"] = ms }
+            if let ms = m["compact_ms"] as? Int {
+                info["compact_ms"] = ms
+                info["kind"] = m["requestId"] is Int ? "foreground" : "idle"
+            }
+            if ["on", "off", "default"].contains(string("preparation")) { info["by"] = string("preparation") }
             for key in ["before", "after"] {
                 if let n = m[key] as? Int, n > 0 { info["compact_" + key] = n }
             }
@@ -659,7 +663,10 @@ extension Model {
             // What was added to its notes: silent; the lines are in Settings, under
             // "Memory", where they can be deleted.
             objectWillChange.send()
+        case "compacting":
+            if busy && !silentTurn { compacting = true }
         case "summarised":
+            compacting = false
             let before = m["before"] as? Int ?? 0, after = m["after"] as? Int ?? 0
             summarised = Self.clock() + ": " + Self.thousands(before) + (after > 0 ? " down to " + Self.thousands(after) : "") + " tokens"
         case "fresh":
@@ -803,7 +810,7 @@ extension Model {
             }
             if let firstWords { line["first_ms"] = Int(firstWords.timeIntervalSince(turnStarted) * 1000) }
             for key in ["sdk_text_ms", "visible_ms"] { if let n = m[key] as? NSNumber { line[key] = n } }
-            for key in ["input", "created", "cached", "output", "cost"] { if let n = use[key] as? NSNumber { line[key] = n } }
+            for key in ["input", "created", "cached", "output", "cost", "sdk_total"] { if let n = use[key] as? NSNumber { line[key] = n } }
             // The judge's group for this request (names and numbers only): which, how sure, how long it waited, whether given.
             if let state = m["judge"] as? String { judgeLast = (state == "ok", Date()) }     // for Settings: whether Jev answered when last asked
             if let group = m["group"] as? String { line["group"] = group; for key in ["sure", "waited", "judge_ms", "prefetch_ms", "given"] { if let n = m[key] as? NSNumber { line[key] = n } }; if let read = m["read"] as? String { line["read"] = read } }

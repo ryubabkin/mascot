@@ -161,7 +161,7 @@ Buddy tries to remember what matters to you, including recurring shared jokes an
 
 Off by default (**Settings → Advanced → Debug log**). It logs one line per event:
 
-- kinds of requests, tool and service names, approvals, tokens, a cost estimate and times;
+- kinds of requests, tool and service names, approvals, tokens, SDK totals, a cost estimate and times. The estimate excludes uncertain first readings after a session resumes and counter resets. It cannot tell you your subscription balance.
 - each look around and what came of it;
 - each idle scene it plays, and what holds it still and why;
 - when sound starts and stops, and the kind of sound the classifier hears;

@@ -57,6 +57,17 @@ struct SpeechFilter {
         return nil
     }
 
+    // A tool call can leave a complete first sentence waiting seconds for
+    // the space after its punctuation. Never force out a fragment on a timer.
+    var completeOpening: Bool {
+        guard spoken == 0, !inCode, !cut, pending.count <= 240,
+              let last = pending.last, ".!?".contains(last),
+              pending.dropLast().last?.isLetter == true,
+              pending.contains(" "), !pending.contains(where: { "`[]()<>«»\"“”*/#@_".contains($0) }),
+              !pending.contains("://") else { return false }
+        return last != "." || !Self.shortened(pending, before: pending.index(before: pending.endIndex))
+    }
+
     var held: String { pending }      // words waiting for the end of their sentence
     mutating func flush() -> [String] {
         let rest = pending; pending = ""
@@ -559,13 +570,28 @@ struct PlaybackPosition {
         }
     }
     var cutShort: Bool { filter.cutShort }
-    func feed(_ delta: String) { speakFiltered(filter.feed(delta)) }
-    func flush() { speakFiltered(filter.flush()) }
+    private var openingWait: Task<Void, Never>?
+    func feed(_ delta: String) {
+        guard !delta.isEmpty else { return }
+        openingWait?.cancel()
+        speakFiltered(filter.feed(delta))
+        guard filter.completeOpening else { return }
+        openingWait = Task { @MainActor [weak self] in
+            do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
+            guard !Task.isCancelled, let self, self.filter.completeOpening else { return }
+            self.flush()
+        }
+    }
+    func flush() {
+        openingWait?.cancel(); openingWait = nil
+        speakFiltered(filter.flush())
+    }
     var heldWords: String { filter.held }
 
     func stop() {
         if isSpeaking { audioProgress.failed += 1 }
         playback.stop(); playingText = nil; applePlaying = nil
+        openingWait?.cancel(); openingWait = nil
         _ = filter.flush()
         if nextId > 0 { kokoro.send(["cancel": nextId]) }
         queue = []

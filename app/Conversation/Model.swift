@@ -336,6 +336,7 @@ import ServiceManagement
     // scenes of its set to (while=); a look asked for because the whole set is tired out; what the last touches came after.
     var boredom = Boredom(), boredomFor = "", boredomSaved = Date.distantPast, driftWhile: [String: String] = [:], boredAsked = false, boredLooked = false, handingOver = false, touchWhy: [String: String] = [:]
     // What the sound is like (SoundKind): heard now, the strongest names last told, and since when the strongest is what it is.
+    var heardLabels = Set<String>()  // On this playback source only.
     var soundLike: [SoundKind.Label] = [], soundKindTold: [String] = [], soundKindSeen: (top: String, since: Date) = ("", .distantPast)
     var soundKinds: (_ playing: Bool) -> [SoundKind.Label] = { _ in [] }      // the app's listener; tests give their own
     // In a call (a calling app or a browser using a microphone): no speech, chimes or sounds, and no
@@ -510,6 +511,26 @@ import ServiceManagement
     var dragging = false                        // the user is dragging the mascot
     var onBoardTool: (() -> Void)?             // Claude used a board tool: the board is read again soon
     @Published var screensAsleep = false
+    var desktopUnavailable: Bool { screensAsleep || (slept && wokeAt == nil) }
+    var topicPausedAt: Date?
+    var topicPausedSeconds: TimeInterval = 0
+
+    // Sleep, display sleep and session lock can overlap. Count their union once.
+    func desktopAvailabilityChanged(now: Date) {
+        if desktopUnavailable {
+            if followLookup != nil && topicPausedAt == nil { topicPausedAt = now }
+            // Reassess queued news at wake instead of playing a stale decision.
+            lookAnswer = nil
+            lookFloor = max(lookFloor, aroundId + 1)
+            if let batch = pendingNews, batch.fromLook {
+                settleNews(.interrupted, now: now)
+                if batch.audio != nil { speaker.stop() }
+            }
+        } else if let since = topicPausedAt {
+            topicPausedSeconds += max(0, now.timeIntervalSince(since))
+            topicPausedAt = nil
+        }
+    }
     @Published var saving = false              // the battery saver is on (Power.swift)
     var powerLooked = Date.distantPast
     // macOS "Reduce motion": no idle antics and no movements it wasn't asked for.
@@ -529,9 +550,11 @@ import ServiceManagement
     var driftNoted = ""      // the drift's last logged state, so a state is logged once when it begins
     var lookNoted = "", soundNoted = false      // states as last logged, so each is logged once, when it begins
 
+    @Published var compacting = false
+    var showsCompaction: Bool { compacting && busy && !silentTurn && !silentReply && text.isEmpty && !presenting }
     var showsCloud: Bool {
         if presenting && (hideBuddyWhileSharing || urgent || !notices.isEmpty || reportOpen) { return false }
-        return !approvals.isEmpty || !questions.isEmpty || needsSpeechModel || !text.isEmpty || !hours.isEmpty || card != nil || characterOffer != nil || !attachments.isEmpty || !notices.isEmpty || clip != nil || offeredReplacement != nil || screenshot != nil || typing || (reportOpen && report != nil)
+        return showsCompaction || !approvals.isEmpty || !questions.isEmpty || needsSpeechModel || !text.isEmpty || !hours.isEmpty || card != nil || characterOffer != nil || !attachments.isEmpty || !notices.isEmpty || clip != nil || offeredReplacement != nil || screenshot != nil || typing || (reportOpen && report != nil)
     }
 
     var holding = false, heldTurn = false
@@ -668,10 +691,10 @@ import ServiceManagement
         }
         network.start(queue: DispatchQueue(label: "network"))
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.slept = true }
+            MainActor.assumeIsolated { self?.slept = true; self?.wokeAt = nil; self?.desktopAvailabilityChanged(now: Date()) }
         }
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.micTrouble = nil; self?.ears.forgiveFailures(); self?.ears.reopen(); self?.wokeAt = Date() }
+            MainActor.assumeIsolated { self?.micTrouble = nil; self?.ears.forgiveFailures(); self?.ears.reopen(); self?.wokeAt = Date(); self?.desktopAvailabilityChanged(now: Date()) }
         }
         ears.refresh()
     }

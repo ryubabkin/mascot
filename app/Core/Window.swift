@@ -726,7 +726,9 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
     }
 
     private func rest() {
-        model.screensAsleep = asleep; KeyPoll.shared.paused = asleep || locked
+        model.screensAsleep = asleep || locked
+        model.desktopAvailabilityChanged(now: Date())
+        KeyPoll.shared.paused = asleep || locked
     }
 
     // Puts the creature and its cloud where the mascot stays exactly where it is, on the layer of its screen. The

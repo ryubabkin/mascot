@@ -17,6 +17,7 @@ import os
     // Why nothing unasked may reach the user now, or nil. "moving": a scene, which "Reduce motion" stops too.
     func unaskedHold(now: Date, moving: Bool = false) -> String? {
         if let border = urgentBorder(now: now) { return border }
+        if desktopUnavailable { return "desktop unavailable" }
         if moving && reduceMotion() { return "Reduce motion" }
         return nil
     }

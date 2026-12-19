@@ -64,7 +64,10 @@ struct Cloud: View {
             } else if let shot = model.screenshot {
                 screenshotCard(shot)
             } else {
-                answer
+                if model.showsCompaction {
+                    Text(Language.pick("Summarizing earlier messages…", "Підсумовую попередні повідомлення…"))
+                        .font(.callout).foregroundStyle(.secondary)
+                } else { answer }
                 if let new = model.offeredReplacement, !model.busy {
                     HStack { Spacer(); Button(Language.pick("Replace", "Замінити")) { model.replaceSelection(with: new) }.controlSize(.small) }
                 }

@@ -182,6 +182,7 @@ import Foundation
         // (its tokens are spent, and the newer one follows); only one older than what was applied, or than another
         // character, is not.
         let id = m["id"] as? Int ?? 0
+        guard !desktopUnavailable else { return }
         guard id >= lookFloor, id >= lookApplied, m["none"] as? Bool != true else {
             if m["none"] as? Bool != true { record(["event": "look applied", "kind": "dropped", "why": id < lookFloor ? "another character" : "a newer look was applied"]) }
             return
@@ -412,6 +413,7 @@ import Foundation
 
     // Called with each sense (every few seconds), after the state was read.
     func watchAround(now: Date) {
+        guard !desktopUnavailable else { return }
         refreshWardrobe(now: now)
         if let waiting = lookAnswer {      // an answer that waited: applied once the user is free (a newer answer takes its place)
             if !lookWaits && !listening { lookAnswer = nil; applyLook(waiting, now: now, waited: true) }
@@ -446,11 +448,14 @@ import Foundation
                 change.wakes = soundTold.isEmpty && lookHearAfter != nil      // a sound it has not heard yet, past the time its look chose
                 changes.append(change)
                 record(["event": "sense", "kind": soundTold.isEmpty ? "sound started" : "sound from other apps", "apps": soundApps.count, "detail": top])
+                heardLabels = top.isEmpty ? [] : [top]
                 soundTold = soundApps; soundKindTold = soundLike.prefix(3).map(\.name)
             } else if !soundTold.isEmpty, !top.isEmpty, soundKindTold.first != top, now.timeIntervalSince(soundKindSeen.since) >= Self.soundSteady {
                 // What it sounds like changed (a song ended and someone talks), or was not known when it started.
-                // Like its stop, a change in what the sound its last look was made in is like wakes it: that look chose for the old sound.
-                var kind = AroundChange("sound", "the sound from \(soundApps.joined(separator: " and ")) now sounds like \(SoundKind.words(soundLike))"); kind.wakes = lookHeardSound
+                // Report a new lead label once. When playback alternates between
+                // familiar labels, respect the model's skip until the next look.
+                let newLabel = heardLabels.insert(top).inserted
+                var kind = AroundChange("sound", "the sound from \(soundApps.joined(separator: " and ")) now sounds like \(SoundKind.words(soundLike))"); kind.wakes = lookHeardSound && newLabel
                 changes.append(kind)
                 record(["event": "sense", "kind": "sound kind", "detail": top])
                 soundKindTold = soundLike.prefix(3).map(\.name)
@@ -458,13 +463,13 @@ import Foundation
                 // A stop of the sound its last look was made in always wakes it, whatever that look skipped: what it chose
                 // to do (a dance to the music) must not outlive what it chose it for.
                 var stop = AroundChange("sound", "sound output stopped after running for \(soundEnded?.minutes ?? 0) min"); stop.wakes = lookHeardSound; lookHeardSound = false
-                soundTold = []; soundKindTold = []; changes.append(stop)
+                heardLabels.removeAll(); soundTold = []; soundKindTold = []; changes.append(stop)
                 record(["event": "sense", "kind": "sound stopped", "minutes": soundEnded?.minutes ?? 0])
             }
         }
         // A call: sound is not sensed during it, so what played before is forgotten, and sound after it is told anew.
         if let was = aroundCall, was != inCallNow { changes.append(.init("call", inCallNow ? "a call began" : "the call ended"))
-            if inCallNow { soundTold = []; soundKindTold = []; callBegan = now }
+            if inCallNow { heardLabels.removeAll(); soundTold = []; soundKindTold = []; callBegan = now }
             else { if let ended = soundEnded, ended.at >= callBegan ?? now { soundEnded = nil }; callBegan = nil }      // a stop in the call was not heard
         }
         aroundCall = inCallNow
@@ -585,7 +590,7 @@ import Foundation
         let told = aroundPending; aroundPending = []; lookSkips = []; lookHearAfter = nil
         lookHeardSound = soundSince != nil && !inCallNow      // this look is made while sound plays (its state says so)
         // A sound its state shows is heard: its start, told later, would be nothing new.
-        if lookHeardSound, soundTold.isEmpty { soundTold = soundApps; soundKindTold = soundLike.prefix(3).map(\.name) }
+        if lookHeardSound, soundTold.isEmpty { heardLabels = top.isEmpty ? [] : [top]; soundTold = soundApps; soundKindTold = soundLike.prefix(3).map(\.name) }
         aroundId += 1
         var kinds: [String] = []
         for c in told where !kinds.contains(c.kind) { kinds.append(c.kind) }

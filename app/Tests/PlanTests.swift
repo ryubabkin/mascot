@@ -66,6 +66,11 @@ extension SelfTests {
         let rows = [look, other, ["event": "spent", "kind": "look", "tokens": 120]]
         let tokens = UsageLog.daySummary("day", rows)["tokens"] as? [String: Int]
         check("charge a look once in both summaries", tokens?["own"] == 150 && UsageLog.summary(rows).contains("150"))
+        let partial = UsageLog.summary([
+            ["event": "done", "by": "resume", "cost": 9.25, "sdk_total": 9.25],
+            ["event": "done", "by": "reuse", "cost": 0.25, "sdk_total": 9.50]])
+        check("historical resume totals stay out of the estimate",
+              partial.contains("0.25") && !partial.contains("9.50") && UsageLog.clean(["sdk_total": 9.5])["sdk_total"] as? Double == 9.5)
         let timing = UsageLog.clean(["sdk_text_ms": 60, "visible_ms": 95, "judge_ms": 30, "prefetch_ms": 5, "created": 20, "request": "discard"])
         check("new diagnostics are numeric", timing.count == 5 && timing["created"] as? Int == 20 && timing["request"] == nil)
         check("legacy logs", UsageLog.backgroundUnits([look, other]) == 150)

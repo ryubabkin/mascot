@@ -291,6 +291,27 @@ check("place: a lookup passes on places only", shown.length === 1 && shown[0].la
   check("resume: looking at connectors saves no conversation", !saved(), { saved: saved() });
   await b({ type: "user", text: "hello", turn: 1 }); await wait(150);
   check("resume: a conversation that ran is saved", Boolean(saved()));
+  {
+    const totals = [9.25, 9.50, 0.04, 0.06], output = [];
+    const cumulative = args => {
+      const stream = stand(args);
+      const old = stream[Symbol.asyncIterator].bind(stream);
+      stream[Symbol.asyncIterator] = async function* () {
+        for await (const event of { [Symbol.asyncIterator]: old }) {
+          if (event.type === "result") event.total_cost_usd = totals.shift();
+          yield event;
+        }
+      };
+      return stream;
+    };
+    const resumed = createBridge(m => { if (m.type === "done") output.push(m); },
+      { query: cumulative, stateFile: state, instructions: "t", connectorChecks: [] });
+    for (let i = 1; i <= 4; i++) { await resumed({type:"user", turn:i, text:"test"}); await wait(80); }
+    check("usage: a resumed total and a counter reset are baselines, subsequent deltas count once",
+      output.length === 4 && output[0].sessionPath === "resume" && output[0].usage.cost == null &&
+      output[0].usage.sdk_total === 9.25 && output[1].usage.cost === 0.25 && output[2].usage.cost == null &&
+      Math.abs(output[3].usage.cost - 0.02) < 1e-8);
+  }
   writeFileSync(state, JSON.stringify({ ...JSON.parse(readFileSync(state, "utf8")), resumeId: "lost" }));
   got = []; opened.length = 0;
   b = createBridge(m => got.push(m), { query: stand, stateFile: state, instructions: "t", connectorChecks: [] });
@@ -656,9 +677,11 @@ await bridge({ type: "stop", turn: 15 }); await wait(100);
   summary = "We talked about the trip.\nNOTES:\n- Plans a trip to Lisbon in March.\n- " + "x".repeat(300) + "\n- ok\n</summary>";
   await b({ type: "user", text: "[full] and the flights?", turn: 2 }); await wait(150);
   const notes = existsSync(file) ? readFileSync(file, "utf8").trim().split("\n") : [];
+  check("compaction reports foreground progress on its own turn only",
+    got.filter(m => m.type === "compacting").length === 1 && got.some(m => m.type === "compacting" && m.turn === 2));
   check("compaction: the NOTES: block of its summary becomes the notes, cleaned (its closing tag too), and the app is told what was added and that it was compacted",
     notes[0] === "Plans a trip to Lisbon in March." && notes[1].length === 200 && notes.length === 2
-    && got.some(m => m.type === "noted" && m.added.length === 2) && got.some(m => m.type === "compacted" && m.ok === true && m.requestId === 2 && m.compact_ms >= 0 && m.before === 50000 && m.after === 9000) && got.some(m => m.type === "done" && m.turn === 2), { notes, got });
+    && got.some(m => m.type === "noted" && m.added.length === 2) && got.some(m => m.type === "compacted" && m.preparation === "on" && m.ok === true && m.requestId === 2 && m.compact_ms >= 0 && m.before === 50000 && m.after === 9000) && got.some(m => m.type === "done" && m.turn === 2), { notes, got });
   // A change of who it is, told once, may be summarised away: after a compaction it is told again with the next request.
   await b({ type: "character", pack: "octopus", name: "Inky", kept: [] }); await b({ type: "user", text: "hello", turn: 21 }); await wait(150);
   const toldOnce = asked.at(-1).includes("Your name is now Inky");
@@ -1598,8 +1621,31 @@ rmSync(dir, { recursive: true, force: true });
       !hooked.asked[0].includes("More tools, available") && hooked.dones[0].given === 0 && denied.asked[0].includes("- watch_manage: ") && !denied.asked[0].includes("- watch_start: "),
       { hooked: hooked.asked[0].slice(0, 80), denied: denied.asked[0].slice(0, 400) });
     rmSync(managed, { recursive: true, force: true }); }
+  {
+    let release, prepared = 0, sent = 0;
+    const jev = { ready:true, set() {}, ask:() => new Promise(r => { release = r; }) };
+    const make = ({prompt}) => {
+      prepared++;
+      (async () => { for await (const input of prompt) sent++; })();
+      return {async *[Symbol.asyncIterator]() { await new Promise(() => {}); }, close() {}, interrupt:async()=>{}};
+    };
+    const bridge = createBridge(()=>{}, {query:make, jev, instructions:"test", connectorChecks:[],
+      player:{describe:async()=>[]}, userFolder: folder});
+    const pending = bridge({type:"user",turn:11,text:"any news?",language:"en"});
+    await wait(80);
+    const overlapping = prepared === 1 && sent === 0;
+    await bridge({type:"stop",turn:11}); release(null); await pending; await wait(20);
+    check("Jev cold start prepares one SDK while waiting and Stop prevents any submission", overlapping && sent === 0);
+  }
   // A quick action the judge is sure of is done with no conversation turn; the conversation hears of it with the next request.
   { const louder = { tool: ch({ volume: 0.96, none: 0.04 }), value_volume: ch({ up: 0.95, down: 0.05 }), group: ch({ none: 0.99 }) }, plain = { tool: ch({ none: 0.99 }), group: ch({ none: 0.99 }) };
+    let attempts = 0;
+    const unavailable = await run({ answers: louder, texts: ["louder"], extra: {
+      query() { attempts++; throw new Error("SDK unavailable"); }
+    } }).catch(() => null);
+    check("a failed speculative SDK launch still allows a Jev quick action",
+      attempts === 1 && unavailable?.out.filter(x => x.type === "app_tool").length === 1 &&
+      unavailable.out.some(x => x.type === "done" && x.quick === "volume"));
     const q = await run({ answers: state => state.request === "louder" ? louder : plain, texts: ["louder", "thanks"] });
     const crowded = Object.fromEntries(Array.from({ length: 25 }, (_, i) => ["item " + String.fromCharCode(97+i), "active"]));
     const twice = await run({ answers: louder, texts: ["louder", "louder"], statuses: [{}, { ...crowded, repeated: "twice", timers: "one" }] });

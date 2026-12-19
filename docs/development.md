@@ -189,6 +189,10 @@ The renderer uses [the character player](../tools/demo-frames.mjs) with sample t
 
 ## Usage measurements
 
+The first sentence of a streamed reply may start after 200 ms without new text if it ends with unambiguous punctuation. A new fragment, a tool flush, or cancellation cancels that pending check. The grouped Jev path can prepare a cold SDK session during classification. The user prompt still waits for routing. Quick actions can finish without a model turn.
+
+The `compacted` diagnostic distinguishes foreground work from idle work and records the requested precomputation setting. Its `ok` flag describes privacy carryover. Count only incremental `cost` fields in usage totals. The raw `sdk_total` may span many requests.
+
 Buddy reads the local debug log on demand, off the UI thread. The sheet uses the current day and up to six preceding local calendar days. Missing days, prior versions and periods with logging off can leave the sample incomplete. Session counts include classified turns only. A continuing bridge session can still miss the prompt cache.
 
 - New input includes writes. Cache share divides reads by reads plus new input. A turn with at least 20,000 new tokens counts as large.

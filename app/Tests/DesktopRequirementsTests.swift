@@ -206,6 +206,12 @@ extension SelfTests {
         check("a failed audio piece leaves the whole summary available",
               grouped.facts.suffix(2).allSatisfy { $0.delivery == .interrupted && $0.available(now) })
         grouped.pendingNews = NewsDelivery(numbers: [4, 5], fromLook: true, audio: AudioProgress())
+        grouped.screensAsleep = true; grouped.desktopAvailabilityChanged(now: now)
+        grouped.newsAudioEnded(AudioProgress(finished: 1), stopped: false, now: now)
+        check("a dark wake cannot acknowledge interrupted audio",
+              grouped.unaskedHold(now: now) != nil && grouped.pendingNews == nil && grouped.facts.suffix(2).allSatisfy { $0.available(now) })
+        grouped.screensAsleep = false; grouped.desktopAvailabilityChanged(now: now)
+        grouped.pendingNews = NewsDelivery(numbers: [4, 5], fromLook: true, audio: AudioProgress())
         grouped.partsWaiting = ["The second item."]
         grouped.newsAudioEnded(AudioProgress(finished: 1), stopped: false, now: now)
         let stillPlaying = grouped.pendingNews != nil && grouped.facts.last?.told == nil

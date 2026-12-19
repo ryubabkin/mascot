@@ -653,6 +653,13 @@ extension SelfTests {
                     timing.input = "Private example"
                     timing.submit()
                     let number = timing.turn
+                    timing.silentTurn = false
+                    timing.receive(["type": "compacting", "turn": number - 1])
+                    let staleCompact = timing.compacting
+                    timing.receive(["type": "compacting", "turn": number])
+                    let currentCompact = timing.showsCompaction && timing.showsCloud
+                    timing.receive(["type": "summarised", "before": 70000, "after": 32000])
+                    check("only current foreground compaction opens a temporary status and clears it", !staleCompact && currentCompact && !timing.compacting)
                     let stale = timing.speaker.onPhase
                     timing.receive(["type": "tool", "name": "timer", "turn": number - 1])
                     timing.receive(["type": "tool", "name": "timer", "turn": number, "subagent": true])
@@ -660,7 +667,7 @@ extension SelfTests {
                     timing.receive(["type": "delta", "turn": number, "text": "Private example"])
                     for _ in 0..<2 { timing.receive(["type": "tool", "name": "timer", "turn": number]) }
                     timing.speaker.phase("phrase")
-                    timing.receive(["type": "compacted", "requestId": number, "compact_ms": 345, "before": 70000, "after": 32000, "ok": false])
+                    timing.receive(["type": "compacted", "requestId": number, "compact_ms": 345, "preparation": "off", "before": 70000, "after": 32000, "ok": false])
                     timing.receive(["type": "done", "turn": number, "ok": true, "sessionPath": "resume", "usage": ["input": 12]])
                     for phase in ["buffer", "playback", "cue", "cue"] { timing.speaker.phase(phase) }
                     await settle()
@@ -676,7 +683,7 @@ extension SelfTests {
                               rows.contains { $0["event"] as? String == kind && $0["turn"] as? Int == number }
                           })
                     check("debug: compaction duration stays numeric and timing never contains content",
-                          rows.contains { $0["compact_ms"] as? Int == 345 && $0["compact_before"] as? Int == 70000 && $0["compact_after"] as? Int == 32000 }
+                          rows.contains { $0["compact_ms"] as? Int == 345 && $0["by"] as? String == "off" && $0["kind"] as? String == "foreground" && $0["compact_before"] as? Int == 70000 && $0["compact_after"] as? Int == 32000 }
                           && rows.contains { $0["event"] as? String == "done" && $0["by"] as? String == "resume" } &&
                           UsageLog.clean(["turn": "Private example", "compact_ms": "345", "audio": Data(), "text": "Private example"]).isEmpty &&
                           timed.allSatisfy { Set($0.keys).isSubset(of: ["time", "event", "kind", "turn", "ms"]) })
@@ -1579,6 +1586,9 @@ extension SelfTests {
                 var tt = Date(); tp.busy = true; tp.runFollows(now: tt)
                 check("follows: no lookup while a request is on, so the topics it adds go together", lookups().isEmpty)
                 tp.busy = false
+                tp.screensAsleep = true; tp.runFollows(now: tt)
+                check("a sleeping desktop starts no topic batch", lookups().isEmpty && tp.followLookup == nil)
+                tp.screensAsleep = false
                 tp.listening = true; tp.runFollows(now: tt); tp.listening = false
                 tp.transcribing = true; tp.runFollows(now: tt); tp.transcribing = false
                 tp.speaking = true; tp.runFollows(now: tt); tp.speaking = false
@@ -1586,6 +1596,21 @@ extension SelfTests {
                 check("follows: voice work and assistant turns defer new lookups without moving the due dates",
                       lookups().isEmpty && tp.followLookup == nil && tp.follows.allSatisfy { $0.checked == nil })
                 tp.runFollows(now: tt); tp.runFollows(now: tt.addingTimeInterval(60))
+                let pausedTopics = Model()
+                pausedTopics.engine = "cloud"; pausedTopics.testSend = { _ in }
+                pausedTopics.followFile = tp.followFile?.deletingLastPathComponent().appendingPathComponent("pausedTopics-test.json")
+                pausedTopics.follows = tp.follows
+                pausedTopics.followLookup = (51, pausedTopics.follows.map(\.id), tt)
+                pausedTopics.screensAsleep = true; pausedTopics.desktopAvailabilityChanged(now: tt.addingTimeInterval(70))
+                let wake = tt.addingTimeInterval(3670)
+                pausedTopics.lookUpTopics(now: wake)
+                let sleepingBatch = pausedTopics.followLookup?.id == 51
+                pausedTopics.screensAsleep = false; pausedTopics.desktopAvailabilityChanged(now: wake)
+                pausedTopics.lookUpTopics(now: wake.addingTimeInterval(10))
+                let resumed = pausedTopics.followLookup?.id == 51
+                pausedTopics.followsFound(["id": 51, "items": []], now: wake.addingTimeInterval(20))
+                check("the same batch survives an hour asleep and can answer after wake",
+                      sleepingBatch && resumed && pausedTopics.followLookup == nil && pausedTopics.follows.allSatisfy { $0.found == tt })
                 let firstLookup = lookups().first
                 check("follows: due topics go to the helper in one lookup, and not again while it runs", lookups().count == 1 && topicsOf(firstLookup) == ["Artemis launch date", "Rust 2027 edition", "Lviv marathon date"]
                       && (firstLookup?["topics"] as? [[String: Any]])?.first?["since"] == nil)
@@ -1629,8 +1654,18 @@ extension SelfTests {
                 let sentBefore = lookups().count
                 tt = tt.addingTimeInterval(Model.lookupLost + 60); tp.runFollows(now: tt)
                 check("follows: a lookup the helper lost counts as failed, and is not sent again before its pace", sentBefore > 0 && lookups().count == sentBefore && tp.followLookup == nil && tp.follows.allSatisfy { $0.failures == 1 })
+                tp.runFollows(now: tt.addingTimeInterval(59))
+                let heldRetry = lookups().count == sentBefore
+                tp.runFollows(now: tt.addingTimeInterval(61))
+                let retry = tp.followLookup?.id
+                tp.followsFound(["id": (retry ?? 0) - 1, "items": []], now: tt)
+                check("one retry after loss rejects the late result of the old batch",
+                      heldRetry && retry != nil && retry == tp.followLookup?.id && lookups().count == sentBefore + 1)
+                tp.runFollows(now: tt.addingTimeInterval(Model.lookupLost + 62))
+                tp.runFollows(now: tt.addingTimeInterval(Model.lookupLost + 140))
+                check("another loss backs off to normal pace", tp.followLookup == nil && lookups().count == sentBefore + 1)
                 tp.runFollows(now: tt.addingTimeInterval(-3 * 3600 - 60))
-                check("follows: when the clock is set back, the topics are due rather than stuck", lookups().count == sentBefore + 1)
+                check("follows: when the clock is set back, the topics are due rather than stuck", lookups().count == sentBefore + 2)
                 // Items 32 and 33: something followed through a connector the user added: its own lookup, with that connector's key
                 // and the others to leave out; daily unless asked, hourly at the most often; never through one that isn't there or is off.
                 var cfSent: [[String: Any]] = []

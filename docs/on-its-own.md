@@ -53,6 +53,8 @@ Ask it to follow something; a card shows the address (or the connector and what 
 
 Follows start with five topics, given once: AI news, cinema and shows, science and space, prizes and awards, records and curiosities. They are ordinary topics: stop any of them, and they are not given again.
 
+**During sleep or screen lock**, Buddy holds voluntary updates and new topic searches. An in-flight search keeps its remaining time. A lost search gets one early retry after a minute. A late result cannot replace a newer one. An interrupted announcement stays available.
+
 ## What waits to be told, and its pace
 
 The briefing and daytime updates share a list of waiting items. A newly discovered item can trigger a background decision, which the app calls a *look*. This is a chance to speak. It does not take a screenshot.
@@ -77,6 +79,8 @@ The briefing and daytime updates share a list of waiting items. A newly discover
 For weather updates, enable Weather in the briefing and give Buddy a city to check. Forecast changes can prompt a look during the day.
 
 ### Adapting to interruptions
+
+When one recording alternates between music and speech, Buddy can defer repeat changes of a familiar sound until its next look. The first sustained appearance of a new leading sound and the end of playback can still bring a look.
 
 Buddy remembers up to 24 voluntary updates for six hours or until quit. A click to stop speech, a click acknowledging a message and opening a link are different signals. Only actions within two minutes count. At its usual looks Buddy sees counts for the current sound conditions and can choose to wait, show a message silently or change its pace. A stop alone says little about why you clicked. Your stated wishes take priority. Reset beside the pace clears these signals along with the pace.
 

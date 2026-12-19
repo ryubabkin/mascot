@@ -228,8 +228,9 @@ import Foundation
     // starts their pace when it is sent (a relaunch doesn't send it again); one the helper lost counts as failed.
     static let lookupLost: TimeInterval = 15 * 60
     func lookUpTopics(now: Date) {
+        guard !desktopUnavailable else { return }
         if let l = followLookup {
-            let waited = now.timeIntervalSince(l.at)
+            let waited = now.timeIntervalSince(l.at) - topicPausedSeconds
             guard waited >= Self.lookupLost || waited < -3600 else { return }
             followsFound(["id": l.id, "error": "lost"], now: now)
         }
@@ -247,6 +248,7 @@ import Foundation
         let batch = chosen.sorted { $0.offset < $1.offset }.map(\.element)      // in the list's order, as before
         let through = batch.first?.connector.flatMap { Connectors.usable($0, in: connectors)?.key }
         followLookupId += 1
+        topicPausedSeconds = 0; topicPausedAt = nil
         followLookup = (followLookupId, batch.map(\.id), now)
         for f in batch { if let i = follows.firstIndex(where: { $0.id == f.id }) { follows[i].checked = now } }
         followsChanged()
@@ -264,12 +266,26 @@ import Foundation
         guard let l = followLookup, m["id"] as? Int == l.id else { return }
         followLookup = nil
         let failed = !(m["error"] as? String ?? "").isEmpty || m["items"] == nil
-        record(["event": "service", "service": "followed topics", "ok": !failed, "ms": m["ms"] as? Int ?? 0])
+        let error = m["error"] as? String ?? ""
+        let reason = ["lost", "allowance"].contains(error) ? error : Self.lookFailure(error)
+        let elapsed = max(0, (topicPausedAt ?? now).timeIntervalSince(l.at) - topicPausedSeconds)
+        record(["event": "service", "service": "followed topics", "ok": !failed,
+                "why": failed ? (reason.isEmpty ? "other" : reason) : "complete",
+                "ms": Int(elapsed * 1000), "kind": desktopUnavailable ? "asleep" : "awake"])
+        topicPausedAt = nil; topicPausedSeconds = 0
         for (n, id) in l.follows.enumerated() {
             guard let i = follows.firstIndex(where: { $0.id == id }) else { continue }     // stopped meanwhile
             // The day's allowance spent: not a failure of the follow; it is tried again in an hour.
             if m["error"] as? String == "allowance" { follows[i].checked = l.at.addingTimeInterval(3600 - Double(Self.paceHours(follows[i])) * 3600); continue }
-            if failed { follows[i].failures += 1; continue }
+            if failed {
+                // One early retry on loss. Another loss waits for the usual pace.
+                if error == "lost", follows[i].failures == 0 {
+                    let interval = Double(Self.paceHours(follows[i])) * 3600
+                    follows[i].checked = now.addingTimeInterval(60 - interval)
+                }
+                follows[i].failures += 1
+                continue
+            }
             follows[i].failures = 0; follows[i].found = l.at
             // What was found before (by its link, else its words) is not news again, however it is put.
             for item in (m["items"] as? [[String: Any]] ?? []) where item["n"] as? Int == n + 1 {

@@ -7,6 +7,14 @@ tagged `v<version>`.
 
 ## Unreleased
 
+## 1.6.9 — 2026-12-19
+
+- Buddy holds voluntary updates while your Mac sleeps or the screen is locked. Topic searches keep their remaining time, and interrupted news can come up again after you return.
+- During continuous playback, Buddy can defer repeated switches between familiar sounds while still noticing new ones.
+- Buddy can start speaking a complete first sentence during a pause in the reply. Long conversations can show a brief progress message while Claude summarizes earlier messages.
+- Buddy can prepare Claude while Jev decides how to handle a request. Quick actions still work if that preparation fails.
+- Usage reports flag partial cost estimates and leave out uncertain totals when a session resumes or its counter resets.
+
 ## 1.6.8 — 2026-12-19
 
 - Buddy looks where it runs, even when carrying a sticker. When Buddy draws or writes on a sticker, its steps follow the distance it travels and the pencil stays on the line. New characters must show both directions and move while drawing.

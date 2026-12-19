@@ -22,7 +22,7 @@ struct UsageLog: Sendable {
 
     // Only these fields are written, whatever is passed in; text fields are short names.
     private static let words: Set<String> = ["event", "kind", "engine", "model", "tool", "service", "outcome", "scene", "then", "face", "why", "detail", "skip", "group", "read", "next", "by"]
-    private static let numbers: Set<String> = ["queue_ms", "write_ms", "render_ms", "review_ms", "repair_ms", "repairs", "writer_reused", "writer_cached", "writer_output", "turn", "voice_to_request_ms", "compact_ms", "compact_before", "compact_after", "ms", "first_ms", "sdk_text_ms", "visible_ms", "created", "judge_ms", "prefetch_ms", "input", "output", "cached", "cost", "tokens", "turns", "minutes", "ok", "allowed", "auto", "rest", "times", "round", "sure", "waited", "given", "look", "urgent", "chars", "noted", "dropped", "apps", "files", "inlined",
+    private static let numbers: Set<String> = ["sdk_total", "queue_ms", "write_ms", "render_ms", "review_ms", "repair_ms", "repairs", "writer_reused", "writer_cached", "writer_output", "turn", "voice_to_request_ms", "compact_ms", "compact_before", "compact_after", "ms", "first_ms", "sdk_text_ms", "visible_ms", "created", "judge_ms", "prefetch_ms", "input", "output", "cached", "cost", "tokens", "turns", "minutes", "ok", "allowed", "auto", "rest", "times", "round", "sure", "waited", "given", "look", "urgent", "chars", "noted", "dropped", "apps", "files", "inlined",
                                                      "total", "prompt", "builtin", "mac", "connectors", "mcp_text", "deferred", "skills", "memory", "messages"]
 
     static func clean(_ fields: [String: Any]) -> [String: Any] {
@@ -185,10 +185,13 @@ struct UsageLog: Sendable {
             lines.append(Language.pick(String(format: "Typical reply: first words %.1f s, complete %.1f s.", first / 1000, whole / 1000), String(format: "Типова відповідь: перші слова %.1f с, уся %.1f с.", first / 1000, whole / 1000)))
         }
         if let heard = middle("ms", of("whisper")) { lines.append(Language.pick(String(format: "Whisper: typically %.1f s.", heard / 1000), String(format: "Whisper: зазвичай %.1f с.", heard / 1000))) }
-        let input = total("input", done), cached = total("cached", done), output = total("output", done), cost = total("cost", done) + total("cost", builds)
+        let input = total("input", done), cached = total("cached", done), output = total("output", done), cost = total("cost", done.filter { $0["by"] as? String != "resume" }) + total("cost", builds)
         if input + output + cached > 0 { lines.append(Language.pick("Tokens: \(Int(input)) in, \(Int(cached)) from cache, \(Int(output)) out.", "Токени: \(Int(input)) на вхід, \(Int(cached)) з кешу, \(Int(output)) на вихід.")) }
         if !builds.isEmpty { lines.append(Language.pick("Builder tasks: \(builds.count).", "Завдань будівельника: \(builds.count).")) }
         if cost > 0 { lines.append(Language.pick(String(format: "Cost estimate: $%.2f (movements not included).", cost), String(format: "Орієнтовна вартість: $%.2f (без рухів).", cost))) }
+        if done.contains(where: { $0["by"] as? String == "resume" || ($0["sdk_total"] != nil && $0["cost"] == nil) }) {
+            lines.append(Language.pick("Partial estimate. Unverified session totals are excluded.", "Оцінка неповна. Неперевірені суми сеансів не враховано."))
+        }
         let own = backgroundUnits(entries)
         if own > 0 { lines.append(Language.pick("Background allowance used: \(own) units.", "Використано одиниць фонового ліміту: \(own).")) }
         return lines.joined(separator: "\n")

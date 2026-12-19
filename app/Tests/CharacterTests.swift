@@ -468,6 +468,14 @@ import EventKit
                     heard = [.init(name: "speech", confidence: 0.9), .init(name: "music", confidence: 0.2)]; for _ in 0..<6 { tick() }
                     check("sound kind: what the sound its look was made in is like changing wakes it, whatever it skipped",
                           told.count == skipped + 1 && (told.last?["change"] as? String ?? "").hasSuffix("the sound from Music now sounds like speech 0.90, music 0.20"))
+                    k.applyLook(["type": "looked", "id": k.aroundId, "skip": ["sound"], "look": 60], now: at)
+                    let beforeRepeat = told.count
+                    heard = [.init(name: "music", confidence: 0.94)]; for _ in 0..<6 { tick() }
+                    check("a skipped repeat on the same source stays local", told.count == beforeRepeat && k.aroundPending.contains { $0.kind == "sound" })
+                    k.lookSkips = []; tick()
+                    check("a deferred change goes to the next look", told.count == beforeRepeat + 1)
+                    heard = [.init(name: "speech", confidence: 0.8)]; for _ in 0..<6 { tick() }
+                    check("the model can still ask for each switch", told.count == beforeRepeat + 2)
                     asked = []; sounding = [music, zoom]; tick()
                     check("sound kind: not listened to in a call", asked.allSatisfy { !$0 } && !(told.last?["state"] as? String ?? "").contains("sounds like"))
                     // Apple's own classifier, on a made-up melody of plucked notes over a beat, and on silence.
