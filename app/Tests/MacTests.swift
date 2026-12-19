@@ -978,6 +978,9 @@ extension SelfTests {
                 let b = Model(); b.testSend = { boardTold.append($0) }; b.engine = "cloud"; b.boardCards = { notes }
                 b.boardMemory.observe(notes, now: day(-9, 0))
                 // The morning briefing (Model+Briefing.swift): the app gathers the day's facts, the conversation judges them.
+                @MainActor func prepared(_ model: Model) -> String {
+                    model.morningQueue.map(\.text).joined(separator: " ")
+                }
                 @MainActor func morning(_ m: Model, _ at: Date) async {
                     m.briefingGathering = true; m.boardLooked = .distantPast; m.watchBoard(now: at); m.briefingGathering = false     // the board's watch, its own gather held
                     if m.boardMemory.dayStarted == BoardMemory.dayKey(at) { m.recentRequests.append(("hi", at)) }      // the user's first words
@@ -988,7 +991,8 @@ extension SelfTests {
                 check("board: at the Mac already after the night ended: no new day starting, no briefing", !boardTold.contains { $0["type"] as? String == "event" })
                 b.boardMemory.lastPresent = day(-1, 12); b.boardMemory.dayStarted = nil; await morning(b, day(0, 0))
                 let morningEvent = boardTold.last { $0["type"] as? String == "event" }
-                check("board: the morning briefing is an event of its own with counts, not a card", morningEvent?["kind"] as? String == "briefing" && (morningEvent?["facts"] as? String ?? "").contains("Stickers: 4 open, 1 overdue, 1 due today, 1 resolved.")
+                check("board: the morning briefing is an event of its own with counts, not a card", morningEvent?["kind"] as? String == "briefing" && prepared(b).contains("Open stickers: 4") && prepared(b).contains("Overdue: 1. Due today: 1. Resolved: 1.")
+                      && !prepared(b).contains("Quarterly report") && !((morningEvent?["facts"] as? String ?? "").contains("Open stickers:"))
                       && (morningEvent?["facts"] as? String ?? "").contains("the briefing skill: in parts, a topic each") && (morningEvent?["facts"] as? String ?? "").contains("the user's day started at 10:00 (the night ended at 05:00); last at the Mac before that Tue 22:00") && b.notices.isEmpty)
                 b.eventTurn = nil; await morning(b, day(0, 2))
                 check("board: once a day", boardTold.filter { $0["type"] as? String == "event" }.count == 1)
@@ -1009,15 +1013,15 @@ extension SelfTests {
                 r.arrivedAt = .distantPast; r.briefingGathering = true; let gathersBeforeWords = r.morningDue(now: lateNow, boardReady: true) && r.mood(at: lateNow) != .thinking; r.briefingGathering = false
                 var outside = 0; r.onThisDay = { _ in outside += 1; return (["a day"], ["1901: radio"]) }; r.forecastNow = { _ in outside += 1; return "cold" }
                 r.watchMorning(now: lateNow, boardReady: true); try? await Task.sleep(for: .milliseconds(300))
-                let fetchedEarly = r.briefingEarly?.day == BoardMemory.dayKey(lateNow) && r.briefingEarly?.thisDay?.events == ["1901: radio"] && r.morningHeld?.text.contains("1901: radio") == true && !r.briefingGathering
+                let fetchedEarly = r.briefingEarly?.day == BoardMemory.dayKey(lateNow) && r.briefingEarly?.thisDay?.events == ["1901: radio"] && prepared(r).contains("1901: radio") && r.morningHeld?.text.contains("1901: radio") == false && !r.briefingGathering
                 r.watchMorning(now: lateNow, boardReady: true); try? await Task.sleep(for: .milliseconds(300))
                 // Gathered before the user's words, from what was fetched early, and not told before them.
-                let onceEarly = outside == 1 && r.morningHeld?.text.contains("1901: radio") == true && !reqs.contains { $0["type"] as? String == "event" }
+                let onceEarly = outside == 1 && prepared(r).contains("1901: radio") && r.morningHeld?.text.contains("1901: radio") == false && !reqs.contains { $0["type"] as? String == "event" }
                 r.morningHeld = (BoardMemory.dayKey(lateNow), "gathered long ago"); r.watchMorning(now: lateNow, boardReady: true); try? await Task.sleep(for: .milliseconds(300))
-                let keptFresh = r.morningHeld?.text.contains("1901: radio") == true && outside == 1; r.morningHeld = nil
+                let keptFresh = prepared(r).contains("1901: radio") && r.morningHeld?.text.contains("1901: radio") == false && outside == 1; r.morningHeld = nil
                 // Built at the first words from what was fetched early; counted as told only once told, so a relaunch before that gathers it again.
                 r.recentRequests.append(("good morning", lateNow)); r.engine = "local"; await r.morningBriefing(now: lateNow); r.engine = "cloud"
-                let builtFromEarly = outside == 1 && (r.morningHeld?.text.contains("1901: radio") ?? false) && r.boardMemory.morningDay != BoardMemory.dayKey(lateNow)
+                let builtFromEarly = outside == 1 && prepared(r).contains("1901: radio") && r.boardMemory.morningDay != BoardMemory.dayKey(lateNow)
                 r.morningHeld = nil; let againAfterRelaunch = r.morningDue(now: lateNow, boardReady: true); r.recentRequests.removeLast()
                 r.morningHeld = (BoardMemory.dayKey(lateNow), "early"); r.tellMorningLate(now: lateNow)
                 let toldNotBeforeWords = r.morningHeld != nil && !reqs.contains { $0["type"] as? String == "event" }; r.morningHeld = nil
@@ -1040,6 +1044,7 @@ extension SelfTests {
                 let warningGoes = r.heldUnasked.count > heldBefore || r.text.contains("hot")
                 r.userPresent = { true }; r.awake = false; r.text = ""
                 // Run just before midnight, the pace falls in the next day's night, before its briefing is ahead: nothing to hold then.
+                r.morningQueue = [] // the synthetic late opening below contains no sticker batch
                 let paceAt = lateNow.addingTimeInterval(20 * 60), paceHeld = !r.paceDue(now: paceAt) || !Calendar.current.isDate(paceAt, inSameDayAs: lateNow), keptDay = r.boardMemory.morningDay
                 r.boardMemory.morningDay = BoardMemory.dayKey(paceAt); let paceFree = r.paceDue(now: paceAt); r.boardMemory.morningDay = keptDay
                 r.busy = true
@@ -1048,8 +1053,8 @@ extension SelfTests {
                 let briefed = reqs.last { $0["type"] as? String == "event" }
                 r.engine = "local"; let localNone = r.status(now: lateNow)["morning briefing"] == nil; r.engine = "cloud"
                 r.boardMemory.morningDay = BoardMemory.dayKey(lateNow)
-                check("board: before the briefing a look says nothing and holds nothing; once it is told, the stickers due it covered wait no more",
-                      lookSilent && warningGoes && paceHeld && paceFree && startingNow && r.waitingFacts(now: lateNow).allSatisfy { $0.category != "sticker due" } && !r.aroundText(now: lateNow).contains("morning briefing"))
+                check("board: before the briefing a look says nothing and holds nothing; an opening alone does not acknowledge stickers",
+                      lookSilent && warningGoes && paceHeld && paceFree && startingNow && r.waitingFacts(now: lateNow).contains { $0.n == due } && !r.aroundText(now: lateNow).contains("morning briefing"))
                 check("board: the answer to the first words is told the briefing comes after it, with its topics, and no longer once it was told",
                       comingTold && r.status(now: lateNow)["morning briefing"] == nil && localNone)
                 check("board: the morning briefing is gathered once the day started, before the user's first words (which may start it); told only after them, when the conversation is free; still gathering after them, it shows its thinking",
@@ -1078,7 +1083,7 @@ extension SelfTests {
                 one.tellMorningLate(now: Date())
                 check("board: a briefing ready when the user's words come goes with them, told once the helper gave it to the model; not with a quick-lane answer, a button's action, the local engine or words overheard",
                       notOverheard && notWithButton && notLocal && carried && quickKept && toldOnBriefed && one.briefingTurn == nil && oneSent.filter { $0["type"] as? String == "event" }.isEmpty)
-                let facts = b.status(now: day(0, 1))
+                b.morningQueue = []; let facts = b.status(now: day(0, 1))
                 check("board: the conversation sees the stickers with their ages, and no reminder level", facts["stickers"]?.contains("Quarterly report (in progress, due 2026-12-02, in progress for 9 days)") == true
                       && facts["stickers"]?.contains("Book the tickets (resolved, resolved 9 days ago)") == true && facts["sticker reminders"] == nil)
                 check("board: a sticker is put off by its name, and says so", b.boardRemindersTool(["action": "snooze", "which": "printer", "until": "2026-12-07"], now: day(0, 1)).0
@@ -1106,10 +1111,10 @@ extension SelfTests {
                 quiet.forecastNow = { forecastAsked = $0; return "4 to 7 °C, rain from 12:00 to 15:00" }
                 UserDefaults.standard.set("Lviv", forKey: "city"); UserDefaults.standard.removeObject(forKey: "briefingTopics")
                 Model.briefingTopics = Array(Model.briefingTopics.dropFirst().reversed())      // stored before "This day" existed: it comes in first
-                let storedComesFirst = Model.briefingTopics.map(\.id) == ["today", "weather", "birthdays", "reminders", "meetings", "stickers"]
+                let storedComesFirst = Model.briefingTopics.map(\.id) == ["today", "news", "weather", "birthdays", "reminders", "meetings", "stickers"]
                 UserDefaults.standard.removeObject(forKey: "briefingTopics")
                 var thisDayAsked: Date?; quiet.onThisDay = { thisDayAsked = $0; return nil }
-                await morning(quiet, day(3, 0)); let noWeather = quietTold.last { $0["type"] as? String == "event" }?["facts"] as? String ?? ""
+                await morning(quiet, day(3, 0)); let noWeather = prepared(quiet)
                 quiet.eventTurn = nil; quiet.boardMemory.morningDay = ""
                 UserDefaults.standard.setVolatileDomain(["weatherLooks": true], forName: UserDefaults.argumentDomain)
                 // Item 39: Wikipedia's "on this day" opens the facts, its lines kept short and on one line each; none read, no date alone.
@@ -1117,7 +1122,7 @@ extension SelfTests {
                                            "selected": [["year": 1901, "text": "Marconi received the first transatlantic radio signal. " + String(repeating: "x", count: 300)]]]
                 let parsed = Model.thisDay(from: wiki), emptyWiki = Model.thisDay(from: ["holidays": [], "selected": []]) == nil
                 quiet.onThisDay = { _ in parsed }
-                await morning(quiet, day(3, 0)); let withWeather = quietTold.last { $0["type"] as? String == "event" }?["facts"] as? String ?? ""
+                await morning(quiet, day(3, 0)); let withWeather = (quietTold.last { $0["type"] as? String == "event" }?["facts"] as? String ?? "") + " " + prepared(quiet)
                 quiet.onThisDay = nil
                 check("briefing: this day comes first, from Wikipedia: the date, its observances and events with their years, each line short; none read, nothing of it",
                       storedComesFirst && Model.briefingTopics.first?.id == "today" && thisDayAsked == day(3, 0) && !noWeather.contains("This day") && emptyWiki
@@ -1136,9 +1141,10 @@ extension SelfTests {
                 let oneLine = Model.briefingTopics.last?.about == "open pull requests waiting for my review, through the GitHub connector"
                 let ownTwice = quiet.briefingTool(["action": "add", "name": "github", "about": "pull requests to review"]).0 && Model.briefingTopics.filter(\.own).count == 1
                 let builtInKept = !quiet.briefingTool(["action": "remove", "name": "Stickers"]).0 && !quiet.briefingTool(["action": "add", "name": "Weather", "about": "x"]).0
+                Model.briefingTopics = Model.movedTopic(Model.briefingTopics, id: Model.briefingTopics.last!.id, to: "reminders")
                 let listed = quiet.briefingTool(["action": "list"]).1
                 quiet.eventTurn = nil; quiet.boardMemory.morningDay = ""
-                await morning(quiet, day(3, 0)); let ordered = quietTold.last { $0["type"] as? String == "event" }?["facts"] as? String ?? ""
+                await morning(quiet, day(3, 0)); let ordered = prepared(quiet)
                 let removed = quiet.briefingTool(["action": "remove", "name": "GitHub"]).0 && Model.briefingTopics.allSatisfy { !$0.own }
                 for i in 0..<Model.ownTopicsKept { _ = quiet.briefingTool(["action": "add", "name": "t\(i)", "about": "x"]) }
                 let capped = !quiet.briefingTool(["action": "add", "name": "one more", "about": "x"]).0
@@ -1162,7 +1168,7 @@ extension SelfTests {
                 _ = quiet.briefingTool(["action": "add", "name": "Issues", "about": "open issues", "connector": "GitHub"]); defaults(["connectorsOff": ["GitHub"]])
                 let mailListed = quiet.briefingTool(["action": "list"]).1
                 quiet.eventTurn = nil; quiet.boardMemory.morningDay = ""
-                await morning(quiet, day(3, 0)); let mailFacts = quietTold.last { $0["type"] as? String == "event" }?["facts"] as? String ?? ""; defaults()
+                await morning(quiet, day(3, 0)); let mailFacts = prepared(quiet); defaults()
                 let countAsk = quietTold.first { $0["type"] as? String == "count_through" }
                 check("briefing: a topic with a connector is counted through it before the briefing; only the number goes in, or that it couldn't be counted (a failure, no answer in time, or the connector switched off since: not asked at all); a connector that isn't there is named as missing",
                       mailAdded.0 && mailAdded.1.contains("only the number") && Model.briefingTopics.first { $0.name == "Mail" }?.connector == "claude.ai Gmail" && !noOutlook.0 && noOutlook.1.contains("claude.ai → Settings → Connectors")
@@ -1175,9 +1181,59 @@ extension SelfTests {
                 UserDefaults.standard.removeObject(forKey: "boardMorning"); UserDefaults.standard.removeObject(forKey: "briefingTopics"); UserDefaults.standard.removeObject(forKey: "weatherLooks")
                 check("briefing: topics in the user's order and switches; the user's own added by name (once), told as what to look at; the app's own not removed by the tool; eight at most; their words on one line; the weather switch is the weather for its looks; added while the briefing is off says so",
                       addedOwn.0 && oneLine && weatherFollows && !addedOwn.1.contains("switched off") && ownTwice && builtInKept && removed && capped && listed.contains("- Meetings (off)") && listed.contains("- GitHub: pull requests to review")
-                      && ordered.range(of: "Weather today")!.lowerBound < ordered.range(of: "Reminders due")!.lowerBound && !ordered.contains("Meetings today")
-                      && offSaid && ordered.hasSuffix("On the user's list, to look at with your tools: GitHub: pull requests to review."))
+                      && ordered.contains("Weather today") && ordered.contains("Reminders due") && !ordered.contains("Meetings today")
+                      && offSaid
+                      && ordered.contains("On the user's list, to look at with your tools: GitHub: pull requests to review.")
+                      && ordered.range(of: "Weather today")!.lowerBound < ordered.range(of: "GitHub:")!.lowerBound
+                      && ordered.range(of: "GitHub:")!.lowerBound < ordered.range(of: "Reminders due")!.lowerBound)
                 defaults(); UserDefaults.standard.removeObject(forKey: "city")
+                do {
+                    let demo = Model(), now = Date()
+                    demo.engine = "cloud"; demo.testSend = { _ in }
+                    demo.boardMemory.morningDay = BoardMemory.dayKey(now)
+                    demo.boardCards = { [BoardCard(id: "example", state: "active", title: "Confidential sticker")] }
+                    demo.boardRead = { true }
+                    demo.facts = [
+                        Fact(n: 1, category: "feed", source: "Space", text: "Moon", added: now),
+                        Fact(n: 2, category: "feed", source: "Space", text: "Mars", added: now),
+                        Fact(n: 3, category: "task", source: "Project", text: "Confidential task", added: now),
+                        Fact(n: 4, category: "sticker due", source: "board", text: "Confidential sticker", added: now, key: "sticker due|example|today")
+                    ]
+                    let plan = await demo.briefingFacts(now: now, early: (BoardMemory.dayKey(now), nil, nil, [:]))
+                    let news = plan.filter { $0.topic == "Followed news" }
+                    check("shared briefing: one snapshot per source, counts only for stickers and tasks",
+                          news.flatMap(\.numbers).sorted() == [1,2,3] && plan.allSatisfy { !$0.text.contains("Confidential") } && plan.contains { $0.topic == "Stickers" && $0.numbers == [4] })
+                    if let group = news.first(where: { $0.numbers.contains(1) }), let board = plan.first(where: { $0.topic == "Stickers" }) {
+                        demo.morningQueue = [group]
+                        demo.morningActive = (demo.turn, board, demo.speaker.audioProgress)
+                        demo.pauseMorning()
+                        let held = demo.morningPaused && demo.morningQueue.count == 2 && demo.waitingFacts(now: now).count == 4
+                        let resumed = demo.briefingTool(["action": "resume"]).0
+                        demo.finishMorningPart(demo.morningQueue.removeFirst(), outcome: .spoken, now: now)
+                        let status = demo.status(now: now)
+                        check("shared briefing: pause keeps receipts pending, resume preserves the last heard board reference",
+                              held && resumed && !demo.morningPaused && status["last delivered topic"]?.contains("board_list") == true && !(status["stickers"] ?? "").contains("Confidential"))
+                        demo.finishMorningPart(group, outcome: .interrupted, now: now)
+                        let retained = demo.waitingFacts(now: now).count == 3
+                        demo.finishMorningPart(group, outcome: .acknowledged, now: now)
+                        let detail = demo.followsTool(["action":"news", "items":[1,2]])
+                        check("shared briefing: delivered news is retrievable by ID without daytime repeats or lost tasks",
+                              retained && detail.0 && detail.1.contains("Moon") && detail.1.contains("Mars") && demo.waitingFacts(now: now).map(\.n) == [3])
+                        check("shared briefing: skip clears the requested topic", demo.briefingTool(["action":"skip", "name":"Followed news"]).0 && demo.morningQueue.isEmpty)
+                        demo.morningQueue = [MorningPart(topic: "Birthdays", text: "birthdays"), MorningPart(topic: "Meetings", text: "agenda")]
+                        demo.userPresent = { true }
+                        var events: [String] = []
+                        demo.testSend = { if let facts = $0["facts"] as? String { events.append(facts) } }
+                        let midday = Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: now) ?? now
+                        demo.inCallNow = true; demo.advanceMorning(now: midday)
+                        let waited = events.isEmpty
+                        demo.inCallNow = false; demo.advanceMorning(now: midday); demo.advanceMorning(now: midday)
+                        let one = events.count == 1 && events.first?.contains("birthdays") == true && events.first?.contains("agenda") == false
+                        demo.receive(["turn": demo.turn, "type": "done", "ok": true])
+                        demo.advanceMorning(now: midday)
+                        check("shared briefing: a call holds the queue, one topic per event and an empty reply advances", waited && one && events.count == 2 && events.last?.contains("agenda") == true)
+                    }
+                }
                 // It waits for the board to be read.
                 quiet.eventTurn = nil; quiet.boardMemory.morningDay = ""; quiet.engine = "local"; let gatheredBefore = gathered
                 quiet.engine = "cloud"
@@ -1674,6 +1730,9 @@ extension SelfTests {
                               line.contains("#7 [feed") && line.hasSuffix("Item 7 | and 2 more") &&
                               Fact.preview(crowd.waitingFacts(now: at)).map(\.n) == [1, 2, 3, 4, 7] &&
                               crowd.waitingFacts(now: at).map(\.n) == [1, 2, 3, 4, 5, 6, 7])
+                        crowd.newsPreviews[8] = [1,2,3,4,7]
+                        let rotated = crowd.previewNews(crowd.waitingFacts(now: at))
+                        check("queue: compact totals and a rotating slot expose hidden news", line.contains("feed ×2") && rotated.contains { $0.n == 6 })
                         check("queue: a busy feed cannot bury its oldest waiting item or displace priority one",
                               Fact.preview(Array(due.prefix(4)) + feeds).map(\.n) == [1, 2, 3, 4, 7] &&
                               Fact.preview((1...5).map { entry($0, "calendar", Double($0)) } + feeds).map(\.n) == [1, 2, 3, 4, 5])
@@ -1907,6 +1966,23 @@ extension SelfTests {
                                   Meeting(id: "e2", title: "Old one", start: c0.addingTimeInterval(7200), place: "", changed: c0.addingTimeInterval(-86_400), created: c0.addingTimeInterval(-3 * 86_400)),
                                   Meeting(id: "e3", title: "Moved one", start: c0.addingTimeInterval(7200), place: "Home", changed: c0.addingTimeInterval(-30), created: c0.addingTimeInterval(-3 * 86_400))]
                     cal.calendarFound(events, since: c0.addingTimeInterval(-300), now: c0)
+                    let calendarItem = cal.facts.first { $0.key?.hasPrefix("calendar|e1|") == true }
+                    let task = Fact(n: 10, category: "task", source: "Project", text: "Send estimate", added: c0)
+                    let paper = Fact(n: 11, category: "sticker due", source: "Board", text: "Due", added: c0, key: "sticker due|a|today")
+                    cal.boardCards = { [BoardCard(id: "a", state: "active", title: "Renew pass")] }
+                    check("daytime: with calendar alerts off the title stays hidden", cal.daytimeWords("Event.", item: calendarItem) == "Event.")
+                    defaults(["dueAlerts": true, "sayTitles": true])
+                    let named = cal.daytimeWords("Your event changed.", item: calendarItem)
+                    check("daytime: identify the sticker, task and calendar event once, without naming a location",
+                          named.contains("Secret meeting") && !named.contains("Room 5") &&
+                          cal.daytimeWords("An open sticker.", item: paper).contains("Renew pass") &&
+                          cal.daytimeWords("A new task.", item: task).contains("Send estimate") &&
+                          cal.daytimeWords("Please send estimate.", item: task) == "Please send estimate.")
+                    defaults()
+                    let heldCount = cal.heldUnasked.count
+                    _ = cal.sayLooking("Event changed.", waited: true, item: calendarItem, now: c0)
+                    check("daytime: a held notice does not pass the calendar name back to the model",
+                          cal.heldUnasked.count > heldCount && !cal.heldUnasked.joined().contains("Secret meeting"))
                     check("own: an event added or changed since the last read waits to be told by its day and time only, until it starts",
                           Set(cal.facts.map(\.text)) == ["an event added for \(Model.dayAndTime.string(from: events[0].start))", "an event changed for \(Model.dayAndTime.string(from: events[2].start))"]
                           && cal.facts.allSatisfy { $0.category == "calendar" && $0.priority == 1 && !$0.stranger } && !cal.facts.contains { $0.text.contains("Secret") || $0.text.contains("Room") || $0.text.contains("Home") }

@@ -69,9 +69,9 @@ Your Claude Code rules are not a setting: when `~/.claude/settings.json` exists,
 
 | Setting | What it does |
 |---|---|
-| Speak also when I typed the request (off) | Spoken requests always get spoken replies; this adds typed ones |
+| Speak also when I typed the request (off) | Also speak typed replies when the selected voice is available |
 | Speed (Normal) | 0.9× to 1.4×, kept for each character, as its voice is |
-| Voice (Kokoro af_heart; Supertonic F2) | English: Kokoro voices or Apple voices. Ukrainian: Supertonic voices, HolosTTS voices (if installed, marked M or F; see [install.md](install.md#holostts-the-ukrainian-voices)) or Apple Lesya. English words inside a Ukrainian sentence (a meeting's title) are spelled in Ukrainian letters by their English sound and said by the Ukrainian voice. Each character has its own voice; a newly chosen one says "Hi, I'm Buddy. Let's have some fun together!" («Привіт, я Жучок. Давай розважатися разом!»). He or she follows the voice. In Ukrainian the voice's licence forbids medical advice, so it declines that |
+| Voice (Kokoro af_heart; Supertonic F2) | English: Kokoro voices or Apple voices. Ukrainian: Supertonic voices, HolosTTS voices (if installed, marked M or F; see [install.md](install.md#holostts-the-ukrainian-voices)) or Apple Lesya. Buddy uses the selected voice for each language and skips audio on failure. Apple voices require explicit selection. English names and terms inside Ukrainian sentences use Ukrainian pronunciation for speech only. The displayed text stays unchanged. Using both languages can load both local models until a language or voice change or restart. Each character has its own voice; a newly chosen one says "Hi, I'm Buddy. Let's have some fun together!" («Привіт, я Жучок. Давай розважатися разом!»). He or she follows the voice. In Ukrainian the voice's licence forbids medical advice, so it declines that |
 
 **Behaviour**
 

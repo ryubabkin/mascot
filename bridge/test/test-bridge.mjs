@@ -6,7 +6,7 @@ import { cpSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync, ren
 import { tmpdir, homedir } from "node:os";
 import { execFileSync } from "node:child_process";
 import { basename, dirname, join } from "node:path";
-import { createBridge, policy, advisorFor, changedNotes } from "../bridge.mjs";
+import { newsAdvice, createBridge, policy, advisorFor, changedNotes } from "../bridge.mjs";
 import { createStageFilter } from "../stage-filter.mjs";
 import { isClosed, findApp, alwaysAsk, preApproved, createMacTools } from "../mac-tools.mjs";
 import { createObsidian } from "../obsidian-tools.mjs";
@@ -14,6 +14,14 @@ import { lookUp, placeOf } from "../web-tools.mjs";
 
 let failures = 0;
 const check = (name, pass, extra = {}) => { if (!pass) failures++; console.log(JSON.stringify({ test: name, pass: Boolean(pass), ...(pass ? {} : extra) })); };
+{
+  const rows = [1, 2].map(id => ({id, kind:"feed", age:100, left:15, group:0, title:"secret"}));
+  let sent;
+  const judge = { ready:true, ask: async input => { sent = input; return {lead:{probabilities:{item2:0.93}}}; } };
+  const hint = await newsAdvice(judge, rows);
+  check("queue: optional grouped advice uses only anonymous metadata", hint.includes("#2 together with #1") && !JSON.stringify(sent).includes("secret"));
+  check("queue: unavailable or failing judge leaves the decision unchanged", (await newsAdvice({}, rows)) === "" && (await newsAdvice({ready:true,ask(){throw Error()}},rows)) === "");
+}
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
 import { planCases } from "./plan-cases.mjs";
@@ -734,15 +742,15 @@ await bridge({ type: "stop", turn: 15 }); await wait(100);
   await w({ type: "event", turn: 13, kind: "follow", facts: news }); await wait(200);
   check("follow: new entries in a feed are an event, longer than other events' 400 characters", asked.at(-1).startsWith("(Event: New in what the user follows") && asked.at(-1).includes("posts/4") && news.length > 400, asked.at(-1).slice(0, 80));
   // The morning briefing: the day's facts with Wikipedia's lines did not fit 400 characters and were cut.
-  const briefing = "The morning briefing: " + "x".repeat(1500) + " Events: 1901: radio";
+  const briefing = "The morning briefing: " + "x".repeat(4900) + " Events: 1901: radio" + "z".repeat(7500) + "beyondLimit";
   await w({ type: "event", turn: 14, kind: "briefing", facts: briefing }); await wait(200);
-  check("briefing: the morning facts are an event of their own, whole", asked.at(-1).includes("The morning briefing") && asked.at(-1).includes("1901: radio"), asked.at(-1).slice(0, 80));
+  check("briefing: the morning facts are an event of their own, whole", asked.at(-1).includes("The morning briefing") && asked.at(-1).includes("1901: radio") && asked.at(-1).includes("beyondLimit"), asked.at(-1).slice(0, 80));
   // Ready when the user's words come: it goes with the request, told in the same answer with one greeting.
   await w({ type: "user", text: "good morning", turn: 15, briefing }); await wait(200);
   const withWords = asked.at(-1), briefedSent = got.some(x => x.type === "briefed" && x.turn === 15);
   await w({ type: "user", text: "thanks", turn: 16, briefing: "" }); await wait(200);
   check("briefing: ready when the user's words come, it goes before them, whole, to be told in the same answer with one greeting; an empty one adds nothing",
-    withWords.startsWith("(With this request, the morning briefing") && withWords.includes("greet them once") && withWords.includes("short natural sentence") && withWords.includes("1901: radio") && withWords.includes(")\n\ngood morning")
+    withWords.startsWith("(With this request, the morning briefing") && withWords.includes("greet them once") && withWords.includes("short natural sentence") && withWords.includes("1901: radio") && withWords.includes("beyondLimit") && withWords.includes(")\n\ngood morning")
     && asked.at(-1).startsWith("thanks") && !asked.at(-1).includes("short natural sentence") && briefedSent && !got.some(x => x.type === "briefed" && x.turn === 16), { withWords: withWords.slice(0, 120), last: asked.at(-1).slice(0, 40) });
   check("notes: the remember tool says to speak of itself as the assistant, never by a name", /Speak of yourself in it as \\?"the assistant\\?", never by a name/.test(readFileSync(new URL("../mac-tools.mjs", import.meta.url), "utf8"))
     && readFileSync(new URL("../../assistant/prompts/COMPACT.md", import.meta.url), "utf8").includes('Speak of yourself as "the assistant", never by a name'));

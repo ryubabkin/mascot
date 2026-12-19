@@ -24,6 +24,7 @@ if (/\d/.test(left)) { wrong++; console.log("FAIL digits left:", left); }
 const mixed = [
   ["О десятій у тебе Daily standup, а потім Design review.", "О десятій у тебе де́йлі сте́ндап, а потім діза́йн рівю́."],
   ["Відкрий GitHub і Slack.", "Відкрий ґіт хаб і слек."],
+  ["Компанія Anthropic випустила нову модель Claude Opus.", "Компанія антро́пік випустила нову модель клод о́пус."],
   ["Claude Code", "клод ко́уд"],
   ["Google Chrome", "ґуґл кро́ум"],
   ["Wi-Fi", "вай-фай"],

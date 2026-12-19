@@ -155,13 +155,12 @@ struct PlaybackPosition {
     }
 }
 
-// Speaks with Kokoro (a local model in a small Node helper), or with an Apple voice. A sentence
-// Kokoro can't deliver is spoken by Apple's voice instead.
+// Each sentence uses its language’s selected voice. A failed piece remains silent.
 @MainActor final class Speaker: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDelegate {
     static let kokoroVoices = ["af_heart", "af_bella", "af_nicole", "bf_emma", "am_michael", "am_fenrir", "am_puck", "bm_george"]
     static let defaultVoice = "kokoro:af_heart"
     // Ukrainian: Supertonic 3 voices (female F, male M), HolosTTS voices (picked from its preset
-    // speakers); anything else means Apple's own voice.
+    // speakers), or an explicit Apple choice.
     static let supertonicVoices = ["F1", "F2", "F4", "M3"]
     // Speaking speed from Settings, kept for each character as its voice is: 1 is the
     // voice's own pace. A character never set takes the speed set before speeds were kept apart.
@@ -235,7 +234,7 @@ struct PlaybackPosition {
     }
     // Pieces to speak, in order. The sound of each comes from the speech helper through its pipe and is
     // held here until played: it is never a file.
-    private var queue: [(id: Int, text: String, audio: Data?, failed: Bool, engine: String, language: Bool?, timed: Bool, cue: (() -> Void)?, request: [String: Any]?)] = []
+    private var queue: [(id: Int, text: String, audio: Data?, failed: Bool, engine: String, apple: AVSpeechSynthesisVoice?, prepared: String?, timed: Bool, cue: (() -> Void)?, request: [String: Any]?)] = []
     private var nextCue: (() -> Void)?
     private var appleCues: [ObjectIdentifier: () -> Void] = [:]
     private var player: AVAudioPlayer?
@@ -266,7 +265,7 @@ struct PlaybackPosition {
         kokoro.onMessage = { [unowned self] in receive($0) }
         kokoro.onExit = { [unowned self] in
             ready = false
-            for i in queue.indices where queue[i].audio == nil { queue[i].failed = true }
+            for i in queue.indices where queue[i].audio == nil && queue[i].prepared == nil { queue[i].failed = true }
             advance()
         }
     }
@@ -280,30 +279,20 @@ struct PlaybackPosition {
 
     var enabled: Bool { UserDefaults.standard.object(forKey: "speak") as? Bool ?? true }
 
-    private var choice: String {
-        let saved = Self.characterVoice
-        return saved.isEmpty ? Self.defaultVoice : saved
-    }
-    private var kokoroVoice: String? { choice.hasPrefix("kokoro:") ? String(choice.dropFirst(7)) : nil }
-
-    private var ukrainianModelVoice: (engine: String, voice: String)? {
-        let saved = Self.characterVoiceUk
-        let chosen = saved.isEmpty ? Self.defaultUkrainianVoice : saved
-        if chosen.hasPrefix("supertonic:") { return ("supertonic", String(chosen.dropFirst(11))) }
-        if chosen.hasPrefix("holos:") { return Self.holosInstalled ? ("holos", String(chosen.dropFirst(6))) : ("supertonic", "F2") }
-        return nil
+    // Only an unset preference means the default. Invalid or unavailable choices stay unavailable.
+    static func selected(_ uk: Bool) -> (engine: String, voice: String)? {
+        let raw = CharacterText.chosen[uk ? "voiceUk" : "voice"]
+        let standard = uk ? defaultUkrainianVoice : defaultVoice
+        let id = raw.isEmpty ? standard : raw
+        guard id == standard || !known(id, ukrainian: uk).isEmpty else { return nil }
+        if let colon = id.firstIndex(of: ":") {
+            return (String(id[..<colon]), String(id[id.index(after: colon)...]))
+        }
+        return ("apple", id)
     }
 
-    // Which local model speaks in the current language, if any.
-    private var modelVoice: (engine: String, voice: String)? {
-        if Language.isUkrainian { return ukrainianModelVoice }
-        return kokoroVoice.map { ("kokoro", $0) }
-    }
-
-    // The chosen Apple voice; otherwise (Kokoro's fallback) the best US English one installed.
-    // The best installed Ukrainian voice. Kokoro has none.
     static var ukrainianVoice: AVSpeechSynthesisVoice? {
-        AVSpeechSynthesisVoice.speechVoices().filter { $0.language == "uk-UA" }.max { $0.quality.rawValue < $1.quality.rawValue }
+        AVSpeechSynthesisVoice.speechVoices().filter { $0.language == "uk-UA" && $0.name == "Lesya" }.max { $0.quality.rawValue < $1.quality.rawValue }
     }
     // By the words most of it is written in: one name in the other script doesn't change the voice; even, or none, the setting.
     // Words, not letters: English names are long ("Thinking Machines") and Ukrainian's small words short ("від", "з"),
@@ -316,6 +305,9 @@ struct PlaybackPosition {
         let words = text.split { !$0.isLetter && $0 != "'" && $0 != "ʼ" && $0 != "-" }
         let cyrillic = words.filter { $0.unicodeScalars.contains { (0x0400...0x04FF).contains($0.value) } }.count
         let latin = words.filter { $0.unicodeScalars.contains { $0.properties.isAlphabetic && $0.isASCII } && !$0.unicodeScalars.contains { (0x0400...0x04FF).contains($0.value) } }.count
+        // A Ukrainian introduction can contain a long product name or a list of Latin terms.
+        if cyrillic > 0, let first = words.first, Language.isCyrillic(String(first)) { return true }
+        if Language.isUkrainian && cyrillic >= 2 { return true }
         return cyrillic == latin ? Language.isUkrainian : cyrillic > latin
     }
     static func hasLatin(_ text: String) -> Bool { text.range(of: "\\p{Latin}", options: .regularExpression) != nil }
@@ -333,20 +325,12 @@ struct PlaybackPosition {
         return runs
     }
 
-    private var appleVoice: AVSpeechSynthesisVoice? {
-        if kokoroVoice == nil, let v = AVSpeechSynthesisVoice(identifier: choice) { return v }
-        let us = Self.voices.filter { $0.language == "en-US" }
-        return us.first { $0.quality != .default } ?? us.first { $0.name == "Samantha" } ?? us.first
-    }
-
-    // Load the model before the first reply.
     func warmUp() {
-        guard enabled, let model = modelVoice, (try? kokoro.start()) != nil else { return }
+        guard enabled, let model = Self.selected(Language.isUkrainian), model.engine != "apple",
+              (try? kokoro.start()) != nil else { return }
         kokoro.send(["warm": model.engine])
     }
 
-    // A fresh helper, so the other language's model (or the voice engine no longer chosen) leaves memory:
-    // only the chosen one is ever loaded. Called when the language or the voice changes.
     func languageChanged() {
         stop(); kokoro.discard(); ready = false
         warmUp()
@@ -360,14 +344,21 @@ struct PlaybackPosition {
         let runs = ukrainian.map { [(text: text, ukrainian: $0)] } ?? Self.languageRuns(text)
         if runs.count > 1 { for (index, run) in runs.enumerated() { say(run.text, always: always, reply: reply, cue: index == 0 ? cue : nil) }; return }
         if !always { phase("phrase") }
-        // Text in the other language is left to Apple's voice for it, so that a second model isn't loaded.
-        let foreign = (runs.first?.ukrainian ?? Language.isUkrainian) != Language.isUkrainian
-        guard !foreign, let model = modelVoice, (try? kokoro.start()) != nil else {
-            let cue = playbackCue(text, reply: reply, timed: !always, cue: cue)
-            if queue.isEmpty && player == nil { sayWithApple(text, ukrainian: ukrainian, cue: cue) }
-            else { nextId += 1; queue.append((nextId, text, nil, true, "apple", ukrainian, !always, cue, nil)); advance() }   // keeps its place in line
+        let uk = runs.first?.ukrainian ?? Language.isUkrainian
+        guard let model = Self.selected(uk) else { audioProgress.failed += 1; return }
+        if model.engine == "apple" {
+            guard let voice = uk ? Self.ukrainianVoice : AVSpeechSynthesisVoice(identifier: model.voice)
+            else { audioProgress.failed += 1; return }
+            let spell = uk && Self.hasLatin(text)
+            if spell && (try? kokoro.start()) == nil { audioProgress.failed += 1; return }
+            nextId += 1
+            let request: [String: Any]? = spell ? ["id": nextId, "text": text, "engine": "spell-uk"] : nil
+            queue.append((nextId, text, nil, false, "apple", voice, spell ? nil : text, !always,
+                          playbackCue(text, reply: reply, timed: !always, cue: cue), request))
+            advance()
             return
         }
+        guard (try? kokoro.start()) != nil else { audioProgress.failed += 1; return }
         // After a silence, the first piece is short so she starts soon. Each later one may be longer,
         // because it is generated while the one before it plays.
         if queue.isEmpty && player == nil { lastPiece = 0 }
@@ -376,7 +367,7 @@ struct PlaybackPosition {
             nextId += 1
             let id = nextId
             let request = Self.request(id: id, text: piece, engine: model.engine, voice: model.voice)
-            queue.append((id, piece, nil, false, model.engine, ukrainian, !always,
+            queue.append((id, piece, nil, false, model.engine, nil, nil, !always,
                           playbackCue(piece, reply: reply, timed: !always, cue: index == 0 ? cue : nil), request))
         }
         fillWindow()
@@ -397,7 +388,7 @@ struct PlaybackPosition {
             Task { [weak self] in
                 try? await Task.sleep(for: .seconds(timeout))
                 guard let self, let index = self.queue.firstIndex(where: { $0.id == id }),
-                      self.queue[index].audio == nil else { return }
+                      self.queue[index].audio == nil, self.queue[index].prepared == nil else { return }
                 self.queue[index].failed = true
                 self.advance()
             }
@@ -452,17 +443,12 @@ struct PlaybackPosition {
         return head.lastIndex(of: " ") ?? head.endIndex
     }
 
-    // For a translation, whose language may not be the one being spoken: English read by the Ukrainian
-    // voice would be mangled, so it goes to an English one.
-    func sayInItsLanguage(_ text: String) {
-        guard enabled, !muted else { return }
-        if Language.isUkrainian && !Language.isCyrillic(text) { sayWithApple(text, ukrainian: false) } else { say(text) }
-    }
+    func sayInItsLanguage(_ text: String) { say(text) }
 
-    private func sayWithApple(_ text: String, ukrainian forced: Bool? = nil, cue: (() -> Void)? = nil) {
+    private func sayWithApple(_ text: String, voice: AVSpeechSynthesisVoice, cue: (() -> Void)?) {
         let u = AVSpeechUtterance(string: text)
-        let ukrainian = forced ?? Self.speaksUkrainian(text)
-        u.voice = ukrainian ? Self.ukrainianVoice : appleVoice
+        let ukrainian = voice.language == "uk-UA"
+        u.voice = voice
         u.rate = min(AVSpeechUtteranceMaximumSpeechRate, AVSpeechUtteranceDefaultSpeechRate * (ukrainian ? 1.0 : 1.03) * Float(Self.speed))
         u.volume = volume
         appleSaying.insert(ObjectIdentifier(u))
@@ -472,11 +458,24 @@ struct PlaybackPosition {
         update(starting: true)
     }
 
+    #if SELFTEST
+    func simulateSpeechFailure(_ audio: Data?) {
+        nextId += 1
+        queue.append((nextId, "Test", nil, false, "supertonic", nil, nil, false, nil, nil))
+        var result: [String: Any] = ["id": nextId]
+        if let audio { result["audio"] = audio.base64EncodedString() }
+        receive(result)
+    }
+    #endif
     private func receive(_ m: [String: Any]) {
         if m["ready"] as? Bool == true { ready = true; return }
         guard let id = m["id"] as? Int else { return }
         guard let i = queue.firstIndex(where: { $0.id == id }), !queue[i].failed else { return }   // cancelled meanwhile
-        if let audio = (m["audio"] as? String).flatMap({ Data(base64Encoded: $0) }), !audio.isEmpty {
+        if queue[i].apple != nil {
+            if let words = m["prepared"] as? String, !words.isEmpty, !Self.hasLatin(words) {
+                queue[i].prepared = words
+            } else { queue[i].failed = true }
+        } else if let audio = (m["audio"] as? String).flatMap({ Data(base64Encoded: $0) }), !audio.isEmpty {
             queue[i].audio = audio
             if i == 0 && queue[i].timed && !phases.contains("playback") { phase("buffer") }
         } else { queue[i].failed = true }
@@ -498,23 +497,20 @@ struct PlaybackPosition {
     // Plays the next sentence once it is ready, keeping the original order.
     private func advance() {
         while player == nil && !appleTalking, let first = queue.first {
-            if let audio = first.audio {
+            if first.failed {
                 queue.removeFirst()
-                if let p = Self.player(audio, engine: first.engine) {
-                    p.delegate = self; p.volume = volume; player = p
-                    if p.play() {
-                        first.cue?()
-                        onSpoken?(first.engine, first.text)
-                    } else {
-                        // A rejected start never delivers a completion callback.
-                        player = nil
-                        sayWithApple(first.text, ukrainian: first.language, cue: first.cue)
-                    }
-                } else { sayWithApple(first.text, ukrainian: first.language, cue: first.cue) }
-            } else if first.failed {
+                audioProgress.failed += 1
+            } else if let voice = first.apple, let words = first.prepared {
                 queue.removeFirst()
-                sayWithApple(first.text, ukrainian: first.language, cue: first.cue)
-            } else { break }   // still being generated
+                sayWithApple(words, voice: voice, cue: first.cue)
+            } else if let audio = first.audio {
+                queue.removeFirst()
+                guard let p = Self.player(audio, engine: first.engine) else { audioProgress.failed += 1; continue }
+                p.delegate = self; p.volume = volume; player = p
+                guard p.play() else { player = nil; audioProgress.failed += 1; continue }
+                first.cue?()
+                onSpoken?(first.engine, first.text)
+            } else { break }
         }
         fillWindow()
         update()

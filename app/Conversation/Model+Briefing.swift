@@ -14,8 +14,17 @@ struct BriefingTopic: Codable, Equatable {
     var own: Bool { !Model.builtInTopics.contains { $0.id == id } }
 }
 
+// Each part owns its delivery IDs. A prepared part has no effect on the conversation.
+struct MorningPart {
+    let topic: String
+    let text: String
+    var summary: String? = nil
+    var numbers: [Int] = []
+    var hint: String = ""
+}
+
 @MainActor extension Model {
-    static let builtInTopics: [(id: String, name: String)] = [("today", "This day"), ("stickers", "Stickers"), ("meetings", "Meetings"), ("reminders", "Reminders"), ("birthdays", "Birthdays"), ("weather", "Weather")]
+    static let builtInTopics: [(id: String, name: String)] = [("today", "This day"), ("stickers", "Stickers"), ("meetings", "Meetings"), ("reminders", "Reminders"), ("birthdays", "Birthdays"), ("weather", "Weather"), ("news", "Followed news")]
     static let ownTopicsKept = 8
     // The topics in the user's order. A built-in topic not stored yet comes on, at the end. The weather's switch is the
     // weather for its looks ("weatherLooks"), one consent for the city going to Open-Meteo.
@@ -48,6 +57,16 @@ struct BriefingTopic: Codable, Equatable {
         let name = Self.topicWords(args["name"], 40), about = Self.topicWords(args["about"], 200), via = Self.topicWords(args["connector"], 60)
         let found = topics.firstIndex { $0.name.lowercased() == name.lowercased() }
         switch args["action"] as? String ?? "" {
+        case "resume", "skip", "end":
+            guard !morningQueue.isEmpty, boardMemory.morningDay == BoardMemory.dayKey(Date()) else { return (false, "No remaining morning topics.") }
+            if args["action"] as? String == "end" { morningQueue.removeAll() }
+            if args["action"] as? String == "skip" {
+                guard let index = morningQueue.firstIndex(where: { name.isEmpty || $0.topic.lowercased() == name.lowercased() }) else { return (false, "That topic is not waiting.") }
+                let topic = morningQueue[index].topic
+                morningQueue.removeAll { $0.topic == topic }
+            }
+            morningPaused = false
+            return (true, morningQueue.isEmpty ? "Briefing ended." : "The app will speak the remaining topics after this answer. Do not repeat them.")
         case "list":
             return (true, "The morning briefing" + (preference("boardMorning", true) ? ", when the user's day starts" : ", switched off in Settings") + ":\n"
                     + topics.map { "- \($0.name)" + ($0.own ? ": \($0.about)" : "") + ($0.connector.map { " (counted through \($0))" } ?? "") + ($0.on ? "" : " (off)") }.joined(separator: "\n"))
@@ -137,13 +156,14 @@ struct BriefingTopic: Codable, Equatable {
         let today = BoardMemory.dayKey(now)
         let dayOn = boardMemory.dayStarted == today
             || boardMemory.lastPresent.map { Self.dayStarts(after: $0, now: now, quiet: Self.quietHours) } ?? false
+        if boardMemory.morningDay == today && morningHeld == nil && !morningPaused && (!morningQueue.isEmpty || morningActive != nil) { return true }
         return engine == "cloud" && preference("boardMorning", true) && Self.briefingTopics.contains(where: \.on) && dayOn
             && (boardRead() || !Self.stickersToClaude) && (boardMemory.morningDay != today || morningHeld?.day == today)
     }
     // Ready when the user's words come, it goes with them (briefingWithRequest); still being gathered, it is told in a turn
     // of its own once the conversation is free, so the answer to those words is told, as a fact, that it is coming.
     func briefingComing(now: Date) -> String? {
-        guard briefingAhead(now: now), briefingTurn == nil else { return nil }
+        guard boardMemory.morningDay != BoardMemory.dayKey(now), briefingAhead(now: now), briefingTurn == nil else { return nil }
         return "today's (" + Self.briefingTopics.filter(\.on).map(\.name).joined(separator: ", ") + ") is told in a turn of its own once you are free"
             + (unaskedHold(now: now).map { ", now held by \($0)" } ?? ", right after this answer") + ", if it has anything"
     }
@@ -161,21 +181,65 @@ struct BriefingTopic: Codable, Equatable {
     // the quick lane answered, or one that failed first, never gives it, and it is told in a turn of its own as before.
     func briefingSent(now: Date) {
         guard let m = morningHeld else { return }
-        morningHeld = nil; boardMemory.morningDay = m.day; saveBoardMemory(); briefingTold(now: now)
+        morningHeld = nil; boardMemory.morningDay = m.day; saveBoardMemory()
         record(["event": "briefing", "kind": "told with the request"])
     }
     // A request that carried it and ended with no answer (an error, a newer request): it is the briefing's own turn's again.
     func settleBriefingTurn() { if let carried = briefingTurn, carried != turn || !busy { briefingTurn = nil } }
-    // The stickers due or overdue that wait to be told were the briefing's to tell: afterwards they rest for the usual hour.
-    func briefingTold(now: Date) {
-        guard Self.briefingTopics.contains(where: { $0.id == "stickers" && $0.on }) else { return }
-        var changed = false
-        for i in facts.indices where facts[i].told == nil && facts[i].category == "sticker due" {
-            facts[i].told = now; changed = true
-            if let id = facts[i].stickerId { boardMemory.memory[id]?.mentioned = now }
+    func pauseMorning() {
+        if let active = morningActive {
+            morningQueue.insert(active.part, at: 0)
+            morningActive = nil
         }
-        if changed { saveBoardMemory(); factsChanged() }
+        if morningHeld == nil && !morningQueue.isEmpty { morningPaused = true }
     }
+
+    // Never advance on generation alone. The same audio counters as daytime news detect failures.
+    func advanceMorning(now: Date) {
+        guard morningHeld == nil, !morningPaused, morningActive != nil || !morningQueue.isEmpty else { return }
+        guard boardMemory.morningDay == BoardMemory.dayKey(now), preference("boardMorning", true) else {
+            morningQueue.removeAll(); morningActive = nil; return
+        }
+        guard !busy, !speaking, eventTurn == nil, partsWaiting.isEmpty else { return }
+        if let a = morningActive {
+            let audio = speaker.audioProgress
+            guard a.turn == turn, !text.isEmpty, !failed, !speaker.cutShort, audio.failed == a.audio.failed else { pauseMorning(); return }
+            let spoken = audio.finished > a.audio.finished
+            guard spoken || silentTurn || speaker.muted || !speaker.enabled else { pauseMorning(); return }
+            if !spoken && unread { return }
+            finishMorningPart(a.part, outcome: spoken ? .spoken : .acknowledged, now: now)
+            morningActive = nil
+        }
+        guard !morningQueue.isEmpty, eventsOpen, !buddyHidden, online, unaskedHold(now: now) == nil, !privateTalk, !requestPrivate, !typing, !holding, userPresent() else { return }
+        let enabled = Set(Self.briefingTopics.filter(\.on).map(\.name))
+        let waiting = Set(waitingFacts(now: now).map(\.n))
+        while let part = morningQueue.first {
+            guard enabled.contains(part.topic), part.topic != "Stickers" || Self.stickersToClaude && !boardMemory.quiet(on: now),
+                  part.numbers.allSatisfy(waiting.contains) else { morningQueue.removeFirst(); continue }
+            let audio = speaker.audioProgress
+            if let words = part.summary {
+                turn += 1; eventTurn = turn
+                begin("", "", fresh: false)
+                text = words; speaker.say(words, reply: true, ukrainian: Language.isUkrainian)
+                unread = speaker.muted || !speaker.enabled
+                answeredAt = now; finish()
+            } else {
+                guard happened("briefing", "Morning briefing continuation. Speak only this topic in one short part. No greeting, no other topics or task names. " + part.text) else { return }
+            }
+            morningActive = (turn, morningQueue.removeFirst(), audio)
+            return
+        }
+    }
+
+    func finishMorningPart(_ part: MorningPart, outcome: NewsOutcome, now: Date) {
+        guard outcome != .interrupted else { return }
+        if !part.numbers.isEmpty {
+            _ = recordDelivery(NewsDelivery(numbers: part.numbers, fromLook: false), outcome, now: now)
+        }
+        recentTopic = (now, part.hint.isEmpty ? part.topic : part.hint)
+        record(["event": "briefing", "kind": "part delivered", "count": part.numbers.count])
+    }
+
     // The user's first words to it since their day started (opening the Mac and going for coffee is not a
     // moment to greet). The briefing is told only after them, as soon as it is ready.
     var spokeToday: Bool { boardMemory.dayStartedAt.map { started in recentRequests.contains { $0.at >= started } } ?? false }
@@ -185,17 +249,21 @@ struct BriefingTopic: Codable, Equatable {
         guard let m = morningHeld, m.day == BoardMemory.dayKey(now), spokeToday, unaskedHold(now: now) == nil else { return }
         // Answered already today, it doesn't greet them again; said first, so no cut drops it.
         let answered = lastAnswered.map { a in boardMemory.dayStartedAt.map { a >= $0 } ?? false } ?? false
-        if happened("briefing", (answered ? "You have already answered the user today: don't greet them again. " : "") + m.text) { morningHeld = nil; boardMemory.morningDay = m.day; saveBoardMemory(); briefingTold(now: now); record(["event": "briefing", "kind": "told"]) }
+        if briefingTurn == nil, happened("briefing", (answered ? "You have already answered the user today: don't greet them again. " : "") + m.text) { morningHeld = nil; boardMemory.morningDay = m.day; saveBoardMemory(); record(["event": "briefing", "kind": "told"]) }
     }
     func morningBriefing(now: Date) async {
         let today = BoardMemory.dayKey(now)
         let facts = await briefingFacts(now: now, early: briefingEarly?.day == today ? briefingEarly : nil)
         guard boardMemory.morningDay != today else { return }
-        if facts.isEmpty { morningHeld = nil; boardMemory.morningDay = today; saveBoardMemory(); record(["event": "briefing", "kind": "nothing to tell"]); return }
+        if facts.isEmpty { morningQueue.removeAll(); morningHeld = nil; boardMemory.morningDay = today; saveBoardMemory(); record(["event": "briefing", "kind": "nothing to tell"]); return }
         // The day counts as briefed once it is told (tellMorningLate): one gathered and lost to a restart is gathered again.
         if morningHeld?.day != today { record(["event": "briefing", "kind": "gathered", "count": facts.count]) }
+        morningPaused = false; morningActive = nil
+        morningQueue = facts
+        // The opening may accompany the user's greeting. Every subsequent topic has its own turn.
+        let first = facts[0].topic == "This day" ? morningQueue.removeFirst().text : "Acknowledge the morning briefly. The app delivers all topics separately."
         morningHeld = (today, "The morning briefing (set in Settings), gathered at \(Self.hourMinute.string(from: now)): " + dayWords()
-            + ". Use the briefing skill: in parts, a topic each. " + facts.joined(separator: " "))
+            + ". Use the briefing skill: in parts, a topic each. Only give this opening now. Never list tasks or stickers. " + first)
         tellMorningLate(now: now)
     }
     // The day's facts, a sentence each, in the user's order of topics; none for what is empty, switched off or not allowed.
@@ -215,41 +283,76 @@ struct BriefingTopic: Codable, Equatable {
         let weather = on.contains("weather") && !city.isEmpty ? await forecastNow?(city) : nil
         return (BoardMemory.dayKey(now), thisDay, weather, counted)
     }
-    func briefingFacts(now: Date, early: (day: String, thisDay: (days: [String], events: [String])?, weather: String?, counted: [String: Int?])? = nil) async -> [String] {
-        var facts: [String] = [], own: [String] = []
+    func briefingFacts(now: Date, early: (day: String, thisDay: (days: [String], events: [String])?, weather: String?, counted: [String: Int?])? = nil) async -> [MorningPart] {
+        var facts: [MorningPart] = []
+        let waiting = waitingFacts(now: now)
         let today = BoardMemory.dayKey(now), cal = Calendar.current
         let start = cal.startOfDay(for: now), end = cal.date(byAdding: .day, value: 1, to: start) ?? now
         let slow = early != nil ? early! : await briefingSlowParts(now: now), counted = slow.counted
         for topic in Self.briefingTopics where topic.on {
+            func add(_ words: String, summary: String? = nil, items: [Fact] = [], hint: String = "") {
+                facts.append(MorningPart(topic: topic.name, text: words, summary: summary, numbers: items.map(\.n), hint: hint))
+            }
             switch topic.id {
             case "today":
                 // Only the date goes to Wikipedia; without its list the date alone is not worth a wake-up.
-                if let day = slow.thisDay { facts.append(Self.thisDayWords(day, now: now)) }
+                if let day = slow.thisDay {
+                    add(Self.thisDayWords((day.days, []), now: now))
+                    if !day.events.isEmpty { add("Events: " + day.events.joined(separator: "; ") + ". Choose one historical event and say how long ago.") }
+                }
             case "stickers":
                 guard Self.stickersToClaude, boardRead(), !boardMemory.quiet(on: now) else { continue }
                 let cards = boardCards(), open = cards.filter { $0.state != "resolved" }
                 if !open.isEmpty {
                     let overdue = open.filter { $0.outdated(today: today) }.count, due = open.filter { $0.due == today }.count
-                    facts.append("Stickers: \(open.count) open, \(overdue) overdue, \(due) due today, \(cards.count - open.count) resolved.")
+                    let active = open.filter { $0.state == "active" }.count, resolved = cards.count - open.count
+                    let counts = Language.pick("Open stickers: \(open.count), including \(active) in progress. Overdue: \(overdue). Due today: \(due). Resolved: \(resolved).",
+                                               "Відкритих стікерів: \(open.count), з них у роботі: \(active). Прострочено: \(overdue). На сьогодні: \(due). Завершено: \(resolved).")
+                    let ids = Set(open.map(\.id))
+                    add(counts, summary: counts, items: waiting.filter { $0.stickerId.map(ids.contains) == true }, hint: "open stickers. For details call board_list and filter to open stickers.")
                 }
             case "meetings":
                 guard let comingUp else { continue }
                 let meetings = await comingUp(start, end).meetings.filter { $0.start > now }.sorted { $0.start < $1.start }
-                if let first = meetings.first { facts.append("Meetings today: \(meetings.count), the first at \(Self.hourMinute.string(from: first.start)).") }
+                if let first = meetings.first { add("Meetings today: \(meetings.count), the first at \(Self.hourMinute.string(from: first.start)).") }
             case "reminders":
-                if let n = await remindersDue?(end), n > 0 { facts.append("Reminders due today or overdue: \(n).") }
+                if let n = await remindersDue?(end), n > 0 { let words = Language.pick("Reminders due today or overdue: \(n).", "Нагадувань на сьогодні або прострочених: \(n).")
+                    add(words, summary: words, hint: "due reminders. Read reminders for details.") }
             case "birthdays":
-                if let n = birthdaysToday?(now), n > 0 { facts.append("Birthdays today: \(n), in the calendar.") }
+                if let n = birthdaysToday?(now), n > 0 { add("Birthdays today: \(n), in the calendar.") }
             case "weather":
-                if let words = slow.weather { facts.append("Weather today: \(words).") }
+                if let words = slow.weather { add("Weather today: \(words).") }
+            case "news":
+                // Summarise the exact snapshot by source. No external text becomes a prompt.
+                let news = waiting.filter { ["feed", "topic", "task", "mail", "connector"].contains($0.category) }
+                var used = Set<String>()
+                for item in news {
+                    let key = item.category + "|" + item.source
+                    guard used.insert(key).inserted else { continue }
+                    let group = news.filter { $0.category == item.category && $0.source == item.source }
+                    let countOnly = ["task", "mail", "connector"].contains(item.category)
+                    let source = String(item.source.prefix(80))
+                    if countOnly {
+                        let label = ["task": "завдання", "mail": "пошта"][item.category] ?? "сервіс"
+                        let words = Language.pick("Updates (\(item.category)): \(group.count).", "Оновлення (\(label)): \(group.count).")
+                        add(words, summary: words, items: group, hint: item.category + " updates. Check the relevant connector for details.")
+                    } else {
+                        // Keep every group addressable by one follows news lookup (at most ten IDs).
+                        for i in stride(from: 0, to: group.count, by: 10) {
+                            let chunk = Array(group.dropFirst(i).prefix(10))
+                            let words = Language.pick("New updates from \(source): \(chunk.count).", "Нових оновлень від \(source): \(chunk.count).")
+                            let ids = chunk.map { String($0.n) }.joined(separator: ", ")
+                            add(words, summary: words, items: chunk, hint: "updates, IDs \(ids). For details use follows news.")
+                        }
+                    }
+                }
             default:
                 if let via = topic.connector {
                     let n = counted[topic.id] ?? nil
-                    facts.append(n.map { "\(topic.name): \($0) (\(topic.about), counted through \(via))." } ?? "\(topic.name): couldn't be counted through \(via) this morning.")
-                } else { own.append("\(topic.name): \(topic.about)") }
+                    add(n.map { "\(topic.name): \($0) (\(topic.about), counted through \(via))." } ?? "\(topic.name): couldn't be counted through \(via) this morning.")
+                } else { add("On the user's list, to look at with your tools: \(topic.name): \(topic.about).") }
             }
         }
-        if !own.isEmpty { facts.append("On the user's list, to look at with your tools: " + own.joined(separator: "; ") + ".") }
         return facts
     }
     // Wikipedia's "on this day": the day's observances, international days among them, and chosen events
@@ -266,7 +369,7 @@ struct BriefingTopic: Codable, Equatable {
     static func thisDayWords(_ day: (days: [String], events: [String]), now: Date) -> String {
         let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "EEEE, d MMMM yyyy"
         return "This day: \(f.string(from: now)). From Wikipedia's \"on this day\": observances: " + (day.days.isEmpty ? "none listed" : day.days.joined(separator: "; "))
-            + ". Events: " + (day.events.isEmpty ? "none listed" : day.events.joined(separator: "; ")) + "."
+            + (day.events.isEmpty ? "" : ". Events: " + day.events.joined(separator: "; ")) + "."
     }
     // A number counted through a connector by a small background session (bridge/follow.mjs), or nil; a border on the
     // wait, so the briefing isn't held by a session that hangs.

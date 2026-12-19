@@ -221,7 +221,7 @@ extension Model {
     func submit() { submit(voiceEnd: nil) }
     func submit(voiceEnd: TimeInterval?) {
         let q = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !q.isEmpty { yieldEvent() }
+        if !q.isEmpty { pauseMorning(); yieldEvent() }
         guard !q.isEmpty, !busy else { return }
         acknowledgeNews(now: Date())
         input = ""
@@ -387,11 +387,22 @@ extension Model {
         // The stickers on the board, for a "by the way" when a request touches one and for questions about the board (the
         // remind-well skill): with how long each has been as it is, what was put off, and what was mentioned today.
         let cards = boardCards().filter { $0.state != "resolved" || boardMemory.memory[$0.id] != nil }
+        let recent = recentTopic.flatMap { now.timeIntervalSince($0.at) >= 0 && now.timeIntervalSince($0.at) < 600 ? $0.hint : nil }
+        if !requestPrivate && !overheardNext && !privateTalk {
+            if let recent { s["last delivered topic"] = recent }
+            if morningPaused && !morningQueue.isEmpty {
+                s["briefing paused"] = "Use briefing resume, skip or end when appropriate. Remaining: " + morningQueue.map(\.topic).joined(separator: ", ")
+            }
+        }
         if !cards.isEmpty && Self.stickersToClaude && !boardMemory.quiet(on: now) {
+            if briefingTurn != nil || briefingAhead(now: now) || recent != nil || morningPaused {
+                s["stickers"] = "For sticker details call board_list. No titles in a morning briefing."
+            } else {
             s["stickers"] = cards.sorted { ($0.state == "resolved" ? 1 : 0) < ($1.state == "resolved" ? 1 : 0) }.prefix(30).map { c in
                 let more = boardMemory.facts(c, now: now)
                 return "\(c.number > 0 ? "#\(c.number) " : "")\(c.title) (\(c.state == "active" ? "in progress" : c.state)\(c.importance == "normal" ? "" : ", \(c.importance) importance")\(c.colour.isEmpty ? "" : ", \(c.colour)")\(c.due.isEmpty ? "" : ", due \(c.due)")\(more.isEmpty ? "" : ", " + more))"
             }.joined(separator: "; ")
+            }
         } else if boardMemory.quiet(on: now) { s["sticker reminders"] = "quiet for the rest of today, the user asked" }
         let drawing = whiteboard.hidden ? [] : whiteboard.showing
         if !drawing.isEmpty {
@@ -445,6 +456,7 @@ extension Model {
 
     // now: the request ends here at once (Fn: the user wants to speak), not when the helper says it has stopped.
     func stop(now: Bool = false) {
+        pauseMorning()
         endNonverbal()
         sceneWaiting.removeAll(); sceneLater = nil
         drawingWaited = []      // stopped: no longer waited for (it is still kept if it comes)
@@ -460,7 +472,7 @@ extension Model {
             if busy && turn == stopping { text += (text.isEmpty ? "" : "\n\n") + "(stopped)"; finish() }
         }
     }
-    func hush() { speaker.stop() }
+    func hush() { pauseMorning(); speaker.stop() }
 
     // MARK: Event turns. Something the app noticed is told to the session as plain facts, in a turn of its own;
     // the session may answer or stay silent. Nothing shows until it says or does something.
@@ -532,7 +544,13 @@ extension Model {
         // While the user is speaking or it is talking, the event turn is stopped instead: the user comes first.
         if let from = m["turn"] as? Int, from == eventTurn, !busy {
             let type = string("type")
-            if ["done", "error"].contains(type) { eventTurn = nil; return }
+            if ["done", "error"].contains(type) {
+                if morningActive?.turn == from {
+                    if type == "done" && flag("ok") && !flag("stopped") { morningActive = nil }
+                    else { pauseMorning() }
+                }
+                eventTurn = nil; return
+            }
             let acts = (type == "delta" && !string("text").isEmpty) || (type == "stage" && !flag("silent")) || ["app_tool", "permission", "question", "card"].contains(type)
             if type == "tool" { usedPrivately(string("name")) }      // a turn that reads something and says nothing yet still has read it
             guard acts else { return }
@@ -723,6 +741,7 @@ extension Model {
         case "briefed":
             if let carried = briefingTurn, (m["turn"] as? Int ?? -1) == carried { briefingSent(now: Date()) }
         case "done":
+            if morningActive?.turn == turn && (!flag("ok") || flag("stopped")) { pauseMorning() }
             let use = m["usage"] as? [String: Any] ?? [:]
             var line: [String: Any] = ["event": "done", "turn": turn, "ok": flag("ok"), "ms": Int(Date().timeIntervalSince(turnStarted) * 1000)]
             if let firstWords { line["first_ms"] = Int(firstWords.timeIntervalSince(turnStarted) * 1000) }
@@ -791,6 +810,7 @@ extension Model {
         }
         nextPart()
         sendHeld(now: now)
+        advanceMorning(now: now)
         // The quiet spell is counted from when she has finished working and talking.
         ears.stopWhisperIfIdle(now: now)
         // Asking Whisper about a sound with no words doesn't keep the conversation open: in a noisy

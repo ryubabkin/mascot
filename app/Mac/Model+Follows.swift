@@ -171,9 +171,11 @@ import Foundation
             if let supplied = args["items"] {
                 guard let numbers = supplied as? [Int], (1...10).contains(numbers.count),
                       Set(numbers).count == numbers.count, numbers.allSatisfy({ $0 > 0 }) else { return (false, "Invalid item numbers.") }
-                let wanted = Set(numbers)
-                let found = waitingFacts(now: now).filter { wanted.contains($0.n) && ($0.category == "feed" || $0.category == "topic") }
-                guard found.count == numbers.count else { return (false, "These items are no longer all waiting. Refresh the digest.") }
+                let found = numbers.compactMap { number in facts.first {
+                    $0.n == number && ($0.category == "feed" || $0.category == "topic")
+                    && ($0.available(now) || ($0.told.map { now.timeIntervalSince($0) <= Fact.toldDays * 86400 } ?? false))
+                } }
+                guard found.count == numbers.count else { return (false, "These items are unavailable. Refresh the digest.") }
                 return (true, factsList(now: now, selected: found))
             }
             return (true, factsList(now: now))

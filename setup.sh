@@ -80,7 +80,7 @@ elif "$claude" auth status 2>/dev/null | grep -q '"loggedIn": *true'; then ok "C
 else need "Claude Code isn't signed in: run  claude  once and sign in"; fi
 if [ -d "$src/bridge/node_modules" ] && [ -d "$src/tts/node_modules" ]; then ok "helper packages"; else echo "  to do    helper packages (npm ci)"; fi
 if [ -f "$kokoro" ]; then ok "English voice (Kokoro)"; else echo "  to do    English voice (Kokoro, about 90 MB)"; fi
-if [ -f "$supertonic/onnx/vocoder.onnx" ] && [ -f "$supertonic/voice_styles/F2.json" ]; then ok "Ukrainian voice (Supertonic)"; else opt "Ukrainian voice: sh setup.sh --ukrainian  (without it Apple's Ukrainian voice is used)"; fi
+if [ -f "$supertonic/onnx/vocoder.onnx" ] && [ -f "$supertonic/voice_styles/F2.json" ]; then ok "Ukrainian voice (Supertonic)"; else opt "Ukrainian voice: sh setup.sh --ukrainian  (select an installed voice or Ukrainian replies stay silent)"; fi
 if [ -f "$holosDir/decoder.onnx" ] && [ -f "$voices/stress/stress-common.json" ]; then ok "Ukrainian voices (HolosTTS)"; else opt "Ukrainian voices (HolosTTS): sh setup.sh --holos"; fi
 if have whisper-server && [ -f "$whisperModel" ]; then ok "Whisper"; else opt "Whisper: sh setup.sh --whisper  (without it Apple's dictation is used, one language at a time)"; fi
 if security find-identity -p codesigning 2>/dev/null | grep -qF '"Buddy Signing"'; then ok "signing certificate (permissions survive rebuilds)"

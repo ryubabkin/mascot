@@ -407,11 +407,13 @@ import EventKit
                     sounding = [A(bundle: "com.apple.Music", playing: true, recording: false), A(bundle: Bundle.main.bundleIdentifier ?? "", playing: true, recording: false), A(bundle: "", playing: true, recording: false)]; feel()
                     check("sound: one reading is not yet sound (a chime)", w.soundSince == nil && w.status(now: at)["sound"] == nil)
                     let began = at; feel()
-                    check("sound: the second reading in a row is, from the first", w.soundSince == began)
+                    check("sound: repeated callbacks before ten seconds stay out of status", w.soundSince == nil && w.status(now: at)["sound"] == nil)
+                    feel(7)
+                    check("sound: at ten seconds it counts from the first reading", w.soundSince == began)
                     feel(12 * 60)
                     check("status: sound as minutes of output, without the app", w.status(now: at)["sound"] == "output running for 12 min")
                     let around = w.aroundText(now: at)
-                    check("around: the whole state, with the app's name, the Mac's line and the body; its own voice is no sound", around.hasPrefix("time: Thursday 10 June 23:12; battery: 15 percent, on battery, macOS warns the battery is low; sound: output from Music running for 12 min;")
+                    check("around: the whole state, with the app's name, the Mac's line and the body; its own voice is no sound", around.hasPrefix("time: Thursday 10 June 23:12; battery: 15 percent, on battery, macOS warns the battery is low; sound: output from Music running for 12 min, content unknown (output alone does not establish music);")
                           && around.contains("Mac: memory 31.3 of 64.0 GB used, pressure normal, swap 0.5 GB; processor 12 percent busy") && around.contains("last request: none since the app started") && around.contains("your body: "))
                     check("status: never the Mac's line, the app's name or macOS's warning", !w.status(now: at).values.contains { $0.contains("Music") || $0.contains("memory") || $0.contains("processor") || $0.contains("warns") })
                     sounding = []; feel(10); sounding = [A(bundle: "com.apple.Music", playing: true, recording: false)]; feel()
@@ -505,6 +507,9 @@ import EventKit
                     r.drift = nil; let fallback = r.mood(at: at)
                     r.drift = []; let chosen = r.mood(at: at)
                     r.drift = ["idle"]; r.driftRest = 0; r.nextPastime = at; r.lastPastime = nil; r.passTime(now: at); let plays = r.lastPastime      // not held: its look's scene is picked
+                    r.driftWhile = ["idle": "sound"]; r.passTime(now: at)
+                    check("sound: silence ends a tied idle scene and prevents its replay", r.pastime == nil && plays == "idle")
+                    r.driftWhile = [:]
                     r.endPastime(); r.book.add(name: "ski run", about: "skis downhill", when: ["any"], script: "scene = { 3 }")
                     r.drift = ["ski run"]; r.nextPastime = at; r.passTime(now: at)
                     check("focus: a scene it drew itself waits until the focus ends, and its film is not asked for", films == 0 && r.performance == nil)
@@ -607,21 +612,23 @@ import EventKit
                         for _ in 0..<3 { dTick() }
                         check("around: the next look being sent forgets the last one's hear=", kept && dTold.count == sent + 1 && d.lookHearAfter == nil)
                     }
-                    // A look made in a sound's first seconds, before its start is told, was made in that sound too.
+                    // A scheduled look can coincide with a notification and multiple rapid callbacks.
                     do {
                         let e = Model(); e.testDeliver = { _ in }; var eTold: [[String: Any]] = [], eSounding: [Sound.App] = [], eAt = at
                         e.testSend = { if $0["type"] as? String == "around" { eTold.append($0) } }
                         e.sense = { eSounding }; e.readMac = { state }; e.sinceInput = { 125 }
+                        var classified = false
+                        e.soundKinds = { if $0 { classified = true }; return [] }
                         @MainActor func eTick(_ seconds: Double = 3) { eAt = eAt.addingTimeInterval(seconds); e.notice(now: eAt) }
                         eTick(); e.applyLook(["type": "looked", "id": e.aroundId, "skip": ["sound"], "look": 0.1], now: eAt)
-                        eSounding = [music]; eTick(); eTick(); let early = eTold.count == 2 && (eTold.last?["kinds"] as? [String]) == ["own"]
-                        e.applyLook(["type": "looked", "id": e.aroundId, "scene": "dancing", "skip": ["sound"], "look": 60, "hear": 600], now: eAt)
-                        for _ in 0..<6 { eTick() }; let startWaited = eTold.count == 2
-                        eSounding = []; eTick(); eTick(25)
-                        let startNotTold = !eTold.contains { ($0["change"] as? String ?? "").contains("sound output started") }
-                        check("around: a sound a look's state already showed is not told again as started", startNotTold)
-                        check("around: a look made in a sound's first seconds, before its start was told, is woken by its stop too",
-                              early && startWaited && eTold.count == 3 && (eTold.last?["change"] as? String ?? "").contains("sound output stopped"))
+                        eSounding = [music]; eTick(); e.hearSound([music], now: eAt); eTick()
+                        let early = eTold.count == 2 && !(eTold.last?["state"] as? String ?? "").contains("output from Music")
+                        e.applyLook(["type": "looked", "id": e.aroundId, "look": 60], now: eAt)
+                        eSounding = []; eTick(3); eTick(15)
+                        check("sound: a notification during another look never reaches the classifier, state or stop wake", early && !classified && eTold.count == 2 && e.soundEnded == nil)
+                        e.hearSound([music], now: eAt); e.hearSound([safari], now: eAt.addingTimeInterval(7))
+                        e.hearSound([safari], now: eAt.addingTimeInterval(11))
+                        check("sound: different apps cannot combine short bursts", e.soundSince == nil)
                     }
                     // A look sent while a sound plays that was not told yet sees it in its state: past hear=, it is not told as new.
                     do {
@@ -629,8 +636,8 @@ import EventKit
                         h.testSend = { if $0["type"] as? String == "around" { hTold.append($0) } }
                         h.sense = { hSounding }; h.readMac = { state }; h.sinceInput = { 125 }
                         @MainActor func hTick(_ seconds: Double = 3) { hAt = hAt.addingTimeInterval(seconds); h.notice(now: hAt) }
-                        hTick(); h.applyLook(["type": "looked", "id": h.aroundId, "skip": ["sound"], "look": 0.1, "hear": 600], now: hAt)
-                        hSounding = [music]; hTick(); hTick(); hTick()
+                        hTick(); h.applyLook(["type": "looked", "id": h.aroundId, "skip": ["sound"], "look": 0.25, "hear": 600], now: hAt)
+                        hSounding = [music]; for _ in 0..<5 { hTick() }
                         let sentInSound = hTold.count == 2 && (hTold.last?["state"] as? String ?? "").contains("output from Music")
                         h.applyLook(["type": "looked", "id": h.aroundId, "skip": ["sound"], "look": 60, "hear": 20], now: hAt)
                         for _ in 0..<15 { hTick() }

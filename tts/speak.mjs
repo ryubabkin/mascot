@@ -4,7 +4,7 @@
 // Out: {"ready":true}   {"id":1,"audio":"<a WAV, base64>"}   {"id":1,"error":"..."}
 // The sound is never written to a file: it goes to the app through the pipe.
 // A model is loaded only when first needed. The app restarts the helper when the language changes,
-// so only one of them is ever in memory.
+// releasing any engines loaded for bilingual speech.
 import { models, voicePath } from "./models.mjs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -52,7 +52,7 @@ const loaders = {
           AutoTokenizer.from_pretrained(id)
         ]));
     return async (text, voice, speed) => {
-      const audio = await tts.generate(text, { voice: voice || "af_heart", speed });
+      const audio = await tts.generate(text, { voice, speed });
       return { samples: audio.audio, rate: audio.sampling_rate };
     };
   },
@@ -67,7 +67,8 @@ const loaders = {
     const ort = await import("onnxruntime-node");
     const stressifier = await stressFrom(voicePath("stress"), ort, { monosyllables: false }).catch(() => null);
     return async (text, voice, speed) => {
-      const name = /^[FM][1-5]$/.test(voice) ? voice : "F2";   // also keeps the file path fixed
+      if (!/^[FM][1-5]$/.test(voice)) throw new Error("Invalid Supertonic voice");
+      const name = voice;
       if (!styles.has(name)) styles.set(name, loadVoiceStyle([join(model, "voice_styles", `${name}.json`)]));
       // English words in a Ukrainian sentence are spelled in Ukrainian letters by their sound (english-uk.mjs) and said in
       // the same Ukrainian voice: no switch to its English accent mid-sentence.
@@ -79,12 +80,13 @@ const loaders = {
   async holos() {
     const { loadHolos } = await import("./holos/holos.mjs");
     const tts = await loadHolos(voicePath("holos"));
-    return async (text, voice, speed) => tts.speak(await ukrainianLetters(speakable(text)), /^Speaker_\d+$/.test(voice) ? voice : "Speaker_1", speed);
+    return async (text, voice, speed) => tts.speak(await ukrainianLetters(speakable(text)), voice, speed);
   },
 };
 const engines = new Map();
 function engine(name) {
-  const wanted = ["supertonic", "holos"].includes(name) ? name : "kokoro";
+  if (!Object.hasOwn(loaders, name)) return Promise.reject(new Error("Unknown speech engine"));
+  const wanted = name;
   if (!engines.has(wanted)) {
     const loading = loaders[wanted]();
     loading.then(() => send({ ready: true })).catch(e => { console.error(e); engines.delete(wanted); });
@@ -108,6 +110,12 @@ let cancelled = 0, chain = Promise.resolve();
 async function speak({ id, text, voice, engine: name, speed }) {
   if (id <= cancelled) return;
   try {
+    if (name === "spell-uk") {
+      const prepared = await ukrainianLetters(speakable(text));
+      if (id > cancelled) await send({ id, prepared });
+      return;
+    }
+    if (typeof voice !== "string" || !voice) throw new Error("Missing voice");
     const say = await engine(name);
     const { samples, rate } = await say(text, voice, Number.isFinite(speed) ? Math.min(1.6, Math.max(0.7, speed)) : 1);   // the Settings choice; Supertonic gets 1 and the app plays it faster
     if (id <= cancelled) return;

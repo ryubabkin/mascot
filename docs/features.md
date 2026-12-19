@@ -21,7 +21,7 @@ How to talk to Buddy and what you can ask of it. What it does by itself is in [o
 
 - **A spoken request ends** after a 1.2-second pause, or when you let go of the call key. The words show as you speak. The Claude session opens as soon as you call, while you are still speaking.
 - **Answers are short:** a sentence or two, the answer first. Lists, schedules and numbers come as a card; a well-known person, place or thing may come with its Wikipedia photo. Ask "tell me more" for detail.
-- **Spoken requests get spoken replies.** Typed ones get text only, unless **Speak also when I typed the request** is on. A sentence in the other language is read by that language's voice.
+- **Spoken requests get spoken replies.** Typed ones get text only, unless **Speak also when I typed the request** is on. Each sentence uses the selected voice for its language. If that voice is unavailable, the reply stays visible and the affected audio is skipped.
 - **Once an answer has been said aloud, its words leave the cloud.** A typed conversation, a card, a list, words with a link under them, and anything waiting for a click stay.
 - **Words before a tool are spoken when the tool starts** ("Let me look that up"), not saved up for the end.
 - **A reply can come in parts:** each part is shown and said after the previous one ends. Speaking to it stops the rest.

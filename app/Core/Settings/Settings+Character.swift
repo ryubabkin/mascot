@@ -44,7 +44,7 @@ extension SettingsView {
                     Divider()
                     Text("Apple Lesya").tag("apple")
                 }
-                // Only the chosen voice model stays in memory; a preview is said (voiceChoice). The voice is the character's.
+                // A change clears the loaded models and previews the selection (voiceChoice). The voice is the character's.
                 .help("Голос — свій у кожного персонажа. Обраний одразу каже кілька слів. Він чи вона — за голосом.")
             } else {
                 Picker("Voice", selection: voiceChoice("voice")) {

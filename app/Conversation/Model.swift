@@ -61,6 +61,7 @@ import ServiceManagement
     // and how many seconds the last few took to be seen: told with each request, for its judgement.
     var keepMarked: Bool?, keptAt: Date?, keptSeen: [Int] = []
     @Published var pendingNews: NewsDelivery?
+    var newsLastPreview: [Int: Int] = [:]
     var newsPreviews: [Int: Set<Int>] = [:]
     var plan = PlanMonitor()
     var waitingNotices: [Notice] = []
@@ -72,6 +73,8 @@ import ServiceManagement
     var lastAgendaCheck = Date.distantPast, checkingAgenda = false, lastCalendarCheck = Date.distantPast, checkingCalendar = false
     // The meetings of the next hour, from the last agenda check; when to say each is its look's choice (meeting=, by its
     // notice id, in seconds before its start); those told to a look as the next one, and the one the last look was asked about.
+    // Calendar titles stay on this Mac. The queue and the cloud see only the time of a change.
+    var calendarNames: [String: String] = [:]
     var meetingsAhead: [Meeting] = []
     var meetingLeads: [String: Double] = [:]
     var meetingsTold: Set<String> = [], meetingAsked = ""
@@ -128,6 +131,10 @@ import ServiceManagement
     var boardMemoryFile: URL? { didSet { if let f = boardMemoryFile, let c = Store.load(BoardMemory.self, from: f, template: BoardMemory()) { boardMemory = c } } }
     var userPresent: () -> Bool = { true }        // someone used the keyboard or pointer in the last two minutes
     var morningHeld: (day: String, text: String)?   // the morning briefing, gathered, waiting for a free moment to be told
+    var morningQueue = [MorningPart]()
+    var morningPaused = false
+    var morningActive: (turn: Int, part: MorningPart, audio: AudioProgress)?
+    var recentTopic: (at: Date, hint: String)?
     var briefingTurn: Int?                         // the request that carries the morning briefing, until it is answered
     var sinceInput: () -> TimeInterval = { 0 }     // seconds since the keyboard or pointer was last used (a number only)
     var inCall: () -> Bool = { false }
@@ -295,9 +302,9 @@ import ServiceManagement
     var sense: (() -> [Sound.App])?             // which apps make or take sound; set once the app is up
     var readMac: (() -> MacState)?              // the Mac's state
     var macState = MacState()
-    // Sound output from other apps: since when, which apps, and the last time it stopped. It counts from the
-    // second reading in a row; a pause shorter than soundQuietAfter, between two songs say, is not a stop.
-    var soundSince: Date?, soundFirst: Date?, soundQuietSince: Date?, soundApps: [String] = [], soundEnded: (at: Date, minutes: Int)?
+    // Sound output from other apps: since when, which apps, and the last time it stopped. Time each source separately.
+    // A pause shorter than soundQuietAfter, between two songs say, is not a stop.
+    var soundSince: Date?, soundStarts: [String: Date] = [:], soundSources: Set<String> = [], soundQuietSince: Date?, soundApps: [String] = [], soundEnded: (at: Date, minutes: Int)?
     static let soundQuietAfter = 10.0
     // Looks: what was last seen, the sound apps last told, changes waiting for a look, the Mac's last wake,
     // whether the user spoke or came back since, and the look again it chose itself.
@@ -308,11 +315,10 @@ import ServiceManagement
         return (kept?["day"] as? String ?? "", kept?["seconds"] as? [String: Double] ?? [:])
     }()
     var lookHearAfter: Double?      // the last look's hear=, in seconds; nil: none given
-    var aroundSeen: AroundMarks?, aroundId = 0, soundTold: [String] = [], lookHeardSound = false, soundSteadyFrom: Date?, wokeAt: Date?, lastWatch: Date?
+    var aroundSeen: AroundMarks?, aroundId = 0, soundTold: [String] = [], lookHeardSound = false, wokeAt: Date?, lastWatch: Date?
     var lookSkips: Set<String> = []      // kinds of change its last look chose not to be woken by, until its next look
     var aroundPending: [AroundChange] = [], aroundCall: Bool?, aroundQuiet: Bool?, aroundFocus: String?, companionFacts: [String] = [], companionHeld: [Notice] = [], stickerDueUnstarted: [String] = [], wishNew: String?, spokeSinceLook = false, cameBackAt: Date?, nextLook: Date?, aroundPossible: Bool?, slept = false, callBegan: Date?, touches: [String] = []
     var drift: [String]?, driftRest = 0.0, driftLasts: [String: Double] = [:], lookDone: [String] = [], lookAnswer: [String: Any]?      // the scenes its last look chose for the body (nil: none yet, rest); what its looks did, for the conversation
-    var soundAppsSeen: (apps: [String], since: Date) = ([], .distantPast)
     // How tired its body is of each scene (Boredom.swift), for the character it is loaded for; the facts its last look tied
     // scenes of its set to (while=); a look asked for because the whole set is tired out; what the last touches came after.
     var boredom = Boredom(), boredomFor = "", boredomSaved = Date.distantPast, driftWhile: [String: String] = [:], boredAsked = false, boredLooked = false, handingOver = false, touchWhy: [String: String] = [:]

@@ -7,23 +7,24 @@ import Foundation
 @MainActor extension Model {
     // Sound output from other apps: when it began, which apps, and when it last stopped. macOS says only that an app's
     // output is running, not that anything is heard. Its own voice doesn't count, nor a process with no bundle id (the
-    // `say` command's, for one). It counts from the second reading in a row, so a single chime is nothing; a pause
-    // shorter than soundQuietAfter (between two songs) is not a stop.
+    // `say` command's, for one). Time output before exposing it to any consumer, including unrelated looks.
     func hearSound(_ apps: [Sound.App], now: Date) {
-        let names = Array(Set(apps.filter { $0.playing && !$0.bundle.isEmpty && !$0.bundle.lowercased().hasPrefix("local.buddy") }.map { Sound.name(of: $0.bundle) })).sorted()
-        if !names.isEmpty {
-            if soundSince == nil {
-                guard let first = soundFirst else { soundFirst = now; return }
-                soundSince = first
-            }
-            soundQuietSince = nil; soundApps = names
-        } else if soundSince == nil { soundFirst = nil
+        let sources = Set(apps.filter { $0.playing && !$0.bundle.isEmpty && !$0.bundle.lowercased().hasPrefix("local.buddy") }.map(\.bundle))
+        soundStarts = soundStarts.filter { sources.contains($0.key) && $0.value <= now }
+        for source in sources where soundStarts[source] == nil { soundStarts[source] = now }
+        // A confirmed source can resume across a short gap between songs.
+        let steady = soundStarts.filter { now.timeIntervalSince($0.value) >= Self.soundSteady || (soundSources.contains($0.key) && now.timeIntervalSince(soundQuietSince ?? now) < Self.soundQuietAfter) }
+        if let first = steady.values.min() {
+            if soundSince == nil { soundSince = first }
+            soundQuietSince = nil
+            soundSources = Set(steady.keys)
+            soundApps = Array(Set(steady.keys.map { Sound.name(of: $0) })).sorted()
         } else if let since = soundSince {
             let quiet = soundQuietSince ?? now
             soundQuietSince = quiet
             if now.timeIntervalSince(quiet) >= Self.soundQuietAfter {
                 soundEnded = (quiet, max(0, Int(quiet.timeIntervalSince(since) / 60)))
-                soundSince = nil; soundFirst = nil; soundQuietSince = nil; soundApps = []
+                soundSince = nil; soundQuietSince = nil; soundApps = []; soundSources = []
             }
         }
     }
@@ -310,7 +311,7 @@ import Foundation
         let displayReason = Self.newsDisplayReason(requested: m["shown"] as? Bool == true, enabled: speaker.enabled, hasItems: !items.isEmpty)
         let shown = !urgentNow && displayReason != nil
         let before = speaker.audioProgress
-        let said = !words.isEmpty && (urgentNow ? sayUrgently(words, now: now) : sayLooking(words, waited: waited, because: because, spoken: !shown, now: now))
+        let said = !words.isEmpty && (urgentNow ? sayUrgently(words, now: now) : sayLooking(words, waited: waited, because: because, spoken: !shown, item: items.first, now: now))
         if strangerLooks.contains(id), !words.isEmpty || !why.isEmpty { lookStranger = true }
         if said && !urgentNow {
             attention.offered(shown: shown || !speaker.enabled, sound: soundSince != nil, now: now)
@@ -356,16 +357,21 @@ import Foundation
         if hasItems && !enabled { return "speech off" }
         return requested ? "chosen" : nil
     }
-    @discardableResult func sayLooking(_ words: String, waited: Bool = false, because: String = "", spoken: Bool = true, now: Date) -> Bool {
+    @discardableResult func sayLooking(_ words: String, waited: Bool = false, because: String = "", spoken: Bool = true, item: Fact? = nil, now: Date) -> Bool {
         let facts = "at a look around you \(because)wanted to say: \"\(words)\""
         if waited || showsCloud || awake || unread {
             record(["event": "look applied", "kind": "words held", "why": waited ? "the user was busy" : showsCloud ? "cloud open" : awake ? "conversation open" : "unread answer", "chars": words.count])
             holdUnasked(facts, why: waited ? "the user being busy" : "something else open", now: now); return false
         }
         guard mayGoUnasked(facts, now: now) else { record(["event": "look applied", "kind": "words held", "why": unaskedHold(now: now) ?? "the gate", "chars": words.count]); return false }
+        let words = daytimeWords(words, item: item)
         record(["event": "look applied", "kind": spoken ? "words said" : "words shown", "chars": words.count])
         silentTurn = false; text = words; link = nil
-        if spoken { resultShownUntil = now.addingTimeInterval(Self.readingTime); speaker.say(words, always: true) } else { unread = true }      // not keptAt: that times answers kept until seen
+        if spoken {
+            resultShownUntil = now.addingTimeInterval(Self.readingTime)
+            // A quoted title can occupy its own sentence. Keep queued alerts in the user's language.
+            speaker.say(words, always: true, ukrainian: item == nil ? nil : Language.isUkrainian)
+        } else { unread = true }      // not keptAt: that times answers kept until seen
         return true
     }
     // Why the body may not move now, by name: the borders in mayMove. Nil: it may.
@@ -425,11 +431,6 @@ import Foundation
         lastWatch = now
         // Sound: started once its output has run soundSteady seconds without a pause; stopped once it has been quiet
         // soundQuietAfter (hearSound); another app taking over is a change too. In a call sound is not told.
-        if soundSince == nil { soundSteadyFrom = nil }
-        else if soundQuietSince != nil { soundSteadyFrom = .distantFuture }
-        else if soundSteadyFrom == nil { soundSteadyFrom = soundSince }
-        else if soundSteadyFrom == .distantFuture { soundSteadyFrom = now }
-        if soundApps != soundAppsSeen.apps { soundAppsSeen = (soundApps, now) }      // which apps play must hold a moment too
         // What it sounds like, while it plays and not in a call; a new strongest label must hold a moment too.
         soundLike = soundKinds(soundSince != nil && !inCallNow)
         let top = soundLike.first?.name ?? ""
@@ -437,9 +438,9 @@ import Foundation
         let like = soundLike.isEmpty ? "" : "; it sounds like \(SoundKind.words(soundLike))"
         if (soundSince != nil) != soundNoted { soundNoted = soundSince != nil; record(["event": "sense", "kind": soundNoted ? "sound on" : "sound off", "apps": soundApps.count, "why": inCallNow ? "in a call: not told" : ""]) }
         if !inCallNow {
-            if let steady = soundSteadyFrom, steady != .distantFuture, now.timeIntervalSince(steady) >= Self.soundSteady,
+            if soundSince != nil, soundQuietSince == nil,
                !soundTold.isEmpty || lookHearAfter == nil || now.timeIntervalSince(soundSince ?? now) >= lookHearAfter ?? 0,
-               soundTold != soundApps, now.timeIntervalSince(soundAppsSeen.since) >= Self.soundSteady || soundTold.isEmpty {
+               soundTold != soundApps {
                 let from = soundApps.joined(separator: " and ")
                 var change = soundTold.isEmpty ? AroundChange("sound", "sound output started, from \(from)\(like)") : AroundChange("sound", "sound output now comes from \(from)\(like)")
                 change.wakes = soundTold.isEmpty && lookHearAfter != nil      // a sound it has not heard yet, past the time its look chose
@@ -599,11 +600,21 @@ import Foundation
         let lines = Self.packedLines(fields), state = lines.joined(separator: "; ")
         newsPreviews = newsPreviews.filter { $0.key > aroundId - 8 }
         if let line = fields.first(where: { $0.key == "waiting to be told" }), state.contains("waiting to be told: " + line.value) {
-            let preview = Fact.preview(waitingFacts(now: now))
+            let preview = previewNews(waitingFacts(now: now))
             newsPreviews[aroundId] = Set(preview.map(\.n))
+            let live = Set(facts.map(\.n))
+            newsLastPreview = newsLastPreview.filter { live.contains($0.key) }
+            for item in preview { newsLastPreview[item.n] = aroundId }
             if preview.contains(where: \.stranger) { strangerLooks = Array((strangerLooks + [aroundId]).suffix(8)) }
         }
-        send(["type": "around", "id": aroundId, "kinds": kinds, "change": told.map(\.text).joined(separator: "; "),
+        // Only anonymous numbers and fixed categories reach the optional judge.
+        let candidates = waitingFacts(now: now).filter { newsPreviews[aroundId]?.contains($0.n) == true }
+        let metadata: [[String: Any]] = candidates.map { item in
+            ["id": item.n, "kind": item.category, "age": Int(now.timeIntervalSince(item.added) / 60),
+             "left": Int(item.ends.timeIntervalSince(now) / 60), "repeat": item.told != nil,
+             "group": candidates.firstIndex { $0.source == item.source } ?? 0]
+        }
+        send(["type": "around", "id": aroundId, "kinds": kinds, "queue": metadata, "change": told.map(\.text).joined(separator: "; "),
               "state": state, "stateWidths": lines.map { $0.utf16.count }, "language": Language.code])
     }
     private func stamped(_ changes: [AroundChange], _ now: Date) -> [AroundChange] { changes.map { var c = $0; c.text = "\(Self.hourMinute.string(from: now)) \($0.text)"; return c } }
@@ -623,7 +634,7 @@ import Foundation
         s.append(("battery", macState.batteryText + macState.warningText))
         if inCallNow { s.append(("sound", "the user is in a call")) }
         else if let since = soundSince { s.append(("sound", "output from \(soundApps.joined(separator: " and ")) running for \(Self.minutes(now.timeIntervalSince(since)))"
-                                                     + (soundLike.isEmpty ? "" : ", sounds like \(SoundKind.words(soundLike))"))) }
+                                                     + (soundLike.isEmpty ? ", content unknown (output alone does not establish music)" : ", sounds like \(SoundKind.words(soundLike))"))) }
         else if let ended = soundEnded, now.timeIntervalSince(ended.at) < 2 * 3600 { s.append(("sound", "none; it stopped \(Self.minutes(now.timeIntervalSince(ended.at))) ago after running for \(ended.minutes) min")) }
         else { s.append(("sound", "none")) }
         if let weather { s.append(("weather", weather.words)) }

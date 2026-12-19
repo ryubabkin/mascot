@@ -209,6 +209,26 @@ export const fillOf = (persona = {}) => {
 };
 export const character = (text, pack = "octopus", persona = {}) => { const fill = fillOf(persona); return text.replace(/\{(name|nameUk|creature|body|gender)\}/g, (_, k) => fill[k]); };
 
+// Only fixed categories, times and opaque numeric IDs. No titles, URLs, sources or board content.
+export async function newsAdvice(judge, rows) {
+  if (!judge?.ready || judge.failing || !Array.isArray(rows) || rows.length < 2 || rows.length > 5) return "";
+  const kinds = new Set(["task", "calendar", "sticker due", "mail", "connector", "feed", "topic", "sticker"]);
+  if (rows.some(r => !kinds.has(r?.kind) || ![r.id, r.age, r.left, r.group].every(Number.isSafeInteger))) return "";
+  const candidates = rows.map(({id, kind, age, left, group, repeat}) => ({id, kind, age, left, group, repeat: repeat === true}));
+  const criteria = Object.fromEntries(candidates.map(r => ["item" + r.id, "Consider #" + r.id + " first"]));
+  let timer;
+  try {
+    const answer = await Promise.race([judge.ask({candidates}, {lead: {type: "choice", criteria,
+      instructions: "Suggest a lead item by relevance, age and urgency. Times are minutes since arrival and until expiry. Prefer unheard over repeats, consider related items sharing a group."}}),
+      new Promise(resolve => { timer = setTimeout(resolve, 350); })]);
+    const best = top(answer?.lead);
+    const item = candidates.find(r => "item" + r.id === best?.choice);
+    if (!item || !(best.p >= 0.65)) return "";
+    const group = candidates.filter(r => r.group === item.group && ["feed", "topic"].includes(r.kind));
+    return " Optional suggestion: consider #" + item.id + (group.includes(item) && group.length > 1 ? " together with " + group.filter(r => r !== item).map(r => "#" + r.id).join(", ") : "") + ".";
+  } catch { return ""; } finally { clearTimeout(timer); }
+}
+
 export function createBridge(deliver, overrides = {}) {
   let turn = null;             // the number of the current request, as the app gave it
   // "aside" marks trouble that isn't the current request's, such as the local server failing to stop.
@@ -534,8 +554,8 @@ export function createBridge(deliver, overrides = {}) {
   // the day's limit), told with the user's next request. Whether any of it still matters is the session's call.
   // The morning briefing, ready when the user's words came (the app's facts, as for its own turn): told in the same answer.
   const briefingText = facts => {
-    const text = typeof facts === "string" ? facts.replace(/\s+/g, " ").trim().slice(0, 4000) : "";
-    return text ? `(With this request, the morning briefing, not told yet today. Answer the user first. For a greeting, open with a short natural sentence they can hear on its own. In this same answer, greet them once and give the briefing in short parts, one topic each, separated by <next/> on its own line. ${text})\n\n` : "";
+    const text = typeof facts === "string" ? facts.replace(/\s+/g, " ").trim() : "";
+    return text ? `(With this request, the morning briefing, not told yet today. Answer the user first. For a greeting, open with a short natural sentence they can hear on its own. In this same answer, greet them once and give only the supplied opening after <next/> on its own line. The app queues later topics. Do not mention tasks, board titles or news on your own. ${text})\n\n` : "";
   };
   // Only the conversation receives playback context. The judge sees the user's own words.
   const playbackText = m => {
@@ -719,10 +739,10 @@ export function createBridge(deliver, overrides = {}) {
         const given = Object.entries(status && typeof status === "object" && !Array.isArray(status) ? status : {})
           .filter(([k, v]) => /^[a-z][a-z ]{0,19}$/.test(k) && typeof v === "string" && v.trim());
         // A repeated request and existing timers matter even on a busy desktop.
-        const priority = new Set(["repeated", "timers", "screen access", "selection access"]);
+        const priority = new Set(["last delivered topic", "briefing paused", "repeated", "timers", "screen access", "selection access"]);
         const facts = given.filter(([k]) => k !== "stickers")
           .sort(([a], [b]) => Number(priority.has(b)) - Number(priority.has(a))).slice(0, 20)
-          .map(([k, v]) => `${k}: ${v.replace(/[^\p{L}\p{N} ,.'-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 120)}`);
+          .map(([k, v]) => `${k}: ${v.replace(/[^\p{L}\p{N} ,.'_\-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 120)}`);
         // The board's list is long and needs "#", brackets and ";": a sentence of its own.
         const board = given.find(([k]) => k === "stickers")?.[1].replace(/[^\p{L}\p{N} ,.'#();:\-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 2500) ?? "";
         // Only what changed since the last request of this conversation (to save tokens): each status stays in the
@@ -1359,7 +1379,7 @@ export function createBridge(deliver, overrides = {}) {
       // Something the app noticed, with a number of its own: its kind and plain facts (sizes, counts, names of apps), never
       // content. Never during a request: the request comes first.
       // What is new in the follows carries a few titles and their links, and the morning briefing the day's facts: longer.
-      const facts = String(m.facts ?? "").replace(/\s+/g, " ").trim().slice(0, m.kind === "briefing" ? 4000 : m.kind === "follow" ? 1200 : 400);
+      const facts = String(m.facts ?? "").replace(/\s+/g, " ").trim().slice(0, m.kind === "briefing" ? undefined : m.kind === "follow" ? 1200 : 400);
       // A dropped one is answered, so the app is never left waiting for it.
       const answerDropped = () => deliver({ type: "done", ok: true, stopped: true, error: "", turn: m.turn });
       if (!eventKinds.has(m.kind) || !facts || session?.busy || judgeWaiting || engine !== "cloud") return answerDropped();
@@ -1389,8 +1409,10 @@ export function createBridge(deliver, overrides = {}) {
       // A look around, on the cloud only; its answer goes back as `looked`. The app tells the conversation
       // what it did, with its why, with the next request (lookedText).
       if (engine !== "cloud") return deliver({ type: "looked", id: m.id, none: true, reason: "local" });
+      const advice = m.kinds?.some(k => ["news", "pace"].includes(k)) ? newsAdvice(jev, m.queue) : "";
       await describeScenes();
-      around.look(m);
+      const suggestion = await advice;
+      if (engine === "cloud") around.look(suggestion ? { ...m, change: m.change + suggestion } : m);
     } else if (m.type === "private") {
       // Something private was read in this conversation: no notes are taken from it.
       privateRead(); save(); if (session) session.private = true; else privateNext = true;

@@ -26,6 +26,8 @@ if (existsSync(sd + "stress.tsv") && existsSync(dir + "decoder.onnx")) {
   check("stress for Supertonic: one-syllable words are left unmarked", await st1.stress("Я за обід") === "Я за обі" + A + "д");
   const { loadHolos } = await import("../holos/holos.mjs");
   const h = await loadHolos(dir);
+  const rejected = await h.speak("Привіт!", "Speaker_99999").then(() => false, e => e.message === "Unknown Holos voice");
+  check("a missing Holos speaker cannot use another preset", rejected);
   const t = performance.now(), { samples, rate } = await h.speak("Привіт! Таймер на десять хвилин.", "Speaker_43");
   const seconds = (performance.now() - t) / 1000;
   check("voice: the chosen preset voices are there, and it speaks faster than real time", ["Speaker_1", "Speaker_43", "Speaker_84"].every(v => h.voices.includes(v)) && samples.length / rate > 1 && seconds < samples.length / rate, { seconds });

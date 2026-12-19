@@ -177,15 +177,17 @@ import Foundation
                 let t = noon.addingTimeInterval(60)
                 m.applyLook(["id": m.aroundId, "kinds": ["own"], "then": ["kite", "coffee"], "rest": 30, "while": ["kite": "sound", "coffee": "music"]], now: t)
                 check("while=: only facts the app senses, for scenes of its set", m.driftWhile == ["kite": "sound"] && m.lookDone.last?.contains("kite (tied to sound)") == true)
+                // This test needs both scenes available. A sound-linked scene requires confirmed output.
+                m.soundSince = t.addingTimeInterval(-Model.soundSteady)
                 m.lastPastime = "coffee"; m.nextPastime = t; m.passTime(now: t)
                 let first = m.pastime?.name ?? ""
                 m.syncBoredom(); m.boredom.pass(first, seconds: 0, tied: false, now: t); m.boredom.scenes[first]?.level = 1
-                var at = m.pastime!.until.addingTimeInterval(0.01); m.passTime(now: at)
+                var at = (m.pastime?.until ?? t).addingTimeInterval(0.01); m.passTime(now: at)
                 let other = first == "kite" ? "coffee" : "kite"
                 check("a scene tired out stops at the end of its round and the next of its set follows at once, with no rest",
                       m.pastime?.name == other && m.pastime?.began == at && m.boredom.changedBored)
                 m.boredom.pass(other, seconds: 0, tied: false, now: at); m.boredom.scenes[other]?.level = 1
-                at = m.pastime!.until.addingTimeInterval(0.01); m.passTime(now: at)
+                at = (m.pastime?.until ?? at).addingTimeInterval(0.01); m.passTime(now: at)
                 let rests = m.pastime == nil && m.boredAsked
                 m.watchAround(now: at.addingTimeInterval(1))
                 let look = sent.last { $0["type"] as? String == "around" }

@@ -48,14 +48,21 @@ export function letters(ipa) {
   return (out.match(new RegExp(UK_VOWEL, "g"))?.length ?? 0) > 1 ? out : out.replaceAll(ACUTE, "");
 }
 
+// Conventional Ukrainian pronunciations that differ from the English phonemizer.
+const names = new Map([["anthropic", "антро́пік"], ["opus", "о́пус"]]);
+
 // The text with every word in Latin letters spelled by its English sound; the rest as it was.
 export async function ukrainianLetters(text) {
   const words = [...new Set(String(text).match(/\p{Script=Latin}+(?:['’]\p{Script=Latin}+)*/gu) ?? [])];
   if (!words.length) return String(text);
   const spelled = new Map();
   for (const w of words) {
+    const name = names.get(w.toLowerCase());
+    if (name) { spelled.set(w, name); continue; }
     const ipa = (await phonemize(w, "en-us")).join(" ").trim();
-    spelled.set(w, ipa ? ipa.split(/\s+/).map(letters).join(" ") : w);
+    const word = ipa.split(/\s+/).map(letters).join(" ").trim();
+    if (!word) throw new Error("No pronunciation for Latin text");
+    spelled.set(w, word);
   }
   return String(text).replace(/\p{Script=Latin}+(?:['’]\p{Script=Latin}+)*/gu, w => spelled.get(w) ?? w);
 }

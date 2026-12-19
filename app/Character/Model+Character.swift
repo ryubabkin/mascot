@@ -137,6 +137,12 @@ import ServiceManagement
         // lasts (none given: until the next look), then its rest and another of the set. A change plays its exit first, so a
         // motion is never cut.
         var ended: String?, chosen: String?, bored = false
+        // Only idle choices explicitly linked to sound depend on it. Asked performances are separate.
+        func available(_ name: String) -> Bool { driftWhile[name] != "sound" || tieHolds(name) }
+        if let active = pastime, !available(active.name) {
+            boredom.history.ended(active.name, reason: "interrupted", now: now)
+            endPastime(); nextPastime = now
+        }
         if var current = pastime {
             let stages = pastimeStages(current.name)
             // Its rounds counted from when it began, so they keep in step with its picture also once its film has come.
@@ -177,11 +183,11 @@ import ServiceManagement
         if drift?.isEmpty ?? true { driftNote("rests", why: drift != nil ? "its look chose rest" : lookImpossible ? "looks off" : "no look chose scenes yet") }
         guard let set = drift, !set.isEmpty else { return }
         let name: String
-        if let chosen { name = chosen } else {
+        if let chosen, available(chosen) { name = chosen } else {
             guard now >= nextPastime else { return }
             // In a focus timer a scene it drew itself waits (a drawn film is a performance, held there); its own scenes play.
             syncBoredom()
-            let playable = holdingAlerts ? set.filter { book.named($0) == nil } : set
+            let playable = set.filter { available($0) && (!holdingAlerts || book.named($0) == nil) }
             let fresh = playable.filter { boredom.level($0, now: now) < Boredom.fresh }
             if fresh.isEmpty, !playable.isEmpty {
                 driftNote("rests", why: "its set is tired out")

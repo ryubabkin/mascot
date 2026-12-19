@@ -45,7 +45,8 @@ export async function loadHolos(dir) {
   async function synth(phonemes, voice, speed) {
     const tok = [0, ...[...phonemes].filter(c => ids.has(c)).map(c => ids.get(c)), 0];
     const tokens = new ort.Tensor("int64", BigInt64Array.from(tok.map(BigInt)), [1, tok.length]);
-    const v = new ort.Tensor("float32", voices[voice] ?? Object.values(voices)[0], [1, 256]);
+    if (!Object.hasOwn(voices, voice)) throw new Error("Unknown Holos voice");
+    const v = new ort.Tensor("float32", voices[voice], [1, 256]);
     const e = await encoder.run({ tokens, voice: v, speed: new ort.Tensor("float32", Float32Array.from([speed]), [1]) });
     const ft = [];
     e.durations.data.forEach((n, i) => { for (let k = 0; k < Number(n); k++) ft.push(BigInt(i)); });

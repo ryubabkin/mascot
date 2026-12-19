@@ -30,7 +30,7 @@ checks the Mac (Node's version, Claude Code's sign-in), installs the helpers' pa
 | Option | Adds | Size and licence |
 |---|---|---|
 | (none) | The English voice, Kokoro | About 90 MB; Apache 2.0 |
-| `--ukrainian` | The Ukrainian voice, Supertonic 3. Without it Apple's Ukrainian voice is used | About 380 MB; BigScience Open RAIL-M, with use restrictions: the script asks you to accept it |
+| `--ukrainian` | The Ukrainian voice, Supertonic 3. Without it, select an installed Ukrainian voice explicitly or Ukrainian replies stay silent | About 380 MB; BigScience Open RAIL-M, with use restrictions: the script asks you to accept it |
 | `--holos` | HolosTTS Ukrainian voices (see [below](#holostts-the-ukrainian-voices)) | About 310 MB; MIT, personal use only |
 | `--whisper` | Whisper, which understands English and Ukrainian whichever language is chosen. About 1 s per request and 800 MB while loaded; it stops after 10 idle minutes. Without it, Apple's dictation hears one language at a time | Homebrew (https://brew.sh), then its `whisper.cpp` and a 570 MB model (large-v3-turbo); MIT |
 | `--all` | The Ukrainian voice, HolosTTS and Whisper | |
@@ -100,7 +100,7 @@ Optional. `sh setup.sh --holos` adds nine preset Ukrainian voices from HolosTTS,
 
 HolosTTS is MIT, but its preset voices were made from recordings used without their owners' consent: personal use only.
 
-Once installed, the voices show in Settings under **Voice**, marked M or F. Without HolosTTS, Ukrainian is spoken by Supertonic (with `--ukrainian`) or Apple's Lesya.
+Once installed, the voices show in Settings under **Voice**, marked M or F. Without HolosTTS, you can select Supertonic (with `--ukrainian`) or Apple Lesya. If the selected voice becomes unavailable, Buddy shows the text without speaking.
 
 ## Updating
 

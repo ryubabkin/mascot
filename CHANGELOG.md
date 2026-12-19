@@ -7,6 +7,13 @@ tagged `v<version>`.
 
 ## Unreleased
 
+## 1.6.5 — 2026-12-19
+
+- Morning briefings use separate topics in Settings order, including followed news. Sticker and task summaries use counts. Paused briefings can resume, skip a topic or end. Daytime updates name the sticker, task or event. Calendar titles stay on the Mac. A title in another language keeps the selected announcement voice. Both queues share delivery history.
+- Buddy waits for ten seconds of output from one app before reacting. Idle scenes tied to sound stop after ten seconds of quiet.
+
+- Buddy uses the selected voice for each language. Unavailable voices and failed speech stay silent. English names within Ukrainian speech use Ukrainian pronunciation, including Anthropic and Claude Opus.
+
 - Buddy checks that a pending suggestion about selected text still belongs to the same app and respects changes to judge and selection permissions.
 - Feedback can close a conversation with a gesture. Background reflection can connect repeated reactions to a missing scene. The quick judge has clearer descriptions for downloads and laptop performance.
 - With debug logging enabled, local timing reports now include the estimated delay from the end of a spoken request to playback.

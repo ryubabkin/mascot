@@ -106,7 +106,7 @@ import EventKit
         exit(wrong == 0 ? 0 : 1)
     }
 
-    // "--selftest-voice" drives the speaker silently: order, long sentences, stop and the Apple fallback.
+    // "--selftest-voice" drives the speaker silently: order, long sentences, stop and voice failure handling.
     static func voice(_ args: [String]) {
         if args.count == 2, args[1] == "--selftest-voice" {
             Task { @MainActor in
@@ -224,8 +224,44 @@ import EventKit
                 var utc = DateComponents(); utc.year = 2026; utc.month = 12; utc.day = 1; utc.hour = 7; utc.minute = 46
                 let moment = Calendar.current.date(from: utc)!
                 check("app phrases switch language", Language.pick("a", "б") == "б")
-                let expected = ProcessInfo.processInfo.environment["CA_TTS_DIR"] == nil ? "supertonic" : "apple"
                 let s = Speaker(); s.volume = 0
+                var wrongVoice = false
+                s.onSpoken = { _, _ in wrongVoice = true }
+                let failures = s.audioProgress.failed
+                CharacterText.testing = CharacterText(header: ["voiceUk":"supertonic:F9", "voice":"kokoro:unknown"])
+                s.say("Привіт!"); s.sayInItsLanguage("Hello.")
+                s.simulateSpeechFailure(nil)
+                s.simulateSpeechFailure(Data([0,1,2]))
+                check("missing choices and failed synthesis or decoding stay silent",
+                      !wrongVoice && !s.appleTalking && s.audioProgress.failed == failures + 4)
+                CharacterText.testing = CharacterText(header: ["voiceUk":"supertonic:F1", "voice":"kokoro:af_bella"])
+                check("language selects the saved voice independently of the active language",
+                      Speaker.selected(true)?.voice == "F1" && Speaker.selected(false)?.voice == "af_bella")
+                check("Ukrainian introductions keep Latin product names in one voice",
+                      Speaker.speaksUkrainian("Компанія Anthropic випустила нову модель Claude Opus.") &&
+                      Speaker.speaksUkrainian("Спробуй Claude Opus від Anthropic."))
+                // Use real synthesis at zero volume, a synthetic event and no calendar access.
+                do {
+                    let alerts = Model(); alerts.testSend = { _ in }; alerts.speaker.volume = 0
+                    var routes: [String] = []
+                    alerts.speaker.onSpoken = { engine, _ in routes.append(engine) }
+                    let title = "Claude Code Engineering Design Review"
+                    alerts.waitingNotices = [Notice(id: "meeting|demo", heading: "Зустріч за п'ять хвилин", title: title, detail: "")]
+                    alerts.notify(now: moment)
+                    let start = Date()
+                    while alerts.speaking && Date().timeIntervalSince(start) < 20 { try? await Task.sleep(for: .milliseconds(40)) }
+                    check("calendar alert with English names plays only the selected Ukrainian engine", !routes.isEmpty && Set(routes) == ["supertonic"])
+                    print("  calendar alert engines:", routes)
+                    alerts.speaker.stop(); routes = []; alerts.clearAnswer(); alerts.notices = []
+                    let fact = Fact(n: 42, category: "calendar", source: "calendar", text: "changed", added: moment, key: "calendar|demo|1")
+                    alerts.calendarNames = ["demo": title]
+                    _ = alerts.sayLooking("Подію перенесено.", item: fact, now: moment)
+                    let changed = Date()
+                    while alerts.speaking && Date().timeIntervalSince(changed) < 20 { try? await Task.sleep(for: .milliseconds(40)) }
+                    print("  calendar change engines:", routes)
+                    check("calendar changes stay in the selected Ukrainian voice including the English title", !routes.isEmpty && Set(routes) == ["supertonic"] && alerts.text.contains(title))
+                    alerts.speaker.shutDown()
+                }
                 var spoken: [String] = [], speaking = false
                 var heardAt: [Date] = []
                 s.onSpoken = { engine, _ in spoken.append(engine); heardAt.append(Date()) }
@@ -233,7 +269,7 @@ import EventKit
                 s.warmUp(); try? await Task.sleep(for: .seconds(2))
                 let began = Date(); s.say("Привіт! Я ваш помічник."); s.say("Зараз пів на третю.")
                 while speaking && Date().timeIntervalSince(began) < 30 { try? await Task.sleep(for: .milliseconds(100)) }
-                check("Ukrainian: both sentences use the expected voice", spoken == [expected, expected])
+                check("Ukrainian: both sentences use the expected voice", spoken == ["supertonic", "supertonic"])
                 check("Ukrainian: playback ends", !speaking)
                 print("  heard from: \(spoken), still speaking: \(speaking)")
                 print(String(format: "  sound after %.2f s", heardAt.first?.timeIntervalSince(began) ?? -1))
@@ -242,24 +278,24 @@ import EventKit
                 s.newReply(); let longStart = Date(); s.say(longText)
                 while speaking && Date().timeIntervalSince(longStart) < 40 { try? await Task.sleep(for: .milliseconds(100)) }
                 print(String(format: "  long sentence: sound after %.2f s, %d pieces", heardAt.first?.timeIntervalSince(longStart) ?? -1, spoken.count))
-                if expected != "apple" {
+                do {
                     let intact = await compareOpening(s, head: "Ми вже закінчили першу частину — ", tail: "залишилася ще одна важлива перевірка.")
                     check("Ukrainian streaming keeps both pieces intact", intact)
                 }
-                // A reply that goes Ukrainian, English, Ukrainian: the model voice never starts while Apple's still speaks.
+                // A sentence in the other language loads its selected model on demand.
                 var overlapped = false, engines: [String] = []
                 s.onSpoken = { engine, _ in engines.append(engine) }
                 s.newReply(); let mixed = Date(); s.say("Привіт! How are you today, my friend? Добре, дякую, все гаразд.")
                 while (speaking || engines.count < 3) && Date().timeIntervalSince(mixed) < 40 { if s.bothTalking { overlapped = true }; try? await Task.sleep(for: .milliseconds(10)) }
                 print("  mixed-language engines:", engines)
-                check("mixed-language reply starts all three pieces and uses Apple", engines.count >= 3 && engines.contains("apple"))
+                check("mixed-language playback uses each selected engine in order",
+                      engines == ["supertonic", "kokoro", "supertonic"])
                 check("mixed-language voices never overlap", !overlapped)
                 s.onSpoken = { engine, _ in spoken.append(engine); heardAt.append(Date()) }
                 spoken = []
                 s.newReply(); s.say("Перше речення, яке досить довге."); s.say("Друге речення."); try? await Task.sleep(for: .milliseconds(300)); s.stop()
                 try? await Task.sleep(for: .seconds(3))
-                // Apple takes both sentences into its own queue at once, so only the model voice can be counted.
-                check("stop drops what is waiting", (expected == "apple" || spoken.count <= 1) && !speaking)
+                check("stop drops what is waiting", spoken.count <= 1 && !speaking)
                 if let pid = ProcessInfo.processInfo.environment["CA_SHOW_MEMORY"], !pid.isEmpty {
                     let p = Process(), pipe = Pipe(); p.executableURL = URL(fileURLWithPath: "/bin/ps"); p.arguments = ["axo", "rss=,command="]; p.standardOutput = pipe
                     try? p.run()
