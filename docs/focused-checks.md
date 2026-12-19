@@ -1,5 +1,23 @@
 # Focused Buddy checks
 
+## Scene writing and review trial
+
+19 December 2026 · P6.1 and P6.2
+
+Three requests ran once per writer setting in rotating order, each in a fresh session with the same creative guide and Opus visual critic. The two models were the configured Sonnet 5.5 and Opus 5.5. The third setting requested low effort from Sonnet for writing only. This baseline preceded the duplicate-frame change. Times include rendering, review and any repair, excluding conversation and speech.
+
+| Writer | Guitar and bow | Turning rope | Rising bubble | Median total | Approved | Writer output tokens across three attempts |
+|---|---:|---:|---:|---:|---:|---:|
+| Sonnet | 30.25 s | 22.26 s | 56.98 s | 30.25 s | 3/3 | 10,952 |
+| Opus | 51.43 s | 61.42 s blocked | 29.00 s | 51.43 s | 2/3 | 13,205 |
+| Sonnet with low effort requested | 11.77 s | 23.62 s | 43.93 s | 23.62 s | 3/3 | 7,806 |
+
+The lower-effort run used 29% fewer writer output tokens in total and its median elapsed time was 22% shorter. It needed one repair compared with two for each other setting. First-draft median writing times were closer at 17.14 s for lower effort and 18.08 s for ordinary Sonnet. The ordinary Sonnet guitar was easier to read in the longer contact sheet. These are single observations affected by cache state, variable generation and review. They establish neither a reliable speedup nor equal visual quality. Production keeps the chosen model, effort and guide. See [how to repeat the experiment](development.md#scene-timing).
+
+Across the eight approved films, reconstructing the six-frame picture locally took a median 8.33 ms. Review took 2.13–11.78 s per attempt including retries. Making the picture smaller would discard visual information for uncertain savings. The critic, image resolution and number of samples stay the same.
+
+With the revised selector, 12 of 75 shipped scenes gained a distinct image and none lost one. The offline check compared rendered pixels at review resolution, endpoints, transitions, ordering and whether each receipt needed to change. In a controlled hand-contact test, a red flag moved four grid units away from the hand only at frame index 40. The old six samples were identical for the correct and damaged films. The revised selector replaced a duplicate with the slipped flag. The live critic approved the intact gesture and blocked the damaged one. Other short errors can still fall between samples.
+
 ## 19 December 2026 · Scene repair
 
 Two controlled probes supplied damaged drafts to the repair path with the same live writer and visual critic. The bubble script had a misspelled drawing call. The guitar had a floating shape. These tests started with a supplied draft, so their times exclude initial generation.

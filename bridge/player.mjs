@@ -205,11 +205,19 @@ export function createPlayer({ shipped = shippedCharacters, extra = [], own = nu
       const key = JSON.stringify(input);
       const hit = replays.get(key);
       if (hit) return hit;
-      const film = await bake(input, options);
+      // Two callers can arrive before the same sandbox render finishes.
+      // Identical inputs share the work. A failure is evicted immediately.
+      const pending = bake(input, options).then(film => {
+        sources.set(film, createHash("sha256").update(key).digest("hex"));
+        return film;
+      });
       if (replays.size >= 4) replays.delete(replays.keys().next().value);
-      sources.set(film, createHash("sha256").update(key).digest("hex"));
-      replays.set(key, film);
-      return film;
+      replays.set(key, pending);
+      try { return await pending; }
+      catch (error) {
+        if (replays.get(key) === pending) replays.delete(key);
+        throw error;
+      }
     },
     // What every scene of a character says about itself: for the app, which finds its pastimes this way
     // (a scene the app doesn't call by name is one), with when each fits and how long it lasts.

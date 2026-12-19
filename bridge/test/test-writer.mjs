@@ -8,7 +8,7 @@ import { createPlayer } from "../player.mjs";
 import { inflateSync } from "node:zlib";
 import { createWriter, guideFor, readReply, readRepair, readVerdict, criticFor, readWorn } from "../writer.mjs";
 import { parseStage } from "../stage-filter.mjs";
-import { sheet, reviewFrames } from "../frames.mjs";
+import { sheet, reviewFrames, reviewPlan } from "../frames.mjs";
 import { findProgram, loadConfig } from "../config.mjs";
 
 let failures = 0;
@@ -198,12 +198,53 @@ check("reply: a script, or nothing; a pick is no longer read", readReply("none")
   const picked = reviewFrames({ frames });
   check("critic samples endpoints and a one-frame disappearance", picked.length === 6 && picked[0] === frames[0] && picked.at(-1) === frames.at(-1) && picked.includes(frames[17]));
 }
+{
+  const frames = Array.from({length:60}, (_, i) => [
+    ["r", i < 5 ? 0 : 6, 0, 6, 6, "#0044ff", 1],
+    ...(i === 12 ? [] : [["r", 14, 3, 3, 3, "#ff0000", 1]]),
+    ...(i === 40 ? [] : [["r", 19, 3, 2, 2, "#000000", 1]])
+  ]);
+  const original = reviewFrames({frames});
+  const plan = reviewPlan({frames}), ids = plan.samples.map(f => frames.indexOf(f));
+  check("an otherwise duplicated pose reveals the second lost object and changes the approval receipt",
+    !original.includes(frames[40]) && ids.join() === "0,4,5,12,40,59" && plan.policy !== String(reviewFrames), {ids});
+  const outfit = { frames, poses:[frames, frames, frames] };
+  check("costume evidence and its receipt remain unchanged", reviewPlan(outfit).policy === String(reviewFrames) &&
+    reviewFrames(outfit).every((f,i) => f === reviewPlan(outfit).samples[i]));
+  const unique = frames.map((f,i)=>[...f,["r",i/10,8,1,1,"#123456",1]]);
+  check("distinct evidence keeps its old receipt", reviewPlan({frames:unique}).policy === String(reviewFrames));
+}
+{
+  // Same controlled flag gesture as the live critic trial. Freeze the
+  // unrelated leg twitches so only the one lost grip differs.
+  const script = `scene={name:"flag",about:"raises and keeps holding a red flag",occasions:"celebration",seconds:4,draw(t,k,d,creature){
+const i=Math.round(t*15);
+const {right:h}=creature({rightArm:i<5?4:0,legMotion:'still',eyes:i===12?'closed':'happy',hop:i===12?1.2:0});
+d.px(h.x-.22,h.y-7,.45,7.4,'#332211');
+d.px(h.x,h.y-7,5,3,'#cc0000');
+}}`;
+  const film = await player.filmOf("octopus", script);
+  const frames = film.frames.map((_,i) => structuredClone(film.frames[i<5 ? 0 : i===12 ? 12 : 5]));
+  const original = sheet({frames:reviewFrames({frames})}).png;
+  for (const command of frames[40].slice(-2)) command[1] += 4;
+  const plan = reviewPlan({frames});
+  const agent = pretend([script, "none"], ["broken: flag floats away"]);
+  const w = createWriter({query:agent.query, claude:"claude", models:{sonnet:"s", opus:"o"},
+    player:{...player, filmOf:async () => ({...film, frames})}});
+  const verdict = await w.write({...ask, wanted:film.about});
+  w.close();
+  check("the critic sees a flag slipping from the hand for one frame within its existing picture",
+    sheet({frames:reviewFrames({frames})}).png.equals(original) &&
+    !sheet({frames:plan.samples}).png.equals(original) && plan.samples.length === 6 &&
+    plan.samples.includes(frames[40]) && !verdict.film && verdict.blocked &&
+    agent.shown[0][0].source.data === sheet({frames:plan.samples}).png.toString("base64"));
+}
 for (const repeat of [false, true]) for (const duration of [1, 2, 4, 8]) {
   const frames = Array.from({ length: 60 }, (_, i) => [
     ["r", repeat ? 8 * (Math.floor(i / 5) % 2) : (i < 10 ? 0 : 8), 0, 7, 6, "#0044ff", 1],
     ...(i >= 22 && i < 22 + duration ? [] : [["r", 18, 4, 2, 2, "#ff0000", 1]])
   ]);
-  const ids = reviewFrames({ frames }).map(f => frames.indexOf(f));
+  const ids = reviewPlan({ frames }).samples.map(f => frames.indexOf(f));
   const change = repeat ? (duration === 8 ? 30 : 5) : 10;
   check(`critic sees a prop lost for ${duration} frames during ${repeat ? "repeated" : "single"} movement, still six chronological frames`,
     ids.length === 6 && ids.every((i,n) => !n || i > ids[n-1]) && [0,change-1,change,59].every(i => ids.includes(i)) &&
@@ -235,6 +276,11 @@ for (const repeat of [false, true]) for (const duration of [1, 2, 4, 8]) {
   const [a, b] = await Promise.all([replay.replay(input, () => true), replay.replay(input, () => true)]);
   check("a policy change invalidates the receipt and matching replays share one review",
     held.blocked && a.film && b.film && a.tokens + b.tokens === 600 && agent.shown.length === 4);
+  const again = await replay.replay(input, disabled);
+  policy = "New limit";
+  const stopped = await replay.replay(input, disabled);
+  check("even a hot receipt rechecks the full policy before showing a film",
+    again.tokens === 0 && again.film === a.film && stopped.blocked && !stopped.film);
   replay.close();
 }
 check("scenes and outfits need visible action and working contact", criticFor({manual:{}}).includes("Follow the working end") &&

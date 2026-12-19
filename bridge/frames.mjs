@@ -69,6 +69,53 @@ export function reviewFrames({ frames, poses = [] }) {
   return [...chosen].sort((a, b) => a - b).map(i => frames[i]);
 }
 
+// Keep the endpoints, adjacent jump evidence and every distinct drawing.
+// Only a duplicate away from a transition can yield its slot. Choose the
+// most visually different pose inside the same interval, at grid resolution.
+export function reviewPlan(film) {
+  const samples = reviewFrames(film), policy = String(reviewFrames);
+  const { frames } = film;
+  if (film.poses?.length || frames.length <= 6) return { samples, policy };
+  const ids = samples.map(f => frames.indexOf(f));
+  const keys = samples.map(f => JSON.stringify(f));
+  const width = room.x1 - room.x0, height = room.y1 - room.y0;
+  function raster(f) {
+    const pixels = Buffer.alloc(width * height * 3, 0xe4);
+    paint(f, pixels, width, 0, 0, 1, false);
+    return pixels;
+  }
+  let pixels, changed = false;
+  for (let i = 1; i < ids.length - 1; i++) {
+    if (ids[i] - ids[i-1] <= 1 || ids[i+1] - ids[i] <= 1 ||
+        keys.indexOf(keys[i]) === keys.lastIndexOf(keys[i])) continue;
+    pixels ??= samples.map(raster);
+    let best = 0, slot = ids[i];
+    for (let j = ids[i-1]+1; j < ids[i+1]; j++) {
+      const candidate = raster(frames[j]);
+      let distance = Infinity;
+      for (const other of pixels) {
+        let delta = 0;
+        for (let n = 0; n < other.length; n++) delta += Math.abs(candidate[n] - other[n]);
+        distance = Math.min(distance, delta);
+        if (distance < best) break;
+      }
+      if (distance > best || (distance === best && Math.abs(j-ids[i]) < Math.abs(slot-ids[i]))) {
+        best = distance;
+        slot = j;
+      }
+    }
+    if (!best) continue;
+    changed = true;
+    samples[i] = frames[slot];
+    pixels[i] = raster(samples[i]);
+    keys[i] = JSON.stringify(samples[i]);
+    ids[i] = slot;
+  }
+  // The receipt already binds the entire film. Retain it only if the
+  // actual evidence is unchanged. Otherwise bind the new ordered indices.
+  return { samples, policy: changed ? policy + JSON.stringify(ids) : policy };
+}
+
 // "count" frames spread over the film, "across" to a row, each unit of the grid "scale" pixels.
 export function sheet(film, { count = 6, across = 3, scale = 8 } = {}) {
   const cw = (room.x1 - room.x0) * scale, ch = (room.y1 - room.y0) * scale, n = Math.min(count, film.frames.length), rows = Math.ceil(n / across);

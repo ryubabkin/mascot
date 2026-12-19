@@ -17,6 +17,17 @@ const octopus = readFileSync(fileURLToPath(new URL("../../assistant/characters/o
 const scene = body => `scene = { seconds: 2, about: "test", draw(t, k, d, creature) { ${body} } };`;
 
 const player = createPlayer();
+{
+  const script = scene("creature({});");
+  const render = () => player.filmOf("octopus", script);
+  const [a,b] = await Promise.all([render(), render()]);
+  check("identical concurrent requests share a completed render with its provenance",
+    a === b && player.sourceOf(a) && await render() === a &&
+    await player.filmOf("octopus", script, {direction:1}) !== a);
+  const bad = () => player.filmOf("octopus", "noSuchThing()").catch(e => e);
+  const [first, second] = await Promise.all([bad(), bad()]);
+  check("an in-flight render failure is shared but never cached", first instanceof Error && first === second && await bad() !== first);
+}
 const all = player.scenes("octopus");
 check("player: the octopus has a scene for every mood the app draws", all.length >= 46, { scenes: all.length });
 const slow = [], poor = [];

@@ -10,7 +10,7 @@ import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { limits as playerLimits } from "./player.mjs";
-import { sheet, reviewFrames } from "./frames.mjs";
+import { sheet, reviewPlan } from "./frames.mjs";
 
 const wornFile = fileURLToPath(new URL("../assistant/scripts/WORN.md", import.meta.url));
 const guideFile = fileURLToPath(new URL("../assistant/scripts/GUIDE.md", import.meta.url)), criticFile = fileURLToPath(new URL("../assistant/scripts/CRITIC.md", import.meta.url));
@@ -188,11 +188,11 @@ export function createWriter({ query, claude, cleanEnv = () => ({ ...process.env
         if (typeof hash === "string" && /^[a-f0-9]{64}$/.test(hash)) approvals.add(hash);
     } catch { /* absent or unreadable: review again */ }
   }
-  function fingerprint(m, film) {
+  function fingerprint(m, film, plan) {
     const source = player.sourceOf?.(film);
     if (!source || !critic) return null;
     return createHash("sha256").update(JSON.stringify(["scene-review-v1", m.character, source, m.worn ?? [], film,
-      style(), models.opus ?? models[m.model] ?? models.sonnet, readFileSync(criticFile, "utf8"), String(reviewFrames), String(readVerdict), String(criticFor)])).digest("hex");
+      style(), models.opus ?? models[m.model] ?? models.sonnet, readFileSync(criticFile, "utf8"), plan.policy, String(readVerdict), String(criticFor)])).digest("hex");
   }
   function approve(hash) {
     if (!hash) return;
@@ -205,26 +205,36 @@ export function createWriter({ query, claude, cleanEnv = () => ({ ...process.env
       renameSync(tmp, reviewFile);
     } catch { /* this approval lasts only for the helper's lifetime */ }
   }
+  // Recheck the complete receipt on every replay, but avoid rasterizing
+  // the same approved in-memory film just to rediscover its evidence.
+  const reviewed = new WeakMap();
   async function replay(m, mayReview) {
     const film = await player.filmOf(m.character, m.script, m.given, m.worn);
-    const key = fingerprint(m, film);
-    if (key && approvals.has(key)) return { film, tokens: 0 };
+    const prior = reviewed.get(film);
+    if (prior && approvals.has(prior.key) && fingerprint(m, film, prior.plan) === prior.key) return { film, tokens: 0 };
+    const plan = reviewPlan(film), key = fingerprint(m, film, plan);
+    const accepted = tokens => {
+      reviewed.set(film, { key, plan });
+      return { film, tokens };
+    };
+    if (key && approvals.has(key)) return accepted(0);
     return queued(async () => {
-      if (key && approvals.has(key)) return { film, tokens: 0 };
-      if (!mayReview() || !critic || !key || fingerprint(m, film) !== key) return { blocked: true, tokens: 0 };
-      const verdict = await look({ ...m, wanted: film.about }, film, m.worn ?? []);
-      if (!verdict.ok || key !== fingerprint(m, film)) return { blocked: true, tokens: verdict.tokens };
+      if (!critic || !key || (!approvals.has(key) && !mayReview()) ||
+          fingerprint(m, film, plan) !== key) return { blocked: true, tokens: 0 };
+      if (approvals.has(key)) return accepted(0);
+      const verdict = await look({ ...m, wanted: film.about }, film, m.worn ?? [], plan);
+      if (!verdict.ok || key !== fingerprint(m, film, plan)) return { blocked: true, tokens: verdict.tokens };
       approve(key);
-      return { film, tokens: verdict.tokens };
+      return accepted(verdict.tokens);
     }, !m.unasked);
   }
-  async function look(m, film, wearing) {
+  async function look(m, film, wearing, plan = reviewPlan(film)) {
     if (!critic) return { ok: true, ms: 0 };
     const started = Date.now();
     let one, t; const rules = style();
     try {
       one = open(criticFor({ manual: await player.manual(m.character), style: rules }), models.opus ?? models[m.model] ?? models.sonnet);
-      const content = [{ type: "image", source: { type: "base64", media_type: "image/png", data: sheet({ frames: reviewFrames(film) }).png.toString("base64") } },
+      const content = [{ type: "image", source: { type: "base64", media_type: "image/png", data: sheet({ frames: plan.samples }).png.toString("base64") } },
         { type: "text", text: JSON.stringify({ wanted: text(m.wanted, limits.wanted), shows: text(film.about, 200), wearing, mixedPoses: Boolean(film.poses?.length) }) }];
       const said = await Promise.race([answer(one, content), new Promise((_, no) => { t = setTimeout(() => no(new Error("the critic took too long")), limits.look); })]);
       return { ...readVerdict(said), ms: Date.now() - started, tokens: one.tokens };
@@ -274,8 +284,12 @@ export function createWriter({ query, claude, cleanEnv = () => ({ ...process.env
           if (cost.expired) return { none: true };
           // A scene goes into its book with what it shows and the moments it suits, or the looks can't choose it fairly.
           if (!film.about || !film.occasions) throw new Error("the scene needs about (one line: what it shows) and occasions (one line: the moments it suits)");
-          const stamp = fingerprint(m, film);
-          const seen = await measure(cost, "review_ms", () => look(m, film, wearing));
+          let stamp, plan;
+          const seen = await measure(cost, "review_ms", () => {
+            plan = reviewPlan(film);
+            stamp = fingerprint(m, film, plan);
+            return look(m, film, wearing, plan);
+          });
           if (cost.expired) return { none: true };
           // A repair may be a script error. Count actual visual verdicts,
           // including a successful second review, separately from outages.
@@ -283,11 +297,12 @@ export function createWriter({ query, claude, cleanEnv = () => ({ ...process.env
           looked += seen.ms; cost.critic += seen.tokens ?? 0;
           if (seen.unseen) return { ...hold(key, got), looked };
           if (seen.ok) {
-            if (stamp !== fingerprint(m, film)) return { none: true, blocked: true, why: "review policy changed", looked };
+            if (stamp !== fingerprint(m, film, plan)) return { none: true, blocked: true, why: "review policy changed", looked };
             if (stamp && !source && !m.unasked && !draft && cost.writer.calls === 1) {
               cost.writer.followUp = JSON.stringify([...cost.writer.newest, got.script]);
             }
             approve(stamp);
+            if (stamp) reviewed.set(film, { key: stamp, plan });
             return { script: got.script, film, looked };
           }
           why = "the picture is broken: " + seen.broken; blocked = true;
