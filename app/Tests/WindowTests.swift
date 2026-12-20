@@ -321,7 +321,7 @@ import EventKit
                 @MainActor func expectFocus(_ label: String) async {
                     let clock = ContinuousClock()
                     let deadline = clock.now.advanced(by: .milliseconds(500))
-                    func ready() -> Bool { delegate.panel.isKeyWindow && editor()?.delegate is KeyField.Field }
+                    @MainActor func ready() -> Bool { delegate.panel.isKeyWindow && editor()?.delegate is KeyField.Field }
                     while !ready() && clock.now < deadline {
                         try? await Task.sleep(for: .milliseconds(10))
                     }
@@ -572,6 +572,32 @@ import EventKit
                     try? await Task.sleep(for: .milliseconds(100))
                     check("cleared ink cannot resume or pull the mascot back", runner.idle && location == resting &&
                           traceBoard.isEmpty && tracing.tracingPose == nil)
+                    // One synthetic turn through the real dispatch, errand and ink paths.
+                    var receipts: [Bool] = []
+                    tracing.drawingScreen = { display }
+                    tracing.testSend = { message in
+                        if message["type"] as? String == "app_result", message["id"] as? Int == 74 {
+                            receipts.append(message["ok"] as? Bool == true &&
+                                traceBoard.marks.count == 1 && traceBoard.marks.first?.progress == 1)
+                        }
+                    }
+                    tracing.input = "draw a line"
+                    tracing.submit()
+                    tracing.receive(["type": "app_tool", "id": 74, "name": "draw_marks", "turn": tracing.turn,
+                        "args": ["scene": "none", "marks": [["kind": "line", "points": [[0.2,0.4],[0.7,0.4]]]]]])
+                    let queued = receipts.isEmpty && tracing.inkRequests.count == 1
+                    let timeout = Date().addingTimeInterval(6)
+                    let initialSamples = samples
+                    while Date() < timeout && (!runner.idle || receipts.isEmpty) {
+                        tracing.settleInk(now: Date())
+                        try? await Task.sleep(for: .milliseconds(20))
+                    }
+                    tracing.settleInk(now: Date())
+                    check("tool to desktop: pencil contact precedes one receipt and the follow-up sees the result",
+                          queued && receipts == [true] && samples > initialSamples && worst < 0.01 &&
+                          tracing.status(now: Date())["drawing"]?.contains("on the screen") == true)
+                    tracing.busy = false
+                    traceBoard.clear()
                     tracing.reduceMotion = { true }
                     tracing.drawOnScreen([line], on: display, act: ("none", 0))
                     check("reduced motion shows the complete result", runner.idle && traceBoard.marks.first?.progress == 1)
