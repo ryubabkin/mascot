@@ -761,6 +761,13 @@ extension Model {
         case "spent":
             // What its own work spent from the day's allowance, by part; the log's time gives the hour.
             record(["event": "spent", "kind": string("part"), "tokens": m["tokens"] as? Int ?? 0])
+        case "queue_group":
+            if shareHeadlines, let id = m["id"] as? Int, id == aroundId, id >= lookFloor,
+               let numbers = m["numbers"] as? [Int], (2...8).contains(numbers.count),
+               Set(numbers).count == numbers.count, newsPreviews[id] != nil,
+               numbers.allSatisfy({ n in facts.contains { $0.n == n && $0.category == "feed" && $0.available(Date()) } }) {
+                relatedNews = numbers
+            }
         case "queue_lead":
             // A hint can only affect a future preview. It cannot authorize delivery.
             if let id = m["id"] as? Int, id == aroundId, id >= lookFloor,

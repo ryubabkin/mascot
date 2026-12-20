@@ -17,6 +17,7 @@ struct SettingsView: View {
     @StateObject var memoryForm = MemoryForm()
     @ObservedObject var model: Model
     @AppStorage("judge") var judge = false
+    @AppStorage("judgeFeedTitles") var judgeFeedTitles = false
     @StateObject var judgeForm = JudgeForm()
     @StateObject var privateApps = PrivateAppsForm()
     @AppStorage("conversationModel") var conversationModel = "sonnet"

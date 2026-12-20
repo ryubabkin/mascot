@@ -78,6 +78,10 @@ The briefing and daytime updates share a list of waiting items. A newly discover
 
 **What Buddy says.** A daytime reminder might say “Your sticker ‘Send the invoice’ is due today.” Calendar titles are added on the Mac when permitted. A mail notice only says that mail arrived. Ask for the sender or subject if you want details. Related feed entries can share one announcement, with a link to the first item.
 
+**Daytime topics.** Buddy can choose several topics in one response, with separate playback and delivery receipts. Interrupting leaves unfinished topics waiting. Ask Buddy to defer specific items or the daytime inbox, resume, or archive particular feed stories. Buddy interprets your request in context. When speech is enabled, an update uses the chosen voice or stays pending. With speech off a card waits for acknowledgment.
+
+**Related reports.** Buddy sees source counts and a few titles, with more available in pages of ten. A digest can cover the titles Buddy actually reviewed. The optional headline comparison in Advanced asks Jev about similar reports across sources. It is off by default, runs in the background and has no power to dismiss news.
+
 **What happens next.** Completed playback or acknowledgment takes a delivered item out of the waiting list. A recurring task or due sticker normally waits an hour before returning. Buddy can shorten this to as little as five minutes as urgency increases. Snoozing, resolving or removing a sticker changes its eligibility. Interrupted playback leaves the item available.
 
 **How much is kept.** New items join the back of their priority group. Waiting items survive restarts and a busy inbox. Real deadlines still apply. Buddy retains up to 100 recent deliveries for seven days. Ask “What else is waiting?” to catch up. Reading the list alone does not mark anything delivered.

@@ -416,6 +416,15 @@ struct Remark: Codable, Equatable {
         let nextDue = due.filter { !previous.contains($0.n) }.min(by: earlier)
         add(nextDue ?? ordinary.min(by: earlier) ?? due.min(by: earlier))
         add(oldest)
+        if let oldest {
+            // Keep each source and receipt even when titles match.
+            add(all.first { $0.category == "feed" && $0.n != oldest.n && $0.text == oldest.text })
+            if shareHeadlines && relatedNews.first == oldest.n {
+                for number in relatedNews.dropFirst().prefix(2) {
+                    add(all.first { $0.n == number && $0.category == "feed" })
+                }
+            }
+        }
         // If every visible item has already been considered, rotate even when
         // the prior look was silent. Recent, related updates can share a look.
         let unseen = all.filter { !previous.contains($0.n) }
@@ -435,6 +444,19 @@ struct Remark: Codable, Equatable {
 
     // Jev can suggest an item outside the five visible titles. Send only
     // numeric metadata, never titles, links, source names or board IDs.
+    var shareHeadlines: Bool {
+        preference("judge",false) && preference("judgeFeedTitles",false) &&
+            !presenting && !sharedHolds && !privateTalk && !requestPrivate
+    }
+
+    func storyTitles(_ all: [Fact], candidates: [[String:Any]]) -> [[String:Any]] {
+        guard shareHeadlines, all.count > Fact.shown else { return [] }
+        let allowed = Set(candidates.compactMap { $0["id"] as? Int })
+        let feeds = all.lazy.filter { $0.category == "feed" && allowed.contains($0.n) }.prefix(8)
+        guard Set(feeds.map(\.source)).count > 1 else { return [] }
+        return feeds.map { ["id":$0.n, "title": String($0.text.prefix(90))] }
+    }
+
     func queueMetadata(_ all: [Fact], visible: Set<Int>, now: Date) -> [[String: Any]] {
         guard !visible.isEmpty else { return [] }
         let extra = all.filter { !visible.contains($0.n) }.sorted {

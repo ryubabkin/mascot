@@ -68,6 +68,7 @@ import ServiceManagement
     var interruptedTopic: (at: Date, ids: [Int])?
     var inboxPausedUntil = Date.distantPast
     var queueDeliveredAt: Date?, queueReviewAt: Date?
+    var relatedNews: [Int] = []
     var newsLead: (look:Int, number:Int)?
     var newsLastPreview: [Int: Int] = [:]
     var newsPreviews: [Int: Set<Int>] = [:]

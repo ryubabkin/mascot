@@ -7,7 +7,7 @@ import { tmpdir, homedir } from "node:os";
 import { execFileSync } from "node:child_process";
 import { basename, dirname, join } from "node:path";
 import { createJev, stateMost } from "../jev.mjs";
-import { newsAdvice, createBridge, policy, advisorFor, changedNotes } from "../bridge.mjs";
+import { storyMatcher, newsAdvice, createBridge, policy, advisorFor, changedNotes } from "../bridge.mjs";
 import { createStageFilter } from "../stage-filter.mjs";
 import { isClosed, findApp, alwaysAsk, preApproved, createMacTools } from "../mac-tools.mjs";
 import { createObsidian } from "../obsidian-tools.mjs";
@@ -15,6 +15,22 @@ import { lookUp, placeOf } from "../web-tools.mjs";
 
 let failures = 0;
 const check = (name, pass, extra = {}) => { if (!pass) failures++; console.log(JSON.stringify({ test: name, pass: Boolean(pass), ...(pass ? {} : extra) })); };
+{
+  let calls = 0, payload;
+  const match = storyMatcher({ready:true,ask:async state => {
+    calls++; payload = state;
+    return {pair1:{choice:"same",probabilities:{same:.96}},pair2:{choice:"same",probabilities:{same:.58}}};
+  }});
+  const rows = [1,2,3].map(id=>({id,kind:"feed"}));
+  const titles = rows.map(({id})=>({id,title:"Sample "+id,source:"never",link:"never"}));
+  const groups = await Promise.all([match(rows,titles),match(rows,titles)]);
+  check("group similar reports once, exclude uncertain matches and metadata", calls===1 && groups.every(g=>g.join()==="1,2") &&
+    !JSON.stringify(payload).includes("never") && (await match(rows,titles)).length===2 && calls===1);
+  check("title matching fails closed for non-feed items, links, opt-out and disabled judge",
+    !(await match([{id:1,kind:"task"},...rows.slice(1)],titles)).length && !(await match(rows,[...titles.slice(0,2),{id:3,title:"https://x.test"}])).length &&
+    !(await match(rows,[])).length && !(await storyMatcher({ready:false})(rows,titles)).length && calls===1);
+  check("an unresponsive title judge falls back", !(await storyMatcher({ready:true,ask:()=>new Promise(()=>{})})(rows,titles)).length);
+}
 {
   const rows = Array.from({length:20},(_,i)=>i+1).map(id => ({id, kind:"feed", age:100, left:15, group:0, title:"secret"}));
   let sent;

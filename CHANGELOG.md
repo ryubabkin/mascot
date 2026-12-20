@@ -7,6 +7,10 @@ tagged `v<version>`.
 
 ## Unreleased
 
+- Shake Buddy to pause interruptions for 15 minutes or through a longer meeting in an authorised calendar.
+- Daytime updates can cover consecutive topics with independent playback receipts. Buddy keeps unfinished items, groups news, and can postpone or resume updates on request.
+- In Advanced, optionally allow TypeSafe to compare feed headlines for related reports.
+
 ## 1.6.14 — 2026-12-20
 
 - Buddy can revisit a quiet moment without resetting its usual pace. Stickers and updates share attention during busy periods. Related stories can appear together, and ordinary conversations leave the delivery clock alone.

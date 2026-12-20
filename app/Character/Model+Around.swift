@@ -626,7 +626,7 @@ import Foundation
                     "pending":waiting.count, "given":visible.count,
                     "holds":preview.filter { visible.contains($0.n) && $0.stickerId != nil }.count])
         }
-        send(["type": "around", "id": aroundId, "kinds": kinds, "queue": metadata, "change": told.map(\.text).joined(separator: "; "),
+        send(["type": "around", "id": aroundId, "kinds": kinds, "queue": metadata, "storyTitles":storyTitles(waiting,candidates:metadata), "change": told.map(\.text).joined(separator: "; "),
               "state": state, "stateWidths": lines.map { $0.utf16.count }, "language": Language.code])
     }
     private func stamped(_ changes: [AroundChange], _ now: Date) -> [AroundChange] { changes.map { var c = $0; c.text = "\(Self.hourMinute.string(from: now)) \($0.text)"; return c } }

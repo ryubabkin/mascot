@@ -178,6 +178,26 @@ extension SelfTests {
               pages.listedNews?.waiting == Set(11...20) && pages.followsTool(["action":"digest","page":3]).1.contains("#24"))
         let mutedDefaults = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
         UserDefaults.standard.setVolatileDomain(mutedDefaults.merging(["speak":true]) { _, new in new }, forName: UserDefaults.argumentDomain)
+        let matching = Model()
+        matching.facts = pages.facts
+        matching.facts[1].category = "mail"; matching.facts[20].source = "Elsewhere"
+        let meta = matching.facts.map { ["id":$0.n] as [String:Any] }
+        let defaults = UserDefaults.standard
+        let preferenceBefore = defaults.volatileDomain(forName:UserDefaults.argumentDomain)
+        defaults.setVolatileDomain(preferenceBefore.merging(["judge":true,"judgeFeedTitles":false]) { _,v in v },forName:UserDefaults.argumentDomain)
+        check("judge alone never opts into feed titles", matching.storyTitles(matching.facts,candidates:meta).isEmpty)
+        defaults.setVolatileDomain(preferenceBefore.merging(["judge":true,"judgeFeedTitles":true]) { _,v in v },forName:UserDefaults.argumentDomain)
+        matching.facts[5].source = "Another feed"
+        let headlines = matching.storyTitles(matching.facts,candidates:meta)
+        check("opted-in comparison includes only short feed titles and IDs", headlines.count == 8 &&
+              !headlines.contains { $0["id"] as? Int == 2 || $0.keys.count != 2 })
+        matching.aroundId = 1; matching.newsPreviews[1] = [1,2,3,4,5]
+        matching.receive(["type":"queue_group","id":1,"numbers":[1,6]])
+        check("grouping changes visibility only", matching.previewNews(matching.facts).contains { $0.n == 6 } &&
+              matching.lookItems([1,6],id:1,now:now).isEmpty && matching.facts.allSatisfy { $0.told == nil })
+        matching.sharedHolds = true
+        check("sharing suppresses title comparisons",matching.storyTitles(matching.facts,candidates:meta).isEmpty)
+        defaults.setVolatileDomain(preferenceBefore,forName:UserDefaults.argumentDomain)
         let session = Model()
         session.facts = pages.facts
         session.newsPreviews[1] = [1,2,3,4,5]

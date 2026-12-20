@@ -106,6 +106,8 @@ For the first eligible short follow-up within two minutes of a voluntary update,
 | That text was selected, the app's name and the size, how long since you last spoke to it, and your last request (never the selected text) | A selection made while it isn't attending |
 | Item numbers, categories, ages, time left in minutes, repeat flags and numbers grouping items from the same source | At selected background checks the optional judge can suggest one of 2–20 candidates for the next check. No titles, contents, links, source names or sound information are included. Claude decides whether to speak. |
 
+**Optional headline comparison.** The separate Advanced switch for sending feed headlines is off by default. With both switches enabled, Buddy can send up to eight feed headlines (90 characters each) to TypeSafe to compare reports about the same event. Titles can reveal your interests. No links, source fields, board text, email or task entries are included. Buddy skips this comparison during screen sharing and private requests. A suggestion only affects which stories appear together at a later review.
+
 **Update follow-up.** When you answer a version announcement, the quick judge may also receive a fixed sentence saying that Buddy invited you to ask what changed. The release notes stay out of that call.
 
 ### To other sites and services
