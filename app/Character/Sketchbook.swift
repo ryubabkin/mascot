@@ -1,7 +1,7 @@
 // The sketchbook: the scenes written for one character at the user's asking, each a small script (the
 // helper turns it into a film; the app never runs it), with what the user made of it, and the lessons
 // the mascot wrote for itself from the ones it took out. Every scene it makes stays until the conversation
-// removes it (remove_scene, when the user doesn't like it), with the reason; it learns only from those.
+// removes it (remove_scene, when the user doesn't like it), with the reason; an assigned scene can serve as a comparison.
 import Foundation
 
 struct Sketch: Codable, Equatable {
@@ -112,6 +112,11 @@ struct Sketch: Codable, Equatable {
     func setLessons(_ text: String) { lessons = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.longestLessons)); save() }
 
     // For the scene writer: the scenes it took out with their reasons, and a couple of scenes to go by.
+    // Playback counts alone are not endorsements. Only compare with a kept
+    // performance assigned to an occasion and actually shown.
+    var comparison: String? {
+        scenes.last { $0.state == .kept && !$0.uses.isEmpty && $0.shown > 0 && $0.script.utf16.count <= 6000 }?.script
+    }
     var judged: [[String: Any]] { scenes.filter { $0.state == .rejected }.suffix(24).map { ["verdict": $0.state.rawValue, "reason": $0.reason, "about": $0.about.isEmpty ? $0.name : $0.about, "script": $0.script] } }
     // An example can inform the writer, never select the action. Prefer a
     // shared name or multiple shared words over an unrelated recent script.

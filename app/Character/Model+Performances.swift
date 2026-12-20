@@ -275,9 +275,10 @@ import ServiceManagement
     }
     // After a verdict, the mascot writes its lessons again from all of them. Not waited for.
     func askLessons() {
-        guard !book.judged.isEmpty else { return }
+        let feedback = book.judged
+        guard !feedback.isEmpty else { return }
         filmId += 1
-        send(["type": "lessons", "id": filmId, "character": book.character, "judged": book.judged, "lessons": book.lessons])
+        send(["type": "lessons", "id": filmId, "character": book.character, "judged": feedback, "comparison": book.comparison ?? "", "lessons": book.lessons])
     }
     // "counts": something it chose. "reactable": a stroke or shake right after it is told to the session as being about it.
     func perform(_ what: Performance, now: Date = Date(), counts: Bool = true, reactable: Bool? = nil) {

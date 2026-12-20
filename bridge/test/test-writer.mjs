@@ -202,6 +202,10 @@ check("reply: a script, or nothing; a pick is no longer read", readReply("none")
   const judged = Array.from({length:24}, (_,i) => ({verdict:"rejected", reason:"feedback " + i,
       script:"example " + i + " " + "x".repeat(6000)}));
   await w.writer.lessons({...ask, judged});
+  await w.writer.lessons({...ask, judged, comparison:"working example"});
+  check("a played assignment shares the same three-script lesson budget",
+    w.told[1].includes("working example") && w.told[1].includes("example 22 ") &&
+    !w.told[1].includes("example 21 ") && w.told[1].includes("feedback 0"));
   check("scene lessons retain earlier corrections with only the latest three scripts",
     w.told[0].includes("feedback 0") && w.told[0].includes("feedback 23") && w.told[0].includes("example 21 ") &&
     !w.told[0].includes("example 20 ") && w.told[0].length < 21000 &&

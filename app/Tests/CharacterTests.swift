@@ -1334,6 +1334,11 @@ import EventKit
                       refs.examples(for: "playing guitar on stage") == ["drums", "guitar"] &&
                       refs.examples(for: "playing guitar", excluding: "guitar") == ["kite", "drums"] &&
                       refs.examples(for: "playing outside") == ["kite", "drums"])
+                refs.played("kite")
+                check("playing a scene does not imply approval", refs.comparison == nil)
+                _ = refs.use("kite", for: "goodbye", on: true)
+                check("an assigned performance can illustrate a correction", refs.comparison == "kite")
+                _ = refs.use("kite", for: "goodbye", on: false)
                 _ = refs.reject("guitar", reason: "grip")
                 check("a rejected script cannot become a reference", refs.examples(for: "guitar") == ["kite", "drums"])
             }
