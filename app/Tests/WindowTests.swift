@@ -316,8 +316,22 @@ import EventKit
                           shape && goesRight && outside && inside && restarted && fromThere && twice && cut)
                 }
                 delegate.panel.alphaValue = 1
-                m.summonTyping(); await pause()
-                check("the line takes the keyboard at once", delegate.panel.isKeyWindow && editor()?.delegate is KeyField.Field)
+                // Observe the first successful focus within the same 500 ms budget.
+                // Record readiness separately from later loss of keyboard ownership.
+                @MainActor func expectFocus(_ label: String) async {
+                    let clock = ContinuousClock()
+                    let deadline = clock.now.advanced(by: .milliseconds(500))
+                    func ready() -> Bool { delegate.panel.isKeyWindow && editor()?.delegate is KeyField.Field }
+                    while !ready() && clock.now < deadline {
+                        try? await Task.sleep(for: .milliseconds(10))
+                    }
+                    check(label, ready())
+                    if !ready() {
+                        print("focus: typing=\(m.typing) visible=\(delegate.panel.isVisible) key=\(delegate.panel.isKeyWindow) editor=\(editor() != nil)")
+                    }
+                }
+                m.summonTyping()
+                await expectFocus("the line takes the keyboard at once")
                 // The creature and its line, not the whole screen (the view counts from the top).
                 if let view = delegate.panel.contentView, case let part = view.convert(delegate.content.offsetBy(dx: -delegate.panel.frame.minX, dy: -delegate.panel.frame.minY), from: nil), let shot = view.bitmapImageRepForCachingDisplay(in: part) {
                     view.cacheDisplay(in: part, to: shot)
@@ -335,8 +349,8 @@ import EventKit
                 key(36, "\r"); await pause()
                 check("Enter sends it and gives the keyboard back", asked == ["tell me a joke"] && !m.typing && !delegate.panel.isKeyWindow)
                 m.receive(["type": "done", "ok": true, "stopped": false, "error": ""]); await pause()
-                m.summonTyping(); await pause()
-                check("a second line takes the keyboard again", delegate.panel.isKeyWindow && editor() != nil)
+                m.summonTyping()
+                await expectFocus("a second line takes the keyboard again")
                 m.cancelTyping()
                 // Stroking, on the real window's geometry: over the creature, and above it.
                 @MainActor func strokes(_ height: Double) {
