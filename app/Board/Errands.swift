@@ -324,7 +324,7 @@ import Combine
         drawings.removeAll()
     }
     func resumeDrawing() {
-        guard !running, !interrupted, !model.busy else { return }
+        guard !running, !interrupted, !model.busy || !model.inkRequests.isEmpty else { return }
         let board = model.whiteboard
         guard !board.hidden else { return }
         drawings.removeAll { act in

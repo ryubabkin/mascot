@@ -429,6 +429,10 @@ struct PlaybackPosition {
     // next one is at most 1.7 times the one before: it is generated while that one plays.
     static func pieces(_ text: String, previous: Int = 0) -> [String] {
         var rest = Substring(text.trimmingCharacters(in: .whitespacesAndNewlines)), out: [String] = []
+        // Keep the focus and question mark in the same Ukrainian synthesis
+        // request. Long replies still use the normal streaming limits.
+        if rest.count <= 96, rest.last == "?", Language.isCyrillic(String(rest)),
+           !rest.dropLast().contains(where: { ".!?".contains($0) }) { return [String(rest)] }
         var last = previous
         while !rest.isEmpty {
             let limit = last == 0 ? 45 : min(300, max(60, last * 17 / 10))

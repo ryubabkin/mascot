@@ -88,8 +88,15 @@ export async function createStressifier({ dictPath, modelPath, vocabPath, common
         if (w.text.includes(ACUTE)) { w.done = w.text; continue; }                 // marked by the writer
         const vowels = w.text.match(VOWELS)?.length ?? 0;
         if (!vowels || (!monosyllables && vowels === 1)) { w.done = w.text; continue; }   // no vowel, no stress (км, м)
-        const options = lookup(w.text) ?? lookup(w.text.toLowerCase()) ?? lookup(w.text[0].toUpperCase() + w.text.slice(1).toLowerCase());
-        const known = usual[w.text] ?? usual[w.text.toLowerCase()];
+        // Sentence capitalization alone is weak evidence of a proper name.
+        // For example, the dictionary contains both То́бі and тобі́.
+        const lower = w.text.toLowerCase();
+        const opening = lower !== w.text && w.text.slice(1) === lower.slice(1)
+          && /(?:^|[.!?\n])[\s«“"—–-]*$/u.test(text.slice(0, w.at));
+        const key = opening ? lower : w.text;
+        const title = lower[0].toUpperCase() + lower.slice(1);
+        const options = lookup(key) ?? (key === lower ? lookup(title) : lookup(lower) ?? lookup(title));
+        const known = usual[key] ?? usual[lower];
         if (options?.length === 1) w.done = mark(w.text, options[0]);
         else if (options?.length > 1 && known) w.done = mark(w.text, known.split(",").map(Number));
         else { w.options = options?.length ? options : null; needGuess.push(w); }

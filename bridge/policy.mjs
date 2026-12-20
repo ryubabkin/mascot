@@ -1,7 +1,7 @@
 // The security policy of the assistant's sessions: what they may read, write and run without a click. It guards
 // places that hold credentials or private data (the notes folder's closed places, the user's own Read denies), the
 // assistant's own folder and rules and everything that runs by itself later (Claude Code's folders, login items, Obsidian's
-// settings), and keeps the sandbox on with every change asking. policy() is the conversation's, builderPolicy() the
+// settings), and keeps the sandbox on. policy() is the conversation's, builderPolicy() the
 // builder's (its own copies writable, Claude Code's defaults otherwise); lean() leaves out what a coding agent loads.
 import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -29,7 +29,7 @@ export function privateHistoryPaths(localDir, cloudDir = "~/.claude") {
   return [...new Set(archives)];
 }
 
-// Same policy for every engine, and the assistant's own: the sandbox always on, every change asking,
+// Same policy for every engine, and the assistant's own: the sandbox always on, confined Bash approved by default,
 // and blocks on places that hold credentials or private data and on the notes folder's closed places.
 // The user's Claude Code rules, sandbox settings and hooks (~/.claude/settings.json) are always added on top
 // when the file exists (the same security policy as their Claude Code,
@@ -109,7 +109,6 @@ export function builderPolicy(copies, extraBlocked = [], settingsFile = claudeSe
   let mine = {};
   try { mine = JSON.parse(readFileSync(settingsFile, "utf8")); } catch { /* policy() reports it */ }
   const theirs = (mine.permissions?.allow ?? []).filter(r => typeof r === "string");
-  settings.sandbox.autoAllowBashIfSandboxed = mine.sandbox?.autoAllowBashIfSandboxed !== false;
   // Its own allowances are not the conversation's; it reads no private notes, so its searches stay free.
   settings.permissions.allow = [...new Set([...theirs.filter(r => !preApproved.includes(r)), "WebSearch"])];
   settings.permissions.ask = settings.permissions.ask.filter(r => !theirs.includes(r) || (mine.permissions?.ask ?? []).includes(r));
@@ -147,8 +146,9 @@ export function policy(extraBlocked = [], unwritable = ownRules, settingsFile = 
         .map(f => f.startsWith("/") ? `/${f}` : f).flatMap(f => [`Read(${f})`, `Edit(${f})`]),
       ...unwritable.flatMap(f => [f, `${f}/**`]).map(f => `Edit(/${f})`)] },
     sandbox: { ...box,
-      // Always on, whatever the user's own settings say; and every shell command asks, sandboxed or not.
-      enabled: true, autoAllowBashIfSandboxed: false,
+      // Only the SDK knows whether the command actually runs inside its sandbox.
+      // Never infer confinement in canUseTool from a flag the model can omit.
+      enabled: true, failIfUnavailable: true, autoAllowBashIfSandboxed: box.autoAllowBashIfSandboxed !== false,
       filesystem: { ...fs, denyRead: [...(fs.denyRead ?? []), ...blocked], denyWrite: [...(fs.denyWrite ?? []), ...blocked, ...unwritable] } },
     hooks: mine.hooks ?? {},
   };

@@ -9,7 +9,7 @@ import { models, voicePath } from "./models.mjs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { speakable } from "./ukrainian-text.mjs";
+import { speakable, supertonicQuestions } from "./ukrainian-text.mjs";
 import { ukrainianLetters } from "./english-uk.mjs";
 import { env, StyleTextToSpeech2Model, AutoTokenizer } from "@huggingface/transformers";
 import { availableParallelism } from "node:os";
@@ -73,7 +73,7 @@ const loaders = {
       // English words in a Ukrainian sentence are spelled in Ukrainian letters by their sound (english-uk.mjs) and said in
       // the same Ukrainian voice: no switch to its English accent mid-sentence.
       const words = await ukrainianLetters(speakable(text)), said = stressifier ? await stressifier.stress(words) : words;
-      const { wav, duration } = await tts.call(said, "uk", styles.get(name), 8, 1.05 * speed);   // 1.05 is its natural pace
+      const { wav, duration } = await tts.call(supertonicQuestions(said), "uk", styles.get(name), 8, 1.05 * speed);   // 1.05 is its natural pace
       return { samples: Float32Array.from(wav.slice(0, Math.floor(tts.sampleRate * duration[0]))), rate: tts.sampleRate };
     };
   },

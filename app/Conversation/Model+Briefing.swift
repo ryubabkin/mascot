@@ -59,7 +59,24 @@ struct MorningPart {
         let found = topics.firstIndex { $0.name.lowercased() == name.lowercased() }
         switch args["action"] as? String ?? "" {
         case "resume", "skip", "end":
-            guard !morningQueue.isEmpty, boardMemory.morningDay == BoardMemory.dayKey(Date()) else { return (false, "No remaining morning topics.") }
+            let today = BoardMemory.dayKey(Date())
+            guard preference("boardMorning", true) else { return (false, "Morning briefings are off.") }
+            if morningOffer?.day == today && morningRunDay != today && boardMemory.morningDay != today {
+                if args["action"] as? String == "end" {
+                    morningQueue.removeAll(); morningHeld = nil; openingTopicCount = nil
+                    completeMorning(today)
+                    return (true, "Briefing cancelled for today.")
+                }
+                guard morningHeld?.day == today && !briefingGathering else {
+                    return (false, "Still preparing. Say so. The app will ask before starting once ready.")
+                }
+                guard morningOffer?.state == .asked, args["action"] as? String == "resume" else {
+                    return (false, "Wait for the app to offer the complete briefing and the user to accept.")
+                }
+                morningOffer = (today, .accepted)
+                return (true, "The app will start the full briefing after this answer. No second confirmation or preview.")
+            }
+            guard !morningQueue.isEmpty, morningRunDay == today || boardMemory.morningDay == today else { return (false, "No remaining morning topics.") }
             if args["action"] as? String == "end" { morningQueue.removeAll() }
             if args["action"] as? String == "skip" {
                 guard let index = morningQueue.firstIndex(where: { name.isEmpty || $0.topic.lowercased() == name.lowercased() }) else { return (false, "That topic is not waiting.") }
@@ -67,6 +84,7 @@ struct MorningPart {
                 morningQueue.removeAll { $0.topic == topic }
             }
             morningPaused = false
+            if morningQueue.isEmpty && morningActive == nil { completeMorning(today) }
             return (true, morningQueue.isEmpty ? "Briefing ended." : "The app will speak the remaining topics after this answer. Do not repeat them.")
         case "list":
             return (true, "The morning briefing" + (preference("boardMorning", true) ? ", when the user's day starts" : ", switched off in Settings") + ":\n"
@@ -133,21 +151,48 @@ struct MorningPart {
     // Called with the board's watch, every 20 seconds. Once the day has started and the user is at the Mac, its slow parts
     // are fetched (all fetched after their first words, it came a minute later); after those words it is
     // built from them and what is true then, and told.
+    // Remember the key press even if gathering finishes during transcription.
+    func markEarlyMorning(now: Date) {
+        let day = BoardMemory.dayKey(now)
+        guard engine == "cloud", preference("boardMorning", true), Self.briefingTopics.contains(where: \.on), boardMemory.morningDay != day,
+              morningRunDay != day, morningOffer?.day != day,
+              boardMemory.dayStarted == day || Self.dayStarts(after: boardMemory.lastPresent, now: now, quiet: Self.quietHours),
+              briefingGathering || morningHeld?.day != day else { return }
+        morningOffer = (day, .waiting)
+    }
+
+    private func completeMorning(_ day: String) {
+        morningOffer = nil; morningRunDay = nil; morningPaused = false
+        boardMemory.morningDay = day; saveBoardMemory()
+    }
+
+    private func openedMorning(_ day: String) {
+        traceOpening(); morningHeld = nil; morningOffer = nil
+        if morningQueue.isEmpty { completeMorning(day) }
+        else { morningRunDay = day }
+    }
+
     func watchMorning(now: Date, boardReady: Bool) {
         tellMorningLate(now: now)
+        if let offer = morningOffer, offer.day == BoardMemory.dayKey(now), morningHeld?.day == offer.day { return }
         guard morningDue(now: now, boardReady: boardReady), !briefingGathering else { return }
         let today = BoardMemory.dayKey(now)
         if briefingEarly?.day != today {
             briefingGathering = true
-            Task { briefingEarly = await briefingSlowParts(now: now); await morningBriefing(now: now); briefingGathering = false }      // ready at once
+            Task {
+                briefingEarly = await briefingSlowParts(now: now)
+                await morningBriefing(now: now)
+                briefingGathering = false
+                tellMorningLate(now: now)
+            }
         } else if briefingTurn == nil, morningHeld?.day != today || !spokeToday {
             // Gathered before the user's first words, and kept fresh until they come, so it can go with them.
             briefingGathering = true
-            Task { await morningBriefing(now: now); briefingGathering = false }
+            Task { await morningBriefing(now: now); briefingGathering = false; tellMorningLate(now: now) }
         }
     }
     func morningDue(now: Date, boardReady: Bool) -> Bool {
-        preference("boardMorning", true) && boardReady && boardMemory.morningDay != BoardMemory.dayKey(now)
+        preference("boardMorning", true) && boardReady && morningRunDay != BoardMemory.dayKey(now) && boardMemory.morningDay != BoardMemory.dayKey(now)
             && boardMemory.dayStarted == BoardMemory.dayKey(now) && userPresent()
     }
     // The briefing opens the user's day. Until it is told (or found nothing to tell), it is still ahead,
@@ -155,18 +200,24 @@ struct MorningPart {
     func briefingAhead(now: Date) -> Bool {
         // The user's day has started, or starts now (back after the night, before the board's watch has noted it).
         let today = BoardMemory.dayKey(now)
+        // Waiting for consent must not silence unrelated daytime notifications.
+        if morningOffer?.day == today && morningOffer?.state == .asked { return false }
         let dayOn = boardMemory.dayStarted == today
             || boardMemory.lastPresent.map { Self.dayStarts(after: $0, now: now, quiet: Self.quietHours) } ?? false
-        if boardMemory.morningDay == today && morningHeld == nil && !morningPaused && (!morningQueue.isEmpty || morningActive != nil) { return true }
+        if (morningRunDay == today || boardMemory.morningDay == today) && morningHeld == nil && !morningPaused && (!morningQueue.isEmpty || morningActive != nil) { return true }
         return engine == "cloud" && preference("boardMorning", true) && Self.briefingTopics.contains(where: \.on) && dayOn
-            && (boardRead() || !Self.stickersToClaude) && (boardMemory.morningDay != today || morningHeld?.day == today)
+            && (boardRead() || !Self.stickersToClaude) && morningRunDay != today && (boardMemory.morningDay != today || morningHeld?.day == today)
     }
-    // Ready when the user's words come, it goes with them (briefingWithRequest); still being gathered, it is told in a turn
-    // of its own once the conversation is free, so the answer to those words is told, as a fact, that it is coming.
     func briefingComing(now: Date) -> String? {
-        guard boardMemory.morningDay != BoardMemory.dayKey(now), briefingAhead(now: now), briefingTurn == nil else { return nil }
-        return "today's (" + Self.briefingTopics.filter(\.on).map(\.name).joined(separator: ", ") + ") is told in a turn of its own once you are free"
-            + (unaskedHold(now: now).map { ", now held by \($0)" } ?? ", right after this answer") + ", if it has anything"
+        let today = BoardMemory.dayKey(now)
+        guard engine == "cloud", preference("boardMorning", true), boardMemory.morningDay != today,
+              morningRunDay != today, briefingTurn == nil, !requestPrivate, !overheardNext else { return nil }
+        if morningOffer?.day == today && morningOffer?.state == .asked {
+            return "The app asked to start the full briefing. On consent call briefing resume. On cancellation use end. No preview."
+        }
+        guard briefingAhead(now: now) || morningOffer?.day == today else { return nil }
+        if morningHeld?.day == today && !briefingGathering { return "Ready. Wait for the app to offer it. No preview." }
+        return "Still preparing. If asked, say so. Never give a partial briefing. The app will ask when ready."
     }
     // The briefing to go with the user's request: gathered, not told, and nothing holding what is unasked (quiet hours, a
     // call, focus, a shared screen); never with words overheard.
@@ -174,7 +225,7 @@ struct MorningPart {
     // private request.
     func briefingWithRequest(canHold: Bool, now: Date) -> String? {
         settleBriefingTurn()
-        guard engine == "cloud", canHold, !requestPrivate, let m = morningHeld, m.day == BoardMemory.dayKey(now), briefingTurn == nil, boardMemory.morningDay != m.day,
+        guard engine == "cloud", preference("boardMorning", true), canHold, !requestPrivate, !briefingGathering, morningOffer?.day != BoardMemory.dayKey(now), let m = morningHeld, m.day == BoardMemory.dayKey(now), briefingTurn == nil, boardMemory.morningDay != m.day,
               !overheardNext, unaskedHold(now: now) == nil else { return nil }
         return m.text
     }
@@ -182,7 +233,7 @@ struct MorningPart {
     // the quick lane answered, or one that failed first, never gives it, and it is told in a turn of its own as before.
     func briefingSent(now: Date) {
         guard let m = morningHeld else { return }
-        traceOpening(); morningHeld = nil; boardMemory.morningDay = m.day; saveBoardMemory()
+        openedMorning(m.day)
         record(["event": "briefing", "kind": "told with the request"])
     }
     // A request that carried it and ended with no answer (an error, a newer request): it is the briefing's own turn's again.
@@ -203,11 +254,12 @@ struct MorningPart {
 
     // Never advance on generation alone. The same audio counters as daytime news detect failures.
     func advanceMorning(now: Date) {
-        guard morningHeld == nil, !morningPaused, morningActive != nil || !morningQueue.isEmpty else { return }
-        guard boardMemory.morningDay == BoardMemory.dayKey(now), preference("boardMorning", true) else {
+        guard morningHeld == nil, !morningPaused, morningRunDay != nil || morningActive != nil || !morningQueue.isEmpty else { return }
+        let today = BoardMemory.dayKey(now)
+        guard morningRunDay == today || boardMemory.morningDay == today, preference("boardMorning", true) else {
             if let active = morningActive { tracePart(active.part, .expired) }
             for part in morningQueue { tracePart(part, .expired) }
-            morningQueue.removeAll(); morningActive = nil; return
+            morningQueue.removeAll(); morningActive = nil; morningRunDay = nil; return
         }
         guard !busy, !speaking, eventTurn == nil, partsWaiting.isEmpty else { return }
         if let a = morningActive {
@@ -219,7 +271,10 @@ struct MorningPart {
             finishMorningPart(a.part, outcome: spoken ? .spoken : .acknowledged, now: now)
             morningActive = nil
         }
-        guard !morningQueue.isEmpty, eventsOpen, !buddyHidden, online, unaskedHold(now: now) == nil, !privateTalk, !requestPrivate, !typing, !holding, userPresent() else { return }
+        if morningQueue.isEmpty { completeMorning(today); return }
+        // Historical private reads keep their privacy protections, but never
+        // deadlock playback. An active private request still holds the queue.
+        guard eventsOpen, !buddyHidden, online, unaskedHold(now: now) == nil, !requestPrivate, !typing, !holding, userPresent() else { return }
         let enabled = Set(Self.briefingTopics.filter(\.on).map(\.name))
         let waiting = Set(waitingFacts(now: now).map(\.n))
         while let part = morningQueue.first {
@@ -239,6 +294,7 @@ struct MorningPart {
             morningActive = (turn, morningQueue.removeFirst(), audio)
             return
         }
+        completeMorning(today)
     }
 
     func finishMorningPart(_ part: MorningPart, outcome: NewsOutcome, now: Date) {
@@ -257,10 +313,31 @@ struct MorningPart {
     // Told as soon as the conversation is free: while the user is still talking to it, at the next free moment.
     func tellMorningLate(now: Date) {
         settleBriefingTurn()
-        guard let m = morningHeld, m.day == BoardMemory.dayKey(now), spokeToday, unaskedHold(now: now) == nil else { return }
+        guard let m = morningHeld, m.day == BoardMemory.dayKey(now),
+              spokeToday || (morningOffer?.day == m.day && !awake),
+              preference("boardMorning", true), !briefingGathering, briefingTurn == nil,
+              !requestPrivate, unaskedHold(now: now) == nil else { return }
+        if let offer = morningOffer, offer.day == m.day {
+            guard eventsOpen, online, !buddyHidden, !typing, !holding, userPresent(), partsWaiting.isEmpty else { return }
+            switch offer.state {
+            case .waiting:
+                morningOffer = (m.day, .asked)
+                let question = Language.pick("I'm ready with your morning briefing. Shall I start?",
+                                             "Ранковий огляд готовий. Почати?")
+                begin("", "")
+                text = question
+                speaker.say(question, reply: true, ukrainian: Language.isUkrainian)
+                unread = speaker.muted || !speaker.enabled
+                answeredAt = now; finish()
+                record(["event": "briefing", "kind": "offered"])
+                return
+            case .asked: return
+            case .accepted: break
+            }
+        }
         // Answered already today, it doesn't greet them again; said first, so no cut drops it.
         let answered = lastAnswered.map { a in boardMemory.dayStartedAt.map { a >= $0 } ?? false } ?? false
-        if briefingTurn == nil, happened("briefing", (answered ? "You have already answered the user today: don't greet them again. " : "") + m.text) { traceOpening(); morningHeld = nil; boardMemory.morningDay = m.day; saveBoardMemory(); record(["event": "briefing", "kind": "told"]) }
+        if briefingTurn == nil, happened("briefing", (answered ? "You have already answered the user today: don't greet them again. " : "") + m.text) { openedMorning(m.day); record(["event": "briefing", "kind": "opening sent"]) }
     }
     func numberedParts(_ facts: [MorningPart]) -> [MorningPart] {
         facts.enumerated().map { index, fact in
@@ -273,9 +350,9 @@ struct MorningPart {
     func morningBriefing(now: Date) async {
         let today = BoardMemory.dayKey(now)
         let facts = await briefingFacts(now: now, early: briefingEarly?.day == today ? briefingEarly : nil)
-        guard boardMemory.morningDay != today else { return }
-        if facts.isEmpty { morningQueue.removeAll(); morningHeld = nil; boardMemory.morningDay = today; saveBoardMemory(); record(["event": "briefing", "kind": "nothing to tell"]); return }
-        // The day counts as briefed once it is told (tellMorningLate): one gathered and lost to a restart is gathered again.
+        guard boardMemory.morningDay != today, morningRunDay != today, preference("boardMorning", true) else { return }
+        if facts.isEmpty { morningQueue.removeAll(); morningHeld = nil; completeMorning(today); record(["event": "briefing", "kind": "nothing to tell"]); return }
+        // Only a completed or explicitly dismissed run closes the day. A lost queue is gathered again.
         if morningHeld?.day != today { record(["event": "briefing", "kind": "gathered", "count": facts.count]) }
         morningPaused = false; morningActive = nil
         morningQueue = numberedParts(facts)

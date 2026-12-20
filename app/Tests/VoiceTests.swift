@@ -692,6 +692,9 @@ import EventKit
                     // nothing lost or added by cutting
                     if pieces.joined(separator: " ").filter({ !$0.isWhitespace }) != text.filter({ !$0.isWhitespace }) { check("pieces keep all the text", false) }
                 }
+                let question = "Хочеш, щоб я зараз стерла попередній малюнок і намалювала новий?"
+                check("a short Ukrainian question keeps its final cue", Speaker.pieces(question) == [question]
+                      && Speaker.pieces(String(question.dropLast()) + ".").count > 1)
                 check("a first piece stays short", replies.allSatisfy { Speaker.pieces($0).first!.count <= 90 })
                 check("later pieces may grow, never past 400", replies.allSatisfy { Speaker.pieces($0).allSatisfy { $0.count <= 400 } })
                 print("  long sentence cut as:", Speaker.pieces(long))

@@ -1,5 +1,5 @@
 // node tts/test/test-ukrainian-text.mjs
-import { speakable } from "../ukrainian-text.mjs";
+import { speakable, supertonicQuestions } from "../ukrainian-text.mjs";
 import { ukrainianLetters, letters } from "../english-uk.mjs";
 const cases = [
   ["Зараз 07:46, вівторок, 1 грудня 2026.", "Зараз сім сорок шість, вівторок, перше грудня дві тисячі двадцять шостого року."],
@@ -16,6 +16,16 @@ const cases = [
   ["Без чисел.", "Без чисел."],
 ];
 let wrong = 0;
+const questions = [
+  ["Мені́ продо́вжити?", "Мені́ продо́вжити??"], ["Хо́чеш ще?", "Хо́чеш ще??"],
+  ["Готово. Показати?", "Готово. Показати??"], ["«Почати?»", "«Почати??»"],
+  ["Як справи? А коли́? Що це?", "Як справи? А коли́? Що це?"],
+  ["Чи готовий? До ко́го?", "Чи готовий?? До ко́го?"],
+  ["Так?! Справді?? Добре.", "Так?! Справді?? Добре."], ["Ready?", "Ready?"]
+];
+for (const [input, want] of questions) {
+  if (supertonicQuestions(input) !== want) { wrong++; console.log("FAIL question", input); }
+}
 for (const [text, want] of cases) { const got = speakable(text); if (got !== want) { wrong++; console.log("FAIL", text, "\n  got ", got, "\n  want", want); } }
 const left = ["5 з 10, 100-річчя, 3.14159, 12345678901, 24/7, 8:30-9:15"].map(speakable)[0];
 if (/\d/.test(left)) { wrong++; console.log("FAIL digits left:", left); }
@@ -37,6 +47,6 @@ for (const [text, want] of mixed) { const got = await ukrainianLetters(text); if
 for (const [ipa, want] of [["mjˈuːzɪk", "мю́зік"], ["slˈæk", "слек"], ["bˈeɪɾə", "бе́йта"], ["ɡˈuːɡəl", "ґуґл"]]) {
   const got = letters(ipa); if (got !== want) { wrong++; console.log("FAIL letters", ipa, got, "want", want); }
 }
-const total = cases.length + 1 + mixed.length + 1 + 4;
+const total = questions.length + cases.length + 1 + mixed.length + 1 + 4;
 console.log(`${total - wrong} of ${total} ok`);
 process.exit(wrong ? 1 : 0);

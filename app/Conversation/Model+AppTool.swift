@@ -3,6 +3,36 @@ import SwiftUI
 import AVFoundation
 
 extension Model {
+    // Keep each tool call open until its own ink is visible and any old ink
+    // has disappeared. A queued errand or an unrelated stroke cannot fulfil it.
+    private func waitForInk(_ id: Int, added: Set<Int> = [], removed: Set<Int> = [],
+                            temporary: Bool = false, result: String) {
+        inkRequests.append(InkRequest(id: id, turn: turn, added: added, removed: removed,
+                                      result: result, temporary: temporary))
+        settleInk(now: Date())
+    }
+
+    func settleInk(now: Date, cancelled: Bool = false) {
+        let pending = inkRequests
+        inkRequests.removeAll(keepingCapacity: true)
+        let marks = Dictionary(uniqueKeysWithValues: whiteboard.marks.map { ($0.id, $0) })
+        for job in pending {
+            let interrupted = cancelled || job.turn != turn || job.added.contains { marks[$0] == nil || marks[$0]?.gone != nil }
+            let finished = !interrupted && job.removed.allSatisfy { marks[$0] == nil } &&
+                job.added.allSatisfy { !whiteboard.hidden && marks[$0].map { $0.complete(at: now) && whiteboard.visible($0) } == true }
+            // Return an explicit failure before the bridge's 120 second deadline.
+            guard finished || interrupted || now.timeIntervalSince(job.started) >= 110 else {
+                inkRequests.append(job)
+                continue
+            }
+            if job.temporary { pointerCircles.append((job.added, now.addingTimeInterval(Self.pointerLasts))) }
+            record(["event": "ink", "kind": finished ? "complete" : interrupted ? "interrupted" : "unconfirmed",
+                    "draw": job.added.count, "wipe": job.removed.count])
+            send(["type": "app_result", "id": job.id, "ok": finished,
+                  "text": finished ? job.result : "Completion unconfirmed. Ink may be partial. Do not claim completion or automatically repeat."])
+        }
+    }
+
     // A Mac tool that runs in the app: its answer goes back as app_result.
     func appTool(_ m: [String: Any]) {
         let string = { (key: String) in m[key] as? String ?? "" }
@@ -228,8 +258,12 @@ extension Model {
             guard name == "clear_marks" || (busy && hiding == nil && chase == nil) else { send(["type": "app_result", "id": id, "ok": false, "text": "Nothing can be drawn now."]); return }
             let raw = args["marks"] as? [Any], clear = args["clear"] as? Bool ?? false
             if name == "clear_marks" || (clear && raw?.isEmpty == true) {
-                let result = wipeScreen(act: actOf(args))
-                send(["type": "app_result", "id": id, "ok": result != nil, "text": result ?? "Could not reach the drawing. Nothing was erased."])
+                let old = Set(whiteboard.showing.map(\.id))
+                guard wipeScreen(act: actOf(args)) != nil else {
+                    send(["type": "app_result", "id": id, "ok": false, "text": "Could not reach the drawing. Nothing was erased."])
+                    return
+                }
+                waitForInk(id, removed: old, result: old.isEmpty ? "There was no drawing on the screen." : "The requested marks are gone.")
                 return
             }
             let given = raw?.count ?? 0, marks = Mark.list(args["marks"])
@@ -238,11 +272,16 @@ extension Model {
             }
             // The old drawing is wiped off as the new one begins, once it is there.
             let before = Set(whiteboard.marks.map(\.id))
-            let acted = drawOnScreen(marks, on: display, act: actOf(args), wiping: clear ? Set(whiteboard.showing.map(\.id)) : [])
-            let accepted = whiteboard.marks.filter { !before.contains($0.id) }.count, left = given - marks.count
-            let outcome = accepted == 0 ? "No new marks were drawn." : "Accepted \(accepted) mark\(accepted == 1 ? "" : "s"). Check drawing status for visible ink."
-            send(["type": "app_result", "id": id, "ok": accepted > 0, "text": outcome
-                  + (left > 0 ? " \(left) left out: unknown kind, or points not from 0 to 1." : "") + (acted.isEmpty ? "" : " " + acted)])
+            let old = clear ? Set(whiteboard.showing.map(\.id)) : []
+            let acted = drawOnScreen(marks, on: display, act: actOf(args), wiping: old)
+            let added = Set(whiteboard.marks.map(\.id)).subtracting(before)
+            guard !added.isEmpty else {
+                send(["type": "app_result", "id": id, "ok": false, "text": "No new marks were drawn. " + acted])
+                return
+            }
+            let left = given - added.count
+            waitForInk(id, added: added, removed: old, result: "\(added.count) marks are visible."
+                       + (left > 0 ? " \(left) left out. The drawing is partial." : ""))
             return
         }
         if name == "look_capture" {      // the confirmed picture, handed over once, then dropped
@@ -282,12 +321,15 @@ extension Model {
             lookShown = nil
             let marks = Look.resolve(args["marks"] as? [Any] ?? [], rects: look.rects)
             guard !marks.isEmpty else { send(["type": "app_result", "id": id, "ok": true, "text": "No mark could be drawn."]); return }
-            let before = whiteboard.marks.count
-            let acted = drawOnScreen(marks, on: look.display, act: actOf(args))
-            let accepted = whiteboard.marks.count - before
-            if accepted > 0 { whiteboard.follow(look.window) }
-            let outcome = accepted == 0 ? "No new marks were drawn." : "Drawing \(accepted) mark\(accepted == 1 ? "" : "s") on the screen as you speak; marks can follow window moves on this desktop. Scrolling and tab changes are not tracked."
-            send(["type": "app_result", "id": id, "ok": accepted > 0, "text": outcome + (acted.isEmpty ? "" : " " + acted)])
+            let before = Set(whiteboard.marks.map(\.id))
+            drawOnScreen(marks, on: look.display, act: actOf(args))
+            let added = Set(whiteboard.marks.map(\.id)).subtracting(before)
+            guard !added.isEmpty else {
+                send(["type": "app_result", "id": id, "ok": false, "text": "No new marks were drawn."])
+                return
+            }
+            whiteboard.follow(look.window)
+            waitForInk(id, added: added, result: "\(added.count) marks are visible. Scrolling and tab changes are not tracked.")
             return
         }
         if name == "find_on_screen" {
@@ -329,11 +371,13 @@ extension Model {
                     return
                 }
                 let before = Set(whiteboard.marks.map(\.id))
-                let acted = point ? drawOnScreen([Mark.around(best.frame, on: display)], on: display, act: actOf(args)) : ""
+                if point { drawOnScreen([Mark.around(best.frame, on: display)], on: display, act: actOf(args)) }
                 let ring = Set(whiteboard.marks.map(\.id)).subtracting(before)
-                if !ring.isEmpty { pointerCircles.append((ring, Date().addingTimeInterval(Self.pointerLasts))) }      // a pointer, not a drawing: it fades
-                let circled = ring.isEmpty ? " It could not be circled: the screen is full of marks; erase some to point again."
-                    : " The first is circled on the screen for a few seconds: say where it is in a few words, and don't open it unless asked." + (acted.isEmpty ? "" : " " + acted)
+                if !ring.isEmpty {
+                    waitForInk(id, added: ring, temporary: true, result: "Found: " + list.joined(separator: "; ") + ". The first is circled for a few seconds. Do not open it unless asked.")
+                    return
+                }
+                let circled = " Could not circle it."
                 send(["type": "app_result", "id": id, "ok": true, "text": "Found: " + list.joined(separator: "; ") + "." + (point ? circled : "")])
             }
             return

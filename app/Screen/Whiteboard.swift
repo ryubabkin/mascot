@@ -136,7 +136,13 @@ struct Mark: Equatable {
 
 @MainActor final class Whiteboard: ObservableObject {
     // since: when its drawing began (nil: not yet); gone: when the creature began wiping it off (nil: not yet).
-    struct Drawn: Equatable { var mark: Mark; var since: Date?; var progress: Double? = nil; var gone: Date? = nil; var id = 0; var display: NSRect = .zero; var displayID: UInt32? = nil; var space: UInt64? = nil }
+    struct Drawn: Equatable { var mark: Mark; var since: Date?; var progress: Double? = nil; var gone: Date? = nil; var id = 0; var display: NSRect = .zero; var displayID: UInt32? = nil; var space: UInt64? = nil
+        func complete(at now: Date) -> Bool {
+            guard gone == nil, let since else { return false }
+            if let progress { return progress >= 1 }
+            return now.timeIntervalSince(since) >= mark.drawing
+        }
+    }
     @Published private(set) var marks: [Drawn] = []
     private var nextID = 0
     // Wiped off by the creature's hands (what it changes it touches): they fade this long.

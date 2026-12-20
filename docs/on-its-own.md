@@ -104,7 +104,7 @@ When background looks fail, Buddy holds subsequent changes and sends them togeth
 
 Open **Settings → Briefing**. Turn on **When my day starts**, switch off anything you want to skip and drag topics into your preferred order. This is a once-a-day conversation on the cloud engine. You do not need to arrive at a fixed hour.
 
-Buddy gathers the slower information while you are at the Mac. It waits for your first interaction, answers you first and gives the opening when ready. If a call, quiet hours, focus or sharing intervenes, the briefing can wait.
+Buddy gathers the slower information while you are at the Mac. If you press Fn or speak before the full queue is ready, Buddy keeps preparing it. Ask for the briefing during that time and Buddy tells you it is still preparing. Once ready it asks whether to start and waits for your answer. If everything is ready before your first interaction, the opening can accompany your first reply. Say “continue” to resume an interrupted briefing. Playback needs no separate approval card. If a call, quiet hours, focus or sharing intervenes, the briefing can wait.
 
 ### What you can include
 

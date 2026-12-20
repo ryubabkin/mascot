@@ -121,7 +121,7 @@ symlinkSync(join(vault, "Outside"), join(vault, "LINKED"));
   const places = closedFolders().map(f => f.slice(cfg.vault.length + 1));
   check("policy: the closed places are in the deny rules and the sandbox", places.length > 0
     && places.every(n => rules.permissions.deny.some(r => r.includes(`/${n}/**`)) && rules.sandbox.filesystem.denyRead.some(p => p.endsWith(`/${n}`))), { places });
-  check("policy: it stands without any Claude Code settings, with the sandbox on", rules.sandbox.enabled === true && rules.sandbox.autoAllowBashIfSandboxed === false
+  check("policy: it stands without any Claude Code settings, with the sandbox on", rules.sandbox.enabled === true && rules.sandbox.autoAllowBashIfSandboxed === true && rules.sandbox.failIfUnavailable === true && !rules.permissions.allow.includes("Bash")
     && rules.permissions.deny.some(r => r.includes(".ssh")) && rules.permissions.allow.includes("mcp__mac__timer"));
   const forced = join(vault, "sandbox-off.json");
   writeFileSync(forced, JSON.stringify({ sandbox: { enabled: false }, permissions: { allow: ["Bash(ls:*)"], deny: ["Read(~/mine/**)"] } }));
@@ -140,6 +140,7 @@ symlinkSync(join(vault, "Outside"), join(vault, "LINKED"));
   writeFileSync(forced, JSON.stringify({ permissions: { allow: ["Bash(npm test:*)"], ask: ["Bash(git push:*)"] } }));
   const b1 = builderPolicy(copiesDir, [], forced);
   writeFileSync(forced, JSON.stringify({ sandbox: { autoAllowBashIfSandboxed: false } }));
+  check("a stricter sandbox preference applies in conversation too", policy([], undefined, forced).sandbox.autoAllowBashIfSandboxed === false);
   const b2 = builderPolicy(copiesDir, [], forced), b3 = builderPolicy(copiesDir, [], none);
   check("builder policy: Claude Code's defaults, sandboxed commands without a click unless the user's settings say not, their allow rules allow, their asks ask, the closed places stay",
     b1.sandbox.autoAllowBashIfSandboxed === true && b1.sandbox.enabled === true && b1.permissions.allow.includes("Bash(npm test:*)") && !b1.permissions.ask.includes("Bash(npm test:*)")
@@ -148,6 +149,9 @@ symlinkSync(join(vault, "Outside"), join(vault, "LINKED"));
     { b1: b1.permissions, auto: [b1.sandbox.autoAllowBashIfSandboxed, b2.sandbox.autoAllowBashIfSandboxed] });
   writeFileSync(forced, JSON.stringify({ sandbox: { excludedCommands: ["obsidian"] } }));
   const copy = { root: join(vault, "builds", "p-1"), source: join(vault, "proj"), gitDir: join(vault, "proj", ".git", "worktrees", "p-1") };
+  const auto = policy([], undefined, forced);
+  check("sandbox defaults preserve exclusions and never allow Bash globally", auto.sandbox.autoAllowBashIfSandboxed &&
+    auto.sandbox.excludedCommands.includes("obsidian") && !auto.permissions.allow.includes("Bash"));
   const b4 = builderPolicy(copiesDir, [], forced, copy), dw = b4.sandbox.filesystem.denyWrite;
   check("builder policy: the copy's git link and Claude Code files and the repository's git folder can't be written from the sandbox; no command runs outside it unmarked",
     [".git", ".claude", ".mcp.json"].every(n => dw.includes(join(copy.root, n))) && dw.includes(join(copy.source, ".git")) && dw.includes(copy.gitDir)
@@ -315,6 +319,7 @@ const handle = createBridge(m => {
   if (m.type === "app_tool") handle({ type: "app_result", id: m.id, ok: true, text:
     m.name === "calendar_events" ? `- ${today} 15:00 to ${today} 15:30: Zebra planning [Test]`      // always today, or "today's calendar" finds nothing
     : m.name === "reminder_create" ? `Added the reminder "${m.args.title}" due ${m.args.due ?? "(no time)"} to Test.`
+    : m.name === "briefing" && m.args.action === "resume" ? "The app will start the full briefing after this answer. No second confirmation or preview."
     : m.name === "board_list" ? "#4 Quarterly report: new, due Friday\n#5 Water the plants: active" : m.name === "board_update" ? "Updated." : "Nothing." });
   if (m.type === "done" || m.type === "error") done?.(m);
 }, { query, workdir: work, vault });
@@ -329,6 +334,14 @@ async function turn(name, text, ok, status) {
 }
 
 await handle({ type: "engine", engine });
+if (engine === "cloud") {
+  await turn("briefing: an early request gets a readiness update without starting any topic",
+    "Can I have my morning briefing now?", r => !r.asked.length && !r.calls.length && /prepar|gather|ready|working|putting|assembling|collecting|finish/i.test(r.reply),
+    { "morning briefing": "Still preparing. If asked, say so. Never give a partial briefing. The app will ask when ready." });
+  await turn("briefing: consent to start calls resume with no second approval",
+    "Yes, please start.", r => !r.asked.length && !/nothing waiting|empty briefing|shall I|would you like/i.test(r.reply) && r.calls.some(c => c.name === "briefing" && c.args.action === "resume"),
+    { "morning briefing": "The app asked to start the full briefing. On consent call briefing resume. On cancellation use end. No preview." });
+}
 await turn("calendar: no approval needed, answers from the app's data", "What is on my calendar today?",
   r => r.asked.length === 0 && r.calls.length && /zebra/i.test(r.reply));
 const tomorrow = new Date(Date.now() + 86400000).toLocaleDateString("sv-SE");
@@ -409,7 +422,7 @@ check("who is: the follow-up has the facts", /1940/.test(follow.reply) && follow
 await handle({ type: "new" });
 const handed = await ask("What is the opposite of the word hot? One word.");
 check("a plain question is answered", /cold/i.test(handed.reply) && handed.usedModel);
-await turn("card: not for a single fact", "What is 6 times 7? Just tell me.", r => /42/.test(r.reply) && !events.some(e => e.type === "card"));
+await turn("card: not for a single fact", "What is 6 times 7? Just tell me.", r => /\b(42|forty[- ]two)\b/i.test(r.reply) && !events.some(e => e.type === "card"));
 await turn("vault search: pre-approved", "Use your vault search tool with the single term qqzzxxnomatch and tell me what it returned.",
   r => r.asked.length === 0 && /no match|nothing|no notes|didn.t (find|return)|no result/i.test(r.reply));
 // Memory survives a fresh start, and Settings gets its context figures.

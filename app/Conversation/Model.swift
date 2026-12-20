@@ -133,6 +133,9 @@ import ServiceManagement
     var openingTopicCount: Int?
     var morningHeld: (day: String, text: String)?   // the morning briefing, gathered, waiting for a free moment to be told
     var morningQueue = [MorningPart]()
+    enum MorningOffer { case waiting, asked, accepted }
+    var morningOffer: (day: String, state: MorningOffer)?
+    var morningRunDay: String?
     var morningPaused = false
     var morningActive: (turn: Int, part: MorningPart, audio: AudioProgress)?
     var recentTopic: (at: Date, hint: String)?
@@ -490,6 +493,11 @@ import ServiceManagement
     @Published var travelDir: Int?    // horizontal direction of the current run
     var lookingAs: [Mood] = []      // visible looks and listens under way (Look.swift), the latest last
     var errandScene: (mood: Mood, since: Date)?     // the act's scene, from its start (again each time it plays again)
+    struct InkRequest {
+        let id: Int, turn: Int, added: Set<Int>, removed: Set<Int>, result: String, temporary: Bool
+        let started = Date()
+    }
+    var inkRequests: [InkRequest] = []
     let whiteboard = Whiteboard()   // what it has drawn over the screen (Whiteboard.swift)
     var drawMarks: ((_ new: [Int], _ replacing: Set<Int>, _ scene: String, _ seconds: Double?, _ arrived: @escaping () -> Void) -> String)?      // the window walks it to the new marks, which begin once it is there
     var wipeMarks: ((_ at: CGPoint, _ scene: String, _ seconds: Double?, _ arrived: @escaping () -> Void) -> String?)?      // the same, to wipe its drawing off
@@ -589,6 +597,7 @@ import ServiceManagement
         ears.owner = self
         bridge.onMessage = { [unowned self] in receive($0) }
         bridge.onExit = { [unowned self] in
+            inkRequests.removeAll() // the old helper owns these IDs
             drawingWaited = []      // a scene being drawn is lost with the helper: it isn't waited for
             characterLost()
             for lost in builds {        // the builders lived in the helper

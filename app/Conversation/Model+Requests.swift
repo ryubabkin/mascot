@@ -50,6 +50,7 @@ extension Model {
     // Called by holding Fn or a double click on the mascot: open the microphone and
     // listen. While nothing is always listening, this is the only thing that opens it.
     func summon(now: Date = Date()) {
+        markEarlyMorning(now: now)
         watchSharing(now: now)
         yieldEvent()
         guard !busy, !ears.capturing, !transcribing else { return }
@@ -318,6 +319,7 @@ extension Model {
         // What happened while it hid and wasn't told yet comes with the request.
         if !hidingNews.isEmpty { holdUnasked(hidingNews.joined(separator: " "), why: "the request came first", now: Date()); hidingNews = [] }
         // The morning briefing, ready when the user's words come: told in the same answer, so it greets them once.
+        if canHold && !requestPrivate && !overheardNext { markEarlyMorning(now: Date()) }
         let briefing = briefingWithRequest(canHold: canHold, now: Date())
         if briefing != nil { briefingTurn = turn }
         do {
@@ -421,12 +423,9 @@ extension Model {
         let recent = recentTopic.flatMap { now.timeIntervalSince($0.at) >= 0 && now.timeIntervalSince($0.at) < 600 ? $0.hint : nil }
         if !requestPrivate && !overheardNext && !privateTalk {
             if let recent { s["last delivered topic"] = recent }
-            if morningPaused && !morningQueue.isEmpty {
-                s["briefing paused"] = "Use briefing resume, skip or end when appropriate. Remaining: " + morningQueue.map(\.topic).joined(separator: ", ")
-            }
         }
         if !cards.isEmpty && Self.stickersToClaude && !boardMemory.quiet(on: now) {
-            if briefingTurn != nil || briefingAhead(now: now) || recent != nil || morningPaused {
+            if briefingTurn != nil || briefingAhead(now: now) || morningOffer?.day == BoardMemory.dayKey(now) || recent != nil || morningPaused {
                 s["stickers"] = "For sticker details call board_list. No titles in a morning briefing."
             } else {
             s["stickers"] = cards.sorted { ($0.state == "resolved" ? 1 : 0) < ($1.state == "resolved" ? 1 : 0) }.prefix(30).map { c in
@@ -438,13 +437,13 @@ extension Model {
         let drawing = whiteboard.hidden ? [] : whiteboard.showing
         if !drawing.isEmpty {
             let begun = drawing.contains { ($0.progress ?? ($0.since == nil ? 0 : 1)) > 0 }
-            let done = drawing.allSatisfy { mark in
-                if let progress = mark.progress { return progress >= 1 }
-                return mark.since.map { now.timeIntervalSince($0) >= mark.mark.drawing } ?? false
-            }
+            let done = drawing.allSatisfy { $0.complete(at: now) } && inkRequests.isEmpty
             let state = done ? "your marks are on the screen now" : begun ? "drawing unfinished" : "drawing queued"
             let kinds = drawing.suffix(3).reversed().map { $0.mark.kind.rawValue }.joined(separator: ", ")
             s["drawing"] = "\(state), \(drawing.count) marks, newest first, \(kinds). Clear that refers to ink, clear_marks."
+        }
+        if morningPaused && !morningQueue.isEmpty && !requestPrivate && !overheardNext {
+            s["briefing paused"] = "Only after user consent, call briefing resume. Use skip or end on request. Do not read from memory."
         }
         if let coming = briefingComing(now: now) { s["morning briefing"] = coming }
         // A new scene it asked for and is still waiting for, so it knows one is on the way.
@@ -512,6 +511,7 @@ extension Model {
         pauseMorning()
         endNonverbal()
         sceneWaiting.removeAll(); sceneLater = nil
+        settleInk(now: Date(), cancelled: true)
         drawingWaited = []      // stopped: no longer waited for (it is still kept if it comes)
         lookNumber += 1; stopWalking()       // a move under way (a walk, a look for lines) doesn't finish into hiding
         speaker.stop(); heldRequest = nil; send(["type": "stop", "turn": turn])
@@ -880,6 +880,7 @@ extension Model {
     // and restarts the transcriber now and then so its transcript stays small.
     func tick(now: Date = Date()) {
         watchSharing(now: now)
+        if !inkRequests.isEmpty { settleInk(now: now) }
         if pointerCircles.contains(where: { now >= $0.until }) {
             let due = pointerCircles.filter { now >= $0.until }
             pointerCircles.removeAll { now >= $0.until }
@@ -887,6 +888,7 @@ extension Model {
         }
         nextPart()
         sendHeld(now: now)
+        if let offer = morningOffer, offer.state != .asked, morningHeld != nil { tellMorningLate(now: now) }
         advanceMorning(now: now)
         // The quiet spell is counted from when she has finished working and talking.
         ears.stopWhisperIfIdle(now: now)

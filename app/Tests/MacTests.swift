@@ -1047,7 +1047,7 @@ extension SelfTests {
                 r.boardMemory = BoardMemory(); r.boardLooked = lateNow; r.input = "hi"; r.submit()
                 let wordsStartDay = r.spokeToday && r.boardMemory.dayStarted == BoardMemory.dayKey(Date()) && r.boardLooked == .distantPast && r.morningDue(now: Date(), boardReady: true)
                 let firstStatus = (reqs.last { $0["type"] as? String == "user" }?["status"] as? [String: String])?["morning briefing"] ?? ""
-                let comingTold = firstStatus.contains("right after this answer") && firstStatus.contains("Stickers") && firstStatus.contains("turn of its own")
+                let comingTold = firstStatus.contains("Still preparing") && firstStatus.contains("Never give a partial briefing")
                 // The old morning routine is gone: before the briefing a look's words are dropped, not held for the conversation.
                 r.finish(); let heldBefore = r.heldUnasked.count
                 r.arrivedAt = .distantPast; r.briefingGathering = true; let thinksWhileGathering = r.mood(at: lateNow) == .thinking; r.briefingGathering = false
@@ -1066,21 +1066,82 @@ extension SelfTests {
                 r.morningQueue = [] // the synthetic late opening below contains no sticker batch
                 let paceAt = lateNow.addingTimeInterval(20 * 60), paceHeld = !r.paceDue(now: paceAt) || !Calendar.current.isDate(paceAt, inSameDayAs: lateNow), keptDay = r.boardMemory.morningDay
                 r.boardMemory.morningDay = BoardMemory.dayKey(paceAt); let paceFree = r.paceDue(now: paceAt); r.boardMemory.morningDay = keptDay
-                r.busy = true
+                r.busy = true; r.quiet = true
                 r.engine = "local"; r.morningHeld = (BoardMemory.dayKey(lateNow), "Briefing. Events: 1901: radio"); r.tellMorningLate(now: lateNow)
                 let waitedClosed = r.morningHeld != nil; r.finish(); r.engine = "cloud"; r.watchMorning(now: lateNow, boardReady: false)
+                let invitation = r.turn
+                r.tellMorningLate(now: lateNow)
+                check("early request waits for one offer, no opening or automatic attachment",
+                      r.morningOffer?.state == .asked && r.turn == invitation && r.morningHeld != nil &&
+                      r.briefingWithRequest(canHold: true, now: lateNow) == nil &&
+                      !reqs.contains { $0["kind"] as? String == "briefing" })
+                r.unread = false
+                let accepted = r.briefingTool(["action": "resume"]).0
+                r.tellMorningLate(now: lateNow)
+                check("consent starts the pending opening", accepted && r.morningOffer == nil)
                 let briefed = reqs.last { $0["type"] as? String == "event" }
                 r.engine = "local"; let localNone = r.status(now: lateNow)["morning briefing"] == nil; r.engine = "cloud"
                 r.boardMemory.morningDay = BoardMemory.dayKey(lateNow)
                 check("board: before the briefing a look says nothing and holds nothing; an opening alone does not acknowledge stickers",
                       lookSilent && warningGoes && paceHeld && paceFree && startingNow && r.waitingFacts(now: lateNow).contains { $0.n == due } && !r.aroundText(now: lateNow).contains("morning briefing"))
-                check("board: the answer to the first words is told the briefing comes after it, with its topics, and no longer once it was told",
+                check("board: the answer knows preparation is underway and cannot preview topics",
                       comingTold && r.status(now: lateNow)["morning briefing"] == nil && localNone)
                 check("board: the morning briefing is gathered once the day started, before the user's first words (which may start it); told only after them, when the conversation is free; still gathering after them, it shows its thinking",
                       thinksWhileGathering && fetchedEarly && onceEarly && keptFresh && builtFromEarly && againAfterRelaunch && gathersBeforeWords && toldNotBeforeWords && wordsStartDay && waitedClosed && r.morningHeld == nil && briefed?["kind"] as? String == "briefing" && briefed?["facts"] as? String == "Briefing. Events: 1901: radio")
                 r.finish()
                 // Ready when the user's words come: it goes with them and is told in the same answer, once; stopped,
                 // it is told in a turn of its own after all; never with words overheard.
+                do {
+                    let early = Model(), today = BoardMemory.dayKey(lateNow)
+                    var events = [String]()
+                    early.testSend = { if let facts = $0["facts"] as? String { events.append(facts) } }
+                    early.engine = "cloud"; early.quiet = true; early.privateTalk = true
+                    early.boardMemory.dayStarted = today; early.boardMemory.dayStartedAt = lateNow.addingTimeInterval(-10)
+                    early.briefingGathering = true; early.markEarlyMorning(now: lateNow)
+                    early.recentRequests = [("hi", lateNow)]
+                    let premature = early.briefingTool(["action": "resume"])
+                    early.morningHeld = (today, "First topic")
+                    early.morningQueue = [MorningPart(topic: "This day", text: "Second topic")]
+                    early.tellMorningLate(now: lateNow)
+                    check("Fn before the snapshot cannot start or partially attach", !premature.0 && premature.1.contains("preparing") &&
+                          events.isEmpty && early.morningOffer?.state == .waiting &&
+                          early.briefingWithRequest(canHold: true, now: lateNow) == nil)
+                    early.briefingGathering = false; early.inCallNow = true
+                    early.tellMorningLate(now: lateNow)
+                    let held = early.morningOffer?.state == .waiting
+                    early.inCallNow = false; early.tellMorningLate(now: lateNow)
+                    let offered = early.morningOffer?.state == .asked && !early.briefingAhead(now: lateNow)
+                    early.unread = false
+                    let yes = early.briefingTool(["action": "resume"]).0
+                    early.tellMorningLate(now: lateNow)
+                    let started = events.count == 1 && early.boardMemory.morningDay != today
+                    early.eventTurn = nil; early.requestPrivate = true; early.advanceMorning(now: lateNow)
+                    let protected = events.count == 1
+                    early.requestPrivate = false; early.advanceMorning(now: lateNow)
+                    check("historical private read cannot strand approved topics, current privacy and call still hold",
+                          held && offered && yes && started && protected && events.count == 2 && events.last?.contains("Second topic") == true)
+                    early.pauseMorning()
+                    check("interrupted part stays pending until resumed", early.morningPaused && early.morningQueue.count == 1 &&
+                          early.status(now: lateNow)["briefing paused"] != nil && early.boardMemory.morningDay != today)
+                    check("end closes the incomplete run", early.briefingTool(["action":"end"]).0 && early.boardMemory.morningDay == today && early.morningQueue.isEmpty)
+
+                    // Reproduce a complete day with 21 separate parts. Keep the
+                    // session private and acknowledge muted parts one by one.
+                    let full = Model()
+                    full.engine = "cloud"; full.testSend = { _ in }; full.quiet = true; full.privateTalk = true
+                    full.morningHeld = (today, "Opening")
+                    full.morningQueue = (2...21).map { MorningPart(topic: "This day", text: "Topic", summary: "Part \($0)") }
+                    full.briefingSent(now: lateNow)
+                    var ordered = full.boardMemory.morningDay != today
+                    for slot in 2...21 {
+                        full.advanceMorning(now: lateNow)
+                        ordered = ordered && full.text == "Part \(slot)" && full.morningQueue.count == 21 - slot && full.boardMemory.morningDay != today
+                        full.unread = false
+                    }
+                    full.advanceMorning(now: lateNow)
+                    check("21-part private session finishes only after the final acknowledgement",
+                          ordered && full.morningActive == nil && full.morningRunDay == nil && full.boardMemory.morningDay == today)
+                }
                 let one = Model(); var oneSent: [[String: Any]] = []; one.testSend = { oneSent.append($0) }; one.engine = "cloud"; one.online = true
                 let oneDay = BoardMemory.dayKey(Date()); one.boardMemory.dayStarted = oneDay; one.boardMemory.dayStartedAt = Date().addingTimeInterval(-600)
                 one.morningHeld = (oneDay, "Briefing. Weather: cold")
@@ -1134,7 +1195,7 @@ extension SelfTests {
                 UserDefaults.standard.removeObject(forKey: "briefingTopics")
                 var thisDayAsked: Date?; quiet.onThisDay = { thisDayAsked = $0; return nil }
                 await morning(quiet, day(3, 0)); let noWeather = prepared(quiet)
-                quiet.eventTurn = nil; quiet.boardMemory.morningDay = ""
+                quiet.eventTurn = nil; quiet.morningRunDay = nil; quiet.boardMemory.morningDay = ""
                 UserDefaults.standard.setVolatileDomain(["weatherLooks": true], forName: UserDefaults.argumentDomain)
                 // Item 39: Wikipedia's "on this day" opens the facts, its lines kept short and on one line each; none read, no date alone.
                 let wiki: [String: Any] = ["holidays": [["text": "Christian feast day:\nOur Lady of Guadalupe"], ["text": "International Universal Health Coverage Day"]],
@@ -1162,7 +1223,7 @@ extension SelfTests {
                 let builtInKept = !quiet.briefingTool(["action": "remove", "name": "Stickers"]).0 && !quiet.briefingTool(["action": "add", "name": "Weather", "about": "x"]).0
                 Model.briefingTopics = Model.movedTopic(Model.briefingTopics, id: Model.briefingTopics.last!.id, to: "reminders")
                 let listed = quiet.briefingTool(["action": "list"]).1
-                quiet.eventTurn = nil; quiet.boardMemory.morningDay = ""
+                quiet.eventTurn = nil; quiet.morningRunDay = nil; quiet.boardMemory.morningDay = ""
                 await morning(quiet, day(3, 0)); let ordered = prepared(quiet)
                 let removed = quiet.briefingTool(["action": "remove", "name": "GitHub"]).0 && Model.briefingTopics.allSatisfy { !$0.own }
                 for i in 0..<Model.ownTopicsKept { _ = quiet.briefingTool(["action": "add", "name": "t\(i)", "about": "x"]) }
@@ -1186,7 +1247,7 @@ extension SelfTests {
                 _ = quiet.briefingTool(["action": "add", "name": "Stuck mail", "about": "stuck", "connector": "claude.ai Gmail"]); Model.countLongest = 0.3
                 _ = quiet.briefingTool(["action": "add", "name": "Issues", "about": "open issues", "connector": "GitHub"]); defaults(["connectorsOff": ["GitHub"]])
                 let mailListed = quiet.briefingTool(["action": "list"]).1
-                quiet.eventTurn = nil; quiet.boardMemory.morningDay = ""
+                quiet.eventTurn = nil; quiet.morningRunDay = nil; quiet.boardMemory.morningDay = ""
                 await morning(quiet, day(3, 0)); let mailFacts = prepared(quiet); defaults()
                 let countAsk = quietTold.first { $0["type"] as? String == "count_through" }
                 check("briefing: a topic with a connector is counted through it before the briefing; only the number goes in, or that it couldn't be counted (a failure, no answer in time, or the connector switched off since: not asked at all); a connector that isn't there is named as missing",
@@ -1250,11 +1311,16 @@ extension SelfTests {
                         let one = events.count == 1 && events.first?.contains("birthdays") == true && events.first?.contains("agenda") == false
                         demo.receive(["turn": demo.turn, "type": "done", "ok": true])
                         demo.advanceMorning(now: midday)
+                        demo.morningRunDay = BoardMemory.dayKey(midday)
+                        demo.boardMemory.morningDay = ""
+                        demo.receive(["turn": demo.turn, "type": "done", "ok": true])
+                        demo.advanceMorning(now: midday)
+                        check("a silent final topic closes the run", demo.morningRunDay == nil && demo.boardMemory.morningDay == BoardMemory.dayKey(midday))
                         check("shared briefing: a call holds the queue, one topic per event and an empty reply advances", waited && one && events.count == 2 && events.last?.contains("agenda") == true)
                     }
                 }
                 // It waits for the board to be read.
-                quiet.eventTurn = nil; quiet.boardMemory.morningDay = ""; quiet.engine = "local"; let gatheredBefore = gathered
+                quiet.eventTurn = nil; quiet.morningRunDay = nil; quiet.boardMemory.morningDay = ""; quiet.engine = "local"; let gatheredBefore = gathered
                 quiet.engine = "cloud"
                 check("briefing: not gathered before the board is read (no calendar read, no weather asked)",
                       gathered == gatheredBefore && quiet.boardMemory.morningDay == "" && !quiet.morningDue(now: day(3, 0), boardReady: false) && quiet.morningDue(now: day(3, 0), boardReady: true))

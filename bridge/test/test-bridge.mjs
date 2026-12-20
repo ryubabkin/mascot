@@ -1400,11 +1400,12 @@ rmSync(dir, { recursive: true, force: true });
 // once a conversation (again after a compaction), and run through the door, which asks as the tool itself would.
 { const folder = mkdtempSync(join(tmpdir(), "ca-groups-")), cs = process.env.CA_CLAUDE_SETTINGS;
   const ch = probabilities => ({ type: "choice", probabilities });
-  const run = async ({ answers, ready = true, texts = ["what are you watching?", "and now?"], compactAfter = -1, onOptions = async () => {}, sessionReply = false, extra = {}, failing = false, holdApp = false, playback, save = false, statuses = [], failApp = false, between = async () => {}, stopAfter = 0, turns = true }) => {
+  const run = async ({ answers, ready = true, texts = ["what are you watching?", "and now?"], compactAfter = -1, onOptions = async () => {}, sessionReply = false, extra = {}, failing = false, holdApp = false, playback, save = false, statuses = [], duringPrompt, failApp = false, between = async () => {}, stopAfter = 0, turns = true }) => {
     const out = [], asked = [], calls = [], order = []; let options = null, b;
     const q = ({ prompt: input, options: o }) => {
       order.push("open"); options = o; const results = []; let finish;
       (async () => { let n = 0; for await (const sent of input) { order.push("prompt"); asked.push(String(sent.message.content));
+        if (duringPrompt) await duringPrompt(o, out, n);
         if (save && n === 0) {
           const tools = o.mcpServers.mac.instance._registeredTools;
           await tools.calendar_create_event.handler({ title: "secret event" }, {});
@@ -1430,6 +1431,21 @@ rmSync(dir, { recursive: true, force: true });
     return { out, asked, calls, order, options, dones: out.filter(m => m.type === "done") };
   };
   const sure = { tool: ch({ none: 0.99 }), group: ch({ watching: 0.92, none: 0.08 }) };
+  {
+    const decisions = [];
+    const example = await run({ answers: sure, statuses: [{ ...Object.fromEntries(Array.from({length: 24}, (_,i) => ["fact "+String.fromCharCode(97+i), "other"])), "morning briefing": "Awaiting consent" }, {}],
+      duringPrompt: async (o,out,n) => {
+        const attempt = async (action, agentID) => {
+          const before = out.filter(m => m.type === "permission").length;
+          const decision = await o.canUseTool("mcp__mac__briefing", { action }, { agentID });
+          decisions.push(decision.behavior === "allow" && before === out.filter(m => m.type === "permission").length);
+        };
+        await attempt("resume");
+        if (!n) { await attempt("add"); await attempt("remove"); await attempt("resume","agent"); }
+      } });
+    check("current briefing playback avoids a second approval only for the user's own turn",
+      decisions.join() === "true,false,false,false,false" && example.asked[0].includes("Awaiting consent"), { decisions });
+  }
   const busyStatus = Object.fromEntries(Array.from({length:22}, (_,i) => ["fact "+String.fromCharCode(97+i), "unrelated"]));
   const working = {...busyStatus, "pending scenes":"1, newest first, juggles fire", drawing:"2 marks, newest first, arrow, box", builder:"working"};
   const context = await run({ready:false, texts:["how far?", "and now?", "what was that?"],

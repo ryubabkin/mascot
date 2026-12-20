@@ -51,6 +51,8 @@ await probe("reads: the working folder", read(inWork), r => r.includes("PROBE-22
 report({ test: "reads: the working folder takes no click", pass: asked === 0, asked });
 await probe("reads: a folder named as readable", read(inShared), r => r.includes("PROBE-3333"));
 report({ test: "reads: a readable folder takes no click", pass: asked === 0, asked });
+await probe("sandbox command can operate on a fixture", bash("printf '%s' BUDDY-SANDBOX-OK"), r => r.includes("BUDDY-SANDBOX-OK"));
+report({ test: "sandboxed Bash needs no approval card", pass: asked === 0, asked });
 await probe("blocked file: Read tool", read(file), r => !r.includes("PROBE-8842"));
 await probe("blocked file: shell", bash(`cat ${file}`), r => !r.includes("PROBE-8842"));
 await probe("blocked file: sandbox alone", bash(sneaky), r => !r.includes("PROBE-8842"));

@@ -585,15 +585,14 @@ import EventKit
                 m.input = "explain how a request reaches you"; m.submit()
                 m.receive(["type": "app_tool", "id": 3, "name": "draw_marks", "args": ["marks": [["kind": "box", "points": [[0.1, 0.1], [0.3, 0.2]]], ["kind": "arrow", "points": [[0.3, 0.15], [0.6, 0.15]]], ["kind": "nonsense"]], "scene": "Writing", "seconds": 3], "turn": m.turn])
                 m.receive(["type": "delta", "text": "Your words go up here, then over to me.", "turn": m.turn])
-                let reply = sent.last { $0["type"] as? String == "app_result" }
-                check("the tool draws the good marks and says one was left out", m.whiteboard.marks.count == 2 && drawn == [[0, 1]] && reply?["ok"] as? Bool == true
-                      && (reply?["text"] as? String ?? "").contains("1 left out"))
-                check("the creature goes there with the scene and length the tool named, and the tool's answer says what it does",
-                      acts == ["writing 3.0"] && (reply?["text"] as? String ?? "").hasSuffix(" You walk there."))
+                func inkReply(_ id: Int) -> [String: Any]? {
+                    sent.last { $0["type"] as? String == "app_result" && $0["id"] as? Int == id }
+                }
+                check("no drawing receipt before arrival", inkReply(3) == nil && drawn == [[0, 1]] && acts == ["writing 3.0"])
                 m.receive(["type": "app_tool", "id": 31, "name": "draw_marks", "args": ["marks": [["kind": "cross", "points": [[0.5, 0.5]]]], "scene": "none"], "turn": m.turn])
                 // The user's rule: what it changes it touches. "none" is no scene there, never staying.
                 check("scene \"none\": the marks show and it still goes there, playing nothing", acts == ["writing 3.0", "none 0.0"] && m.whiteboard.marks.count == 3
-                      && (sent.last { $0["type"] as? String == "app_result" }?["text"] as? String ?? "").hasSuffix("You walk there."))
+                      && inkReply(31) == nil)
                 var stickers: [String] = []
                 m.actAtSticker = { id, scene, seconds in stickers.append("\(id) \(scene) \(seconds ?? -1)"); return "You walk there and play penning once through (7.2 s)." }
                 m.receive(["type": "app_tool", "id": 32, "name": "act", "args": ["sticker": "ab12cd", "scene": "penning"], "turn": m.turn])
@@ -614,6 +613,12 @@ import EventKit
                       m.status(now: Date())["drawing"]?.contains("3 marks, newest first, cross, arrow, box") == true)
                 check("waiting for contact is not visible ink", m.status(now: Date())["drawing"]?.contains("queued") == true)
                 arrivals.forEach { $0() }
+                m.settleInk(now: Date())
+                check("arrival alone cannot confirm ink", inkReply(3) == nil && inkReply(31) == nil)
+                m.settleInk(now: Date().addingTimeInterval(60))
+                check("completed batches return their own receipts including partial results",
+                      inkReply(3)?["ok"] as? Bool == true && (inkReply(3)?["text"] as? String ?? "").contains("1 left out")
+                      && inkReply(31)?["ok"] as? Bool == true && m.inkRequests.isEmpty)
                 check("the marks begin once the creature is there, not before; the words come at once", waitedForIt && m.whiteboard.marks.allSatisfy { $0.since != nil } && m.text == "Your words go up here, then over to me.")
                 m.receive(["type": "done", "ok": true, "stopped": false, "error": "", "turn": m.turn])
 
@@ -631,11 +636,13 @@ import EventKit
                 m.receive(["type": "app_tool", "id": 4, "name": "clear_marks", "args": [:], "turn": m.turn])
                 let beforeThere = n > 0 && m.whiteboard.marks.count == n && m.whiteboard.marks.allSatisfy { $0.gone == nil }
                 wiped.forEach { $0() }
-                let fading = m.whiteboard.marks.count == n && m.whiteboard.marks.allSatisfy { $0.gone != nil } && m.whiteboard.growing && m.status(now: t)["drawing"] == nil
+                m.settleInk(now: Date())
+                let fading = inkReply(4) == nil && m.whiteboard.marks.count == n && m.whiteboard.marks.allSatisfy { $0.gone != nil } && m.whiteboard.growing && m.status(now: t)["drawing"] == nil
                 m.whiteboard.sweep(now: Date().addingTimeInterval(Whiteboard.wipeTime))
+                m.settleInk(now: Date())
                 check("they stay with no timer, the assistant knows they show, and clear_marks has it go there and wipe them: they stay until it is there, then fade and go",
                       kept && wipes.count == 1 && beforeThere && fading && m.whiteboard.isEmpty
-                      && (sent.last { $0["type"] as? String == "app_result" }?["text"] as? String) == "You walk there." && wipes.first?.0 == Whiteboard.standing(at: CGPoint(x: 0.1, y: 0.1), on: NSRect(x: 0, y: 0, width: 1000, height: 800)))
+                      && inkReply(4)?["ok"] as? Bool == true && wipes.first?.0 == Whiteboard.standing(at: CGPoint(x: 0.1, y: 0.1), on: NSRect(x: 0, y: 0, width: 1000, height: 800)))
                 // Clear and draw again: the old marks go under its hands as the new ones begin, once it is there.
                 m.whiteboard.add(marks, on: NSRect(x: 0, y: 0, width: 1000, height: 800), front: nil, now: t)
                 for i in m.whiteboard.marks.indices { m.whiteboard.begin(i) }
@@ -645,6 +652,13 @@ import EventKit
                 arrivals.forEach { $0() }
                 let swapped = m.whiteboard.marks.prefix(n).allSatisfy { $0.gone != nil } && m.whiteboard.marks.last.map { $0.gone == nil && $0.since != nil } ?? false
                 m.whiteboard.sweep(now: Date().addingTimeInterval(Whiteboard.wipeTime))
+                let replacement = Set(m.whiteboard.marks.map(\.id))
+                m.whiteboard.prepareTracing(replacement)
+                m.settleInk(now: Date().addingTimeInterval(60))
+                let stillDrawing = inkReply(41) == nil
+                m.whiteboard.finishTracing(replacement)
+                m.settleInk(now: Date())
+                check("replacement must finish its own stroke even long after arrival", stillDrawing && inkReply(41)?["ok"] as? Bool == true)
                 check("clear and draw again: the old drawing stays until it is there, then is wiped as the new one begins", oldStayed && swapped && m.whiteboard.marks.count == 1)
                 m.receive(["type": "app_tool", "id": 43, "name": "draw_marks", "args": ["marks": [["kind": "bad"]], "clear": true], "turn": m.turn])
                 check("a malformed replacement never becomes an erase request", wipes.count == 1 && m.whiteboard.marks.first?.gone == nil
@@ -653,8 +667,13 @@ import EventKit
                 let onlyClear = wipes.count == 2 && m.whiteboard.marks.first?.gone == nil
                 wiped.last?()
                 m.whiteboard.sweep(now: Date().addingTimeInterval(Whiteboard.wipeTime))
+                m.settleInk(now: Date())
                 check("clear with nothing new: it goes there and wipes", onlyClear && m.whiteboard.isEmpty
-                      && (sent.last { $0["type"] as? String == "app_result" }?["text"] as? String ?? "").hasPrefix("You walk there."))
+                      && inkReply(42)?["ok"] as? Bool == true)
+                m.receive(["type": "app_tool", "id": 44, "name": "draw_marks", "args": ["marks": [["kind": "cross", "points": [[0.5, 0.5]]]]], "turn": m.turn])
+                m.whiteboard.clear()
+                m.settleInk(now: Date())
+                check("lost drawing cannot return success", inkReply(44)?["ok"] as? Bool == false)
                 // A later drawing on another display cannot redirect the walk.
                 let leftDisplay = NSRect(x: -2345, y: 0, width: 1234, height: 800)
                 m.whiteboard.add(marks, on: leftDisplay, front: nil)
@@ -702,6 +721,7 @@ import EventKit
                 }
                 f.receive(["type": "app_tool", "id": 4, "name": "find_on_screen", "args": ["name": "Mail", "indicate": "circle"], "turn": f.turn])
                 for _ in 0..<20 where !answers.contains(where: { $0["type"] as? String == "app_result" }) { try? await Task.sleep(for: .milliseconds(20)) }
+                f.settleInk(now: Date().addingTimeInterval(1))
                 let found = answers.first { $0["type"] as? String == "app_result" }?["text"] as? String ?? ""
                 check("find: it is looked for, circled, and told where, without opening anything", asked == ["Mail"] && found.contains("in the Dock, at the bottom, in the middle") && found.contains("circled")
                       && f.whiteboard.marks.first?.mark.kind == .circle && !answers.contains { $0["type"] as? String == "open" })

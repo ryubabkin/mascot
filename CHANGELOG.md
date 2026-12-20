@@ -7,6 +7,13 @@ tagged `v<version>`.
 
 ## Unreleased
 
+## 1.6.11 — 2026-12-20
+
+- Pressing Fn early lets Buddy finish preparing the morning briefing. Buddy asks when it’s ready and continues through the topics after you agree.
+- Buddy waits for the old ink to disappear and the new drawing to finish before confirming a replacement.
+- Ukrainian voices handle word stress at the beginning of sentences more accurately. Supertonic gives yes-or-no questions a clearer rising tone.
+- Sandboxed commands in chat, Builder and character creation run without a click by default. They can change files in writable folders. Stricter permission settings still apply.
+
 ## 1.6.10 — 2026-12-19
 
 - Switching characters refreshes Buddy’s identity while keeping the conversation. Characters installed by Builder appear in the picker without restarting.

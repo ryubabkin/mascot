@@ -71,3 +71,14 @@ export function speakable(text) {
   });
   return s.replace(/\d+/g, n => spoken(n));
 }
+
+// A single '?' often sounds like a period in Supertonic Ukrainian.
+// Strengthen the cue only for polar questions, on the synthesis copy.
+// Open questions already carry their focus in the question word.
+const wh = /^(?:(?:а|і|й|то|ну|та|але|про|на|у|в|з|із|до|для|від|за|о|об|по|через|над|під|перед|між|без)\s+)*(?:що|чого|чому|чим|чім|хто|кого|кому|ким|кім|де|куди|звідки|звідкіля|коли|доки|відколи|як|навіщо|нащо|скільки|скількох|скільком|скількома|наскільки|яка|яке|які|який|яку|яко[їю]|яки[мх]|якими|яко(?:го|му)|котр\p{L}+|чи[йяєї]|чиї\p{L}+|чийого|чиєму)(?!\p{L})/u;
+export function supertonicQuestions(text) {
+  return text.replace(/([^.!?…\n]+)\?(?![?!.…])/gu, (original, clause) => {
+    const words = clause.toLowerCase().replace(/\u0301/g, "").replace(/^[^\p{L}]+/u, "");
+    return !/[а-яґєії]/u.test(words) || wh.test(words) ? original : original + "?";
+  });
+}

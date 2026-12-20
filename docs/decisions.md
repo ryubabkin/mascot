@@ -24,6 +24,8 @@ When it acts on something (a sticker, a drawing), it goes there and handles it w
 
 Walking to a drawing and revealing the finished picture leaves the user guessing who drew it. The model chooses what to do and how to express it. The app keeps the contact point and the visible result in step. For drawing, one position along the stroke determines both the pencil tip and the end of the ink. For dragging or pulling, one grip position determines where the object goes until release. A gesture may accompany the work. The work must still be visible when the model chooses no extra gesture.
 
+A queued drawing or wipe is still in progress. Buddy waits for the requested strokes to finish on the visible desktop and for the previous marks to disappear when replacing a drawing. A stop, lost stroke or timeout leaves completion unconfirmed. For a temporary circle, the display time starts when the circle is complete.
+
 Check the beginning, middle and end. Before contact the object stays put. During contact a pause must freeze both sides of the interaction. After release the object stays where Buddy left it unless a force such as gravity keeps it moving. With Reduce Motion, when Buddy cannot appear, or if interrupted, preserve the actual outcome and clear any temporary pose or grip.
 
 ## A user interface to Claude Code, not a new agent

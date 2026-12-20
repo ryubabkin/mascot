@@ -455,7 +455,18 @@ export function createBridge(deliver, overrides = {}) {
     send({ ...message, id });
   });
 
-  async function canUseTool(name, input, { signal, suggestions = [], agentID } = {}) {
+  async function canUseTool(name, input, { signal, suggestions = [], agentID } = {}, owner) {
+    // Playback only acts on today's queue. Topic configuration retains its
+    // mandatory approval. Leave user and managed ask/deny rules in force.
+    if (name === "mcp__mac__briefing" && ["resume", "skip", "end"].includes(input?.action)
+        && !agentID && owner && owner === session && owner.busy && owner.turn === turn
+        && !owner.event && !owner.userStopped && owner.briefingPlayback) {
+      const rules = doorRules(), matches = rule => ruleNames(rule, name);
+      if (rules.deny.some(matches)) return { behavior: "deny", message: "That tool is switched off." };
+      // One exact ask comes from Buddy's alwaysAsk. Any additional match is external.
+      const asks = rules.ask.filter(matches);
+      if (asks.length === 1 && asks[0] === name && !rules.hooked(name)) return { behavior: "allow", updatedInput: input };
+    }
     if (name === "AskUserQuestion") {
       const reply = await ask({ type: "question", questions: input.questions }, signal);
       return reply.answers ? { behavior: "allow", updatedInput: { ...input, answers: reply.answers } }
@@ -477,7 +488,7 @@ export function createBridge(deliver, overrides = {}) {
       if (hits(rules.deny)) return { behavior: "deny", message: "That tool is switched off." };
       if (rules.hooked(inner)) return { behavior: "deny", message: `Load ${inner} with ToolSearch and call it directly: the user's hooks watch it.` };
       if (preApproved.includes(inner) && !hits(rules.ask)) return { behavior: "allow", updatedInput: input };
-      const { updatedPermissions, ...decided } = await canUseTool(inner, values, { signal, suggestions: [], agentID });
+      const { updatedPermissions, ...decided } = await canUseTool(inner, values, { signal, suggestions: [], agentID }, owner);
       return decided.behavior === "allow" ? { ...decided, updatedInput: input } : decided;
     }
     // Its own folder in the notes folder is its own: a change there takes no card; the rest of the notes folder is
@@ -499,7 +510,7 @@ export function createBridge(deliver, overrides = {}) {
       }
       catch (e) { return { behavior: "deny", message: e.message }; }
     }
-    const turn = turnAbort, scope = session, account = builderOwner;
+    const cancellation = turnAbort, scope = session, account = builderOwner;
     let target;
     if (name === "mcp__mac__start_task" && input.follow_up === true) {
       if (engine !== "cloud") return { behavior: "deny", message: "The builder works only on the cloud engine." };
@@ -527,7 +538,7 @@ export function createBridge(deliver, overrides = {}) {
     if (name === "mcp__mac__start_task" && account !== builderOwner)
       return { behavior: "deny", message: "The account changed. Check task_folders again." };
     if (target && reply.allow) {
-      if (scope !== session || turn !== turnAbort || turn.signal.aborted || signal?.aborted)
+      if (scope !== session || cancellation !== turnAbort || cancellation.signal.aborted || signal?.aborted)
         return { behavior: "deny", message: "That request ended." };
       const updatedInput = { ...input, project: input.project || followed };
       followUps.set(followKey(updatedInput), target.revision);
@@ -726,7 +737,7 @@ export function createBridge(deliver, overrides = {}) {
       // Reading takes no click only in the working folder (the vault) and the folders named as
       // readable, plus the builder's project folders; anywhere else in the home folder it asks with a
       // card. A list of closed places can never be complete.
-      cwd: workdir, additionalDirectories: readable(), env, model, canUseTool, permissionMode: "default", tools: builtInTools,
+      cwd: workdir, additionalDirectories: readable(), env, model, canUseTool: (name, input, options) => canUseTool(name, input, options, me), permissionMode: "default", tools: builtInTools,
       pathToClaudeCodeExecutable: claude,
       // The memory file is read when a conversation starts, so a fresh one knows what was saved.
       systemPrompt: { type: "preset", preset: "claude_code", append: overrides.instructions ?? selfText(macServer.later + (resuming && !judged && doorGiven ? doorGone : "")) + notesPrompt(initialNotes) },
@@ -780,7 +791,7 @@ export function createBridge(deliver, overrides = {}) {
         const given = Object.entries(status && typeof status === "object" && !Array.isArray(status) ? status : {})
           .filter(([k, v]) => /^[a-z][a-z ]{0,19}$/.test(k) && typeof v === "string" && v.trim());
         // A repeated request and existing timers matter even on a busy desktop.
-        const priority = new Set(["last delivered topic", "briefing paused", "repeated", "timers", "screen access", "selection access", "pending scenes", "playing scene", "drawing", "in hand", "builder"]);
+        const priority = new Set(["last delivered topic", "briefing paused", "morning briefing", "repeated", "timers", "screen access", "selection access", "pending scenes", "playing scene", "drawing", "in hand", "builder"]);
         const facts = given.filter(([k]) => k !== "stickers")
           .sort(([a], [b]) => Number(priority.has(b)) - Number(priority.has(a))).slice(0, 20)
           .map(([k, v]) => `${k}: ${v.replace(/[^\p{L}\p{N} ,.'_\-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 120)}`);
@@ -1442,6 +1453,8 @@ export function createBridge(deliver, overrides = {}) {
           ? `(Open microphone after your reply. Nobody called you by name. Transcript = ${JSON.stringify(m.text)}.\nIdentify the addressee of the whole utterance first. A goodbye within a phone conversation belongs to the other person. For another addressee or uncertain speech return only <stage silent="yes"/>. A direct follow-up or dismissal can be very short. Dropping our current request counts as closing the exchange: acknowledge with end="yes", even with a gesture alone. Praise alone can leave it open.)`
           : m.text;
         const update = invited(m) ? "(" + invitation + " If they take up that offer, use whats_new for this release. Explicit requests about other news still take precedence.)\n\n" : "";
+        session.briefingPlayback = !m.private && !m.overheard && !withFiles(m) &&
+          Boolean(m.status?.["briefing paused"] || m.status?.["morning briefing"]);
         session.push(selfChange(session) + troubleNote() + quickNotes.join("") + update + toolsNote + (read?.note ?? "") + heldText(m.held) + briefed + lookedText(m.looks) + receipts + playback + request, m.language, m.files, m.body, m.status, m.overheard); session.asked = String(m.text ?? ""); session.askedPrivate = m.private === true || m.overheard === true;
         if (privateNext || m.private === true) { session.private = true; privateRead(); privateNext = false; }
         quickNotes = [];

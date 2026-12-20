@@ -19,6 +19,9 @@ if (existsSync(sd + "stress.tsv") && existsSync(dir + "decoder.onnx")) {
   const st = await createStressifier({ dictPath: sd + "stress.tsv", modelPath: sd + "accentor.onnx", vocabPath: sd + "accentor.json", commonPath: sd + "stress-common.json", ort });
   const st1 = await createStressifier({ dictPath: sd + "stress.tsv", modelPath: sd + "accentor.onnx", vocabPath: sd + "accentor.json", commonPath: sd + "stress-common.json", ort, monosyllables: false });
   const A = "́";
+  check("sentence capitalization does not turn question words and pronouns into names",
+    await st1.stress("Мені? Тобі? Чому? «Коли?»") === "Мені́? Тобі́? Чому́? «Коли́?»"
+    && await st1.stress("Ме́ні?") === "Ме́ні?" && await st1.stress("це Тобі") === "це То́бі");
   check("stress: dictionary words", await st.stress("Сьогодні три зустрічі") === "Сього" + A + "дні три" + A + " зу" + A + "стрічі");
   check("stress: a word not in the dictionary still gets one", (await st.stress("Буддібот")).includes(A));
   check("stress: a word with two stresses gets its usual one, and a stress the writer marked is kept", await st.stress("вона") === "вона" + A && await st.stress("за" + A + "мок") === "за" + A + "мок");
