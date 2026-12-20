@@ -558,15 +558,15 @@ export function createBridge(deliver, overrides = {}) {
     body: engine === "cloud" ? readFileSync(here("../assistant/prompts/BODY.md"), "utf8") : "" });
   // Keep the changing catalog after the invariant body and tool instructions.
   // The initial catalog still belongs to the system prompt, including after compaction.
-  function selfText(later) {
-    const p = selfParts(), start = character(p.rules + "\n\n" + p.character, pack, persona) + p.setup +
+  function selfText(later, p, scenes) {
+    const start = character(p.rules + "\n\n" + p.character, pack, persona) + p.setup +
       "\n\nYour current character is " + fillOf(persona).name + " (" + fillOf(persona).nameUk + "), species " + fillOf(persona).creature +
       ". Use the identity and body above even when earlier conversation or notes describe a different character.";
     if (!p.body) return start;
     return start + "\n\n" + character(p.body, pack, persona).replace("{scenes}", "See the current scenes list below.").replace("{worn}", "the current clothing list below") + later +
-      "\n\n## Current scenes\n" + sceneLines() + "\n\n## Current clothing\n" + clothingList();
+      "\n\n## Current scenes\n" + scenes + "\n\n## Current clothing\n" + clothingList();
   }
-  const selfNow = () => JSON.stringify({ parts: selfParts(), fill: fillOf(persona) });
+  const selfNow = (parts = selfParts()) => JSON.stringify({ parts, fill: fillOf(persona) });
   // Once a session lives, only what changed goes with the next request: a new name or body as a few words, a part whose
   // text changed (the character's text, the setup, the instructions) as that part, filled; the rest stays as given.
   const partTitles = { rules: "your instructions", character: "who you are", setup: "this setup", body: "your body and how you move" };
@@ -733,6 +733,9 @@ export function createBridge(deliver, overrides = {}) {
       // Taken once: a second quit needs a second card.
       takeApprovedQuit: (which, force) => { const a = approvedQuit; approvedQuit = null; return a && a.key === JSON.stringify([which, Boolean(force)]) && Date.now() - a.at < 300000 ? a : null; },
       closed: closedList() });
+    // The prompt and the first delta baseline must describe the same snapshot.
+    const initialParts = overrides.instructions == null ? selfParts() : null;
+    const initialScenes = sceneLines();
     const q = (overrides.query ?? query)({ prompt: input(), options: {
       // Reading takes no click only in the working folder (the vault) and the folders named as
       // readable, plus the builder's project folders; anywhere else in the home folder it asks with a
@@ -740,7 +743,7 @@ export function createBridge(deliver, overrides = {}) {
       cwd: workdir, additionalDirectories: readable(), env, model, canUseTool: (name, input, options) => canUseTool(name, input, options, me), permissionMode: "default", tools: builtInTools,
       pathToClaudeCodeExecutable: claude,
       // The memory file is read when a conversation starts, so a fresh one knows what was saved.
-      systemPrompt: { type: "preset", preset: "claude_code", append: overrides.instructions ?? selfText(macServer.later + (resuming && !judged && doorGiven ? doorGone : "")) + notesPrompt(initialNotes) },
+      systemPrompt: { type: "preset", preset: "claude_code", append: overrides.instructions ?? selfText(macServer.later + (resuming && !judged && doorGiven ? doorGone : ""), initialParts, initialScenes) + notesPrompt(initialNotes) },
       // Its notes are written from the summary of each compaction.
       // Whether the notes may come from it is decided as it starts, before its end clears the marks.
       hooks: { PreCompact: [{ hooks: [async () => { me.compactStart = { at: performance.now(), requestId: me.busy ? me.turn : null };
@@ -776,7 +779,7 @@ export function createBridge(deliver, overrides = {}) {
     // A resumed SDK can start with a lifetime total or a new counter. The
     // first reading is diagnostic only until there is a comparable baseline.
     let spent = resuming ? null : 0;
-    const s = me = { q, busy: false, judged, advisor, policy, given: new Set(), groupText: macServer.groupText, reply: "", model, engine, notes: JSON.stringify(initialNotes), self: overrides.instructions ? null : selfNow(), scenes: sceneLines(), off: JSON.stringify(off),     // its model, and the connectors switched off, now
+    const s = me = { q, busy: false, judged, advisor, policy, given: new Set(), groupText: macServer.groupText, reply: "", model, engine, notes: JSON.stringify(initialNotes), self: initialParts ? selfNow(initialParts) : null, scenes: initialScenes, off: JSON.stringify(off),     // its model, and the connectors switched off, now
       // The local time goes along, so "tomorrow at five" and "in twenty minutes" can be worked out.
       push(text, language, files, body, status, overheard) {
         stage.reset(); this.event = false; this.reply = ""; this.spoke = false; this.staged = false; this.userStopped = false; this.quickUsage = null; this.toolUsed = false; this.quick = false; this.begun = false;
@@ -791,7 +794,7 @@ export function createBridge(deliver, overrides = {}) {
         const given = Object.entries(status && typeof status === "object" && !Array.isArray(status) ? status : {})
           .filter(([k, v]) => /^[a-z][a-z ]{0,19}$/.test(k) && typeof v === "string" && v.trim());
         // A repeated request and existing timers matter even on a busy desktop.
-        const priority = new Set(["last delivered topic", "briefing paused", "morning briefing", "repeated", "timers", "screen access", "selection access", "pending scenes", "playing scene", "drawing", "in hand", "builder"]);
+        const priority = new Set(["last delivered topic", "briefing paused", "morning briefing", "repeated", "timers", "screen access", "selection access", "pending scenes", "playing scene", "recent scenes", "drawing", "in hand", "builder"]);
         const facts = given.filter(([k]) => k !== "stickers")
           .sort(([a], [b]) => Number(priority.has(b)) - Number(priority.has(a))).slice(0, 20)
           .map(([k, v]) => `${k}: ${v.replace(/[^\p{L}\p{N} ,.'_\-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 120)}`);

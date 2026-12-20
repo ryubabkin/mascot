@@ -1465,10 +1465,11 @@ rmSync(dir, { recursive: true, force: true });
   const busyStatus = Object.fromEntries(Array.from({length:22}, (_,i) => ["fact "+String.fromCharCode(97+i), "unrelated"]));
   const working = {...busyStatus, "pending scenes":"1, newest first, juggles fire", drawing:"2 marks, newest first, arrow, box", builder:"working"};
   const context = await run({ready:false, texts:["how far?", "and now?", "what was that?"],
-    statuses:[working, working, {...busyStatus, "playing scene":"fire dance"}]});
+    statuses:[working, working, {...busyStatus, "playing scene":"fire dance", "recent scenes":"newest first, quick wave"}]});
   check("pending work, visible marks and transitions survive a busy desktop without repeating unchanged state",
     ["juggles fire", "newest first, arrow, box", "builder: working"].every(t => context.asked[0].includes(t)) &&
     !context.asked[1].includes("juggles fire") && context.asked[2].includes("playing scene: fire dance") &&
+    context.asked[2].includes("recent scenes: newest first, quick wave") &&
     context.asked[2].includes("No longer: pending scenes"));
   const g = await run({ answers: sure });
   check("judge latency is measured separately and writes stay a subset of input",
