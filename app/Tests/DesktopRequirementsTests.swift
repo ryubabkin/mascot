@@ -176,6 +176,35 @@ extension SelfTests {
         check("group source appears once and coverage stays bounded", brief.components(separatedBy:"Studio").count == 2 && brief.contains("24 waiting") && !brief.contains("Episode 24"))
         check("details and authority page together",page.1.contains("#11 ") && !page.1.contains("#21 ") &&
               pages.listedNews?.waiting == Set(11...20) && pages.followsTool(["action":"digest","page":3]).1.contains("#24"))
+        let mutedDefaults = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
+        UserDefaults.standard.setVolatileDomain(mutedDefaults.merging(["speak":true]) { _, new in new }, forName: UserDefaults.argumentDomain)
+        let session = Model()
+        session.facts = pages.facts
+        session.newsPreviews[1] = [1,2,3,4,5]
+        func plan() {
+            session.prepareDaytime([["tell":[2,3],"words":"A pair."],["tell":4,"words":"Last."]],first:[session.facts[0]],id:1,now:now)
+            session.pendingNews = NewsDelivery(numbers:[1],fromLook:true,audio:AudioProgress())
+        }
+        plan()
+        session.newsAudioEnded(AudioProgress(finished:1),stopped:false,now:now)
+        session.text = "First."
+        check("one response, separate receipts and no permission turn",session.nextDaytime(now:now) == nil &&
+              session.nextDaytime(now:now.addingTimeInterval(1))?.items.map(\.n) == [2,3] && session.facts.filter { $0.told != nil }.count == 1)
+        session.pendingNews = NewsDelivery(numbers:[2,3],fromLook:true,audio:AudioProgress())
+        session.shaken(now:now)
+        check("a shake cancels prepared audio and preserves the interrupted topic",session.daytime.isEmpty && session.interruptedTopic?.ids == [2,3] && session.facts[1].available(now))
+        session.shakeUntil = .distantPast
+        session.prepareDaytime([["tell":2,"words":"Duplicate"]], first:[session.facts[1]],id:1,now:now)
+        check("duplicate topics rejected",session.daytime.isEmpty)
+        session.prepareDaytime([["tell":3,"words":"News"]], first:[session.facts[1]],id:1,now:now)
+        session.daytimeReady = now; session.inCallNow = true
+        check("a call between topics cancels the rest",session.nextDaytime(now:now) == nil && session.daytime.isEmpty && session.facts[2].told == nil)
+        UserDefaults.standard.setVolatileDomain(mutedDefaults, forName: UserDefaults.argumentDomain)
+        let pause = pages.followsTool(["action":"postpone","items":[2,3],"minutes":30])
+        check("group delay is distinct from delivery",pause.0 && !pages.facts[1].available(now) && pages.facts[1].told == nil && pages.facts[1].available(now.addingTimeInterval(1805)))
+        check("resume and archive are independent", pages.followsTool(["action":"resume","items":[2]]).0 &&
+              pages.facts[1].available(now) && pages.followsTool(["action":"archive","items":[3]]).0 && !pages.facts[2].available(now.addingTimeInterval(3600)))
+        check("an action item cannot be silently archived", !fixture.followsTool(["action":"archive","items":[1,6]]).0 && fixture.facts[5].archivedAt == nil)
         fixture.sharedHolds = true
         check("screen sharing blocks both reads", !fixture.followsTool(["action": "digest"]).0 && !fixture.followsTool(["action": "news"]).0)
         let reaction = Model()
@@ -226,10 +255,7 @@ extension SelfTests {
         quiet.activeMeetingEnd = { $0.addingTimeInterval(2400) }
         quiet.shaken(now: now)
         check("an active meeting extends the pause", quiet.shakeUntil == now.addingTimeInterval(2400))
-        let previousSpeech = UserDefaults.standard.object(forKey: "speak")
-        UserDefaults.standard.set(false, forKey: "speak")
         grouped.applyLook(reply, now: now)
-        UserDefaults.standard.set(previousSpeech, forKey: "speak")
         check("display alone is not a receipt; the first link is under the grouped message",
               grouped.pendingNews?.numbers == [2, 1] && grouped.link?.lastPathComponent == "two" && grouped.facts.allSatisfy { $0.told == nil })
         grouped.clicked()

@@ -50,6 +50,7 @@ extension Model {
     // Called by holding Fn or a double click on the mascot: open the microphone and
     // listen. While nothing is always listening, this is the only thing that opens it.
     func summon(now: Date = Date()) {
+        cancelDaytime()
         markEarlyMorning(now: now)
         watchSharing(now: now)
         yieldEvent()
@@ -105,6 +106,7 @@ extension Model {
     }
 
     func summonTyping(now: Date = Date()) {
+        cancelDaytime()
         if typing { cancelTyping(); return }
         watchSharing(now: now)
         yieldEvent()
@@ -154,7 +156,7 @@ extension Model {
     // Empties the cloud of the last answer.
     // Every path that clears the cloud is the user's own doing (a click, a wake, a dropped file, a request), so a remark
     // shown, not spoken, is seen by then; an event turn of its own drops it untold first (begin).
-    func clearAnswer() { simpleReplyUntil = nil; spokeAt = nil; attention.closed(); if pendingNews != nil { settleNews(.interrupted, now: Date()); unread = false }; text = ""; offeredReplacement = nil; replaceNote = nil; hours = []; card = nil; failed = false; place = nil; link = nil; urgent = false; partsWaiting = [] }
+    func clearAnswer() { cancelDaytime(); simpleReplyUntil = nil; spokeAt = nil; attention.closed(); if pendingNews != nil { settleNews(.interrupted, now: Date()); unread = false }; text = ""; offeredReplacement = nil; replaceNote = nil; hours = []; card = nil; failed = false; place = nil; link = nil; urgent = false; partsWaiting = [] }
     // A reply in parts (<next/>, bridge/stage-filter.mjs; the morning briefing, a topic each): each later part waits until the
     // one before has been said, then takes the bubble and is said. Not spoken (typed, silent, speech off): one bubble.
     var partsSpoken: Bool { !silentTurn && !speaker.muted && (speaker.enabled || Self.underTest) }      // self-tests run with speech off
@@ -246,6 +248,7 @@ extension Model {
 
     func submit() { submit(voiceEnd: nil) }
     func submit(voiceEnd: TimeInterval?) {
+        cancelDaytime()
         let q = input.trimmingCharacters(in: .whitespacesAndNewlines)
         if !q.isEmpty { pauseMorning(); yieldEvent() }
         guard !q.isEmpty, !busy else { return }
@@ -419,6 +422,10 @@ extension Model {
         let recent = recentTopic.flatMap { now.timeIntervalSince($0.at) >= 0 && now.timeIntervalSince($0.at) < 600 ? $0.hint : nil }
         if !requestPrivate && !overheardNext && !privateTalk {
             if let recent { s["last delivered topic"] = recent }
+            if !presenting && !sharedHolds, let stopped = interruptedTopic, stopped.at > (recentTopic?.at ?? .distantPast), now.timeIntervalSince(stopped.at) < 600 {
+                s["interrupted inbox topic"] = "IDs \(stopped.ids). Use follows for details or timing. An interruption alone expresses no preference."
+            }
+            if now < inboxPausedUntil { s["inbox paused"] = Self.minutes(inboxPausedUntil.timeIntervalSince(now)) }
         }
         if !cards.isEmpty && Self.stickersToClaude && !boardMemory.quiet(on: now) {
             if briefingTurn != nil || briefingAhead(now: now) || morningOffer?.day == BoardMemory.dayKey(now) || recent != nil || morningPaused {
@@ -509,6 +516,7 @@ extension Model {
 
     // now: the request ends here at once (Fn: the user wants to speak), not when the helper says it has stopped.
     func stop(now: Bool = false) {
+        cancelDaytime()
         pauseMorning()
         endNonverbal()
         sceneWaiting.removeAll(); sceneLater = nil
@@ -526,7 +534,7 @@ extension Model {
             if busy && turn == stopping { text += (text.isEmpty ? "" : "\n\n") + "(stopped)"; finish() }
         }
     }
-    func hush() { pauseMorning(); speaker.stop() }
+    func hush() { cancelDaytime(); pauseMorning(); speaker.stop() }
 
     // MARK: Event turns. Something the app noticed is told to the session as plain facts, in a turn of its own;
     // the session may answer or stay silent. Nothing shows until it says or does something.
@@ -897,6 +905,7 @@ extension Model {
         sendHeld(now: now)
         if let offer = morningOffer, offer.state != .asked, morningHeld != nil { tellMorningLate(now: now) }
         advanceMorning(now: now)
+        advanceDaytime(now: now)
         // The quiet spell is counted from when she has finished working and talking.
         ears.stopWhisperIfIdle(now: now)
         // Asking Whisper about a sound with no words doesn't keep the conversation open: in a noisy

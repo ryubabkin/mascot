@@ -109,7 +109,21 @@ export function parseLook(attributes) {
 // The answer split into its line and the words after it; null when it does not begin with the line.
 export function splitLook(text) {
   const found = line.exec(String(text ?? "").trimStart());
-  return found ? { ...parseLook(found[1]), words: String(text).trimStart().slice(found[0].length).replace(/<\/stage>\s*$/i, "").trim() } : null;
+  if (!found) return null;
+  const stage = parseLook(found[1]);
+  const body = String(text).trimStart().slice(found[0].length).replace(/<\/stage>\s*$/i, "").trim();
+  const [first, ...parts] = body.split(/<next\b/i);
+  const reply = { ...stage, words: first.trim() };
+  if (!parts.length || !stage.tell || !reply.words || stage.silent || stage.urgent || parts.length > 4) return reply;
+  const topics = [];
+  for (const part of parts) {
+    const line = /^\s+tell="([#\d, ]+)"\s*\/>\s*([^<>]{1,600})$/u.exec(part.trimEnd());
+    if (!line || !line[2].trim()) return reply;
+    const { tell } = parseLook(' tell="' + line[1] + '"');
+    if (!tell) return reply;
+    topics.push({ tell, words: line[2].trim() });
+  }
+  return { ...reply, topics };
 }
 
 export function createStageFilter() {

@@ -1154,6 +1154,11 @@ rmSync(dir, { recursive: true, force: true });
   rmSync(folder, { recursive: true, force: true }); }
 { const { splitLook } = await import("../stage-filter.mjs");
   check("look: a trailing stage close cannot reach the voice", splitLook('<stage tell="3">\nNew episode.\n</stage>').words === "New episode.");
+  const series = splitLook('<stage tell="4"/>\nFirst.\n<next tell="2,3"/> Second.\n<next tell="5"/> Third.');
+  check("daytime topics have separate wording and receipts", series.words === "First." && series.topics?.length === 2 &&
+    series.topics[0].tell.join() === "2,3" && series.topics[1].words === "Third.", series);
+  const invalid = splitLook('<stage tell="4"/>\nFirst.\n<next tell="oops"/> Never read markup aloud.');
+  check("a malformed continuation cannot become speech", invalid.words === "First." && !invalid.topics, invalid);
   const quietly = splitLook('<stage tell="3" voice="no"/>\nModel 9 is out.'), aloud = splitLook('<stage tell="3"/>\nModel 9 is out.');
   check("look: voice=\"no\" shows its words without speaking them; left out, they are spoken", quietly.shown === true && quietly.words === "Model 9 is out." && !("shown" in aloud), { quietly, aloud }); }
 { const { parseStage } = await import("../stage-filter.mjs");

@@ -80,6 +80,12 @@ struct AudioProgress {
 
 enum NewsOutcome: String, Codable { case spoken, acknowledged, interrupted }
 
+struct DaytimeTopic {
+    let items: [Fact]
+    let words: String
+    let turn: Int
+}
+
 struct NewsDelivery {
     let numbers: [Int]
     let fromLook: Bool
@@ -148,13 +154,15 @@ struct Fact: Codable, Equatable, Identifiable {
     var recurs: Bool { category == "sticker due" || category == "task" }
     var delivery: NewsOutcome?
     var revisitMinutes: Double?
+    var postponedUntil: Date?
+    var archivedAt: Date?
     var returnsAt: Date? {
         guard recurs, let told else { return nil }
         let next = told.addingTimeInterval((revisitMinutes ?? 60) * 60)
         return next <= ends ? next : nil
     }
     func available(_ now: Date) -> Bool {
-        guard !expired(now) else { return false }
+        guard archivedAt == nil, (postponedUntil ?? .distantPast) <= now, !expired(now) else { return false }
         return told == nil || returnsAt.map { now >= $0 } == true
     }
     // The sticker it is about, for the board's own.
@@ -227,7 +235,7 @@ struct Remark: Codable, Equatable {
         let anchor = queueDeliveredAt ?? startedAt
         let elapsed = now.timeIntervalSince(max(anchor, paceWokeAt ?? .distantPast))
         let review = queueReviewAt.map { now >= $0 } ?? (elapsed >= Self.pace * 60)
-        guard review, pendingNews == nil, userPresent(), urgentBorder(now: now) == nil,
+        guard review, now >= inboxPausedUntil, pendingNews == nil, daytime.isEmpty, userPresent(), urgentBorder(now: now) == nil,
               !desktopUnavailable, !showsCloud, !awake, !unread, !briefingAhead(now: now) else { return nil }
         return waitingFacts(now: now).isEmpty ? nil : "pace"
     }
@@ -350,6 +358,7 @@ struct Remark: Codable, Equatable {
         guard !presenting && !sharedHolds else { return NewsSnapshot() }
         let stickers = Self.stickersToClaude
         var result = NewsSnapshot(waiting: waitingFacts(now: now))
+        result.postponed = facts.filter { $0.told == nil && $0.archivedAt == nil && !$0.expired(now) && ($0.postponedUntil ?? .distantPast) > now && (stickers || $0.stickerId == nil) }
         for f in facts where f.told != nil && !f.available(now) && (stickers || f.stickerId == nil) {
             if let next = f.returnsAt, next > now { result.postponed.append(f) }
             else { result.delivered.append(f) }
@@ -368,6 +377,7 @@ struct Remark: Codable, Equatable {
                 record(["event":"queue", "kind":"expired", "detail":kind, "pending":group.count])
             }
         }
+        facts.removeAll { $0.archivedAt.map { now.timeIntervalSince($0) > Fact.toldDays * 86400 } ?? false }
         facts.removeAll { $0.told == nil ? $0.expired(now) : now.timeIntervalSince($0.told!) > Fact.toldDays * 86_400 }
         let told = Set(facts.filter { $0.told != nil }.sorted { $0.told! > $1.told! }.prefix(Fact.toldKept).map(\.id))
         facts.removeAll { $0.told != nil && !told.contains($0.id) }
@@ -510,6 +520,12 @@ struct Remark: Codable, Equatable {
         guard let batch = pendingNews else { return }
         pendingNews = nil
         let items = recordDelivery(batch, outcome, now: now)
+        if outcome == .interrupted && !batch.numbers.isEmpty {
+            interruptedTopic = (now, batch.numbers)
+        }
+        if outcome == .spoken && batch.fromLook && items.count == batch.numbers.count && !daytime.isEmpty {
+            daytimeReady = now.addingTimeInterval(0.65)
+        } else { cancelDaytime() }
         var receipt: [String: Any] = ["event": "delivery", "kind": outcome.rawValue, "holds": diagnosticHolds,
                                        "pending": batch.numbers.count, "by": batch.audio == nil ? "display" : "audio"]
         if let audioEnd { receipt["why"] = audioEnd.rawValue }
@@ -540,6 +556,48 @@ struct Remark: Codable, Equatable {
         guard let batch = pendingNews, batch.audio == nil else { return }
         settleNews(buddyHidden ? .interrupted : .acknowledged, now: now)
         unread = false
+    }
+
+    func cancelDaytime() { daytime = []; daytimeReady = nil }
+
+    // No language interpretation here. Each topic must still match the preview and
+    // be eligible when playback begins. Interrupted topics have no receipt.
+    func prepareDaytime(_ raw: Any?, first: [Fact], id: Int, now: Date) {
+        cancelDaytime()
+        guard !first.isEmpty, let parts = raw as? [[String:Any]], parts.count < Fact.shown else { return }
+        var used = Set(first.map(\.n))
+        for part in parts {
+            let items = lookItems(part["tell"], id:id, now:now)
+            guard !items.isEmpty, used.isDisjoint(with:items.map(\.n)),
+                  let words = (part["words"] as? String)?.trimmingCharacters(in:.whitespacesAndNewlines),
+                  !words.isEmpty, words.count <= 600 else { cancelDaytime(); return }
+            used.formUnion(items.map(\.n))
+            daytime.append(DaytimeTopic(items:items, words:words, turn:turn))
+        }
+    }
+
+    func nextDaytime(now: Date) -> DaytimeTopic? {
+        guard let ready = daytimeReady, now >= ready, let next = daytime.first else { return nil }
+        guard now.timeIntervalSince(ready) <= 5, turn == next.turn, !busy, !awake, !typing, !speaking,
+              !cloudVisible(includingText:false), !unread, !buddyHidden, !ears.capturing, !transcribing, !listening,
+              pendingNews == nil, !briefingAhead(now:now), morningActive == nil,
+              now >= inboxPausedUntil, speaker.enabled, userPresent(), unaskedHold(now:now) == nil,
+              next.items.allSatisfy({ item in facts.contains { $0 == item && $0.available(now) && ($0.stickerId == nil || Self.stickersToClaude) } })
+        else { cancelDaytime(); return nil }
+        daytimeReady = nil
+        return daytime.removeFirst()
+    }
+
+    func advanceDaytime(now: Date) {
+        guard let next = nextDaytime(now:now) else { return }
+        // Replace only the previous topic's reading bubble.
+        resultShownUntil = nil; text = ""; link = nil
+        let prior = speaker.audioProgress
+        guard sayLooking(next.words, item:next.items.first, now:now) else { cancelDaytime(); return }
+        if next.items.contains(where:\.stranger) { readPage = true; lookStranger = true }
+        pendingNews = NewsDelivery(numbers:next.items.map(\.n), fromLook:true, audio:prior)
+        link = next.items.first.flatMap { $0.link.isEmpty ? nil : URL(string:$0.link) }
+        if !speaking { newsAudioEnded(speaker.audioProgress, stopped:false, now:now) }
     }
 
     func newsAudioEnded(_ progress: AudioProgress, stopped: Bool, now: Date) {

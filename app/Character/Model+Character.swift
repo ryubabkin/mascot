@@ -85,6 +85,7 @@ import ServiceManagement
         guard chase == nil, hiding == nil, leftAt == nil else { return }
         let was = pastime.map { ($0.name, $0.began) }
         pastime = nil; pettedUntil = .distantPast; dizzyUntil = now.addingTimeInterval(Self.dizzyTime)
+        cancelDaytime()
         let wasSpeaking = speaking
         shakeUntil = max(shakeUntil, now.addingTimeInterval(900))
         if let batch = pendingNews {

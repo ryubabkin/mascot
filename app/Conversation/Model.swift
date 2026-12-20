@@ -63,6 +63,10 @@ import ServiceManagement
     @Published var pendingNews: NewsDelivery?
     var activeMeetingEnd: ((Date) -> Date?)?
     var shakeUntil = Date.distantPast
+    var daytime: [DaytimeTopic] = []
+    var daytimeReady: Date?
+    var interruptedTopic: (at: Date, ids: [Int])?
+    var inboxPausedUntil = Date.distantPast
     var queueDeliveredAt: Date?, queueReviewAt: Date?
     var newsLead: (look:Int, number:Int)?
     var newsLastPreview: [Int: Int] = [:]
@@ -571,9 +575,10 @@ import ServiceManagement
 
     @Published var compacting = false
     var showsCompaction: Bool { compacting && busy && !silentTurn && !silentReply && text.isEmpty && !presenting }
-    var showsCloud: Bool {
+    var showsCloud: Bool { cloudVisible(includingText: true) }
+    func cloudVisible(includingText: Bool) -> Bool {
         if presenting && (hideBuddyWhileSharing || urgent || !notices.isEmpty || reportOpen) { return false }
-        return showsCompaction || !approvals.isEmpty || !questions.isEmpty || needsSpeechModel || !text.isEmpty || !hours.isEmpty || card != nil || characterOffer != nil || !attachments.isEmpty || !notices.isEmpty || clip != nil || offeredReplacement != nil || screenshot != nil || typing || (reportOpen && report != nil)
+        return showsCompaction || !approvals.isEmpty || !questions.isEmpty || needsSpeechModel || (includingText && !text.isEmpty) || !hours.isEmpty || card != nil || characterOffer != nil || !attachments.isEmpty || !notices.isEmpty || clip != nil || offeredReplacement != nil || screenshot != nil || typing || (reportOpen && report != nil)
     }
 
     var holding = false, heldTurn = false
@@ -699,6 +704,7 @@ import ServiceManagement
         companionEvents = { events.changed() ? CompanionEvent.collect(from: CompanionSetup.eventsFolder) : [] }
         weatherNow = { [unowned self] in await weatherFacts($0) }
         comingUp = { [unowned self] in await macTools.comingUp(from: $0, to: $1) }
+        inboxPausedUntil = UserDefaults.standard.object(forKey: "inboxPausedUntil") as? Date ?? .distantPast
         shakeUntil = UserDefaults.standard.object(forKey: "shakeUntil") as? Date ?? .distantPast
         activeMeetingEnd = { [unowned self] in macTools.activeMeetingEnd(at: $0) }
         calendarAhead = { [unowned self] in await macTools.calendarAhead(from: $0, to: $1) }

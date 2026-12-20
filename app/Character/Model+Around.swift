@@ -309,7 +309,7 @@ import Foundation
         let items = lookItems(m["tell"], id: id, now: now)
         // A late or invalid selection must not repeat a delivered story, or borrow
         // the privileged path reserved for a macOS warning.
-        if m["tell"] != nil && (items.isEmpty || urgentNow) { words = "" }
+        if m["tell"] != nil && (items.isEmpty || urgentNow || now < inboxPausedUntil || !daytime.isEmpty) { words = "" }
         let displayReason = Self.newsDisplayReason(requested: m["shown"] as? Bool == true, enabled: speaker.enabled, hasItems: !items.isEmpty)
         let shown = !urgentNow && displayReason != nil
         let before = speaker.audioProgress
@@ -322,6 +322,7 @@ import Foundation
             if let displayReason { record(["event": "delivery", "kind": "display", "why": displayReason]) }
             if items.contains(where: \.stranger) { readPage = true; lookStranger = true }
             let revisit = items.count == 1 ? (m["revisit"] as? NSNumber)?.doubleValue : nil
+            if !shown { prepareDaytime(m["topics"], first:items, id:id, now:now) }
             pendingNews = NewsDelivery(numbers: items.map(\.n), fromLook: true, revisit: revisit, audio: shown ? nil : before)
             link = items.first.flatMap { $0.link.isEmpty ? nil : URL(string: $0.link) }
             did.append(shown ? "showed in your cloud, not spoken, awaiting acknowledgement" : "started a spoken update")
@@ -604,7 +605,7 @@ import Foundation
         meetingAsked = nextMeeting(now: now).map(Notices.noticeId) ?? ""
         newsPreviews = newsPreviews.filter { $0.key > aroundId - 8 }
         if let lead = newsLead, lead.look < aroundId - 1 { newsLead = nil }
-        let waiting = waitingFacts(now:now)
+        let waiting = now < inboxPausedUntil ? [] : waitingFacts(now:now)
         let preview = previewNews(waiting)
         var fields = aroundState(now: now, selection:(waiting,preview))
         if aroundId == 1, let releaseContext { fields.append(("buddy update", String(releaseContext.prefix(1000)))) }

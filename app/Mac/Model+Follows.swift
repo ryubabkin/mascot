@@ -164,6 +164,40 @@ import Foundation
         case "list":
             guard !follows.isEmpty else { return (true, "Nothing is followed.") }
             return (true, follows.map(followLine).joined(separator: "\n"))
+        case "postpone", "resume", "archive":
+            guard !presenting, !sharedHolds, eventTurn == nil, !overheardNext, !privateTalk else { return (false, "Inbox management is unavailable here.") }
+            let now = Date(), action = args["action"] as? String
+            var until: Date?
+            if action == "postpone" {
+                guard let minutes = args["minutes"] as? Int, (1...525600).contains(minutes) else { return (false,"Choose a delay in minutes.") }
+                until = now.addingTimeInterval(Double(minutes)*60)
+            }
+            if let raw = args["items"] {
+                guard let ids = raw as? [Int], (1...10).contains(ids.count), Set(ids).count == ids.count else { return (false,"Invalid selection.") }
+                let indices = facts.indices.filter { index in
+                    let f = facts[index]
+                    return ids.contains(f.n) && !f.expired(now) && f.archivedAt == nil &&
+                        (f.told == nil || f.recurs) && (f.stickerId == nil || Self.stickersToClaude) &&
+                        (action != "archive" || f.category == "feed" || f.category == "topic")
+                }
+                guard indices.count == ids.count else { return (false,"Refresh the inbox. Only feed and topic items can be archived.") }
+                for index in indices {
+                    if action == "archive" { facts[index].archivedAt = now }
+                    facts[index].postponedUntil = until
+                }
+                factsChanged()
+            } else {
+                guard action != "archive" else { return (false,"Specify the news IDs.") }
+                inboxPausedUntil = until ?? .distantPast
+                if !Self.underTest { UserDefaults.standard.set(inboxPausedUntil, forKey:"inboxPausedUntil") }
+            }
+            cancelDaytime()
+            return (true,"Updated inbox. No deliveries recorded.")
+        case "deferred":
+            guard !presenting && !sharedHolds else { return (false,"Inbox hidden.") }
+            let now = Date()
+            let paused = facts.filter { ($0.postponedUntil ?? .distantPast) > now && !$0.expired(now) && ($0.stickerId == nil || Self.stickersToClaude) }
+            return (true, "Postponed IDs and minutes left: " + paused.prefix(20).map { "#\($0.n) \(Self.minutes($0.postponedUntil!.timeIntervalSince(now)))" }.joined(separator:", "))
         case "digest", "news":
             guard !presenting && !sharedHolds else { return (false, "News is hidden during screen sharing.") }
             let now = Date()
