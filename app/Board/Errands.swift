@@ -200,7 +200,14 @@ import Combine
             lean(step)
             try? await Task.sleep(for: .milliseconds(16))
         }
-        guard active(), anchor() == stance else { return }
+        guard active(), anchor() == stance, let held = model.heldTool, held.kind == .hand,
+              let actual = held.contact(at: anchor()) else { return }
+        if UsageLog.enabled {
+            var check = ContactCheck()
+            check.sample(actual, aim.contact)
+            if let report = check.report(.point) { model.record(report) }
+        }
+        guard hypot(actual.x - aim.contact.x, actual.y - aim.contact.y) <= 1 else { return }
         job.reached()
         let until = ProcessInfo.processInfo.systemUptime + seconds
         while active() && anchor() == stance && ProcessInfo.processInfo.systemUptime < until {
@@ -552,9 +559,8 @@ import Combine
                 let prior = model.tracingPose
                 move(pose.at)
                 gait.follow(model, grip: film, from: before, to: anchor(), mirrored: mirrored, erasing: act.erasing)
-                if contact != nil, let held = model.heldTool, let nib = held.tip {
-                    let origin = anchor(), display = plan.drawn.display
-                    let actual = CGPoint(x: origin.x + (held.left ? -nib.x : nib.x), y: origin.y + nib.y)
+                if contact != nil, let actual = model.heldTool?.contact(at: anchor()) {
+                    let display = plan.drawn.display
                     let point = plan.drawn.mark.contact(in: display.size, progress: next)
                     contact?.sample(actual, CGPoint(x: display.minX + point.x, y: display.maxY - point.y),
                                     changed: prior != model.tracingPose)

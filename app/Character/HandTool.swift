@@ -121,6 +121,11 @@ struct HeldTool {
     var display: CGRect?
     var tip: CGPoint?
 
+    func contact(at anchor: CGPoint) -> CGPoint? {
+        guard pose != nil, let tip else { return nil }
+        return CGPoint(x: anchor.x + (left ? -tip.x : tip.x), y: anchor.y + tip.y)
+    }
+
     @MainActor init(_ kind: HandTool, model: Model) {
         self.kind = kind
         owner = CharacterPack.chosen.id

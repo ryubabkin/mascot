@@ -11,7 +11,7 @@ struct ContactCheck {
         if !(aligned ?? (gap <= 1)) || !gap.isFinite { misses += 1 }
         if gap.isFinite { worst = max(worst, gap) }
     }
-    enum Action: String { case pencil, erase, sticker, writing }
+    enum Action: String { case pencil, erase, sticker, writing, point }
     func report(_ action: Action) -> [String: Any]? {
         guard samples > 0 else { return nil }
         return ["event": "contact", "kind": action.rawValue, "samples": samples,

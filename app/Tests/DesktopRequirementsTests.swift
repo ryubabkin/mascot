@@ -487,6 +487,16 @@ extension SelfTests {
             check("only the bare hand remains and unknown designs cannot report contact",
                   socket?.body.count == 1 && abs((socket?.point.x ?? 0) - 76.95) < 0.01 && Film(sample)?.pointingHand == nil &&
                   HandTool.hand.carried(left:false).isEmpty)
+            var held = HeldTool(.hand, model: m)
+            held.tip = CGPoint(x: -10, y: 22)
+            let start = CGPoint(x: 50, y: 80)
+            let stowed = held.contact(at: start)
+            held.pose = socket?.body
+            held.left = false
+            let normal = held.contact(at: start)
+            held.left = true
+            check("only a visible grip has a contact point, reflected around the body",
+                  stowed == nil && normal == CGPoint(x: 40, y: 102) && held.contact(at: start) == CGPoint(x: 60, y: 102))
             m.films[key] = Film(detachable)
             var feet = CGPoint(x: -400, y: 120), carried = false, reached = false, results: [Bool] = []
             let target = CGRect(x: -980, y: -295, width: 32, height: 32)
