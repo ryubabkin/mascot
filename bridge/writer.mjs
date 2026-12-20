@@ -112,7 +112,7 @@ export function createWriter({ query, claude, cleanEnv = () => ({ ...process.env
     const q = query({ prompt: input(), options: quietOptions({ cleanEnv, claude, model, system }) });
     return { q, calls: 0, tokens: 0, replies: q[Symbol.asyncIterator](),
       ask(content) { queue.push({ type: "user", message: { role: "user", content }, parent_tool_use_id: null }); wake?.(); },
-      close() { closed = true; wake?.(); q.close?.(); } };
+      close() { if (closed) return; closed = true; wake?.(); q.close?.(); } };
   }
   function close() { clearTimeout(idle); session?.close(); session = null; }
   async function answer(s, content, timing) {
@@ -135,7 +135,13 @@ export function createWriter({ query, claude, cleanEnv = () => ({ ...process.env
       }
     }
   }
-  const timed = (work, ms, stop = close) => { let t; return Promise.race([work, new Promise((_, no) => { t = setTimeout(() => { stop(); no(new Error("the writer took too long")); }, ms); })]).finally(() => clearTimeout(t)); };
+  function expire(cost) {
+    cost.expired = true;
+    cost.review?.close();
+    if (cost.writer && cost.writer === session) close();
+    else cost.writer?.close();
+  }
+  const timed = (work, ms, stop) => { let t; return Promise.race([work, new Promise((_, no) => { t = setTimeout(() => { stop(); no(new Error("the writer took too long")); }, ms); })]).finally(() => clearTimeout(t)); };
 
   async function writerFor(m, cost) {
     const { character, lessons } = m, model = models[m.model] ?? models.sonnet;
@@ -232,12 +238,14 @@ export function createWriter({ query, claude, cleanEnv = () => ({ ...process.env
       return accepted(verdict.tokens);
     }, !m.unasked);
   }
-  async function look(m, film, wearing, plan = reviewPlan(film)) {
+  async function look(m, film, wearing, plan = reviewPlan(film), cost = {}) {
     if (!critic) return { ok: true, ms: 0 };
     const started = Date.now();
     let one, t; const rules = style();
     try {
-      one = open(criticFor({ manual: await player.manual(m.character), style: rules }), models.opus ?? models[m.model] ?? models.sonnet);
+      const manual = await player.manual(m.character);
+      if (cost.expired) return { unseen: true };
+      one = cost.review = open(criticFor({ manual, style: rules }), models.opus ?? models[m.model] ?? models.sonnet);
       const mixedPoses = Boolean(film.poses?.length);
       const { png, marks } = sheet({ frames: plan.samples }, { measure: !mixedPoses });
       const content = [{ type: "image", source: { type: "base64", media_type: "image/png", data: png.toString("base64") } },
@@ -306,7 +314,7 @@ export function createWriter({ query, claude, cleanEnv = () => ({ ...process.env
           const seen = await measure(cost, "review_ms", () => {
             plan = reviewPlan(film);
             stamp = fingerprint(m, film, plan);
-            return look(m, film, wearing, plan);
+            return look(m, film, wearing, plan, cost);
           });
           if (cost.expired) return { none: true };
           // A repair may be a script error. Count actual visual verdicts,
@@ -347,7 +355,7 @@ export function createWriter({ query, claude, cleanEnv = () => ({ ...process.env
       }
     } finally {
       if ((cost.variation || cost.visualRepair) && cost.writer && session === cost.writer) close();
-      else { idle = setTimeout(close, idleMs); idle.unref?.(); }
+      else if (!cost.expired) { idle = setTimeout(close, idleMs); idle.unref?.(); }
     }
   }
 
@@ -356,35 +364,41 @@ export function createWriter({ query, claude, cleanEnv = () => ({ ...process.env
   async function wearOne(m, cost) {
     const has = player.worn(m.character).filter(w => w !== "sign").slice(0, 8);
     const examples = has.slice(0, 2).map(w => { try { return player.wornText(m.character, w); } catch { return ""; } }).filter(Boolean);
-    const s = open(wornGuideFor({ manual: await player.manual(m.character), style: style(), examples }), models[m.model] ?? models.sonnet);
+    const manual = await player.manual(m.character);
+    if (cost.expired) return { none: true };
+    const s = open(wornGuideFor({ manual, style: style(), examples }), models[m.model] ?? models.sonnet);
     cost.writer = s; cost.from = 0;
     try {
       const key = JSON.stringify(["wear", m.character, m.wanted, style()]);
       const draft = resume(key);
       let got = draft ?? readWorn(await answer(s, JSON.stringify({ wanted: text(m.wanted, limits.wanted), has })));
       for (let tries = 0; ; tries++) {
-        if (!got.script) return got;
+        if (cost.expired || !got.script) return { ...got, none: true };
         let why;
         try {
-          const film = await player.tryWorn(m.character, got.script), seen = await look({ ...m, wanted: "wearing " + text(m.wanted, limits.wanted) }, film, [got.name]);
+          const film = await player.tryWorn(m.character, got.script);
+          if (cost.expired) return { none: true };
+          const seen = await look({ ...m, wanted: "wearing " + text(m.wanted, limits.wanted) }, film, [got.name], undefined, cost);
+          if (cost.expired) return { none: true };
           cost.critic += seen.tokens ?? 0;
           if (seen.unseen) return hold(key, got);
           if (!seen.broken) return got;
           why = "the picture is broken: " + seen.broken;
         } catch (e) { why = e.message; }
-        if (tries >= 1) return { none: true, why };
+        if (cost.expired || tries >= 1) return { none: true, why };
         got = readWorn(await answer(s, JSON.stringify({ ...(draft ? { script: got.script, wanted: m.wanted } : {}), failed: text(why, 260), do: "Reply with the corrected script only." })));
       }
     } finally { s.close(); }
   }
 
-  async function lessonsOne(m) {
+  async function lessonsOne(m, cost) {
     const manual = await player.manual(m.character), judged = (Array.isArray(m.judged) ? m.judged : []).slice(-limits.judged).filter(j => j && typeof j.script === "string" && j.verdict === "rejected");      // only scenes taken out teach it (2.6a)
+    if (cost.expired) return null;
     if (!judged.length) return text(m.lessons, limits.lessons);
     const sys = fill(lessonsTask, { name: who(manual).name }) + "\n\n## The guide you draw by\n\n" + guideFor({ manual, style: style() });
     const body = "## Your notes so far\n" + (text(m.lessons, limits.lessons).trim() || "(none yet)") + "\n\n## What your user judged\n\n" + judged.map((j, i) =>
       `### ${text(j.about, 200)}\nVerdict: ${j.verdict.toUpperCase()}${j.reason ? ` (the user's reason: ${text(j.reason, limits.reason)})` : ""}\n${i >= judged.length - 3 ? text(j.script, limits.example) : ''}`).join("\n\n");
-    const one = open(sys, models[m.model] ?? models.sonnet);
+    const one = cost.writer = open(sys, models[m.model] ?? models.sonnet);
     try { return text(unfenced(await answer(one, body)), limits.lessons).trim(); } finally { one.close(); }
   }
 
@@ -421,7 +435,7 @@ export function createWriter({ query, claude, cleanEnv = () => ({ ...process.env
       return queued(async () => {
         cost.timing.queue_ms = Math.round(performance.now() - entered);
         try {
-          const result = await timed(writeWith(m, cost), patience, () => { cost.expired = true; close(); });
+          const result = await timed(writeWith(m, cost), patience, () => expire(cost));
           return { ...result, ...spent(cost), timing: cost.timing };
         } catch (e) {
           close();
@@ -430,9 +444,12 @@ export function createWriter({ query, claude, cleanEnv = () => ({ ...process.env
         }
       }, !m.unasked);
     },
-    wear: m => { const cost = { writer: null, from: 0, critic: 0 }; return queued(() => timed(wearOne(m, cost), patience, () => cost.writer?.close()), m.unasked === false).then(r => ({ ...r, ...spent(cost) }))
+    wear: m => { const cost = { writer: null, from: 0, critic: 0 }; return queued(() => timed(wearOne(m, cost), patience, () => expire(cost)), m.unasked === false).then(r => ({ ...r, ...spent(cost) }))
       .catch(e => { process.stderr.write(`writer wear: ${e.message}\n`); return { none: true, why: e.message, ...spent(cost) }; }); },
-    lessons: m => queued(() => timed(lessonsOne(m), patience * 2)).catch(e => { process.stderr.write(`writer lessons: ${e.message}\n`); return null; }),
+    lessons: m => queued(() => {
+      const cost = {};
+      return timed(lessonsOne(m, cost), patience * 2, () => expire(cost));
+    }).catch(e => { process.stderr.write(`writer lessons: ${e.message}\n`); return null; }),
     close,
   };
 }

@@ -447,6 +447,20 @@ check("guide: a made-up character name or missing parts do no harm", guideFor({ 
   held.writer.close();
 }
 
+{
+  for (const kind of ["wear","lessons"]) {
+    const agent = pretend([]);
+    let release;
+    const manual = new Promise(resolve => { release = resolve; });
+    const delayed = createWriter({query:agent.query, models:{sonnet:"s"}, patience:15,
+      player:{manual:()=>manual, worn:()=>[]}});
+    await delayed[kind]({...ask, judged:[{script:good,verdict:"rejected"}]});
+    release({});
+    await new Promise(resolve=>setImmediate(resolve));
+    check(kind+" expiry cannot start a paid request after late manual loading", agent.systems.length === 0);
+    delayed.close();
+  }
+}
 if (process.argv[2] === "cloud") {
   const { query } = await import("./cloud-usage.mjs"), config = loadConfig();
   const env = () => Object.fromEntries(["HOME", "USER", "LOGNAME", "SHELL", "LANG", "TMPDIR", "PATH"].filter(k => process.env[k]).map(k => [k, process.env[k]]));
