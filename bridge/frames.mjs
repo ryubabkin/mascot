@@ -89,8 +89,9 @@ export function reviewPlan(film) {
     if (ids[i] - ids[i-1] <= 1 || ids[i+1] - ids[i] <= 1 ||
         keys.indexOf(keys[i]) === keys.lastIndexOf(keys[i])) continue;
     pixels ??= samples.map(raster);
-    let best = 0, slot = ids[i];
+    let best = 0, slot = ids[i], winner;
     for (let j = ids[i-1]+1; j < ids[i+1]; j++) {
+      if (j === ids[i]) continue; // already represented, distance zero
       const candidate = raster(frames[j]);
       let distance = Infinity;
       for (const other of pixels) {
@@ -102,12 +103,13 @@ export function reviewPlan(film) {
       if (distance > best || (distance === best && Math.abs(j-ids[i]) < Math.abs(slot-ids[i]))) {
         best = distance;
         slot = j;
+        winner = candidate;
       }
     }
     if (!best) continue;
     changed = true;
     samples[i] = frames[slot];
-    pixels[i] = raster(samples[i]);
+    pixels[i] = winner;
     keys[i] = JSON.stringify(samples[i]);
     ids[i] = slot;
   }
@@ -229,7 +231,7 @@ function paint(frame, rgb, width, ox, oy, scale, edge) {
 export function gif(film, { scale = 6, crop = { x0: -6, x1: 22, y0: -11, y1: 10 }, background = 0xee } = {}) {
   const fw = (room.x1 - room.x0) * scale, fh = (room.y1 - room.y0) * scale;
   const cx = (crop.x0 - room.x0) * scale, cy = (crop.y0 - room.y0) * scale, w = (crop.x1 - crop.x0) * scale, h = (crop.y1 - crop.y0) * scale;
-  const colours = new Map(), pictures = [];
+  const colours = new Map(), nearest = new Map(), pictures = [];
   for (const frame of film.frames) {
     const rgb = Buffer.alloc(fw * fh * 3, background);
     paint(frame, rgb, fw, 0, 0, scale, false);
@@ -238,12 +240,24 @@ export function gif(film, { scale = 6, crop = { x0: -6, x1: 22, y0: -11, y1: 10 
       const i = ((cy + y) * fw + cx + x) * 3;
       // Blends (the shadow, faded things) can make many shades: past 255 colours they are rounded to fewer.
       let key = (rgb[i] << 16) | (rgb[i + 1] << 8) | rgb[i + 2];
-      if (!colours.has(key) && colours.size >= 255) key = [...colours.keys()].reduce((best, k) => Math.abs((k >> 16) - rgb[i]) + Math.abs(((k >> 8) & 255) - rgb[i + 1]) + Math.abs((k & 255) - rgb[i + 2]) < Math.abs((best >> 16) - rgb[i]) + Math.abs(((best >> 8) & 255) - rgb[i + 1]) + Math.abs((best & 255) - rgb[i + 2]) ? k : best);
+      if (!colours.has(key) && colours.size >= 255) {
+        // The palette is frozen. Equal distances keep the first colour.
+        if (!nearest.has(key)) {
+          let best, distance = Infinity;
+          for (const k of colours.keys()) {
+            const diff = Math.abs((k >> 16) - rgb[i]) + Math.abs(((k >> 8) & 255) - rgb[i+1]) + Math.abs((k & 255) - rgb[i+2]);
+            if (diff < distance) { best = k; distance = diff; }
+          }
+          if (nearest.size >= 4096) nearest.clear();
+          nearest.set(key, best);
+        }
+        key = nearest.get(key);
+      }
       if (!colours.has(key)) colours.set(key, colours.size);
       idx[y * w + x] = colours.get(key);
     }
     const last = pictures.at(-1), step = 100 / (film.fps || 15);
-    if (last && Buffer.compare(Buffer.from(last.idx), Buffer.from(idx)) === 0) last.time += step; else pictures.push({ idx, time: step });
+    if (last && Buffer.compare(last.idx, idx) === 0) last.time += step; else pictures.push({ idx, time: step });
   }
   const bits = Math.max(2, Math.ceil(Math.log2(Math.max(2, colours.size)))), table = Buffer.alloc(3 << bits);
   for (const [k, i] of colours) table.writeUIntBE(k, i * 3, 3);

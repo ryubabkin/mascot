@@ -8,12 +8,20 @@ import { createPlayer } from "../player.mjs";
 import { inflateSync } from "node:zlib";
 import { createWriter, guideFor, readReply, readRepair, readVerdict, criticFor, readWorn } from "../writer.mjs";
 import { parseStage } from "../stage-filter.mjs";
-import { sheet, reviewFrames, reviewPlan } from "../frames.mjs";
+import { createHash } from "node:crypto";
+import { gif, sheet, reviewFrames, reviewPlan } from "../frames.mjs";
 import { findProgram, loadConfig } from "../config.mjs";
 
 let failures = 0;
 const check = (name, pass, extra = {}) => { if (!pass) failures++; console.log(JSON.stringify({ test: name, pass: Boolean(pass), ...extra })); };
 const player = createPlayer();
+{
+  const patch = Array.from({length:320},(_,i)=>["r",i%20-4,Math.floor(i/20)-9,1,1,"#"+(i*44131).toString(16).padStart(6,"0"),1]);
+  const clip = {fps:15, frames:[patch,patch,patch.slice(0,301),patch]};
+  const bytes = gif(clip,{scale:2});
+  check("palette overflow and repeated-frame delays preserve the original GIF bytes",
+    createHash("sha256").update(bytes).digest("hex") === "ebb80caf6e03b6f0d1860b872ae974542fcac65441652481ab0e0d78a30adb99");
+}
 const good = `scene = { name: "tail wave", about: "waves an arm", occasions: "a greeting", when: "any", seconds: 2, draw(t, k, d, creature) { creature({ rightArm: d.step(t, 4) % 2 ? 0.5 : 1.5 }); } };`;
 const broken = `scene = { name: "oops", about: "fails", when: "any", seconds: 2, draw(t, k, d, creature) { nothing.here(); } };`;
 
