@@ -10,6 +10,11 @@ const briefs = [
   ["alpaca", "jumps a turning skipping rope"],
   ["octopus", "blows a soap bubble that rises and pops"]
 ];
+// Paired briefs keep character and task difficulty separate from model comparisons.
+const complex = ["octopus", "alpaca"].flatMap(character => [
+  [character, "Toss a blue ball over your head, catch it on the other side, then hold it still."],
+  [character, "Blow two soap bubbles of different sizes. Let them drift apart, pop only the larger one and watch the other float away."]
+]);
 const arms = ["sonnet", "opus", "sonnet-low"];
 function schedule() {
   return briefs.flatMap((_, i) => arms.map((_, j) => [i, arms[(i+j)%arms.length]]));
@@ -48,7 +53,7 @@ async function coverage() {
   console.log({checked, improved});
 }
 
-async function run() {
+async function run(paired = false) {
   const dir = mkdtempSync(join(tmpdir(), "buddy-scenes-"));
   process.env.CA_USER_FOLDER = dir;
   process.env.CA_CLAUDE_SETTINGS = join(dir, "settings.json");
@@ -62,8 +67,10 @@ async function run() {
   const cleanEnv = () => Object.fromEntries(["HOME","USER","LOGNAME","SHELL","LANG","TMPDIR","PATH"]
     .filter(k => process.env[k]).map(k => [k, process.env[k]]));
   console.log("Approved contact sheets", dir);
-  for (const [i, arm] of schedule()) {
-    const [character, wanted] = briefs[i];
+  const cases = paired ? complex : briefs;
+  const trials = paired ? cases.map((_, i) => [i, "sonnet"]) : schedule();
+  for (const [i, arm] of trials) {
+    const [character, wanted] = cases[i];
     let lowRequested = false;
     const writer = createWriter({query: params => {
       const chosen = strategy(arm, params);
@@ -76,7 +83,7 @@ async function run() {
       const r = await writer.write({character, wanted, model:arm === "opus" ? "opus" : "sonnet"});
       const total = Math.round(performance.now() - start);
       assert.equal(lowRequested, arm === "sonnet-low", "Check the writer prompt before comparing effort settings");
-      const row = {i, arm, total, approved:!!r.film, ...r.timing, writerTokens:r.tokens, criticTokens:r.criticTokens};
+      const row = {i, character, arm, total, approved:!!r.film, ...r.timing, writerTokens:r.tokens, criticTokens:r.criticTokens};
       if (r.film) {
         const t = performance.now();
         const selected = reviewPlan(r.film).samples;
@@ -91,8 +98,12 @@ async function run() {
   }
 }
 if (process.argv[2] === "--cloud") await run();
+else if (process.argv[2] === "--complex-cloud") await run(true);
 else if (process.argv[2] === "--coverage") await coverage();
 else if (process.argv[2] === "--selftest") {
+  assert.equal(complex.length, 4);
+  assert.equal(new Set(complex.map(([id]) => id)).size, 2);
+  assert.deepEqual(complex.slice(0,2).map(c=>c[1]), complex.slice(2).map(c=>c[1]));
   const plan = schedule();
   for (let i=0; i<arms.length; i++) {
     assert.deepEqual(new Set(plan.filter(([b])=>b===i).map(([,a])=>a)), new Set(arms));
@@ -105,4 +116,4 @@ else if (process.argv[2] === "--selftest") {
   assert.equal(strategy("sonnet-low",other),other);
   assert.equal(strategy("sonnet",writer),writer);
   assert.equal(strategy("opus",writer),writer);
-} else console.log("Use --selftest, --coverage or --cloud (nine paid scene attempts with visual review).");
+} else console.log("Use --selftest, --coverage or --complex-cloud (four paid paired trials) or --cloud (nine paid scene attempts).");
