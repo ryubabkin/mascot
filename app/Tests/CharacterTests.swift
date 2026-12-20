@@ -1334,6 +1334,13 @@ import EventKit
                       refs.examples(for: "playing guitar on stage") == ["drums", "guitar"] &&
                       refs.examples(for: "playing guitar", excluding: "guitar") == ["kite", "drums"] &&
                       refs.examples(for: "playing outside") == ["kite", "drums"])
+                let library = Sketchbook(folder: nil)
+                library.open("associations")
+                _ = library.add(name: "confetti", about: "tosses paper", when: ["any"], occasions: "milestone reached, successful deployment", script: "paper")
+                for id in ["wave", "yawn"] { _ = library.add(name: id, about: id, when: ["any"], script: id) }
+                check("a different action for the same occasion can borrow a relevant example",
+                      library.examples(for: "celebrate a successful deployment") == ["yawn","paper"] &&
+                      library.examples(for: "celebrate a successful deployment", excluding: "paper") == ["wave","yawn"])
                 refs.played("kite")
                 check("playing a scene does not imply approval", refs.comparison == nil)
                 _ = refs.use("kite", for: "goodbye", on: true)

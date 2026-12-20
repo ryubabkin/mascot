@@ -130,7 +130,12 @@ struct Sketch: Codable, Equatable {
         for scene in candidates where !wanted.isEmpty {
             let name = words(scene.name)
             let shared = wanted.intersection(name.union(words(scene.about))).count
-            let rank = shared + (!name.isEmpty && name.isSubset(of: wanted) ? 2 : 0)
+            // The author supplies associations even when the action has
+            // different wording. Retain direct matches ahead of associations.
+            let occasions = words(scene.occasions).union(scene.uses)
+            let related = wanted.intersection(occasions).count
+            let exact = !name.isEmpty && name.isSubset(of: wanted)
+            let rank = exact ? 10 + shared : shared >= 2 ? 5 + shared : min(4, shared + related)
             if rank >= score && rank > 1 { best = scene; score = rank }
         }
         guard let best else { return candidates.suffix(2).map(\.script) }
