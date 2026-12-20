@@ -460,6 +460,19 @@ check("guide: a made-up character name or missing parts do no harm", guideFor({ 
 }
 
 {
+  const agent = pretend(['worn = {name:"cap", on:"head"}', "1. New notes."]);
+  let release, began = false;
+  const rendering = new Promise(resolve => { release = resolve; });
+  const delayedWriter = createWriter({query:agent.query,models:{sonnet:"s"},patience:30,
+    player:{manual:async()=>({}),worn:()=>[],tryWorn:()=>{began=true; return rendering;}}});
+  const late = await delayedWriter.wear(ask);
+  const next = await delayedWriter.lessons({...ask,judged:[{verdict:"rejected",script:good}]});
+  release({frames:[[]]});
+  await new Promise(resolve=>setImmediate(resolve));
+  check("an expired render cannot start a critic or consume the next queued result",
+    began && late.none && next === "1. New notes." && !agent.critics.length && agent.systems.length===2);
+  delayedWriter.close();
+
   for (const kind of ["wear","lessons"]) {
     const agent = pretend([]);
     let release;
