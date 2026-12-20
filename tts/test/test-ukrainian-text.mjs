@@ -16,6 +16,12 @@ const cases = [
   ["Без чисел.", "Без чисел."],
 ];
 let wrong = 0;
+const closed = "Тобі́ показа́ти малю́нок?";
+if (supertonicQuestions(closed, "F1") !== closed + "?…" ||
+    supertonicQuestions(closed, "F2") !== closed + "?" ||
+    supertonicQuestions("Яки́й малю́нок?", "F1") !== "Яки́й малю́нок?") {
+  console.log("FAIL closed questions"); wrong++;
+}
 const questions = [
   ["Мені́ продо́вжити?", "Мені́ продо́вжити??"], ["Хо́чеш ще?", "Хо́чеш ще??"],
   ["Готово. Показати?", "Готово. Показати??"], ["«Почати?»", "«Почати??»"],
@@ -32,6 +38,8 @@ if (/\d/.test(left)) { wrong++; console.log("FAIL digits left:", left); }
 // English words inside Ukrainian speech are spelled in Ukrainian letters by their English sound, said by the Ukrainian
 // voice (2026-12-17; before, they went to its English mode and sounded robotic). Numbers and units were spoken first.
 const mixed = [
+  ["Новини YouTube і ChatGPT?", "Новини юту́б і чат джі пі ті?"],
+  ["AI SDLC та API для Android і Linux", "ей ай ес ді ел сі та ей пі ай для андро́їд і лі́нукс"],
   ["О десятій у тебе Daily standup, а потім Design review.", "О десятій у тебе де́йлі сте́ндап, а потім діза́йн рівю́."],
   ["Відкрий GitHub і Slack.", "Відкрий ґіт хаб і слек."],
   ["Компанія Anthropic випустила нову модель Claude Opus.", "Компанія антро́пік випустила нову модель клод о́пус."],
@@ -47,6 +55,6 @@ for (const [text, want] of mixed) { const got = await ukrainianLetters(text); if
 for (const [ipa, want] of [["mjˈuːzɪk", "мю́зік"], ["slˈæk", "слек"], ["bˈeɪɾə", "бе́йта"], ["ɡˈuːɡəl", "ґуґл"]]) {
   const got = letters(ipa); if (got !== want) { wrong++; console.log("FAIL letters", ipa, got, "want", want); }
 }
-const total = questions.length + cases.length + 1 + mixed.length + 1 + 4;
+const total = 1 + questions.length + cases.length + 1 + mixed.length + 1 + 4;
 console.log(`${total - wrong} of ${total} ok`);
 process.exit(wrong ? 1 : 0);

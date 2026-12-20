@@ -20,14 +20,16 @@ const broken = `scene = { name: "oops", about: "fails", when: "any", seconds: 2,
 // A model that says the next line of its list to each message, and remembers what it was told.
 // The critic is a session of its own (its task begins "You check"): it says the next of its own lines, or "ok".
 function pretend(lines, verdicts = []) {
-  const told = [], systems = [], shown = [], critics = [];
+  const told = [], systems = [], shown = [], critics = [], inputs = [];
   const query = ({ prompt, options }) => {
     const critic = options.systemPrompt.startsWith("You check");
     (critic ? critics : systems).push(options);
     const it = (async function* () {
       yield {type:"system",subtype:"init"};
       for await (const u of prompt) {
-        (critic ? shown : told).push(u.message.content);
+        const content = u.message.content;
+        if (!critic) inputs.push(content);
+        (critic ? shown : told).push(!critic && Array.isArray(content) ? content.find(x => x.type === "text")?.text : content);
         const text = critic ? verdicts.shift() ?? "ok" : lines.shift() ?? "none";
         if (text === "fail") throw new Error("no critic");
         if (text === "error") { yield { type: "result", subtype: "error_during_execution", is_error: true, result: "boom", usage: { input_tokens: 1000, output_tokens: 0 } }; continue; }
@@ -38,10 +40,21 @@ function pretend(lines, verdicts = []) {
     it.close = () => {};
     return it;
   };
-  return { query, told, systems, shown, critics };
+  return { query, told, systems, shown, critics, inputs };
 }
 const writerWith = (lines, style = "", verdicts = []) => { const p = pretend(lines, verdicts); return { ...p, writer: createWriter({ query: p.query, claude: "claude", cleanEnv: () => ({}), models: { sonnet: "s", opus: "o" }, player, style: () => style }) }; };
 const ask = { character: "octopus", wanted: "wave", model: "sonnet" };
+{
+  const w = writerWith([good, good, good], "", ["broken: misses its grip", "ok", "ok"]);
+  await w.writer.write(ask);
+  await w.writer.write({...ask, wanted:"a different action"});
+  check("the rejected sheet is visible to this repair alone and never reused as approval",
+    typeof w.inputs[0] === "string" && w.inputs[1][0].source.data === w.shown[0][0].source.data &&
+    JSON.parse(w.told[1]).review.includes("actual pose") && JSON.parse(w.told[1]).wanted === ask.wanted &&
+    criticFor({manual:{}}).includes("either hand is valid") && w.shown.length === 3 &&
+    w.systems.length === 2 && typeof w.inputs[2] === "string");
+  w.writer.close();
+}
 {
   const order = [];
   const probe = { ...player,
@@ -184,6 +197,17 @@ check("reply: a script, or nothing; a pick is no longer read", readReply("none")
   check("costume: one that fails or that the critic stops is sent back once; still broken, nothing", m2.script === costume && mended.told.length === 2 && /failed/.test(mended.told[1]) && m3.none === true && broken2.told.length === 2 && broken2.shown.length === 2); }
 { const p = pretend([]); const w = createWriter({ query: () => { throw new Error("no model"); }, claude: "claude", cleanEnv: () => ({}), models: { sonnet: "s" }, player });
   check("writer: when the model can't be reached, nothing is shown", (await w.write(ask)).none === true); }
+{
+  const w = writerWith(["1. Keep contact on the working surface."]);
+  const judged = Array.from({length:24}, (_,i) => ({verdict:"rejected", reason:"feedback " + i,
+      script:"example " + i + " " + "x".repeat(6000)}));
+  await w.writer.lessons({...ask, judged});
+  check("scene lessons retain earlier corrections with only the latest three scripts",
+    w.told[0].includes("feedback 0") && w.told[0].includes("feedback 23") && w.told[0].includes("example 21 ") &&
+    !w.told[0].includes("example 20 ") && w.told[0].length < 21000 &&
+    w.systems[0].systemPrompt.includes("A removal alone does not ban a topic"));
+  w.writer.close();
+}
 { const { writer, told, systems } = writerWith(["1. I keep the prop at my eye. The far one was rejected."]);
   const text = await writer.lessons({ character: "octopus", lessons: "1. Old note.", model: "opus", judged: [{ verdict: "rejected", reason: "the spyglass is far from an eye", about: "spyglass", script: good }, { verdict: "kept", script: good }, { verdict: "trial", script: good }, "junk"] });
   check("writer: lessons are written from the verdicts, the reasons and the notes so far", text.startsWith("1. I keep the prop") && told[0].includes("REJECTED (the user's reason: the spyglass is far from an eye)") && !told[0].includes("KEPT") && told[0].includes("Old note.") && !told[0].includes("TRIAL") && systems[0].model === "o");

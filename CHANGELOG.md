@@ -7,6 +7,12 @@ tagged `v<version>`.
 
 ## Unreleased
 
+- Buddy waits for movement and sticker actions to finish before reporting the result. If interrupted, it distinguishes an updated board from a completed carry.
+- Morning briefing sources can load together while topics keep their configured order.
+- New scenes can borrow relevant examples from earlier work. When a picture fails review, the artist can see the rejected frames during repair. The critic checks the result again.
+- Builder can preview a sketch as pixel art locally. You decide whether to share the draft.
+- Improved some Ukrainian questions and pronunciation of English names and technical terms.
+
 ## 1.6.11 — 2026-12-20
 
 - Pressing Fn early lets Buddy finish preparing the morning briefing. Buddy asks when it’s ready and continues through the topics after you agree.

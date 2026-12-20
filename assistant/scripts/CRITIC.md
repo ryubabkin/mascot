@@ -13,7 +13,7 @@ Reject the scene if it fails that test or if any of these apply.
 - it is dressed in something that was neither wanted nor in the wearing list (a second hat on top of the first);
 - it breaks one of the user's limits below, if there are any.
 
-Allow artistic choices. If the essential action is unclear, say what needs to be visible.
+Allow artistic choices. If no side was requested, either hand is valid. Compare the full request with the setup, action and finish, including the direction of attention when requested. Report all independent visible defects together so a single repair can address them. If the essential action is unclear, say what needs to be visible.
 
-Reply with one line only: `ok`, or `broken: ` followed by what is wrong in at most 20 plain words, said so that whoever wrote the script can mend it.
+Reply with one line only: `ok`, or `broken: ` followed by what is wrong in at most 32 plain words, said so that whoever wrote the script can mend it.
 {style}

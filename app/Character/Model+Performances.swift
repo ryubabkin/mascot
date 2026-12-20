@@ -28,11 +28,11 @@ import ServiceManagement
         if unasked { drawingUnasked.insert(performId) } else if asked { drawingAsked[performId] = (movement, now, nil) }
         if waits { drawingWaited.insert(performId) }
         let given: [String: Any] = [:], worn = outfit.things
-        var request: [String: Any] = ["type": "write_scene", "id": performId, "unasked": unasked, "character": CharacterPack.chosen.id, "wanted": movement, "lessons": book.lessons, "examples": book.examples, "given": given, "worn": worn]
+        var request: [String: Any] = ["type": "write_scene", "id": performId, "unasked": unasked, "character": CharacterPack.chosen.id, "wanted": movement, "lessons": book.lessons, "examples": unasked ? book.examples : book.examples(for: movement), "given": given, "worn": worn]
         if asked, !unasked, !from.isEmpty, let source = book.named(from)?.script, source.utf16.count <= 6000 {
             drawingAsked[performId]?.source = from
             request["source"] = source
-            request["examples"] = book.examples.filter { $0 != source }
+            request["examples"] = book.examples(for: movement, excluding: source)
         }
         send(request)
     }

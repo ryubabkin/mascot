@@ -61,6 +61,8 @@ A look around is a short glance its own session takes at what is going on, and i
 
 ## New scenes, and how it learns
 
+Buddy can use up to two examples from its library, including older scenes that match your request. When the critic spots a problem, the artist gets the rejected animation frames and feedback for one repair. These images come from the animation renderer. They contain no desktop capture. The repaired scene must pass review before playback. When learning from feedback, Buddy keeps up to 24 verdicts and sends full script examples for only the three most recent ones, subject to the script length limit.
+
 - **Asked to act something out** ("juggle", "play a guitar", «зроби сальто»): it picks a scene that fits, or asks for a new one.
   - A separate session with no tools (the builder's model) writes the scene. Nothing waits for it: the reply is spoken at once.
   - Try “Do the rope jump again, this time with a blue rope.” Buddy can replay a saved scene, adapt it or start fresh. For a variation the writer can use a complete saved script from this character (up to 6,000 UTF-16 code units). If unavailable, it writes from the description. A variation goes through rendering and visual review and gets its own entry. It leaves the source in place, even when making room in a full book.
@@ -85,6 +87,8 @@ A look around is a short glance its own session takes at what is going on, and i
 | Things it made to wear | Each costume made for the chosen character; **Remove** takes it off and deletes it |
 
 ## Making a character
+
+On Builder’s design page, **Try your own sketch** accepts a cropped PNG or JPEG up to 8 MB. Use a transparent background if you can. Compare the pixel draft on light and dark backgrounds. The page processes your image locally. Copy the blocks into your Builder request to share the draft. Tell Builder which details to restore before animating it.
 
 A new one is made with the builder ("make a character: a snake"), in six sittings with you:
 

@@ -707,6 +707,22 @@ await bridge({ type: "stop", turn: 15 }); await wait(100);
     keptMark?.ok === false && endedMark?.ok === true && !readFileSync(file, "utf8").includes("bank") && readFileSync(file, "utf8").trim() === "Likes tea.", { keptMark, endedMark, notes: readFileSync(file, "utf8") });
   await b({ type: "user", text: "hello again", turn: 10 }); await wait(30);
   check("compaction: the new notes reach the live session once, with the next request", asked.at(-1).includes("(Your notes now") || system.includes("- Likes tea."), asked.at(-1).slice(0, 60));
+  // Repeated context pressure with synthetic inputs.
+  {
+    const initial = got.filter(m => m.type === "compacted").length;
+    let stable = true;
+    for (let round = 0; round < 6; round++) {
+      summary = "NOTES:\n- Likes tea.\n- Likes tea.";
+      await b({ type: "user", text: "[full] revisit the plan", turn: 500 + round * 2 });
+      await wait(130);
+      await b({ type: "user", text: "and now?", turn: 501 + round * 2 });
+      await wait(90);
+      stable &&= readFileSync(file, "utf8").trim() === "Likes tea." &&
+        (asked.at(-1).match(/Your name is now Inky/g) ?? []).length === 1;
+    }
+    check("six compactions preserve current identity and one copy of a durable preference",
+      stable && got.filter(m => m.type === "compacted").length === initial + 6);
+  }
   // A page's words (marked) in the last turns keep the app's marks too; turns that didn't answer (events here) don't count.
   {
     const marks = () => got.filter(m => m.type === "compacted").at(-1)?.ok;

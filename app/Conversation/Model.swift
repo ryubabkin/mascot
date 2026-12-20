@@ -95,7 +95,7 @@ import ServiceManagement
     var hidingNews: [String] = []            // what happened while it hid, not yet told
     // The window's legs (Errands.swift), in AppKit's points: go there and play a scene (nil while the app isn't up);
     // walk there, then "arrived" (false: stopped on the way), or why it stays; a sticker's frame on screen.
-    var goTo: ((NSPoint, String, Double?) -> String)?
+    var goTo: ((NSPoint, String, Double?, @escaping (Bool, String) -> Void) -> Void)?
     var walkTo: ((NSPoint, @escaping (Bool) -> Void) -> String?)?
     var stopWalking: () -> Void = {}
     var stickerFrame: (String) -> NSRect? = { _ in nil }
@@ -501,7 +501,7 @@ import ServiceManagement
     let whiteboard = Whiteboard()   // what it has drawn over the screen (Whiteboard.swift)
     var drawMarks: ((_ new: [Int], _ replacing: Set<Int>, _ scene: String, _ seconds: Double?, _ arrived: @escaping () -> Void) -> String)?      // the window walks it to the new marks, which begin once it is there
     var wipeMarks: ((_ at: CGPoint, _ scene: String, _ seconds: Double?, _ arrived: @escaping () -> Void) -> String?)?      // the same, to wipe its drawing off
-    var actAtSticker: ((_ id: String, _ scene: String, _ seconds: Double?) -> String)?  // the window walks it to a board tool's sticker
+    var actAtSticker: ((String, String, Double?, @escaping (String) -> Void) -> Void)?  // the window walks it to a board tool's sticker
     var drawingScreen: () -> NSRect? = { NSScreen.main?.frame }   // the display it stands on
     var findOnScreen: ((String) async -> [FoundElement])?      // tests stand in for the accessibility search
     var takeLook: (() async -> Look?)?          // tests stand in for the screen capture

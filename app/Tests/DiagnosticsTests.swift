@@ -79,7 +79,17 @@ extension SelfTests {
               model.waitingFacts(now: now).map(\.n) == [1] && model.unaskedHold(now: now) != "a shared screen" &&
               entries.contains { $0["event"] as? String == "delivery" && $0["kind"] as? String == "interrupted" && $0["holds"] as? Int == 1 })
         model.pendingNews = NewsDelivery(numbers: [1], fromLook: true, audio: AudioProgress())
-        model.settleNews(.spoken, now: now)
+        model.newsAudioEnded(AudioProgress(failed: 1), stopped: false, now: now)
+        model.pendingNews = NewsDelivery(numbers: [1], fromLook: true, audio: AudioProgress())
+        model.newsAudioEnded(AudioProgress(), stopped: true, now: now)
+        model.pendingNews = NewsDelivery(numbers: [1], fromLook: true, audio: AudioProgress())
+        model.newsAudioEnded(AudioProgress(), stopped: false, now: now)
+        model.pendingNews = NewsDelivery(numbers: [1], fromLook: true, audio: AudioProgress())
+        model.newsAudioEnded(AudioProgress(finished: 1), stopped: false, now: now)
+        let deliveries = (model.usageLog?.entries() ?? []).filter { $0["event"] as? String == "delivery" }
+        check("feed playback distinguishes errors, cancellation, no sound and completion",
+              deliveries.compactMap { $0["why"] as? String }.suffix(4) == ["failed","stopped","empty","finished"] &&
+              deliveries.last?["detail"] as? String == "feed" && !String(describing: deliveries).contains("secret"))
         model.settleNews(.spoken, now: now.addingTimeInterval(1))
         check("a successful retry leaves the queue once", model.pendingNews == nil && model.facts.first?.told == now && model.waitingFacts(now: now).isEmpty)
         check("no topic, text or voice identifier", !log.isEmpty && !log.contains("secret"))

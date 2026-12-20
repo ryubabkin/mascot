@@ -250,8 +250,13 @@ extension Model {
             let stays = { [unowned self] (why: String) in record(["event": "act", "kind": "stays", "scene": logName(args["scene"] as? String ?? ""), "why": why]) }
             let act = actOf(args), sticker = String((args["sticker"] as? String ?? "").prefix(20))
             if !busy { stays("the request is over") } else if actAtSticker == nil { stays("no walker") }
-            let told = !busy ? "That request is over: you stay where you are." : actAtSticker?(sticker, act.scene, act.seconds) ?? ""
-            send(["type": "app_result", "id": id, "ok": true, "text": told])
+            let mine = turn
+            let reply: (String) -> Void = { [weak self] result in
+                guard let self, self.turn == mine else { return }
+                self.send(["type": "app_result", "id": id, "ok": true, "text": result])
+            }
+            guard busy, let actAtSticker else { reply("No physical action was performed."); return }
+            actAtSticker(sticker, act.scene, act.seconds, reply)
             return
         }
         if name == "clear_marks" || name == "draw_marks" {

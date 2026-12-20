@@ -1325,6 +1325,18 @@ import EventKit
             let folder = URL(fileURLWithPath: ProcessInfo.processInfo.environment["TMPDIR"] ?? NSTemporaryDirectory()).appending(path: "ca-sketchbook-\(ProcessInfo.processInfo.processIdentifier)")
             defer { try? FileManager.default.removeItem(at: folder) }
             let b = Sketchbook(folder: folder); b.open("octopus")
+            do {
+                let refs = Sketchbook(folder: folder); refs.open("source-test")
+                for name in ["guitar", "kite", "drums"] {
+                    _ = refs.add(name: name, about: "playing " + name, when: ["any"], script: name)
+                }
+                check("a matching older scene is an example, never an automatic replay",
+                      refs.examples(for: "playing guitar on stage") == ["drums", "guitar"] &&
+                      refs.examples(for: "playing guitar", excluding: "guitar") == ["kite", "drums"] &&
+                      refs.examples(for: "playing outside") == ["kite", "drums"])
+                _ = refs.reject("guitar", reason: "grip")
+                check("a rejected script cannot become a reference", refs.examples(for: "guitar") == ["kite", "drums"])
+            }
             let first = b.add(name: "Guitar", about: "strums a guitar", when: ["any", "weekly"], script: "scene = 1")
             check("a new scene goes in and stays, with a plain name and known times only", first?.name == "guitar" && first?.state == .kept && first?.when == ["any"] && first?.about == "strums a guitar")
             check("a scene with no proper name or no script is not taken", b.add(name: "rm -rf ~", about: "", when: [], script: "x") == nil && b.add(name: "ok", about: "", when: [], script: "") == nil && b.add(name: "big", about: "", when: [], script: String(repeating: "x", count: 70_000)) == nil)

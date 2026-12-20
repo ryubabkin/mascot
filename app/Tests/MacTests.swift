@@ -1197,6 +1197,22 @@ extension SelfTests {
                 await morning(quiet, day(3, 0)); let noWeather = prepared(quiet)
                 quiet.eventTurn = nil; quiet.morningRunDay = nil; quiet.boardMemory.morningDay = ""
                 UserDefaults.standard.setVolatileDomain(["weatherLooks": true], forName: UserDefaults.argumentDomain)
+                do {
+                    let probe = Model()
+                    var started = 0, overlap = false
+                    @MainActor func meet() async {
+                        started += 1
+                        if started == 1 {
+                            for _ in 0..<80 where started < 2 { try? await Task.sleep(for: .milliseconds(2)) }
+                            overlap = started == 2
+                        }
+                    }
+                    probe.onThisDay = { _ in await meet(); return (["day"], []) }
+                    probe.forecastNow = { _ in await meet(); return "weather" }
+                    let collected = await probe.briefingSlowParts(now: day(3, 0))
+                    check("day and forecast reads overlap without dropping either result",
+                          overlap && collected.thisDay?.days == ["day"] && collected.weather == "weather")
+                }
                 // Item 39: Wikipedia's "on this day" opens the facts, its lines kept short and on one line each; none read, no date alone.
                 let wiki: [String: Any] = ["holidays": [["text": "Christian feast day:\nOur Lady of Guadalupe"], ["text": "International Universal Health Coverage Day"]],
                                            "selected": [["year": 1901, "text": "Marconi received the first transatlantic radio signal. " + String(repeating: "x", count: 300)]]]

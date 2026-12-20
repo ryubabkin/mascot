@@ -7,6 +7,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>Character designs</title>
 <style>
   body { font: 14px -apple-system, sans-serif; margin: 24px; background: #f6f5f2; color: #222; }
@@ -21,11 +22,29 @@
   .dark { background: #2b2b30; }
   h2 { font-size: 15px; margin: 10px 0 2px; }
   p { margin: 0; color: #555; }
+  details { background:white; border-radius:12px; padding:16px; margin:16px 0; }
+  summary { cursor:pointer; font-weight:600; }
+  details p { margin:10px 0; }
+  #sample { max-width:200px; max-height:180px; object-fit:contain; }
+  #compare { display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin-top:12px; }
+  textarea { width:100%; box-sizing:border-box; }
 </style>
 </head>
 <body>
 <h1>Character designs</h1>
 <p class="intro">Proposals for the new character. Each is shown large, then at its real size on a light and a dark desktop. Say which you like (or which parts of several), and what to change.</p>
+<details>
+  <summary>Try your own sketch</summary>
+  <p>Choose a cropped PNG or JPEG up to 8 MB. A transparent background works best. This page keeps the picture on your device.</p>
+  <input id="reference" type="file" accept="image/png,image/jpeg">
+  <button id="forget" type="button">Clear</button>
+  <p id="message" role="status"></p>
+  <div id="compare"><img id="sample" hidden alt="Your reference"><div id="draft"></div></div>
+  <div id="export" hidden>
+    <p>To share just the pixel draft with Builder, copy these blocks into your request. Ask for any details you want restored.</p>
+    <textarea id="blocks" rows="3" readonly aria-label="Draft character blocks"></textarea>
+  </div>
+</details>
 <div class="grid" id="grid"></div>
 <script>
 // The view round the character: wide enough for what it holds, tall enough for its ears or hat.
@@ -56,6 +75,65 @@ for (const d of designs) {
     <h2>${esc(d.name)}</h2><p>${esc(d.about)}</p>`;
   grid.appendChild(card);
 }
+// Convert only small, already downsampled RGBA pixels. Keep the source
+// proportions and stand on y=9. Coalesce runs to keep the draft compact.
+function draftBlocks(rgba, width, height) {
+  const blocks = [];
+  for (let y = 0; y < height; y++) {
+    let last;
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4;
+      if (rgba[i+3] < 100) { last = null; continue; }
+      const colour = "#" + [0,1,2].map(j => (Math.round(rgba[i+j]/17)*17).toString(16).padStart(2,"0")).join("");
+      if (last && last[4] === colour) last[2]++;
+      else { last = [x + (16-width)/2, y + 9-height, 1, 1, colour]; blocks.push(last); }
+    }
+  }
+  return blocks;
+}
+const field = id => document.getElementById(id);
+let revision = 0;
+function forget() {
+  revision++;
+  field("reference").value = "";
+  field("sample").removeAttribute("src");
+  field("sample").hidden = field("export").hidden = true;
+  field("draft").replaceChildren();
+  field("blocks").value = field("message").textContent = "";
+}
+field("forget").onclick = forget;
+field("reference").onchange = async event => {
+  const file = event.target.files[0];
+  forget();
+  const mine = revision;
+  if (!file) return;
+  if (!["image/png","image/jpeg"].includes(file.type) || file.size > 8*1024*1024) {
+    field("message").textContent = "Choose a PNG or JPEG up to 8 MB.";
+    return;
+  }
+  const url = URL.createObjectURL(file);
+  try {
+    const img = field("sample");
+    img.src = url;
+    await img.decode();
+    if (mine !== revision) return;
+    const canvas = document.createElement("canvas");
+    const scale = Math.min(16/img.naturalWidth, 18/img.naturalHeight);
+    const w = canvas.width = Math.max(1, Math.round(img.naturalWidth*scale));
+    const h = canvas.height = Math.max(1, Math.round(img.naturalHeight*scale));
+    const ctx = canvas.getContext("2d");
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(img,0,0,w,h);
+    const blocks = draftBlocks(ctx.getImageData(0,0,w,h).data,w,h);
+    img.hidden = false;
+    if (!blocks.length) { field("message").textContent = "Crop closer to the drawing and try again."; return; }
+    field("draft").innerHTML = '<span class="light">'+svg(blocks,1)+'</span><span class="dark">'+svg(blocks,.4)+'</span>';
+    field("blocks").value = JSON.stringify(blocks);
+    field("export").hidden = false;
+  } catch {
+    if (mine === revision) field("message").textContent = "Could not read this image.";
+  } finally { URL.revokeObjectURL(url); }
+};
 </script>
 </body>
 </html>

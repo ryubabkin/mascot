@@ -98,7 +98,11 @@ import AppKit
             dropPerformance(); pastime = nil
             let scene = (args["scene"] as? String)?.trimmingCharacters(in: .whitespaces).lowercased() ?? ""
             let seconds = (args["seconds"] as? NSNumber).map(\.doubleValue).flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }
-            answer(true, goTo?(target, scene, scene.isEmpty ? 0 : seconds) ?? "You go there.")
+            guard let goTo else { answer(false, "Movement is unavailable."); return }
+            goTo(target, scene, scene.isEmpty ? 0 : seconds) { [weak self] ok, message in
+                guard self?.turn == mine else { answer(false, "Request superseded."); return }
+                answer(ok, message)
+            }
         }
     }
     // Where it stands to go to a window or a screen (counted from the top left): at its bottom edge, in the middle or

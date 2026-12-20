@@ -38,6 +38,9 @@ There is no text: draw a letter or a sign from small rectangles.
 const points = creature({ ... }) draws it, crisp on the grid, and returns named points on it; points.over is the top of whatever is on its head (a hat when it wears one, else its head's top), so what you draw over its head goes from there; points.top stays its head. A sign over its head comes as given.sign: then leave off anything of your own drawn there (thinking dots). Pose it only through its controls, and never draw its body yourself:
 {controls}
 
+## Contact through motion
+For a grip, strike or stroke, use the actual endpoint returned by the pose and the working point on the object. During contact call `d.contact([tipX,tipY],[targetX,targetY])` with those two independently computed points. A gap over half a grid unit fails that frame. Skip this check in free flight or after release. For a fixed prop, plan the character's reach first. Move the prop or change its angle until the active limb crosses the working surface. A holding limb and a working limb have different jobs. Keep both visible.
+
 ## How the good ones are made
 - The creature stays in its place and stays simple: one or two of its controls switching between two values in a steady rhythm, its eyes on what it is doing. The things around it tell the story.
 - Pixel art moves in steps: switch between two poses with d.step, do not glide. Things that fly, fall, swing or float follow formulas (sin, cos, a parabola, a remainder for things that repeat).

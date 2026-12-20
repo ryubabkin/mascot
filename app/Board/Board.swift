@@ -489,7 +489,8 @@ enum Desktops {
         p.isMovableByWindowBackground = true
         NotificationCenter.default.addObserver(forName: NSWindow.didMoveNotification, object: p, queue: .main) { [weak self, weak p] _ in
             MainActor.assumeIsolated {
-                guard let self, let p, self.carried[id] == nil else { return }
+                // A delayed move from a removed or replaced panel is not a drag.
+                guard let self, let p, self.notes[id]?.panel === p, self.carried[id] == nil else { return }
                 self.places[id] = [p.frame.minX, p.frame.minY]; self.savePlaces()
                 // Dragged higher or lower: once it has settled, its importance follows.
                 guard !self.placing else { return }

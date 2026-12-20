@@ -113,5 +113,23 @@ struct Sketch: Codable, Equatable {
 
     // For the scene writer: the scenes it took out with their reasons, and a couple of scenes to go by.
     var judged: [[String: Any]] { scenes.filter { $0.state == .rejected }.suffix(24).map { ["verdict": $0.state.rawValue, "reason": $0.reason, "about": $0.about.isEmpty ? $0.name : $0.about, "script": $0.script] } }
+    // An example can inform the writer, never select the action. Prefer a
+    // shared name or multiple shared words over an unrelated recent script.
+    func examples(for movement: String, excluding source: String? = nil) -> [String] {
+        func words(_ value: String) -> Set<String> {
+            Set(value.lowercased().split { !$0.isLetter && !$0.isNumber }.filter { $0.count >= 4 }.map(String.init))
+        }
+        let candidates = scenes.filter { $0.state == .kept && $0.script != source && $0.script.utf16.count <= 6000 }
+        let wanted = words(movement)
+        var best: Sketch?, score = 1
+        for scene in candidates where !wanted.isEmpty {
+            let name = words(scene.name)
+            let shared = wanted.intersection(name.union(words(scene.about))).count
+            let rank = shared + (!name.isEmpty && name.isSubset(of: wanted) ? 2 : 0)
+            if rank >= score && rank > 1 { best = scene; score = rank }
+        }
+        guard let best else { return candidates.suffix(2).map(\.script) }
+        return candidates.filter { $0.name != best.name }.suffix(1).map(\.script) + [best.script]
+    }
     var examples: [String] { scenes.filter { $0.state == .kept }.suffix(2).map(\.script) }
 }

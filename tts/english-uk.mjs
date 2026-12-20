@@ -49,7 +49,14 @@ export function letters(ipa) {
 }
 
 // Conventional Ukrainian pronunciations that differ from the English phonemizer.
-const names = new Map([["anthropic", "антро́пік"], ["opus", "о́пус"]]);
+const names = new Map([
+  ["anthropic", "антро́пік"], ["opus", "о́пус"], ["youtube", "юту́б"],
+  ["android", "андро́їд"], ["linux", "лі́нукс"], ["chatgpt", "чат джі пі ті"],
+  ["openai", "о́упен ей ай"], ["javascript", "джа́васкрипт"],
+]);
+// Preserve boundaries between spoken initials. Ordinary words, including
+// abbreviations that are spoken as words, still go to the phonemizer.
+const initials = new Map([["API","ей пі ай"], ["AI","ей ай"], ["UI","ю ай"], ["SDLC","ес ді ел сі"]]);
 
 // The text with every word in Latin letters spelled by its English sound; the rest as it was.
 export async function ukrainianLetters(text) {
@@ -57,7 +64,7 @@ export async function ukrainianLetters(text) {
   if (!words.length) return String(text);
   const spelled = new Map();
   for (const w of words) {
-    const name = names.get(w.toLowerCase());
+    const name = initials.get(w) ?? names.get(w.toLowerCase());
     if (name) { spelled.set(w, name); continue; }
     const ipa = (await phonemize(w, "en-us")).join(" ").trim();
     const word = ipa.split(/\s+/).map(letters).join(" ").trim();

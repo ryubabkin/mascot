@@ -368,17 +368,25 @@ struct MorningPart {
     // The parts that take long: what goes out (only the date to Wikipedia, the city to Open-Meteo) or through a connector.
     func briefingSlowParts(now: Date) async -> (day: String, thisDay: (days: [String], events: [String])?, weather: String?, counted: [String: Int?]) {
         let on = Set(Self.briefingTopics.filter(\.on).map(\.id))
-        // The counts through connectors go side by side, so the briefing waits for the slowest, not for their sum.
+        // Start independent reads together. Assemble topics below in settings order.
+        let city = UserDefaults.standard.string(forKey: "city") ?? ""
+        async let dayRead = dayFacts(now, enabled: on.contains("today"))
+        async let weatherRead = weatherFacts(city, enabled: on.contains("weather"))
+
         var counted: [String: Int?] = [:]
         await withTaskGroup(of: (String, Int?).self) { group in
             for topic in Self.briefingTopics where topic.on { if let via = topic.connector { group.addTask { @MainActor in (topic.id, await self.countThrough(via, topic.about)) } } }
             for await (id, n) in group { counted[id] = n }
         }
-        let thisDay = on.contains("today") ? await onThisDay?(now) : nil
-        // The city goes to Open-Meteo, as for a forecast the user asks for; the last one asked is kept.
-        let city = UserDefaults.standard.string(forKey: "city") ?? ""
-        let weather = on.contains("weather") && !city.isEmpty ? await forecastNow?(city) : nil
-        return (BoardMemory.dayKey(now), thisDay, weather, counted)
+        return await (BoardMemory.dayKey(now), dayRead, weatherRead, counted)
+    }
+    private func dayFacts(_ now: Date, enabled: Bool) async -> (days: [String], events: [String])? {
+        guard enabled else { return nil }
+        return await onThisDay?(now)
+    }
+    private func weatherFacts(_ city: String, enabled: Bool) async -> String? {
+        guard enabled, !city.isEmpty else { return nil }
+        return await forecastNow?(city)
     }
     func briefingFacts(now: Date, early: (day: String, thisDay: (days: [String], events: [String])?, weather: String?, counted: [String: Int?])? = nil) async -> [MorningPart] {
         var facts: [MorningPart] = []

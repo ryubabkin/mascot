@@ -17,6 +17,13 @@ const octopus = readFileSync(fileURLToPath(new URL("../../assistant/characters/o
 const scene = body => `scene = { seconds: 2, about: "test", draw(t, k, d, creature) { ${body} } };`;
 
 const player = createPlayer();
+for (const id of ["octopus", "alpaca"]) {
+  const render = body => player.filmOf(id, scene("creature({}); " + body));
+  const hold = await render("const x=4+k; d.px(x,2,1,1,'#222222'); if (k < .8) d.contact([x,2],[x+.2,2])");
+  const slip = await fails(render("d.contact([4,2],[k>.45 && k<.51 ? 5 : 4,2])"));
+  const invalid = await fails(render("d.contact([4,2],[NaN,2])"));
+  check(id + " contact checks catch a transient slip even between critic samples", hold.frames.length === 30 && !!slip && !!invalid);
+}
 {
   const script = scene("creature({});");
   const render = () => player.filmOf("octopus", script);

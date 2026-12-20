@@ -161,7 +161,11 @@ import EventKit
                 await waitDone()
                 check("changed and then taken off in one turn: it is carried away and stays gone", gone?.kind == .removed && !(gone?.change.panel.isVisible ?? true)
                       && wall.places["cccc3"] == nil && wall.carried.isEmpty)
-                // A rare flake (about 1 run in 30): what was left, for the next time it happens.
+                if let panel = gone?.change.panel {
+                    NotificationCenter.default.post(name: NSWindow.didMoveNotification, object: panel)
+                }
+                check("a delayed move from a retired panel never restores its place", gone?.completed == true && wall.places["cccc3"] == nil)
+                check("physical completion distinguishes writing from an interrupted edit", changed?.completed == true && cut?.completed == false)
                 if !(wall.places["cccc3"] == nil && wall.carried.isEmpty) { print("   left:", gone?.kind as Any, gone?.change.panel.isVisible as Any, wall.places["cccc3"] as Any, wall.carried.keys.sorted(), legs.idle) }
 
                 // Several stickers in one answer: each is seen to in turn, and one waiting shows as it was until then.

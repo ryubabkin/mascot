@@ -43,6 +43,14 @@ const { d, __frame } = (() => {
     oval: (x, y, w, h, c, a) => add(["e", num(x), num(y), num(w), num(h), String(c), a === undefined ? 1 : num(a)]),
     line: (pts, c, width = 0.25) => add(["l", Array.from(pts ?? []).slice(0, 40).map(p => [num(p?.[0]), num(p?.[1])]), String(c), num(width)]),
     // How much of its shadow shows on the ground: 1 by default, less as it sinks into it.
+    // Check the points actually used by a scene during a contact phase.
+    // This runs inside the same restricted context as the drawing code.
+    contact: (hand, target) => {
+      const coords = [hand?.[0], hand?.[1], target?.[0], target?.[1]];
+      if (!coords.every(Number.isFinite)) throw Error("contact needs two finite [x,y] points");
+      const dx = coords[2] - coords[0], dy = coords[3] - coords[1];
+      if (Math.hypot(dx,dy) > 0.5) throw Error("contact missed: target minus tip (" + dx.toFixed(2) + "," + dy.toFixed(2) + ")");
+    },
     shadow: k => { shade = Math.max(0, Math.min(1, num(k))); },
     step: (t, perSecond) => Math.floor(num(t) * num(perSecond)),
     between: (a, b, k) => num(a) + (num(b) - num(a)) * Math.max(0, Math.min(1, num(k))),

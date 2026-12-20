@@ -408,11 +408,16 @@ struct Remark: Codable, Equatable {
         return completed
     }
 
-    func settleNews(_ outcome: NewsOutcome, now: Date) {
+    enum AudioEnd: String { case stopped, failed, empty, finished }
+    func settleNews(_ outcome: NewsOutcome, now: Date, audioEnd: AudioEnd? = nil) {
         guard let batch = pendingNews else { return }
         pendingNews = nil
         let items = recordDelivery(batch, outcome, now: now)
-        record(["event": "delivery", "kind": outcome.rawValue, "holds": diagnosticHolds, "pending": batch.numbers.count, "by": batch.audio == nil ? "display" : "audio"])
+        var receipt: [String: Any] = ["event": "delivery", "kind": outcome.rawValue, "holds": diagnosticHolds,
+                                       "pending": batch.numbers.count, "by": batch.audio == nil ? "display" : "audio"]
+        if let audioEnd { receipt["why"] = audioEnd.rawValue }
+        if items.contains(where: { $0.category == "feed" }) { receipt["detail"] = "feed" }
+        record(receipt)
         if outcome != .interrupted, let first = items.first {
             let ids = items.map { String($0.n) }.joined(separator: ", ")
             recentTopic = (now, first.stickerId != nil ? "stickers. For details call board_list." : ["feed", "topic"].contains(first.category) ? "Followed updates, IDs \(ids). Use follows news with these IDs." : first.category)
@@ -437,9 +442,10 @@ struct Remark: Codable, Equatable {
     func newsAudioEnded(_ progress: AudioProgress, stopped: Bool, now: Date) {
         guard let start = pendingNews?.audio else { return }
         if stopped || progress.failed != start.failed {
-            settleNews(.interrupted, now: now)
+            settleNews(.interrupted, now: now, audioEnd: stopped ? .stopped : .failed)
         } else if !partsWaiting.contains(where: { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
-            settleNews(progress.finished > start.finished ? .spoken : .interrupted, now: now)
+            let heard = progress.finished > start.finished
+            settleNews(heard ? .spoken : .interrupted, now: now, audioEnd: heard ? .finished : .empty)
         }
     }
 

@@ -465,13 +465,13 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
             errands?.wipe(at: at, scene: scene, seconds: seconds, arrived: given)
         }
         // A board tool's sticker: the board is read now, and it goes beside the sticker, or where it was.
-        model.actAtSticker = { [unowned self] id, scene, seconds in
+        model.actAtSticker = { [unowned self] id, scene, seconds, reply in
             board.refresh()
             // For the debug log: whether it carries or goes to the sticker, and if not, why, by name.
             let log = { (kind: String, why: String) in model.record(["event": "act", "kind": kind, "scene": model.logName(scene), "why": why]) }
             guard let change = board.claim(id) else {
                 log("stays", BoardWall.shown ? "sticker not in view" : "board hidden")
-                return "The sticker is not in view here, so you stay where you are."
+                return reply("Board updated. The sticker is not in view here, so you stayed where you were.")
             }
             // The note itself is carried and written: see StickerCarry.
             let carry = StickerCarry(id: id, change: change, board: board, screen: { note in NSScreen.screens.first { $0.frame.intersects(note) }?.visibleFrame ?? .zero },
@@ -479,27 +479,36 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
             if UsageLog.enabled { carry.onContact = { [weak self] in self?.model.record($0) } }
             guard let errands, errands.whyStays(asked: false, change: true) == nil else {
                 log("stays", errands?.whyStays(asked: false, change: true) ?? "no walker"); carry.finish()
-                return errands?.stays(change: true) ?? ""
+                return reply("Board updated without carrying or writing. " + (errands?.stays(change: true) ?? ""))
             }
             let last = Errands.Act(at: .zero, scene: scene, seconds: seconds)
             let writing = errands.playing(last) ?? 0.8
             let acts = carry.acts(scene: scene, seconds: seconds, writing: writing)
-            guard !acts.isEmpty else { carry.finish(); return "The board changed, but the sticker is outside the reachable desktop." }
+            guard !acts.isEmpty else { carry.finish(); return reply("The board changed, but the sticker is outside the reachable desktop.") }
             // Behind the stickers it is already seeing to, in turn.
-            guard let before = errands.join(acts, ended: { carry.ended() }, began: { carry.begin() }) else { log("stays", "may not move"); return errands.stays(change: true) }
+            // join invokes ended exactly once, including refusal, replacement and Stop.
+            guard let before = errands.join(acts, ended: {
+                carry.ended()
+                reply(carry.completed ? "Sticker action finished (\(carry.kind.rawValue))."
+                      : "Board updated. The physical action did not finish. Do not repeat the board change.")
+            }, began: { carry.begin() }) else { log("stays", "may not move"); return }
             if before > 0 { carry.wait() }
             log(carry.kind.rawValue, before > 0 ? "to the sticker, after \(before) before it" : "to the sticker")
-            let doing = ["added": "you bring the new sticker, put it in its place and write it", "changed": "you walk to the sticker and write the change",
-                         "moved": "you carry the sticker to its new place and write the change", "removed": "you pick the sticker up and carry it off the board"][carry.kind.rawValue]!
-            let turn = before == 0 ? doing.prefix(1).uppercased() + doing.dropFirst() : "After the \(before == 1 ? "sticker" : "\(before) stickers") before it, \(doing)"
-            let meanwhile = before == 0 ? "" : carry.kind == .added ? " Until then it isn't on the board." : " Until then it shows as it was."
-            return (carry.kind == .removed ? turn + "." : errands.told(last, doing: turn)) + meanwhile
         }
         model.drawingScreen = { [unowned self] in mascotScreen?.frame }
         // Movements: going somewhere plays its scene there; walking to hide is told once there. Going is kept
         // on a screen; a hiding place may be just off one (it peeks in from the edge).
-        model.goTo = { [unowned self] at, scene, seconds in
-            errands?.goTold(.init(at: Self.rescued(at, screens: Self.screens), scene: scene, seconds: seconds), asked: true) ?? ""
+        model.goTo = { [unowned self] at, scene, seconds, reply in
+            let target = Self.rescued(at, screens: Self.screens)
+            guard let errands else { return reply(false, "Cannot move here.") }
+            var reached = false
+            let act = Errands.Act(at: target, scene: scene, seconds: seconds, arrived: { [weak self] in
+                guard let self else { return }
+                reached = hypot(self.anchor.x - target.x, self.anchor.y - target.y) < 1
+            })
+            errands.go([act], asked: true, ended: {
+                reply(reached, reached ? "You arrived at the target." : "You did not reach the target.")
+            })
         }
         model.stopWalking = { [unowned self] in errands?.stop() }
         model.stickerFrame = { [unowned self] id in board.refresh(); return board.frame(of: id) }

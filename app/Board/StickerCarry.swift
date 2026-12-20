@@ -14,6 +14,7 @@ import AppKit
     private let stands: () -> (NSPoint, Int)          // where the creature stands now, and which way it faces
     var onContact: (([String: Any]) -> Void)?
     private var contact = ContactCheck()
+    private(set) var completed = false
     private var done = false, fadeFrom: NSPoint?
     private weak var clip: NSView?
 
@@ -71,7 +72,7 @@ import AppKit
             let from = change.from!
             return [.init(at: Errands.beside(from, on: screen(from)), scene: "", seconds: 0, arrived: pickUp, linger: Self.lift),
                     .init(at: Self.away(from: from, on: screen(from)), scene: "", seconds: 0,
-                          carrying: { [weak self] at, dir in self?.follow(at, dir, fading: true) }, arrived: { [weak self] in self?.finish() })]
+                          carrying: { [weak self] at, dir in self?.follow(at, dir, fading: true) }, arrived: { [weak self] in self?.completed = true; self?.finish() })]
         }
     }
 
@@ -155,6 +156,7 @@ import AppKit
         let offset = max(0, min(width, x - change.panel.frame.minX))
         clip.frame = NSRect(x: offset, y: 0, width: width - offset, height: BoardWall.window.height)
         before.frame.origin.x = -offset
+        if width > 0 && offset >= width - 0.01 { completed = true }
     }
     // Release the actual note on interruption.
     func ended() { finish() }

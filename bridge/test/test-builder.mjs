@@ -1,6 +1,7 @@
 // The builder's rules, with a stand-in agent and a made-up project in a temporary folder under home
 // (a project has to be there). Usage (from bridge/): node test/test-builder.mjs
 import "./isolate.mjs";
+import { runInNewContext } from "node:vm";
 import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -12,6 +13,19 @@ import { alwaysAsk, preApproved } from "../mac-tools.mjs";
 
 let failures = 0;
 const check = (name, pass, extra = {}) => { if (!pass) failures++; console.log(JSON.stringify({ test: name, pass: Boolean(pass), ...(pass ? {} : extra) })); };
+{
+  const html = readFileSync(new URL("../../assistant/plugins/builder/skills/make-character/designs.html", import.meta.url), "utf8");
+  const fields = {};
+  const element = () => ({appendChild(){}, removeAttribute(){}, replaceChildren(){}});
+  const document = {getElementById: id => fields[id] ??= element(), createElement: element};
+  const draft = runInNewContext(html.split("<script>")[1].split("</script>")[0] + "\ndraftBlocks", {document}, {timeout:1000});
+  const blocks = draft([255,0,0,255,255,0,0,255,0,0,0,0,0,0,255,255],2,2);
+  document.getElementById("blocks").value = "private"; fields.forget.onclick();
+  check("local reference keeps silhouette and baseline, merges runs and clears the draft",
+    JSON.stringify(blocks) === '[[7,7,2,1,"#ff0000"],[8,8,1,1,"#0000ff"]]' &&
+    fields.blocks.value === "" && fields.export.hidden && html.includes("default-src 'none'"));
+}
+
 check("Builder batches sandboxed checks and separates installation", instructions.includes("Batch independent read-only checks") && instructions.includes("Keep installation, external access"));
 const throws = fn => { try { fn(); return false; } catch { return true; } };
 const wait = ms => new Promise(r => setTimeout(r, ms));

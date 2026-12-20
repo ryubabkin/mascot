@@ -594,8 +594,11 @@ import EventKit
                 check("scene \"none\": the marks show and it still goes there, playing nothing", acts == ["writing 3.0", "none 0.0"] && m.whiteboard.marks.count == 3
                       && inkReply(31) == nil)
                 var stickers: [String] = []
-                m.actAtSticker = { id, scene, seconds in stickers.append("\(id) \(scene) \(seconds ?? -1)"); return "You walk there and play penning once through (7.2 s)." }
+                var stickerDone: ((String) -> Void)?
+                m.actAtSticker = { id, scene, seconds, done in stickers.append("\(id) \(scene) \(seconds ?? -1)"); stickerDone = done }
                 m.receive(["type": "app_tool", "id": 32, "name": "act", "args": ["sticker": "ab12cd", "scene": "penning"], "turn": m.turn])
+                check("a queued sticker does not count as a completed action", inkReply(32) == nil)
+                stickerDone?("Sticker action finished (changed).")
                 let actReply = sent.last { $0["type"] as? String == "app_result" }
                 let actLog = UsageLog(file: FileManager.default.temporaryDirectory.appending(path: "ca-act-\(UUID().uuidString).jsonl")); m.usageLog = actLog
                 let actArgued = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
@@ -606,7 +609,7 @@ import EventKit
                 let whys = actLog.entries().filter { $0["event"] as? String == "act" }.map { $0["why"] as? String ?? "" }
                 check("each way it stays is in the log by name: an earlier request (\"none\" isn't one)", whys == ["an earlier request"])
                 check("a board tool's sticker: the creature goes there with its scene, and the answer says so; with \"none\" it goes too, playing nothing",
-                      stickers == ["ab12cd penning -1.0", "ab12cd none 0.0"] && actReply?["id"] as? Int == 32 && actReply?["text"] as? String == "You walk there and play penning once through (7.2 s).")
+                      stickers == ["ab12cd penning -1.0", "ab12cd none 0.0"] && actReply?["id"] as? Int == 32 && actReply?["text"] as? String == "Sticker action finished (changed).")
                 // The user's rule: a drawing doesn't come from the air. The marks begin once it is there.
                 let waitedForIt = m.whiteboard.marks.allSatisfy { $0.since == nil }
                 check("a follow-up sees the number and kind of marks without their contents",

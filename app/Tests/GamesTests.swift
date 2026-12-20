@@ -124,10 +124,16 @@ import EventKit
                 m.receive(["type": "done", "ok": true, "turn": m.turn]); m.sleepNowForTests()
                 move(["how": "hide", "screen": "main", "side": "left"])
                 check("it hides behind a screen's edge too, at the side asked", m.hiding?.spot.host == nil && m.hiding.map { $0.spot.side(of: screen) } == "left" && answers.last?.told.contains("the edge of the screen \"main\"") == true)
-                var going: NSPoint?; m.goTo = { at, _, _ in going = at; return "You walk there and play no scene." }
+                var going: NSPoint?, arrivedGo: ((Bool, String) -> Void)?
+                m.goTo = { at, _, _, done in going = at; arrivedGo = done }
+                let priorAnswers = answers.count
                 move(["how": "go", "window": "Safari"])
-                check("going: it comes out first and goes to the window, at its bottom edge", m.hiding == nil && going == NSPoint(x: front.frame.midX, y: 830 - (front.frame.maxY - 8)) && answers.last?.told == "You walk there and play no scene.")
+                check("a walk is not reported on departure", going != nil && answers.count == priorAnswers)
+                arrivedGo?(true, "Arrived.")
+                check("going: it comes out first and goes to the window, at its bottom edge", m.hiding == nil && going == NSPoint(x: front.frame.midX, y: 830 - (front.frame.maxY - 8)) && answers.last?.told == "Arrived.")
                 move(["how": "go", "screen": "main", "side": "right"]); check("or to a side of a screen", going?.x == screen.maxX - 90)
+                arrivedGo?(false, "Interrupted.")
+                check("interrupted walking cannot report arrival", answers.last?.ok == false && answers.last?.told == "Interrupted.")
                 move(["how": "go"]); check("named nowhere, it stays and is told why", answers.last?.told.hasPrefix("You stay where you are") == true)
                 move(["how": "hide", "window": "Notes"]); check("a name desktop didn't give is refused", answers.last?.ok == false && answers.last!.told.contains("No window named \"Notes\""))
                 windows = [Win(id: 3, frame: screen, pid: 3, owner: "Preview")]
