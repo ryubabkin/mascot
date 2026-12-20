@@ -1933,8 +1933,11 @@ extension SelfTests {
                     check("pace: what the user did after a remark is told with it, and how long after; kept across a restart",
                           q.paceText(now: at.addingTimeInterval(60)).contains("you told #2 (feed), shown and seen, then stroked under a minute after, opened its link 2 min after")
                           && reloadedRemarks.remarks.map { "\($0.what) \($0.after) \($0.link) \(Int($0.at.timeIntervalSince1970))" } == q.remarks.map { "\($0.what) \($0.after) \($0.link) \(Int($0.at.timeIntervalSince1970))" } && reloadedRemarks.lastRemark.map { abs($0.timeIntervalSince(at)) < 1 } == true)
-                    // Words shown, not spoken (voice="no"), are told only once seen.
+                    // With speech disabled, a displayed update still needs acknowledgement.
                     do {
+                        let prior = UserDefaults.standard.object(forKey: "speak")
+                        UserDefaults.standard.set(false, forKey: "speak")
+                        defer { UserDefaults.standard.set(prior, forKey: "speak") }
                         let sq = Model(); sq.testSend = { _ in }; sq.userPresent = { true }
                         let at2 = Date(), remarkBefore = sq.lastRemark
                         sq.addFact("topic", from: "AI", "Model 9 released", now: at2); let n9 = sq.facts.last?.n ?? -1

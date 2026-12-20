@@ -206,12 +206,23 @@ extension SelfTests {
               grouped.lookItems([2, 1], id: id, now: now).map(\.n) == [2, 1] &&
               grouped.lookItems([1, 5], id: id, now: now).isEmpty && grouped.lookItems([1, 3], id: id, now: now).isEmpty &&
               grouped.lookItems([1, 1], id: id, now: now).isEmpty && grouped.lookItems([1, 2], id: id + 1, now: now).isEmpty)
-        check("display by choice and disabled speech have distinct reasons",
-              Model.newsDisplayReason(requested: true, enabled: true, hasItems: true) == "chosen" &&
+        check("queued speech honours the voice setting even when a look suggests a card",
+              Model.newsDisplayReason(requested: true, enabled: true, hasItems: true) == nil &&
+              Model.newsDisplayReason(requested: true, enabled: true, hasItems: false) == "chosen" &&
               Model.newsDisplayReason(requested: false, enabled: false, hasItems: true) == "speech off" &&
               Model.newsDisplayReason(requested: false, enabled: true, hasItems: true) == nil)
         let reply: [String: Any] = ["id": id, "words": "Two parts of a new tutorial.", "tell": [2, 1], "shown": true]
+        let quiet = Model()
+        quiet.shaken(now: now)
+        check("shake pauses unsolicited delivery for exactly fifteen minutes", quiet.urgentGate(now: now).held != nil &&
+              quiet.shakeUntil == now.addingTimeInterval(900))
+        quiet.activeMeetingEnd = { $0.addingTimeInterval(2400) }
+        quiet.shaken(now: now)
+        check("an active meeting extends the pause", quiet.shakeUntil == now.addingTimeInterval(2400))
+        let previousSpeech = UserDefaults.standard.object(forKey: "speak")
+        UserDefaults.standard.set(false, forKey: "speak")
         grouped.applyLook(reply, now: now)
+        UserDefaults.standard.set(previousSpeech, forKey: "speak")
         check("display alone is not a receipt; the first link is under the grouped message",
               grouped.pendingNews?.numbers == [2, 1] && grouped.link?.lastPathComponent == "two" && grouped.facts.allSatisfy { $0.told == nil })
         grouped.clicked()

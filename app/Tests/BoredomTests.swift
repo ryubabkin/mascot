@@ -241,6 +241,7 @@ import Foundation
                 m.chase = nil; m.hiding = nil; m.leftAt = nil
                 m.boredom.pass("snowman", seconds: 3960, tied: false, now: began.addingTimeInterval(4000))      // played 66 min, as sensed
                 m.shaken(now: began.addingTimeInterval(4000))
+                m.shakeUntil = .distantPast
                 m.watchAround(now: began.addingTimeInterval(4001 + Model.dizzyTime))
                 let shook = (m.aroundPending.map(\.text) + sent.compactMap { $0["change"] as? String }).joined(separator: "; ")      // sent, or waiting for a look
                 check("playing with an old idle scene does not teach disapproval", !shook.contains("the user shook you") && m.boredom.shakes.long == 0)

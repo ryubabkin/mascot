@@ -85,16 +85,26 @@ import ServiceManagement
         guard chase == nil, hiding == nil, leftAt == nil else { return }
         let was = pastime.map { ($0.name, $0.began) }
         pastime = nil; pettedUntil = .distantPast; dizzyUntil = now.addingTimeInterval(Self.dizzyTime)
+        let wasSpeaking = speaking
+        shakeUntil = max(shakeUntil, now.addingTimeInterval(900))
+        if let batch = pendingNews {
+            settleNews(.interrupted, now: now)
+            if batch.audio == nil { unread = false }
+            text = ""; resultShownUntil = nil
+        }
+        if busy && eventTurn != nil { stop(now: true) }
+        else { hush(); if busy { silentTurn = true } }
+        if let end = activeMeetingEnd?(now) { shakeUntil = max(shakeUntil, end) }
+        if !Self.underTest { UserDefaults.standard.set(shakeUntil, forKey: "shakeUntil") }
         // Later play still makes the creature dizzy, without teaching a dislike.
         let recent = [lastAnswered, speechEnded, errandEnded, remarks.last?.at, noticeShownAt.values.max(),
                       lastPerformance?.over, was?.1].compactMap { $0 }.filter { $0 <= now }.max()
         let active = performance != nil && (lastPerformance?.over ?? .distantPast) >= now
-        guard speaking || active || errandMood != nil || now.timeIntervalSince(recent ?? .distantPast) <= Self.shakeWindow else { return }
+        guard wasSpeaking || active || errandMood != nil || now.timeIntervalSince(recent ?? .distantPast) <= Self.shakeWindow else { return }
         if let recent, recent == remarks.last?.at { reacted("shook", now: now) }
         let scene = was.flatMap { $0.1 == recent ? $0 : nil }
         touched("shook", scene: scene, now: now)
-        let specific = active || recent == lastPerformance?.over || recent == lastAnswered
-        notice("shaken", specific ? "The user shook you{after}." : "The user shook you during or just after an activity.", now: now)
+        // The dizzy animation acknowledges the gesture without starting a reply.
     }
     // Called a few times a second: now and then looks at the Mac, and asks the weather.
     func notice(now: Date) {

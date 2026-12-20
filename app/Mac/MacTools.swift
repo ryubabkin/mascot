@@ -168,6 +168,18 @@ struct OpenReminder: Sendable { let title: String; let due: Date?; let wholeDay:
     }
 
     // The calendar's events ahead for what is new in it, or nil without access (then nothing is known, not "none").
+    // A shake only needs the end time. Never request permission or send event data.
+    func activeMeetingEnd(at now: Date) -> Date? {
+        guard Self.hasAccess(.event) else { return nil }
+        freshen()
+        let query = store.predicateForEvents(withStart: now, end: now.addingTimeInterval(1), calendars: nil)
+        return store.events(matching: query).compactMap { event -> Date? in
+            guard !event.isAllDay, event.status != .canceled, event.availability != .free,
+                  event.startDate <= now, event.endDate > now,
+                  !(event.attendees ?? []).contains(where: { $0.isCurrentUser && $0.participantStatus == .declined }) else { return nil }
+            return event.endDate
+        }.max()
+    }
     func calendarAhead(from: Date, to: Date) async -> [Meeting]? { Self.hasAccess(.event) ? await comingUp(from: from, to: to).meetings : nil }
     func comingUp(from: Date, to: Date) async -> (meetings: [Meeting], reminders: [DueReminder]) {
         var meetings: [Meeting] = [], reminders: [DueReminder] = []

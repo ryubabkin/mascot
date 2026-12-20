@@ -357,7 +357,7 @@ import Foundation
     // are told with the next request. Said, they are spoken (even after a typed request) and stay a moment to be read.
     // spoken false (voice="no"): shown in its cloud until the user clicks it or talks to it, with no sound.
     static func newsDisplayReason(requested: Bool, enabled: Bool, hasItems: Bool) -> String? {
-        if hasItems && !enabled { return "speech off" }
+        if hasItems { return enabled ? nil : "speech off" }
         return requested ? "chosen" : nil
     }
     @discardableResult func sayLooking(_ words: String, waited: Bool = false, because: String = "", spoken: Bool = true, item: Fact? = nil, now: Date) -> Bool {

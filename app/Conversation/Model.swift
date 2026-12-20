@@ -61,6 +61,8 @@ import ServiceManagement
     // and how many seconds the last few took to be seen: told with each request, for its judgement.
     var keepMarked: Bool?, keptAt: Date?, keptSeen: [Int] = []
     @Published var pendingNews: NewsDelivery?
+    var activeMeetingEnd: ((Date) -> Date?)?
+    var shakeUntil = Date.distantPast
     var queueDeliveredAt: Date?, queueReviewAt: Date?
     var newsLead: (look:Int, number:Int)?
     var newsLastPreview: [Int: Int] = [:]
@@ -697,6 +699,8 @@ import ServiceManagement
         companionEvents = { events.changed() ? CompanionEvent.collect(from: CompanionSetup.eventsFolder) : [] }
         weatherNow = { [unowned self] in await weatherFacts($0) }
         comingUp = { [unowned self] in await macTools.comingUp(from: $0, to: $1) }
+        shakeUntil = UserDefaults.standard.object(forKey: "shakeUntil") as? Date ?? .distantPast
+        activeMeetingEnd = { [unowned self] in macTools.activeMeetingEnd(at: $0) }
         calendarAhead = { [unowned self] in await macTools.calendarAhead(from: $0, to: $1) }
         holidaysOn = { [unowned self] in macTools.holidays(on: $0, calendars: $1) }
         restoreWear()

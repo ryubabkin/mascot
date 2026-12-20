@@ -171,11 +171,11 @@ import EventKit
                     e.receive(["type": "done", "ok": true, "turn": e.turn])
                     e.lastAnswered = now
                     e.shaken(now: now.addingTimeInterval(7.9))
-                    check("a shake is an event of its own", events().last?["kind"] as? String == "shaken" && events().count == 3)
+                    check("a shake acknowledges silently", e.shakeUntil > now && events().count == 2)
                     let play = Model()
                     play.testSend = { out.append($0) }; play.lastAnswered = now
                     play.shaken(now: now.addingTimeInterval(8.1))
-                    check("a later shake is play only", events().count == 3 && play.touches.isEmpty && play.dizzyUntil > now.addingTimeInterval(8.1))
+                    check("a later shake pauses without a new event", events().count == 2 && play.touches.isEmpty && play.dizzyUntil > now.addingTimeInterval(8.1))
                     play.errandEnded = now.addingTimeInterval(10)
                     play.shaken(now: now.addingTimeInterval(11))
                     check("a recent physical action can receive feedback", play.touches == ["shook"])

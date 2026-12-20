@@ -23,6 +23,7 @@ import os
     }
     // The times the user keeps free of anything unasked: a shared screen, quiet hours, a call, focus.
     func urgentBorder(now: Date) -> String? {
+        if now < shakeUntil { return "paused by shake" }
         if presenting || sharedHolds { return "a shared screen" }
         let q = Self.quietHours
         if Self.inQuietHours(now, from: q.from, to: q.to) { return "quiet hours" }
@@ -38,7 +39,7 @@ import os
     // held: why it waits (told with the next request); silent: it appears under the "!", not spoken.
     func urgentGate(now: Date) -> (held: String?, silent: Bool) {
         guard let border = urgentBorder(now: now) else { return (nil, false) }
-        if presenting || sharedHolds { return (border, false) }
+        if now < shakeUntil || presenting || sharedHolds { return (border, false) }
         return urgentAppears ? (nil, true) : (border, false)
     }
     // Asks the gate. There is no count of a day: how often it speaks up is its own

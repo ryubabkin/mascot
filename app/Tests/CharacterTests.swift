@@ -731,6 +731,7 @@ import EventKit
                     r.cameBackAt = at; tick()
                     check("around: so is the screen being unlocked", told.count == n + 5 && change(n + 4).hasSuffix("the user unlocked the Mac"))
                     r.lastAnswered = at; r.petted(now: at); r.shaken(now: at); r.petted(now: at); r.eventTurn = nil
+                    r.shakeUntil = .distantPast  // End the simulated pause before unrelated scenarios.
                     r.remarks = [Remark(at: at, what: "a later remark")]
                     tick()
                     check("a delayed look never attaches the shake to another remark", r.remarks.last?.after.contains(where: { $0.contains("shook") }) == false)
@@ -1165,6 +1166,7 @@ import EventKit
                 let now = Date().addingTimeInterval(10)      // past the arrival
                 m.petted(now: now); check("stroked, it is pleased for a moment", m.mood(at: now.addingTimeInterval(1)) == .petted && m.mood(at: now.addingTimeInterval(4)) != .petted)
                 m.shaken(now: now); check("shaken, it is dizzy for a while", m.mood(at: now.addingTimeInterval(3)) == .dizzy && m.mood(at: now.addingTimeInterval(5)) != .dizzy)
+                m.shakeUntil = .distantPast  // End the simulated pause before unrelated scenarios.
                 UserDefaults.standard.setVolatileDomain(["weatherLooks": false, "language": "en", "speak": false, "wake": false], forName: UserDefaults.argumentDomain)
                 t = date(1, 14); look(); check("nothing in code dresses it: in winter it wears what its looks chose, nothing yet", m.outfit == Outfit())
 
@@ -1430,7 +1432,8 @@ import EventKit
             check("the next request carries its lessons and a kept scene to go by", of("write_scene").last?["lessons"] as? String == "1. Props stay small." && of("write_scene").last?["examples"] as? [String] == ["scene = { }"])
             answer(["script": "scene = { 2 }", "film": film("cartwheel")])
             m.shaken(now: Date().addingTimeInterval(5))
-            check("a shake soon after takes nothing out by itself", m.book.named("cartwheel") != nil && (of("event").last?["kind"] as? String) == "shaken")
+            check("a shake soon after takes nothing out by itself", m.book.named("cartwheel") != nil && m.shakeUntil > Date())
+            m.shakeUntil = .distantPast  // End the simulated pause before unrelated scenarios.
             m.receive(["type": "stage", "silent": true, "turn": m.turn]); m.receive(["type": "done", "ok": true, "turn": m.turn])
             m.busy = true
             let removed = m.removeSceneTool(["name": "cartwheel", "reason": "the legs went through the floor"])
@@ -1787,6 +1790,7 @@ import EventKit
                 @MainActor func show(_ name: String, at when: Date) { if let s = m.book.named(name), let f = Film(film(name)) { m.perform(Performance(name: s.name, about: s.about, when: s.when, scene: .init(script: s.script, film: f)), now: when, reactable: true) } }
                 m.book.add(name: "wobble", about: "wobbles", when: ["any"], script: "scene = { 1 }")
                 show("wobble", at: moment); m.shaken(now: moment.addingTimeInterval(1)); check("shaken, it is dizzy, and the scene stays until the session says", m.book.named("wobble") != nil && m.mood(at: moment.addingTimeInterval(1.5)) == .dizzy)
+                m.shakeUntil = .distantPast  // End the simulated pause before unrelated scenarios.
                 m.book.add(name: "nod", about: "nods", when: ["any"], script: "scene = { 2 }")
 
                 let log = "# Changelog\n\n## Unreleased\n\n- not yet\n\n## 0.10.0 — x\n\n- ten\n\n## 0.9.1 — x\n\n- fix\n\n## 0.9.0 — x\n\n- nine\n"
@@ -1848,6 +1852,7 @@ import EventKit
                 rested(); m.perform(Performance(name: "juggling", mood: .pastime, seconds: 7), now: moment.addingTimeInterval(90))
                 check("one of its own pastimes is shown when asked for", m.mood(at: moment.addingTimeInterval(91)) == .pastime && m.pastimeNow == "juggling" && m.mood(at: moment.addingTimeInterval(91 + 8)) != .pastime)
                 m.shaken(now: moment.addingTimeInterval(92)); check("and shaking it does nothing to it", m.playable.contains { $0.name == "juggling" })
+                m.shakeUntil = .distantPast  // End the simulated pause before unrelated scenarios.
                 let before = Sketch(name: "old", about: "", when: ["any"], script: "scene = { }"), stored = try? JSONSerialization.jsonObject(with: JSONEncoder().encode(before)) as? [String: Any]
                 var older = stored ?? [:]; older["uses"] = nil; older["reason"] = nil
                 let again = (try? JSONSerialization.data(withJSONObject: older)).flatMap { try? JSONDecoder().decode(Sketch.self, from: $0) }
