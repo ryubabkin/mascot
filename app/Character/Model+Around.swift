@@ -265,6 +265,7 @@ import Foundation
             }
             if spoken { decline("speaking", "a new scene is drawn only at a look with no words: with words, name one you have") }
             else if reflection != nil { decline("drawing", "already drawing") }
+            else if let pause = reflectionPause { decline("unavailable", pause) }
             else if delay > 0 { decline("cooldown", "your looks keep a new scene at most once a week, with limited attempts") }
             else if book.full && !(retire.map(book.mayRetire) ?? false) {
                 decline("full", "your scenes are full (\(Sketchbook.most)): name one of your own made scenes that no moment uses, with retire=")
@@ -686,6 +687,14 @@ import Foundation
         let day = BoardMemory.dayKey(now), d = UserDefaults.standard
         d.set(d.string(forKey: "scenesDrawnDay") == day ? d.integer(forKey: "scenesDrawn") + 1 : 1, forKey: "scenesDrawn"); d.set(day, forKey: "scenesDrawnDay")
     }
+    // Use the existing macOS sample. No polling or separate model request.
+    var reflectionPause: String? {
+        if !drawingAsked.isEmpty { return "a requested scene is still being prepared" }
+        if macState.thermal >= 2 || macState.pressure == 4 || (macState.onBattery && macState.warning >= 2) {
+            return "the Mac needs to conserve resources"
+        }
+        return nil
+    }
     func scenesText(now: Date) -> String {
         let d = UserDefaults.standard, today = d.string(forKey: "scenesDrawnDay") == BoardMemory.dayKey(now) ? d.integer(forKey: "scenesDrawn") : 0
         let cost = d.integer(forKey: "sceneTokens")
@@ -695,7 +704,9 @@ import Foundation
         syncBoredom()
         expireReflection(now: now)
         let nextDraw = boredom.drawingDelay(now)
-        return "\(book.made) of \(Sketchbook.most) made\(book.full ? " (full)" : ""); drew \(today) new by itself today; \(nextDraw > 0 ? "your looks may draw a new one again in \(Self.minutes(nextDraw))" : "your looks may draw a new one now (at most one a week)"); a new one is drawn in the background, unseen until it plays, and kept whatever the user does meanwhile"
+        let availability = reflectionPause.map { "background drawing paused, " + $0 } ??
+            (nextDraw > 0 ? "your looks may draw a new one again in \(Self.minutes(nextDraw))" : "your looks may draw a new one now (at most one a week)")
+        return "\(book.made) of \(Sketchbook.most) made\(book.full ? " (full)" : ""); drew \(today) new by itself today; \(availability); a new one is drawn in the background, unseen until it plays, and kept whatever the user does meanwhile"
             + (boredom.drawingResult.map { "; last background drawing: \($0.rawValue)" } ?? "")
             + (plays.isEmpty ? "" : "; times each made scene has played: \(plays)")
             + (cost > 0 ? "; the last one drawn cost \(cost) tokens" : "") + (sceneRefused.map { "; your last new scene was not begun: \($0)" } ?? "") + (letGoRefused.map { "; \($0)" } ?? "")
