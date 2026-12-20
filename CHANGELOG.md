@@ -9,6 +9,9 @@ tagged `v<version>`.
 
 - The scene critic can compare small movements using positions measured from the same animation frames it reviews.
 
+- Buddy can refer to its two most recent scenes for short follow-ups. Background preparation pauses while a requested scene is pending or the Mac is under severe resource pressure.
+- Character Builder checks that the pencil tip stays visible through drawing steps. A failed installation restores the previous character.
+- Cancelled approval cards and expired scene jobs release their resources. A failed helper no longer leaves a scene waiting indefinitely.
 - Buddy waits for movement and sticker actions to finish before reporting the result. If interrupted, it distinguishes an updated board from a completed carry.
 - Morning briefing sources can load together while topics keep their configured order.
 - New scenes can borrow relevant examples from earlier work. When a picture fails review, the artist can see the rejected frames during repair. The critic checks the result again.

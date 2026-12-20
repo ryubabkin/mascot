@@ -1,5 +1,20 @@
 # Focused Buddy checks
 
+## 20 December 2026 · Interaction and scene checks
+
+The whiteboard test routes a synthetic tool request through the app's dispatcher and movement code on an artificial display. It samples pencil contact, checks the order and number of completion replies and reads back the visible state for a follow-up. The physical hand test also covers cancellation and a moved target. These tests use simulated inputs and cannot grade the wording of a spoken reply.
+
+Run `node tools/scene-benchmark.mjs --complex-cloud` only for a paid four-request experiment. It uses synthetic briefs, independent sessions, the configured Sonnet writer and the normal visual critic. Each row below is one trial with possible repair. The results describe these examples only.
+
+| Brief | Octopus | Alpaca |
+|---|---|---|
+| Toss, catch and hold a ball | Accepted in 18.62 s | Accepted in 31.74 s |
+| Two bubbles drifting apart, one pops | Held after two rejected reviews in 74.98 s | Accepted in 35.05 s |
+
+The rejection kept the animation off screen. Its cause needs separate visual investigation. The coverage check (`node tools/scene-benchmark.mjs --coverage`) retained previous evidence across 75 shipped scenes. Eleven had more distinct pictures than the original sampling method. A repeated 320-colour synthetic GIF took 12–13 ms before palette caching and 2.5–3.1 ms after in two local median comparisons at scale six. Output matched byte for byte. Ordinary small palettes may benefit less.
+
+Run `node tools/voice-contour.mjs --local` with the installed Ukrainian Supertonic F1 model to synthesize six lines twice in memory. The script compares pitch near the end of each utterance with earlier voiced samples in the final 640 ms. A null result means too few voiced samples. For the matched statement and question, ratios were 0.90 and 1.03 in the first run, 0.97 and 1.37 in the second. This cannot establish naturalness, word stress or name accuracy. The offline suite tests the measurement on synthetic tones without a voice model.
+
 ## Follow-ups and background work
 
 19 December 2026 · P6.3–P6.7

@@ -65,7 +65,11 @@ Buddy can use up to two examples from its library, including older scenes that m
 
 The critic gets up to six frames and, for a single animation, up to four comparisons of visible patches of colour. This helps it see a small shift beside a much larger movement. The comparisons are clues. Two patches can share a colour and size yet belong to different objects. Buddy still chooses its own gestures, style and staging. Costume checks across different activities skip the comparisons.
 
-When learning from feedback, Buddy keeps up to 24 verdicts and sends full script examples for only the three most recent ones, subject to the script length limit.
+Try “Do the previous one again.” For two minutes, Buddy can include the names of up to two recent performances in follow-up requests for that character. Private and overheard turns omit this hint. Starting a new conversation clears it.
+
+When learning from removals, Buddy considers up to 24 verdicts and includes up to three scripts. If you assigned a scene to an occasion and it has played, it can occupy one of those three slots as a working example. Playback frequency alone does not count as approval.
+
+When preparing a scene, Buddy can find examples by name, description or the occasions the creator associated with them. For example, a confetti animation might be useful for a successful deployment. The model decides whether to use the example. Optional background work waits while a requested scene is pending, the Mac is seriously overheating, memory pressure is critical or the battery reaches its final warning.
 
 - **Asked to act something out** ("juggle", "play a guitar", «зроби сальто»): it picks a scene that fits, or asks for a new one.
   - A separate session with no tools (the builder's model) writes the scene. Nothing waits for it: the reply is spoken at once.
