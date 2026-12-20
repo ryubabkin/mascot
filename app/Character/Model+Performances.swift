@@ -284,6 +284,12 @@ import ServiceManagement
         guard what.scene != nil || what.mood != nil else { return }
         if what.scene != nil { syncBoredom() }
         sceneLearning.played(what.scene == nil || !(reactable ?? counts) ? nil : book.named(what.name), now: now)
+        if what.scene != nil && (reactable ?? counts) && !requestPrivate && !privateTalk && !overheardNext {
+            let owner = book.character
+            recentScenes.removeAll { $0.character != owner || $0.name == what.name }
+            recentScenes.insert((what.name, owner, now), at: 0)
+            recentScenes = Array(recentScenes.prefix(2))
+        }
         if reactable ?? counts { lastPerformance = (what, now.addingTimeInterval(what.duration)) }
         if let mood = what.mood { askedMood = (mood, what.name, now, now.addingTimeInterval(what.duration)); performance = nil }
         else { askedMood = nil; performance = what; performedSince = now }

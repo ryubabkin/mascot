@@ -451,6 +451,10 @@ extension Model {
             s["in hand"] = heldTool.kind.rawValue + (heldTool.pose == nil ? " in transit" : " in use")
         }
         if !requestPrivate && !overheardNext && !privateTalk {
+            let history = recentScenes.filter { $0.character == book.character && (0..<120).contains(now.timeIntervalSince($0.at)) }
+            if !history.isEmpty {
+                s["recent scenes"] = "newest first, " + history.map { String($0.name.prefix(42)) }.joined(separator: ", ")
+            }
             // Status keys have a 20-character limit at the bridge. Keep both
             // pending requests visible without sending an ever-growing list.
             if !drawingAsked.isEmpty {
@@ -1012,6 +1016,6 @@ extension Model {
         "\(Int(percent.rounded()))% used (\(thousands(used)) of \(thousands(max)) tokens)"
     }
     static func clock() -> String { Date().formatted(date: .omitted, time: .shortened) }
-    func forgetContext() { speaker.playback = PlaybackPosition(); contextUse = ""; summarised = ""; forgetRead() }
+    func forgetContext() { recentScenes.removeAll(); recentTopic = nil; speaker.playback = PlaybackPosition(); contextUse = ""; summarised = ""; forgetRead() }
     func forgetRead() { privateTalk = false; readPage = false; screenSeen = false; soundHeard = false }
 }

@@ -1429,6 +1429,16 @@ import EventKit
             check("a follow-up can identify the playing scene only during its performance",
                   m.status(now: m.performedSince)["playing scene"] == "jig" &&
                   m.status(now: m.performedSince.addingTimeInterval(60))["playing scene"] == nil)
+            let when = m.performedSince
+            m.recentScenes = [("jig", m.book.character, when), ("wave", m.book.character, when.addingTimeInterval(-2))]
+            check("follow-ups distinguish recent actions from current playback and expire",
+                  m.status(now: when.addingTimeInterval(60))["recent scenes"] == "newest first, jig, wave" &&
+                  m.status(now: when.addingTimeInterval(120))["recent scenes"] == nil)
+            m.requestPrivate = true
+            let hiddenHistory = m.status(now: when)["recent scenes"]
+            m.requestPrivate = false
+            m.forgetContext()
+            check("private and reset conversations omit action history", hiddenHistory == nil && m.status(now: when)["recent scenes"] == nil)
             // Only a scene the user asked to see is waited for, with its thinking scene.
             m.performance = nil; m.arrivedAt = .distantPast; m.dizzyUntil = .distantPast; m.pettedUntil = .distantPast; m.celebrateUntil = .distantPast
             stage("draw me a cat", ["scene": "new", "what": "draws a cat", "wait": true]); m.busy = false; m.speaking = false

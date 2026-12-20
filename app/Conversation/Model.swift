@@ -274,6 +274,7 @@ import ServiceManagement
     var sceneLater: (what: Performance, until: Date, forUser: Bool)?       // a new scene that came while it was listening: played once it is free
     var awaitingWanted = ""                                 // what the scene being waited for should show
     var lastAnswered: Date?                                 // when its last answer ended: a shake soon after is about that answer
+    var recentScenes: [(name: String, character: String, at: Date)] = []
     var lastPerformance: (what: Performance, over: Date)?
     // A built-in activity shown because it was asked for (Repertoire.swift).
     var askedMood: (mood: Mood, name: String, began: Date, until: Date)?      // name: which pastime, when the mood is .pastime
