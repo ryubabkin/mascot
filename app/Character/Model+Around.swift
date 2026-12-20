@@ -542,14 +542,12 @@ import Foundation
             factsNew = []
         }
         // A queue review is separate from conversation recency.
-        // Or the fixed rule: a sticker due today or overdue not started (an hour at most between looks); not to be skipped.
-        if let why = paceWhy(now: now) {
-            let reconsidering = queueReviewAt != nil && why == "pace"
-            if why == "pace" { queueReviewAt = nil }
+        if paceWhy(now: now) != nil {
+            let reconsidering = queueReviewAt != nil
+            queueReviewAt = nil
             paceWokeAt = now
-            let unstarted = why != "not started" || stickerDueUnstarted.isEmpty ? "" : "; due today or overdue and not started: " + stickerDueUnstarted.joined(separator: ", ") + " (others' words)"
-            changes.append(why == "pace" ? .init("pace", (reconsidering ? "time to reconsider the queue" : "your pace (about every \(Self.minutesText(Self.pace))) has passed") + ", and \(waitingFacts(now: now).count) things wait to be told" + unstarted)
-                : .init("not started", "an hour has passed since you last spoke, and the user's standing wish asks you to nudge them at least once an hour" + unstarted))
+            let reason = reconsidering ? "time to reconsider the queue" : "your pace (about every \(Self.minutesText(Self.pace))) has passed"
+            changes.append(.init("pace", reason + ", and \(waitingFacts(now: now).count) things wait to be told"))
         }
         // A wish of the user's about how often it speaks up, told to the conversation (board_reminders): the look sets its pace by it.
         if let w = wishNew { changes.append(.init("wish", "the user told the conversation a wish about how often you speak up: \(w)")); wishNew = nil }

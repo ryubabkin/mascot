@@ -99,7 +99,7 @@ struct Fact: Codable, Equatable, Identifiable {
     var key: String?                 // what it is about, for the user's own things: one fact per key (a sticker, an event)
     var until: Date?                 // worth telling until then, when sooner than its kind's while (an event that starts)
 
-    static let textLongest = 240, waitingKept = 120, toldListed = 10, shown = 5
+    static let textLongest = 240, toldListed = 10, shown = 5
     // Told ones are kept a week (at most 100), so the same news from another follow is not told again.
     static let toldKept = 100, toldDays = 7.0
     // The user's table: what goes first, and how long a fact is worth telling. Data, not behaviour: the look
@@ -115,13 +115,20 @@ struct Fact: Codable, Equatable, Identifiable {
         "sticker": (4, 24 * 3600),             // any other sticker, once a day and again when it changes
     ]
     var priority: Int { Self.categories[category]?.priority ?? 9 }
-    var ends: Date { min(until ?? .distantFuture, added.addingTimeInterval(Self.categories[category]?.shelf ?? 24 * 3600)) }
+    var ends: Date {
+        // An unseen inbox item has no arbitrary age limit. Calendar events and
+        // board snapshots have their own lifetime. Repeats retain their cooldown horizon.
+        if told == nil && ["feed", "topic", "task", "mail", "connector"].contains(category) {
+            return until ?? .distantFuture
+        }
+        return min(until ?? .distantFuture, added.addingTimeInterval(Self.categories[category]?.shelf ?? 24 * 3600))
+    }
     func expired(_ now: Date) -> Bool { now > ends || now < added.addingTimeInterval(-3600) }
     // Keep the queue in priority order. In a crowded preview, make room for the oldest
     // waiting feed entry in place of a newer feed entry or a repeated due sticker.
     static func preview(_ waiting: [Fact]) -> [Fact] {
         var visible = Array(waiting.prefix(shown))
-        guard waiting.count > shown, let oldest = waiting.last(where: { $0.category == "feed" }),
+        guard waiting.count > shown, let oldest = waiting.first(where: { $0.category == "feed" }),
               !visible.contains(where: { $0.id == oldest.id }) else { return visible }
         let spare = visible.indices.last { i in
             let category = visible[i].category
@@ -215,17 +222,14 @@ struct Remark: Codable, Equatable {
     // is not spent.
     // Conversation recency is context, never a receipt. A look is an opportunity
     // to decide. Only confirmed delivery starts a new delivery interval.
-    static let startNudgeMost = 60.0
     func paceDue(now: Date) -> Bool { paceWhy(now: now) != nil }
     func paceWhy(now: Date) -> String? {
         let anchor = queueDeliveredAt ?? startedAt
         let elapsed = now.timeIntervalSince(max(anchor, paceWokeAt ?? .distantPast))
         let review = queueReviewAt.map { now >= $0 } ?? (elapsed >= Self.pace * 60)
-        let nudge = !stickerDueUnstarted.isEmpty && elapsed >= Self.startNudgeMost * 60
-        guard review || nudge, pendingNews == nil, userPresent(), urgentBorder(now: now) == nil,
+        guard review, pendingNews == nil, userPresent(), urgentBorder(now: now) == nil,
               !desktopUnavailable, !showsCloud, !awake, !unread, !briefingAhead(now: now) else { return nil }
-        if review && !waitingFacts(now: now).isEmpty { return "pace" }
-        return nudge ? "not started" : nil
+        return waitingFacts(now: now).isEmpty ? nil : "pace"
     }
 
     // No new polling loop. Reuse the normal sense tick, allowance, backoff and
@@ -282,11 +286,8 @@ struct Remark: Codable, Equatable {
     func paceText(now: Date) -> String {
         "about every \(Self.minutesText(Self.pace)); you last spoke to the user \(lastRemark.map { Self.minutes(now.timeIntervalSince($0)) + " ago" } ?? "not since the app started")"
             + (remarks.isEmpty ? "" : "; your last remarks and scenes: " + remarks.map { "\(Self.minutes(now.timeIntervalSince($0.at))) ago \($0.what), then \($0.after.isEmpty ? "nothing from the user so far" : $0.after.joined(separator: ", "))" }.joined(separator: "; "))
-            + "; the user's wishes about it, newest last: standing: \(Self.standingWish)" + paceWishes.map { " | \($0)" }.joined()
+            + (paceWishes.isEmpty ? "" : "; the user's wishes, newest last: " + paceWishes.joined(separator: " | "))
     }
-    // The user's wishes about how often it speaks up, in their sense (board_reminders, "wish"), newest last; the first is
-    // their standing rule for stickers, which a later wish may change. Kept across restarts.
-    static let standingWish = "at least once an hour, while a sticker is due today or overdue and not started, nudge me to start it"
     static let wishLongest = 160, wishesKept = 5
     var paceWishes: [String] { UserDefaults.standard.stringArray(forKey: "paceWishes") ?? [] }
     func paceWish(_ wish: String, now: Date) {
@@ -339,7 +340,7 @@ struct Remark: Codable, Equatable {
         factsNew.append(category)
         pruneFacts(now: now)
     }
-    // Expired ones that wait go; of those waiting the first in the user's order are kept; told ones a week.
+    // Explicit deadlines still apply. Only delivery history has a count limit.
     func expiredItems(now: Date) -> [ExpiredNews] {
         let live = facts.filter { $0.told == nil && $0.ends < now }.map(ExpiredNews.init)
         return Array((expiredNews + live).sorted { $0.at > $1.at }.prefix(20))
@@ -368,9 +369,8 @@ struct Remark: Codable, Equatable {
             }
         }
         facts.removeAll { $0.told == nil ? $0.expired(now) : now.timeIntervalSince($0.told!) > Fact.toldDays * 86_400 }
-        let waiting = waitingFacts(now: now).prefix(Fact.waitingKept).map(\.id)
-        let told = facts.filter { $0.told != nil }.sorted { $0.told! > $1.told! }.prefix(Fact.toldKept).map(\.id)
-        facts.removeAll { !waiting.contains($0.id) && !told.contains($0.id) }
+        let told = Set(facts.filter { $0.told != nil }.sorted { $0.told! > $1.told! }.prefix(Fact.toldKept).map(\.id))
+        facts.removeAll { $0.told != nil && !told.contains($0.id) }
         factsChanged()
     }
     // Unheard items first in priority order. Returning reminders rotate oldest mention first.
@@ -379,7 +379,7 @@ struct Remark: Codable, Equatable {
         let stickers = Self.stickersToClaude
         return facts.filter { $0.available(now) && (stickers || $0.stickerId == nil) }.sorted { a, b in
             if a.told != b.told { return (a.told ?? .distantPast) < (b.told ?? .distantPast) }
-            return (a.priority, b.added, b.n) < (b.priority, a.added, a.n)
+            return (a.priority, a.added, a.n) < (b.priority, b.added, b.n)
         }
     }
     // For a look: the first few waiting, numbered, and how many more; nil when nothing waits.
@@ -400,7 +400,7 @@ struct Remark: Codable, Equatable {
             if a.priority != b.priority { return a.priority < b.priority }
             return a.added < b.added
         }
-        let oldest = all.last { $0.category == "feed" }
+        let oldest = all.first { $0.category == "feed" }
         let due = all.filter { $0.category == "sticker due" }
         let ordinary = all.filter { $0.category == "sticker" }
         let nextDue = due.filter { !previous.contains($0.n) }.min(by: earlier)
@@ -434,7 +434,7 @@ struct Remark: Codable, Equatable {
         let candidates = Array((all.filter { visible.contains($0.n) } + extra).prefix(20))
         return candidates.map { f in
             ["id": f.n, "kind": f.category, "age": Int(now.timeIntervalSince(f.added) / 60),
-             "left": Int(f.ends.timeIntervalSince(now) / 60), "repeat": f.told != nil,
+             "left": f.ends == .distantFuture ? 999999 : Int(f.ends.timeIntervalSince(now) / 60), "repeat": f.told != nil,
              "group": candidates.firstIndex { $0.source == f.source } ?? 0]
         }
     }
@@ -447,7 +447,7 @@ struct Remark: Codable, Equatable {
         let oldest = all.map(\.added).min() ?? now
         let ends = all.map(\.ends).min() ?? now
         let expired = expiredItems(now:now).filter { $0.at >= since && (Self.stickersToClaude || !$0.category.hasPrefix("sticker")) }.count
-        return "last 24h retained: \(arrivals) arrivals, \(reached) delivered, \(expired) recently expired unheard; oldest waiting \(Self.minutes(now.timeIntervalSince(oldest))), next expiry \(Self.minutes(ends.timeIntervalSince(now)))"
+        return "last 24h retained: \(arrivals) arrivals, \(reached) delivered, \(expired) recently expired unheard; oldest waiting \(Self.minutes(now.timeIntervalSince(oldest))), next expiry \(ends == .distantFuture ? "none" : Self.minutes(ends.timeIntervalSince(now)))"
     }
 
     func waitingText(now: Date, selection: ([Fact],[Fact])? = nil) -> String? {
@@ -456,13 +456,15 @@ struct Remark: Codable, Equatable {
         let preview = selection?.1 ?? previewNews(all)
         let first = preview.map { f in
             let previous = f.told.map { ", last told " + Self.minutes(now.timeIntervalSince($0)) + " ago" } ?? ""
-            return "#\(f.n) [\(f.category), priority \(f.priority), from \(f.source)\(previous), \(Self.minutes(now.timeIntervalSince(f.added))) ago, stale in \(Self.minutes(f.ends.timeIntervalSince(now)))\(f.link.isEmpty ? "" : ", with a link")\(f.stranger ? ", others' words" : "")] \(f.text)"
+            let expiry = f.ends == .distantFuture ? "" : ", stale in \(Self.minutes(f.ends.timeIntervalSince(now)))"
+            return "#\(f.n) [\(f.category), priority \(f.priority), from \(f.source)\(previous), \(Self.minutes(now.timeIntervalSince(f.added))) ago\(expiry)\(f.link.isEmpty ? "" : ", with a link")\(f.stranger ? ", others' words" : "")] \(f.text)"
         }
         let byPriority = Dictionary(grouping: all, by: \.priority).sorted { $0.key < $1.key }.map { "\($0.value.count) at priority \($0.key)" }.joined(separator: ", ")
         let groups = Dictionary(grouping: all, by: \.category)
         let overview = all.count > Fact.shown ? ", backlog " + groups.keys.sorted().map { key in
             let entries = groups[key] ?? []
-            let left = entries.map { $0.ends.timeIntervalSince(now) }.min() ?? 0
+            guard let deadline = entries.map(\.ends).min(), deadline != .distantFuture else { return "\(key) ×\(entries.count)" }
+            let left = deadline.timeIntervalSince(now)
             return "\(key) ×\(entries.count) (next expiry \(Self.minutes(left)))"
         }.joined(separator: ", ") : ""
         let flow = all.count > Fact.shown ? ", " + queueContext(all, now:now) : ""

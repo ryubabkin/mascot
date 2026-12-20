@@ -67,20 +67,20 @@ The briefing and daytime updates share a list of waiting items. A newly discover
 
 | Order for new items | What can be mentioned | How long an item stays eligible |
 |---|---|---|
-| 1 | A new task from a connected service, or a calendar addition or change | Tasks for one day. Calendar changes until the event starts, up to 14 days |
-| 2 | A due or overdue sticker, new mail, or another connector update | Up to a day. Due stickers are checked again each day |
-| 3 | A feed entry, such as a video or release | Two days |
-| 4 | A followed topic or another open sticker | Topics for three days. Stickers for up to a day, refreshed on change |
+| 1 | A new task from a connected service, or a calendar addition or change | Unheard tasks until covered. Calendar changes until the event starts, up to 14 days |
+| 2 | A due or overdue sticker, new mail, or another connector update | Mail and connector items until covered. Due stickers are checked again each day |
+| 3 | A feed entry, such as a video or release | Until covered |
+| 4 | A followed topic or another open sticker | Topics until covered. Stickers for up to a day, refreshed on change |
 
 **What gets picked.** Buddy considers up to five items at a time. Urgent tasks and calendar changes keep priority. When there’s room, a returning due sticker and a new sticker can take turns alongside the oldest followed update. Items that have waited out of view rotate in, with earlier expirations breaking ties. Buddy can group related news and sees how many items arrived, were delivered or expired in the recent history. The optional [quick judge](privacy.md#to-typesafe-only-with-the-quick-judge-on) can suggest an item for the next check.
 
-**When you hear it.** Buddy starts with a pace of about 15 minutes between confirmed queue updates. Replying to you leaves that clock alone. Buddy can change the pace from one minute to a day. After a silent check, Buddy can choose a separate time to reconsider. Without a choice, a scheduled check that ends in silence gets another opportunity in half the usual interval, between one and 30 minutes. Each check can still end in silence. The usual privacy, quiet hours, presence and attention limits apply. An unstarted sticker due today or overdue can prompt an hourly check.
+**When you hear it.** Buddy starts with a pace of about 15 minutes between confirmed queue updates. Replying to you leaves that clock alone. Buddy can change the pace from one minute to a day. After a silent check, Buddy can choose a separate time to reconsider. Without a choice, a scheduled check that ends in silence gets another opportunity in half the usual interval, between one and 30 minutes. Each check can still end in silence. The usual privacy, quiet hours, presence and attention limits apply. Only preferences you actually express appear as your wishes. Shake Buddy to pause unsolicited updates for 15 minutes or through the end of an active busy calendar event, whichever is later. You can still summon Buddy.
 
 **What Buddy says.** A daytime reminder might say “Your sticker ‘Send the invoice’ is due today.” Calendar titles are added on the Mac when permitted. A mail notice only says that mail arrived. Ask for the sender or subject if you want details. Related feed entries can share one announcement, with a link to the first item.
 
 **What happens next.** Completed playback or acknowledgment takes a delivered item out of the waiting list. A recurring task or due sticker normally waits an hour before returning. Buddy can shorten this to as little as five minutes as urgency increases. Snoozing, resolving or removing a sticker changes its eligibility. Interrupted playback leaves the item available.
 
-**How much is kept.** Buddy retains up to 120 waiting items and up to 100 recent deliveries for seven days. An item can expire or lose its place in a full queue before Buddy mentions it. Ask “What else is waiting?” to catch up. Reading the list alone does not mark anything delivered.
+**How much is kept.** New items join the back of their priority group. Waiting items survive restarts and a busy inbox. Real deadlines still apply. Buddy retains up to 100 recent deliveries for seven days. Ask “What else is waiting?” to catch up. Reading the list alone does not mark anything delivered.
 
 For weather updates, enable Weather in the briefing and give Buddy a city to check. Forecast changes can prompt a look during the day.
 

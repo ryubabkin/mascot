@@ -155,7 +155,7 @@ extension SelfTests {
             Fact(n: 1, category: "feed", source: "Test", text: "Waiting", added: now),
             Fact(n: 2, category: "task", source: "Test", text: "Later", added: now, told: now, revisitMinutes: 15),
             Fact(n: 3, category: "feed", source: "Test", text: "Done", added: now, told: now),
-            Fact(n: 4, category: "feed", source: "Test", text: "Private item", added: now.addingTimeInterval(-180000))]
+            Fact(n: 4, category: "feed", source: "Test", text: "Private item", added: now.addingTimeInterval(-180000), until: now.addingTimeInterval(-1))]
         let before = model.facts, s = model.newsSnapshot(now: now)
         let fixture = Model()
         fixture.facts = (1...5).map { Fact(n: $0, category: "task", source: "Task", text: "private", added: now) }
