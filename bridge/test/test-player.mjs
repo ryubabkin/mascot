@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { bake, checkFilm, childArgs, createPlayer, limits, required, shutIn } from "../player.mjs";
-import { inspect, install, review, exportCharacter } from "../sketch.mjs";
+import { inspect, install, review, exportCharacter, publishCharacter } from "../sketch.mjs";
 import { cpSync, mkdtempSync, writeFileSync, existsSync, mkdirSync, readdirSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -275,6 +275,12 @@ check("player: a scene is at most twelve seconds", capped.seconds === limits.sec
     && film.frames?.length === 30 && both.scenes("sprig").includes("tea") && both.worn("sprig").join() === "hat" && (await both.manual("sprig")).name === "Sprig" && (await both.film("octopus", "idle")).frames.length > 0, { done, error: film.error });
   const sourcePath = join(into,"sprig","character.js"), original = readFileSync(sourcePath,"utf8");
   const beforeEdit = await both.manual("sprig");
+  const missing = join(into,".missing");
+  let failedSwap = false;
+  try { publishCharacter(missing, join(into,"sprig")); } catch { failedSwap = true; }
+  check("a failed replacement restores the installed character for the running player",
+    failedSwap && !existsSync(missing+".previous") && original === readFileSync(sourcePath,"utf8") &&
+    (await both.manual("sprig")).name === "Sprig" && (await both.film("sprig","running",{dir:-1})).frames.length > 0);
   check("manual: exact source reuses immutable controls", Object.isFrozen(beforeEdit) && beforeEdit === await both.manual("sprig"));
   try {
     writeFileSync(sourcePath, original.replaceAll("Sprig","Spike"));

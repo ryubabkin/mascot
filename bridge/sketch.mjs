@@ -9,6 +9,7 @@
 // <folder> holds character.json ({"format": 1, "id": "<id>"}), character.js, character.md, scenes/<name>.js and, if
 // it has any, worn/<name>.js.
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, copyFileSync, rmSync, renameSync, lstatSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { bake, manualOf, required, manifest, limits, playerFor } from "./player.mjs";
@@ -223,19 +224,32 @@ export async function install(folder, { into = join(userFolder, "characters"), p
   const id = placeable(folder, player).id;
   if (expect !== null && id !== expect) throw new Error("its character.json changed since it was looked at: drop it again");
   // Copied first, then the copy is what is checked and put in place: the folder can't change between the two.
-  const fresh = join(into, `.${id}.${process.pid}.tmp`), there = join(into, id), old = join(into, `.${id}.${process.pid}.old`);
-  rmSync(fresh, { recursive: true, force: true });
-  for (const f of files(folder)) { mkdirSync(join(fresh, dirname(f)), { recursive: true }); copyFileSync(join(folder, f), join(fresh, f)); }
+  const fresh = join(into, "." + id + "." + randomUUID()), there = join(into, id);
   let report;
   try {
+    for (const f of files(folder)) {
+      mkdirSync(join(fresh, dirname(f)), { recursive: true });
+      copyFileSync(join(folder, f), join(fresh, f));
+    }
     files(fresh); if (manifest(fresh, id) === null) throw new Error("character.json changed while it was copied");
     report = await inspect(fresh);
     if (!report.ok) throw new Error("it isn't a whole character yet: " + JSON.stringify({ missing: report.missing, failed: report.failed }));
-  } catch (e) { rmSync(fresh, { recursive: true, force: true }); throw e; }
-  rmSync(old, { recursive: true, force: true });
-  if (existsSync(there)) renameSync(there, old);
-  renameSync(fresh, there); rmSync(old, { recursive: true, force: true });
+    publishCharacter(fresh, there);
+  } finally { rmSync(fresh, { recursive: true, force: true }); }
   return { id, name: report.name, scenes: report.scenes.length, worn: report.worn, into: there };
+}
+
+// Keep the previous version intact until the validated directory has its final name.
+export function publishCharacter(fresh, there) {
+  if (!existsSync(there)) return renameSync(fresh, there);
+  const old = fresh + ".previous";
+  renameSync(there, old);
+  try { renameSync(fresh, there); }
+  catch (error) {
+    if (!existsSync(there)) renameSync(old, there);
+    throw error;
+  }
+  rmSync(old, { recursive: true, force: true });
 }
 
 // A character's folder, as it is, into <out>/<id>.buddy/ for sharing: the user's own changes from Settings and
