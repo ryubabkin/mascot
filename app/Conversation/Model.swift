@@ -599,7 +599,7 @@ import ServiceManagement
         bridge.onMessage = { [unowned self] in receive($0) }
         bridge.onExit = { [unowned self] in
             inkRequests.removeAll() // the old helper owns these IDs
-            drawingWaited = []      // a scene being drawn is lost with the helper: it isn't waited for
+            abandonSceneJobs()
             characterLost()
             for lost in builds {        // the builders lived in the helper
                 take(build: ["event": "failed", "taskId": lost.id, "project": lost.project, "summary": "My helper stopped, so the task was cut off. What it had changed is still in its folder."])

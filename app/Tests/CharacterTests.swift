@@ -981,13 +981,15 @@ import EventKit
                           && r.heldUnasked.last?.contains("Late again.") == true && r.lookDone.count == 1)
                     let weekly = Boredom.drawEvery; Boredom.drawEvery = 0      // these test drawing itself, many in a day; the weekly border has its own test
                     r.applyLook(["type": "looked", "id": id, "scene": "new"], now: day); r.applyLook(["type": "looked", "id": id, "scene": "nothing-it-has"], now: day)
-                    let savedState = r.macState
+                    // The earlier environmental tests leave a simulated heat warning.
+                    state = MacState()
+                    r.macState = state
                     r.macState.thermal = 2
                     let beforePause = r.performId
                     r.applyLook(["type": "looked", "id": id, "scene": "new", "what": "a quiet idea"], now: day)
                     check("a hot Mac defers only background drawing without consuming a slot",
                           r.reflection == nil && r.performId == beforePause && r.scenesText(now: day).contains("conserve resources"))
-                    r.macState = savedState
+                    r.macState = state
                     r.applyLook(["type": "looked", "id": id, "scene": "new", "what": "spins an umbrella"], now: day)
                     check("look answer: a new scene it starts drawing by itself is marked unasked, to be paid from the day's allowance",
                           sent.last { $0["type"] as? String == "write_scene" }?["unasked"] as? Bool == true)
@@ -1001,6 +1003,8 @@ import EventKit
                     r.busy = false; r.awaiting = nil
                     check("stage: a new scene in a turn of its own is marked unasked, one in an answer to the user is not",
                           sent.dropFirst(drawnBefore).filter { $0["type"] as? String == "write_scene" }.map { $0["unasked"] as? Bool } == [true, false])
+                    check("foreground work gets the writer before optional preparation", r.reflectionPause != nil)
+                    let foreground = r.performId
                     sent = []; r.input = "why did you say that"; r.submit()
                     let request = sent.first { $0["looks"] != nil }
                     check("look answer: what its looks did goes with the next request, once", (request?["looks"] as? [String])?.count == 2 && r.lookDone.isEmpty)
@@ -1008,6 +1012,15 @@ import EventKit
                     check("a conversation can finish while the background drawing is pending", r.reflection?.id == umbrella && r.setAside[umbrella] == true)
                     r.sceneArrived(id: umbrella, ["none": true, "interrupted": true], now: day)
                     check("a stopped drawing releases its slot", r.reflection == nil && r.boredom.drawingResult == .interrupted)
+                    r.sceneArrived(id: foreground, ["none": true, "interrupted": true], now: day)
+                    check("background preparation is available when foreground work finishes", r.reflectionPause == nil)
+                    let lostWorker = Model()
+                    lostWorker.drawingAsked[2] = ("test", day, nil)
+                    lostWorker.drawingWaited.insert(2)
+                    lostWorker.setAside[2] = true
+                    lostWorker.abandonSceneJobs()
+                    check("helper loss clears pending work and frees the writer", lostWorker.reflectionPause == nil &&
+                          lostWorker.drawingWaited.isEmpty && lostWorker.setAside.isEmpty)
                     r.lookDone = []; r.askPerformer("a twirl", asked: true, unasked: true, now: day)
                     r.receive(["type": "scene", "id": r.performId, "none": true, "spent": true])
                     check("scene: one not drawn because the day's tokens for now were spent is told to the conversation, and waited for no more",

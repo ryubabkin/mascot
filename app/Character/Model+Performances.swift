@@ -513,6 +513,22 @@ import ServiceManagement
         if cuedGesture == reply.began { cuedGesture = nil }
         nonverbal = nil
     }
+    // A dead helper cannot return these IDs. Leave already-playing films alone.
+    func abandonSceneJobs() {
+        awaiting = nil
+        awaitingWanted = ""
+        drawingAsked.removeAll()
+        drawingWaited.removeAll()
+        drawingUnasked.removeAll()
+        sceneRetire.removeAll()
+        setAside.removeAll()
+        filmAsked.removeAll()
+        if reflection != nil {
+            reflection = nil
+            boredom.drawingResult = .interrupted
+            saveBoredom(now: Date(), at: true)
+        }
+    }
     func dropPerformance() {
         endNonverbal()
         if let a = awaiting { setAside[a.id] = a.asked }      // what is being written is kept when it comes, not played
