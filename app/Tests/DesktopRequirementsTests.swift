@@ -272,6 +272,13 @@ extension SelfTests {
         quiet.shaken(now: now)
         check("shake pauses unsolicited delivery for exactly fifteen minutes", quiet.urgentGate(now: now).held != nil &&
               quiet.shakeUntil == now.addingTimeInterval(900))
+        quiet.testSend = { _ in }
+        quiet.waitingNotices = [Notice(id:"reminder|1",heading:"Reminder",title:"Test",detail:"")]
+        quiet.notify(now:now.addingTimeInterval(899))
+        quiet.remindOfCard(now:now)
+        check("shake holds separate reminders and approval nudges", quiet.notices.isEmpty && quiet.waitingNotices.count == 1 && quiet.nudges == 0)
+        quiet.notify(now:now.addingTimeInterval(900))
+        check("queued reminder is eligible after pause",quiet.notices.first?.id == "reminder|1")
         quiet.activeMeetingEnd = { $0.addingTimeInterval(2400) }
         quiet.shaken(now: now)
         check("an active meeting extends the pause", quiet.shakeUntil == now.addingTimeInterval(2400))

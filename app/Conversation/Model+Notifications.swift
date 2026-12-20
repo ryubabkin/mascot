@@ -119,7 +119,8 @@ import ServiceManagement
         // A session waiting for you gets through focus; one that merely finished waits for the break.
         // What the user asked to be told is urgent: with "Appear if urgent" on, a reminder gets through focus too,
         // and within quiet hours, a call or focus it shows under a "!", not spoken.
-        guard let first = waitingNotices.firstIndex(where: { !($0.id.hasPrefix("build|") && (reportOpen || notices.contains { $0.id.hasPrefix("build|") })) && !(holdingAlerts && (($0.id.hasPrefix("reminder|") && !urgentAppears) || $0.id.hasPrefix("companion|done"))) }) else { return }
+        // Keep collecting notices while paused. User-set alarms still ring.
+        guard let first = waitingNotices.firstIndex(where: { (now >= shakeUntil || $0.id.hasPrefix("timer|")) && !($0.id.hasPrefix("build|") && (reportOpen || notices.contains { $0.id.hasPrefix("build|") })) && !(holdingAlerts && (($0.id.hasPrefix("reminder|") && !urgentAppears) || $0.id.hasPrefix("companion|done"))) }) else { return }
         var next = waitingNotices.remove(at: first).current(at: now)
         next.urgent = Self.askedFor.contains(where: next.id.hasPrefix) && urgentAppears && urgentBorder(now: now) != nil
         pastime = nil
@@ -134,6 +135,7 @@ import ServiceManagement
         if !what.isEmpty { notice("due", what + "; the app has already announced it.", now: now) }
     }
     func remindOfCard(now: Date) {
+        guard now >= shakeUntil else { return }
         nudges = 1; settleAt = now.addingTimeInterval(Notices.settleAfter)
         if preference("nudges", true) { alert(Language.pick("I'm still waiting for your answer.", "Я все ще чекаю на вашу відповідь."), silent: urgent && silentTurn) }
     }
