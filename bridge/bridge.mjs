@@ -1,5 +1,6 @@
 // Buddy agent bridge: JSON lines on stdin/stdout between the app and the Agent SDK.
 // Every message type both ways, with its fields, is in PROTOCOL.md beside this file (checked by helper-features).
+import { cardQueue } from "./card-queue.mjs";
 import { execFile } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
@@ -420,13 +421,11 @@ export function createBridge(deliver, overrides = {}) {
       return { env, claude, settings };
     } });
 
-  const pending = new Map();   // id -> resolve({allow, session, answers})
+  const { ask, pending, withdraw } = cardQueue(() => nextId++, send);
   // A click binds one exact follow-up for this turn.
   const followUps = new Map();
   const followKey = args => JSON.stringify([args.project, args.task, args.model]);
   let turnAbort = new AbortController();   // aborted by Stop: ends a running shortcut
-  // Approval and question cards still on screen are taken down along with their requests.
-  const withdraw = () => { for (const [id, finish] of [...pending]) { send({ type: "cancel", id }); finish({ allow: false }); } };
   const appCalls = new Map();  // id -> resolve({ok, text}): tools the app carries out
 
   // Only these two app results confirm a committed save. A queued animation or
@@ -445,14 +444,6 @@ export function createBridge(deliver, overrides = {}) {
       ok ? resolve(text) : reject(new Error(text));
     });
     send({ type: "app_tool", id, name, args });
-  });
-
-  const ask = (message, signal) => new Promise(resolve => {
-    const id = nextId++;
-    const finish = reply => { if (pending.delete(id)) resolve(reply); };
-    pending.set(id, finish);
-    signal?.addEventListener("abort", () => { send({ type: "cancel", id }); finish({ allow: false }); });
-    send({ ...message, id });
   });
 
   async function canUseTool(name, input, { signal, suggestions = [], agentID } = {}, owner) {

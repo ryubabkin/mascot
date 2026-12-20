@@ -1,6 +1,8 @@
 // The builder's rules, with a stand-in agent and a made-up project in a temporary folder under home
 // (a project has to be there). Usage (from bridge/): node test/test-builder.mjs
 import "./isolate.mjs";
+import { getEventListeners } from "node:events";
+import { cardQueue } from "../card-queue.mjs";
 import { runInNewContext } from "node:vm";
 import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
@@ -13,6 +15,21 @@ import { alwaysAsk, preApproved } from "../mac-tools.mjs";
 
 let failures = 0;
 const check = (name, pass, extra = {}) => { if (!pass) failures++; console.log(JSON.stringify({ test: name, pass: Boolean(pass), ...(pass ? {} : extra) })); };
+{
+  const messages = [], controller = new AbortController();
+  let id = 0;
+  const cards = cardQueue(()=>++id, m=>messages.push(m));
+  const first = cards.ask({type:"question"},controller.signal);
+  cards.pending.get(1)({answers:["ok"]});
+  const detached = getEventListeners(controller.signal,"abort").length === 0;
+  const second = cards.ask({type:"permission"},controller.signal);
+  const stale = cards.pending.get(2);
+  controller.abort();
+  const third = await cards.ask({type:"permission"},controller.signal);
+  check("reply removes the listener, abort denies once and pre-aborted requests stay hidden",
+    detached && (await first).answers[0] === "ok" && !(await second).allow && !third.allow &&
+    !stale({allow:true}) && !cards.pending.size && messages.length === 3 && messages[2].type === "cancel" && messages[2].id === 2);
+}
 {
   const html = readFileSync(new URL("../../assistant/plugins/builder/skills/make-character/designs.html", import.meta.url), "utf8");
   const fields = {};

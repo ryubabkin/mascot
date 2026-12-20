@@ -4,6 +4,7 @@
 // Code's defaults: inside the sandbox they run without a click (in a folder without git too, as in
 // Claude Code), outside it each one asks unless the user's own allow rule covers it. It runs under the same sandbox and blocked places, plus the project's own instructions,
 // hooks and allow rules, as Claude Code would. It never commits, merges or pushes on its own.
+import { cardQueue } from "./card-queue.mjs";
 import { fileURLToPath } from "node:url";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -337,16 +338,7 @@ function createWorker({ query, send, owner = () => undefined, setup, models, lim
     }
   } catch { /* none kept */ }
   sweep();
-  const pending = new Map();      // id -> resolve({allow, session, answers}); kept apart from the conversation's
-
-  const ask = (message, signal) => new Promise(done => {
-    const id = nextId();
-    const finish = reply => { if (pending.delete(id)) done(reply); };
-    pending.set(id, finish);
-    signal?.addEventListener("abort", () => { if (!pending.has(id)) return; send({ type: "cancel", id }); finish({ allow: false }); });
-    send({ ...message, id, builder: true });
-  });
-  const withdraw = () => { for (const [id, finish] of [...pending]) { send({ type: "cancel", id }); finish({ allow: false }); } };
+  const { ask, pending, withdraw } = cardQueue(nextId, m => send(m.type === "cancel" ? m : {...m, builder:true}));
   const report = (event, more = {}) => send({ type: "build", event, ...more });
 
   const canUseTool = mine => async (name, input, { signal, suggestions = [], agentID } = {}) => {
