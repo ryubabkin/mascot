@@ -167,7 +167,9 @@ import Foundation
         case "digest", "news":
             guard !presenting && !sharedHolds else { return (false, "News is hidden during screen sharing.") }
             let now = Date()
-            if args["action"] as? String == "digest" { return (true, feedDigest(now: now)) }
+            let page = args["page"] as? Int ?? 1
+            guard (1...1000000).contains(page), page == 1 || args["items"] == nil else { return (false, "Choose a valid page or specific IDs.") }
+            if args["action"] as? String == "digest" { return (true, feedDigest(now: now, page: page)) }
             if let supplied = args["items"] {
                 guard let numbers = supplied as? [Int], (1...10).contains(numbers.count),
                       Set(numbers).count == numbers.count, numbers.allSatisfy({ $0 > 0 }) else { return (false, "Invalid item numbers.") }
@@ -178,7 +180,7 @@ import Foundation
                 guard found.count == numbers.count else { return (false, "These items are unavailable. Refresh the digest.") }
                 return (true, factsList(now: now, selected: found))
             }
-            return (true, factsList(now: now))
+            return (true, factsList(now: now, page: page))
         case "stop":
             let found = which.lowercased() == "all" ? follows : follows.filter { Self.followMatches($0, which) }
             guard !found.isEmpty else { return (false, which.isEmpty ? "Say which one, or \"all\"." : "Nothing followed matches that.") }

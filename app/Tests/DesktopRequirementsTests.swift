@@ -169,6 +169,13 @@ extension SelfTests {
         let detail = fixture.followsTool(["action": "news", "items": [6]])
         check("only the selected entry can count as heard", detail.0 && detail.1.contains("Episode") && !detail.1.contains("Other") &&
               !detail.1.contains("private") && fixture.facts.allSatisfy { $0.told == nil })
+        let pages = Model()
+        pages.facts = (1...24).map { Fact(n:$0,category:"feed",source:"Studio",text:"Episode \($0)",added:now) }
+        let brief = pages.waitingText(now:now) ?? ""
+        let page = pages.followsTool(["action":"news","page":2])
+        check("group source appears once and coverage stays bounded", brief.components(separatedBy:"Studio").count == 2 && brief.contains("24 waiting") && !brief.contains("Episode 24"))
+        check("details and authority page together",page.1.contains("#11 ") && !page.1.contains("#21 ") &&
+              pages.listedNews?.waiting == Set(11...20) && pages.followsTool(["action":"digest","page":3]).1.contains("#24"))
         fixture.sharedHolds = true
         check("screen sharing blocks both reads", !fixture.followsTool(["action": "digest"]).0 && !fixture.followsTool(["action": "news"]).0)
         let reaction = Model()
