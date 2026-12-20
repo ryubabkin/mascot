@@ -847,7 +847,7 @@ export function createBridge(deliver, overrides = {}) {
         const given = Object.entries(status && typeof status === "object" && !Array.isArray(status) ? status : {})
           .filter(([k, v]) => /^[a-z][a-z ]{0,19}$/.test(k) && typeof v === "string" && v.trim());
         // A repeated request and existing timers matter even on a busy desktop.
-        const priority = new Set(["buddy update", "last delivered topic", "briefing paused", "morning briefing", "repeated", "timers", "screen access", "selection access", "pending scenes", "playing scene", "recent scenes", "drawing", "in hand", "builder"]);
+        const priority = new Set(["buddy update", "interrupted inbox", "inbox paused", "last delivered topic", "briefing paused", "morning briefing", "repeated", "timers", "screen access", "selection access", "pending scenes", "playing scene", "recent scenes", "drawing", "in hand", "builder"]);
         const facts = given.filter(([k]) => k !== "stickers")
           .sort(([a], [b]) => Number(priority.has(b)) - Number(priority.has(a))).slice(0, 20)
           .map(([k, v]) => `${k}: ${v.replace(/[^\p{L}\p{N} ,.'_\-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, k === "buddy update" ? 3200 : 120)}`);
@@ -1392,8 +1392,9 @@ export function createBridge(deliver, overrides = {}) {
       // Only a healthy grouped request waits for Jev. A stalled judgement
       // gets 400 ms (above the observed 365 ms maximum in the paired sample).
       // Playback needs the conversation. Recovery probes run in parallel.
-      const grouped = !playback && !withFiles(m) && !jev.failing && judgedGroups();
-      const asking = judgeAsk(m, playback, grouped)?.then(answer => {
+      const needsContext = playback || m.status?.["interrupted inbox"];
+      const grouped = !needsContext && !withFiles(m) && !jev.failing && judgedGroups();
+      const asking = judgeAsk(m, needsContext, grouped)?.then(answer => {
         judgeMs = Math.round(performance.now() - judgeStart);
         return answer;
       });       // at once: the judge answers in a fifth of a second

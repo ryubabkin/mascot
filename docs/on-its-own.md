@@ -92,7 +92,7 @@ For weather updates, enable Weather in the briefing and give Buddy a city to che
 
 When one recording alternates between music and speech, Buddy can defer repeat changes of a familiar sound until its next look. The first sustained appearance of a new leading sound and the end of playback can still bring a look.
 
-Buddy remembers up to 24 voluntary updates for six hours or until quit. A click to stop speech, a click acknowledging a message and opening a link are different signals. Only actions within two minutes count. At its usual looks Buddy sees counts for the current sound conditions and can choose to wait, show a message silently or change its pace. A stop alone says little about why you clicked. Your stated wishes take priority. Reset beside the pace clears these signals along with the pace.
+Buddy remembers up to 24 voluntary updates for six hours or until quit. A click to stop speech, a click acknowledging a message and opening a link are different signals. Only actions within two minutes count. At its usual looks Buddy sees counts for the current sound conditions and can choose to wait or change its pace. A silent reaction to the desktop remains possible. With speech enabled, queued updates use the selected voice. A stop alone says little about why you clicked. Your stated wishes take priority. Reset beside the pace clears these signals along with the pace.
 
 With the quick judge on, the first eligible short follow-up can clarify whether you explicitly asked for more or fewer interruptions. This uses the same request as the initial face. When the judge is off or unsure, Claude still handles your request, can save a pace wish and sees local counts at the next look.
 

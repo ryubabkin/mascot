@@ -340,6 +340,7 @@ extension Model {
                 speaker.playback.begin()
             }
             send(request)
+            if !overheardNext && !resent { interruptedTopic = nil }
             if lookStranger && (!lookDone.isEmpty || !heldUnasked.isEmpty) { readPage = true }
             lookStranger = false
             overheardTurn = overheardNext; overheardNext = false
@@ -423,7 +424,7 @@ extension Model {
         if !requestPrivate && !overheardNext && !privateTalk {
             if let recent { s["last delivered topic"] = recent }
             if !presenting && !sharedHolds, let stopped = interruptedTopic, stopped.at > (recentTopic?.at ?? .distantPast), now.timeIntervalSince(stopped.at) < 600 {
-                s["interrupted inbox topic"] = "IDs \(stopped.ids). Use follows for details or timing. An interruption alone expresses no preference."
+                s["interrupted inbox"] = "IDs \(stopped.ids). Use follows for details or timing. An interruption alone expresses no preference."
             }
             if now < inboxPausedUntil { s["inbox paused"] = Self.minutes(inboxPausedUntil.timeIntervalSince(now)) }
         }

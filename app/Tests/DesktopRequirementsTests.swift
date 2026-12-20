@@ -211,7 +211,7 @@ extension SelfTests {
         check("one response, separate receipts and no permission turn",session.nextDaytime(now:now) == nil &&
               session.nextDaytime(now:now.addingTimeInterval(1))?.items.map(\.n) == [2,3] && session.facts.filter { $0.told != nil }.count == 1)
         session.pendingNews = NewsDelivery(numbers:[2,3],fromLook:true,audio:AudioProgress())
-        session.shaken(now:now)
+        session.shaken(now:now.addingTimeInterval(2))
         check("a shake cancels prepared audio and preserves the interrupted topic",session.daytime.isEmpty && session.interruptedTopic?.ids == [2,3] && session.facts[1].available(now))
         session.shakeUntil = .distantPast
         session.prepareDaytime([["tell":2,"words":"Duplicate"]], first:[session.facts[1]],id:1,now:now)
@@ -220,6 +220,18 @@ extension SelfTests {
         session.daytimeReady = now; session.inCallNow = true
         check("a call between topics cancels the rest",session.nextDaytime(now:now) == nil && session.daytime.isEmpty && session.facts[2].told == nil)
         UserDefaults.standard.setVolatileDomain(mutedDefaults, forName: UserDefaults.argumentDomain)
+        check("interrupted topic context has IDs only",session.status(now:now.addingTimeInterval(3))["interrupted inbox"]?.hasPrefix("IDs [2, 3].") == true)
+        let controls = Model()
+        controls.busy = true
+        controls.usedPrivately("mcp__mac__follows")
+        var result = false
+        controls.testSend = { result = $0["ok"] as? Bool == true }
+        let command: [String:Any] = ["name":"follows","args":["action":"postpone","minutes":30]]
+        controls.appTool(command)
+        check("a direct follow-up still controls timing after a private tool read", result && controls.inboxPausedUntil > now)
+        controls.overheardTurn = true
+        controls.appTool(command)
+        check("overheard speech cannot alter timing", !result)
         let pause = pages.followsTool(["action":"postpone","items":[2,3],"minutes":30])
         check("group delay is distinct from delivery",pause.0 && !pages.facts[1].available(now) && pages.facts[1].told == nil && pages.facts[1].available(now.addingTimeInterval(1805)))
         check("resume and archive are independent", pages.followsTool(["action":"resume","items":[2]]).0 &&

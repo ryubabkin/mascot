@@ -165,7 +165,7 @@ import Foundation
             guard !follows.isEmpty else { return (true, "Nothing is followed.") }
             return (true, follows.map(followLine).joined(separator: "\n"))
         case "postpone", "resume", "archive":
-            guard !presenting, !sharedHolds, eventTurn == nil, !overheardNext, !privateTalk else { return (false, "Inbox management is unavailable here.") }
+            guard !presenting, !sharedHolds, eventTurn == nil, !overheardTurn, !overheardNext, !requestPrivate else { return (false, "Inbox management is unavailable here.") }
             let now = Date(), action = args["action"] as? String
             var until: Date?
             if action == "postpone" {

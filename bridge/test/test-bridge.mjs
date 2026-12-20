@@ -1544,6 +1544,9 @@ rmSync(dir, { recursive: true, force: true });
   const fresh = await run({ ready: false, save: true, texts: ["create", "continue"], playback: { partial: "Done" },
     between: async (b, i) => { if (i === 1) await b({ type: "new" }); } });
   check("save counts never enter a new conversation", fresh.asked.length === 2 && !fresh.asked[1].includes("Previous save requests"));
+  const pausedInbox = await run({answers:sure, texts:["a little later please"], statuses:[{...busyStatus,"interrupted inbox":"IDs 41, 43"}]});
+  check("interrupted news goes to the conversation even with a confident quick action",
+    pausedInbox.asked[0]?.includes("interrupted inbox: IDs 41, 43") && !JSON.stringify(pausedInbox.calls).includes("41, 43"));
   const interrupted = await run({ answers: sure, texts: ["continue"], playback: { partial: "private detail" } });
   check("playback asks only for a face without waiting or sharing prior words",
     interrupted.calls.length === 1 && Object.keys(interrupted.calls[0].questions).join() === "face" &&
