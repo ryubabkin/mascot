@@ -7,8 +7,9 @@ tagged `v<version>`.
 
 ## Unreleased
 
-- The scene critic can compare small movements using positions measured from the same animation frames it reviews.
+## 1.6.12 — 2026-12-20
 
+- The scene critic can compare small movements using positions measured from the same animation frames it reviews.
 - Buddy can refer to its two most recent scenes for short follow-ups. Background preparation pauses while a requested scene is pending or the Mac is under severe resource pressure.
 - Character Builder checks that the pencil tip stays visible through drawing steps. A failed installation restores the previous character.
 - Cancelled approval cards and expired scene jobs release their resources. A failed helper no longer leaves a scene waiting indefinitely.
