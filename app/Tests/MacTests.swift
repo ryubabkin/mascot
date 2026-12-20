@@ -258,6 +258,14 @@ extension SelfTests {
             check("notice opens its own report " + id, m.reportOpen && m.report?.taskId == id)
             m.closeReport()
         }
+        _ = m.openBuildReport("c")
+        for index in 1...7 {
+            let id = "extra" + String(index)
+            event(id, "started"); event(id, "done")
+        }
+        check("evicted reports cannot stay open or leave dangling notices",
+              m.buildReports.count == 8 && !m.reportOpen && m.report?.taskId != "c" &&
+              !m.openBuildReport("c") && !m.waitingNotices.contains { $0.id == "build|c" })
         m.expireBuildReports(now: now + 3601)
         check("reports expire", !m.openBuildReport("c") && m.report == nil && m.buildReports.isEmpty)
         m.macState.pressure = 2

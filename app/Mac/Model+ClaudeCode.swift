@@ -40,6 +40,10 @@ import ServiceManagement
     func expireBuildReports(now: Date) {
         guard let oldest = buildReports.first, now.timeIntervalSince(oldest.completed) >= 3600 else { return }
         buildReports.removeAll { now.timeIntervalSince($0.completed) >= 3600 }
+        pruneReportReferences()
+    }
+
+    private func pruneReportReferences() {
         if let report, !buildReports.contains(report) { self.report = nil; reportOpen = false }
         waitingNotices.removeAll { note in note.id.hasPrefix("build|") && !buildReports.contains { note.id == "build|" + $0.taskId } }
     }
@@ -68,8 +72,8 @@ import ServiceManagement
                 buildReports.removeAll { $0.taskId == id }
                 buildReports.append(item)
                 if buildReports.count > 8 {
-                    let oldest = buildReports.removeFirst()
-                    waitingNotices.removeAll { $0.id == "build|" + oldest.taskId }
+                    buildReports.removeFirst()
+                    pruneReportReferences()
                 }
                 if !reportOpen { report = item }
                 let name = item.project
