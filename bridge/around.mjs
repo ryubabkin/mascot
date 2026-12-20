@@ -10,6 +10,7 @@
 // time (one that comes meanwhile is joined to the next, so no change is lost); the session's size: past it, the next
 // look starts a fresh session given a record of the recent looks, written here. What it has learned about how the user
 // takes it is its own few sentences, kept in looks.md beside its notes.
+import { storage } from "./storage.mjs";
 import { readFileSync, writeFileSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
@@ -38,7 +39,7 @@ const joined = (a, b) => ({ ...b, kinds: [...new Set([...a.kinds, ...b.kinds])].
 const context = u => (u?.input_tokens ?? 0) + (u?.cache_creation_input_tokens ?? 0) + (u?.cache_read_input_tokens ?? 0) + (u?.output_tokens ?? 0);      // the session's size
 
 // Its own sentences, one a line, so the user can delete any of them in Settings.
-export const lookNotesFile = folder => join(folder, "looks.md");
+export const lookNotesFile = folder => storage(folder, "looks.md");
 // What it learned is read back up to this many characters, a stated border (LOOK.md says it): longer, it is told so once.
 export const lookNotesMost = 1500;
 // Compare the whole file, including anything beyond the prompt limit. An unreadable file

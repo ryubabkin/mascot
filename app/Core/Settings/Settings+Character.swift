@@ -90,25 +90,27 @@ extension SettingsView {
                         .scaleEffect(0.45).frame(width: 80, height: 80)
                 }
             }
+            CharacterShare(id: characterPack)
             Toggle(Language.pick("Eyes follow the pointer", "Очі стежать за вказівником"), isOn: $eyesFollow)
                 .help(tip("While it stands by, it looks towards the pointer.", "Коли він нічого не робить, дивиться в бік вказівника."))
-            // Who it is, in words: its temper, manner and looks. Its names and voice above are in the same text.
             fold("Who it is", "Хто він", key: "who") {
                 VStack(alignment: .leading) {
-                    TextEditor(text: Binding(get: { who.text }, set: { who.text = String($0.prefix(CharacterText.longest)) }))
-                        .font(.callout).frame(maxWidth: .infinity, minHeight: 120, maxHeight: 220)
+                    Text(Language.pick("Describe this character’s personality and way of speaking.", "Опишіть характер і манеру спілкування персонажа."))
+                        .font(.callout).foregroundStyle(.secondary)
+                    TextEditor(text: Binding(get: { who.text }, set: { who.text = String($0.prefix(CharacterText.temperamentLimit)) }))
+                        .font(.callout).frame(maxWidth: .infinity, minHeight: 80, maxHeight: 140)
                         .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color.secondary.opacity(0.3)))
                     HStack {
                         Spacer()
-                        Button(Language.pick("Back to the original", "Як було спочатку")) { CharacterText.restore(CharacterText.chosenId); who.load(); model.voiceChanged() }
-                            .disabled(!who.edited)
-                        Button(Language.pick("Save", "Зберегти")) { saveWho { $0.text = who.text }; who.load(); model.sendPersona() }
-                            .disabled(who.text == who.saved)
+                        Button(Language.pick("Reset personality", "Відновити характер")) {
+                            saveWho { $0.temperament = "" }; who.load(); model.sendPersona()
+                        }.disabled(!who.edited)
+                        Button(Language.pick("Save", "Зберегти")) {
+                            saveWho { $0.temperament = who.text }; who.load(); model.sendPersona()
+                        }.disabled(who.text == who.saved)
                     }
                 }
             }
-            .help(tip("Its character in plain words: temper, manner of speaking, what it likes, its looks and when each fits. It is told this at the start of each conversation, and a change at once; {name}, {nameUk}, {creature}, {body} and {gender} are filled in. \"Back to the original\" also undoes its name and voice.",
-                      "Його характер простими словами: вдача, манера мови, що він любить, його вбрання і коли яке пасує. Це йому кажуть на початку кожної розмови, а зміну — одразу; {name}, {nameUk}, {creature}, {body} і {gender} підставляються. «Як було спочатку» скасовує й ім'я та голос."))
             // Holiday calendars: the names of today's all-day events in the ticked ones go to its looks.
             fold("Holidays", "Свята", key: "holidays") {
                 let calendars = model.macTools.eventCalendars()

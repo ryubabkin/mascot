@@ -36,7 +36,7 @@ struct Sketch: Codable, Equatable {
     private struct Stored: Codable { var scenes: [Sketch] = [], lessons = "" }
 
     init(folder: URL?) { self.folder = folder }
-    private var file: URL? { folder?.appending(path: character + ".json") }
+    private var file: URL? { folder == Setup.profile.library ? Setup.profile.file("sketchbook", character) : folder?.appending(path: character + ".json") }
 
     // Each character has its own; opening another one's leaves this one as it was saved.
     func open(_ id: String) {
@@ -50,8 +50,8 @@ struct Sketch: Codable, Equatable {
         lessons = String(stored.lessons.prefix(Self.longestLessons))
     }
     private func save() {
-        guard let folder, let file, let data = try? JSONEncoder().encode(Stored(scenes: scenes, lessons: lessons)) else { return }
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        guard let file, let data = try? JSONEncoder().encode(Stored(scenes: scenes, lessons: lessons)) else { return }
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? data.write(to: file, options: .atomic)
         try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
     }

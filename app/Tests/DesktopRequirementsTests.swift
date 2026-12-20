@@ -21,6 +21,25 @@ extension SelfTests {
             print(ok ? "PASS" : "FAIL", what)
             if !ok { wrong += 1 }
         }
+        let live = Setup.userFolder.appendingPathComponent("mock-live")
+        let scratch = testFolder(nil, live: live)
+        check("standalone tests get fresh storage and reject the live folder", scratch != nil &&
+              scratch != testFolder("", live: live) && testFolder(live.path, live: live) == nil &&
+              testFolder(live.appendingPathComponent("characters").path, live: live) == nil &&
+              testFolder(Setup.userFolder.path, live: live)?.path == Setup.userFolder.path)
+        do {
+            let root = Setup.userFolder.appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: root) }
+            try Setup.prepareProfile(at: root)
+            let files = ["Personal/Memory/notes.md", "Personal/Characters/custom", "Personal/Library/custom.md", "Personal/Library/custom.json"]
+                .map { root.appendingPathComponent($0) }
+            let original = Data("user content".utf8)
+            for file in files { try original.write(to: file, options: .withoutOverwriting) }
+            try Setup.prepareProfile(at: root)
+            let attributes = try FileManager.default.attributesOfItem(atPath: root.path)
+            check("a fresh personal folder is private and a relaunch preserves the user's files",
+                  attributes[.posixPermissions] as? Int == 0o700 && files.allSatisfy { (try? Data(contentsOf: $0)) == original })
+        } catch { check("prepare personal folder", false) }
         check("CORE-024 an unset voice speed inherits the existing preference", Speaker.speed(of: "octopus") == 1.1)
         Speaker.setSpeed(1.3, of: "octopus"); Speaker.setSpeed(0.9, of: "alpaca")
         for (id, speed) in [("octopus", 1.3), ("alpaca", 0.9), ("octopus", 1.3)] {

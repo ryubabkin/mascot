@@ -126,7 +126,7 @@ func both(_ url: URL) async throws -> Heard {
 // whisper.cpp's own server, so the model is loaded once. It listens only to this Mac.
 final class Whisper {
     static let server = "/opt/homebrew/bin/whisper-server"
-    static let model = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Application Support/Buddy/whisper/ggml-large-v3-turbo-q5_0.bin").path
+    static let model = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Application Support/Buddy/Models/whisper/ggml-large-v3-turbo-q5_0.bin").path
     static let port = 8178
     private let process = Process()
 

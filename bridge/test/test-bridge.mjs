@@ -6,6 +6,7 @@ import { cpSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync, ren
 import { tmpdir, homedir } from "node:os";
 import { execFileSync } from "node:child_process";
 import { basename, dirname, join } from "node:path";
+import { createJev, stateMost } from "../jev.mjs";
 import { newsAdvice, createBridge, policy, advisorFor, changedNotes } from "../bridge.mjs";
 import { createStageFilter } from "../stage-filter.mjs";
 import { isClosed, findApp, alwaysAsk, preApproved, createMacTools } from "../mac-tools.mjs";
@@ -15,12 +16,26 @@ import { lookUp, placeOf } from "../web-tools.mjs";
 let failures = 0;
 const check = (name, pass, extra = {}) => { if (!pass) failures++; console.log(JSON.stringify({ test: name, pass: Boolean(pass), ...(pass ? {} : extra) })); };
 {
-  const rows = [1, 2].map(id => ({id, kind:"feed", age:100, left:15, group:0, title:"secret"}));
+  const rows = Array.from({length:20},(_,i)=>i+1).map(id => ({id, kind:"feed", age:100, left:15, group:0, title:"secret"}));
   let sent;
-  const judge = { ready:true, ask: async input => { sent = input; return {lead:{probabilities:{item2:0.93}}}; } };
+  const judge = { ready:true, ask: async input => { sent = input; return {lead:{probabilities:{item19:0.93}}}; } };
   const hint = await newsAdvice(judge, rows);
-  check("queue: optional grouped advice uses only anonymous metadata", hint.includes("#2 together with #1") && !JSON.stringify(sent).includes("secret"));
-  check("queue: unavailable or failing judge leaves the decision unchanged", (await newsAdvice({}, rows)) === "" && (await newsAdvice({ready:true,ask(){throw Error()}},rows)) === "");
+  check("queue: a wider nomination uses only anonymous metadata", hint===19 && sent.candidates.length===20 && !JSON.stringify(sent).includes("secret"));
+  let outgoing;
+  const network = createJev({fetch:async (_,opts)=>{
+    outgoing = JSON.parse(opts.body);
+    return {ok:true,json:async()=>({answers:{lead:{type:"choice",choice:"item19",probabilities:{item19:1}}}})};
+  }});
+  network.set({on:true,key:"fixture"});
+  const packed = await newsAdvice(network,rows.map(r=>({...r,kind:"sticker due",age:1399,left:1201,repeat:true})));
+  check("queue: 20 candidates fit the actual judge client without sending any titles",
+    packed===19 && JSON.stringify(outgoing?.state).length<=stateMost && !JSON.stringify(outgoing).includes("secret"));
+  check("queue: unavailable or failing judge leaves the decision unchanged", (await newsAdvice({}, rows)) === null && (await newsAdvice({ready:true,ask(){throw Error()}},rows)) === null);
+  check("queue: untrusted, uncertain, oversized and late nominations have no authority",
+    await newsAdvice({ready:true, ask:async()=>({lead:{probabilities:{item21:1}}})},rows) === null &&
+    await newsAdvice({ready:true, ask:async()=>({lead:{probabilities:{item2:0.45}}})},rows) === null &&
+    await newsAdvice(judge,[...rows,rows[0]]) === null &&
+    await newsAdvice({ready:true,ask:()=>new Promise(()=>{})},rows) === null);
 }
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
@@ -878,12 +893,6 @@ rmSync(dir, { recursive: true, force: true });
   };
   const ch = probabilities => ({ type: "choice", probabilities });
   const sure = { tool: ch({ volume: 0.97, none: 0.03 }), value_volume: ch({ up: 0.95, down: 0.05 }) };
-  const release = await run({ text: "Що нового?", msg: { updateInvitation: true }, judge: null });
-  check("release: the direct reply has the local invitation for both judge and conversation, once",
-    release.judgeCalls[0]?.state.previous?.includes("new Buddy version") && !release.judgeCalls[1]?.state.previous &&
-    release.asked[0]?.includes("use whats_new") && release.asked[0]?.includes("Що нового?") && !release.asked[1]?.includes("new Buddy version"));
-  const releaseWithoutJudge = await run({ text: "What's new?", msg: { updateInvitation: true }, extra: { jev: {ready:false} } });
-  check("release: Claude gets the invitation even when the optional judge is off", releaseWithoutJudge.asked[0]?.includes("use whats_new"));
   const gesture = await run({ text: "I loved that gesture", msg: { sceneFeedback: true },
     judge: { sceneFeedback: ch({ welcomed: .99 }), attention: ch({ less: .99 }) } });
   check("visual feedback shares the short request without leaking a scene or inferring timing",
@@ -1161,6 +1170,11 @@ rmSync(dir, { recursive: true, force: true });
   check("look: then, rest, look and learned are read; then keeps up to three known names", a.silent && a.scene === "wave" && JSON.stringify(a.then) === '["dancing","sleeping","reading"]' && a.rest === 0 && a.look === 12.5
     && splitLook('<stage silent="yes" urgent="yes"/>').urgent === true && splitLook('<stage silent="yes" urgent="no"/>').urgent === undefined
     && splitLook('<stage silent="yes" then="sitting" rest="soon"/>').rest === undefined && splitLook('<stage silent="yes" then="sitting" rest="-5"/>').rest === undefined && splitLook('<stage silent="yes" then="sitting" rest="45"/>').rest === 45 && a.learned === "Likes quiet mornings. Shakes mean less.", a);
+  const later = splitLook('<stage silent="yes" recheck="12" defer="busy"/>');
+  check("look: a review is independent of speech, pace and a delivered item's cooldown",
+    later.silent && later.recheck === 12 && later.deferReason === "busy" && !later.pace && !later.revisit &&
+    splitLook('<stage recheck="0.2"/>').recheck === 1 && splitLook('<stage recheck="2000"/>').recheck === 1440 &&
+    !splitLook('<stage recheck="-1" defer="private title"/>').deferReason && !splitLook('<stage recheck="NaN"/>').recheck);
   const batch = splitLook('<stage tell="#12, 14,12" revisit="10" voice="no"/>Two episodes.');
   check("look: a summary preserves order and names each item once, with no reminder delay",
     batch.tell?.join() === "12,14" && batch.shown && batch.revisit === undefined && batch.words === "Two episodes.");
@@ -1358,6 +1372,25 @@ rmSync(dir, { recursive: true, force: true });
   reply = () => '<stage silent="yes" then="juggling:4, waving"/>'; await around.look(look(34, ["own"], "15:10 the time you chose to look again"));
   check("look: a scene it does not have is left out", JSON.stringify(answers.at(-1)?.then) === '["waving"]', answers.at(-1));
   around.close();
+  // No live key or API calls. Hold the judge until the look has already left.
+  {
+    let release;
+    const events = [], submitted = [];
+    const judge = {ready:true,ask:()=>new Promise(resolve => {release=resolve;})};
+    const handle = createBridge(m=>events.push(m), {userFolder:folder, instructions:"test", connectorChecks:[],
+      player:{describe:()=>[]}, jev:judge, around:{look:m=>submitted.push(m)}});
+    const queue = [1,2,3,4,5,6].map(id=>({id,kind:"feed",age:5,left:50,repeat:false,group:0}));
+    await handle({type:"around",id:71,kinds:["pace"],change:"review",state:"time",queue});
+    check("queue: Claude gets the current look before the judge resolves",
+      submitted[0]?.change==="review" && !events.some(m=>m.type==="queue_lead"));
+    release({lead:{probabilities:{item6:1}}});
+    await wait(5);
+    check("queue: late advice only nominates an item for the next review",
+      events.some(m=>m.type==="queue_lead" && m.id===71 && m.number===6));
+    judge.ready=false;
+    await handle({type:"around",id:72,kinds:["pace"],change:"review",state:"time",queue});
+    check("queue: no judge leaves the same look available",submitted[1]?.change==="review" && submitted[1].id===72);
+  }
   // In the helper: a look goes to its own session; the conversation gets nothing; on the local engine none.
   const got = [], conversation = [];
   const b = createBridge(m => got.push(m), { query: args => { (async () => { for await (const m of args.prompt) conversation.push(m); })(); return pretend({ prompt: [] }); },
@@ -1463,9 +1496,12 @@ rmSync(dir, { recursive: true, force: true });
       decisions.join() === "true,false,false,false,false" && example.asked[0].includes("Awaiting consent"), { decisions });
   }
   const busyStatus = Object.fromEntries(Array.from({length:22}, (_,i) => ["fact "+String.fromCharCode(97+i), "unrelated"]));
-  const working = {...busyStatus, "pending scenes":"1, newest first, juggles fire", drawing:"2 marks, newest first, arrow, box", builder:"working"};
+  const notes = "Buddy updated from 1.6.11 to 1.6.12. " + "detail ".repeat(20) + "Pencil contact improved.";
+  const working = {...busyStatus, "buddy update":notes, "pending scenes":"1, newest first, juggles fire", drawing:"2 marks, newest first, arrow, box", builder:"working"};
   const context = await run({ready:false, texts:["how far?", "and now?", "what was that?"],
-    statuses:[working, working, {...busyStatus, "playing scene":"fire dance", "recent scenes":"newest first, quick wave"}]});
+    statuses:[working, working, {...busyStatus, "buddy update":notes, "playing scene":"fire dance", "recent scenes":"newest first, quick wave"}]});
+  check("release facts survive a busy desktop and enter conversation history once",
+    context.asked[0].includes(notes) && !context.asked[1].includes("Pencil contact improved"));
   check("pending work, visible marks and transitions survive a busy desktop without repeating unchanged state",
     ["juggles fire", "newest first, arrow, box", "builder: working"].every(t => context.asked[0].includes(t)) &&
     !context.asked[1].includes("juggles fire") && context.asked[2].includes("playing scene: fire dance") &&

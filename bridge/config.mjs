@@ -1,6 +1,7 @@
 // The assistant's settings: what ships with it (assistant/config/config.json, the same for everyone) and the
 // user's own choices (config.json in the app's data folder, written by Settings → Setup, kept across
 // updates). Nothing here depends on anyone's Claude Code setup or on an Obsidian vault.
+import { storage } from "./storage.mjs";
 import { accessSync, constants, existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -42,7 +43,7 @@ export function loadConfig(folder = userFolder) {
   // assistant/config.local.json was the earlier place for private entries: only its closed places are still taken, so
   // none is dropped by the move; everything else belongs in the data folder's config.json.
   const old = read(fileURLToPath(new URL("../assistant/config.local.json", import.meta.url)));
-  return mergeConfig(shipped, Object.fromEntries(added.filter(k => k in old).map(k => [k, old[k]])), read(join(folder, "config.json")));
+  return mergeConfig(shipped, Object.fromEntries(added.filter(k => k in old).map(k => [k, old[k]])), read(storage(folder, "config.json")));
 }
 
 // The notes folder may be an Obsidian vault or a plain folder.
@@ -66,13 +67,13 @@ export function findProgram(name, configured = "") {
 // The user's own rules for the assistant (their vault's boundaries, how they like things): a file of
 // theirs, never part of what ships.
 export function personalInstructions(folder = userFolder, limit = 6000) {
-  try { return readFileSync(join(folder, "instructions.md"), "utf8").trim().slice(0, limit); } catch { return ""; }
+  try { return readFileSync(storage(folder, "instructions.md"), "utf8").trim().slice(0, limit); } catch { return ""; }
 }
 
 // Its own notes about this user: one plain sentence a line, in notes.md in the app's folder, written at each
 // compaction from the summary's NOTES: block (bridge.mjs) and shown in Settings, where lines can be deleted.
 export const notesLimits = { lines: 40, longest: 200 };
-export const notesFile = (folder = userFolder) => join(folder, "notes.md");
+export const notesFile = (folder = userFolder) => storage(folder, "notes.md");
 export function readNotes(folder = userFolder) {
   try { return cleanNotes(readFileSync(notesFile(folder), "utf8")); } catch { return []; }
 }
@@ -89,7 +90,7 @@ export function notesPrompt(lines) {
 // The user's own notes on how the mascot's scenes should look and what they must not show: a file of
 // theirs too, read by the scene writer.
 export function artStyle(folder = userFolder, limit = 3000) {
-  try { return readFileSync(join(folder, "art-style.md"), "utf8").trim().slice(0, limit); } catch { return ""; }
+  try { return readFileSync(storage(folder, "art-style.md"), "utf8").trim().slice(0, limit); } catch { return ""; }
 }
 
 // What the instructions say about this setup, so they needn't assume a vault or its folder names.

@@ -8,6 +8,7 @@
 //   node sketch.mjs export <id> <folder>           a character's folder, for sharing, as <folder>/<id>.buddy/
 // <folder> holds character.json ({"format": 1, "id": "<id>"}), character.js, character.md, scenes/<name>.js and, if
 // it has any, worn/<name>.js.
+import { storage } from "./storage.mjs";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, copyFileSync, rmSync, renameSync, lstatSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { dirname, join, resolve } from "node:path";
@@ -20,6 +21,45 @@ const named = s => /^[a-zA-Z][a-zA-Z0-9-]{0,39}$/.test(s);
 const scripts = (folder, kind) => { try { return readdirSync(join(folder, kind)).filter(f => f.endsWith(".js") && named(f.slice(0, -3))).map(f => f.slice(0, -3)).sort(); } catch { return []; } };
 // Standing as it is, with nothing set: what a character looks like before any scene.
 const standing = `scene = { name: "standing", about: "stands as it is", when: "any", seconds: 2, draw(t, k, d, creature) { creature({}); } };`;
+
+// Check gaze independently of eye count, shape and colour. A reading line
+// advances in steps, then resets quickly. A smooth page return is not a line.
+function checkReading({ gaze, frames }) {
+  const xs = gaze.filter((x,i) => x !== gaze[i-1]);
+  let backwards = 0, forwards = 0;
+  for (let i = 3; i < xs.length; i++) {
+    const [a,b,c,reset] = xs.slice(i-3,i+1);
+    if (a > b && b > c && reset >= a) backwards++;
+    if (a < b && b < c && reset <= a) forwards++;
+  }
+  if (backwards >= 2 && backwards > forwards)
+    throw Error("Scan each line from screen left to right, then reset quickly.");
+
+  // Match a spread and a sheet pivoting between its two pages. Other
+  // drawing styles (or a note with no turn) are left to the visual review.
+  let previous;
+  for (const frame of frames) {
+    const paper = frame.filter(r => r[0] === "r" && r[4] >= 1);
+    const pairs = new Map();
+    let current;
+    for (const [,x,y,w,h,colour] of paper) {
+      if (w < 1) continue;
+      const key = [y,w,h,colour].join("/");
+      const other = pairs.get(key);
+      pairs.set(key,x);
+      if (other == null || Math.abs(Math.abs(x-other)-w) >= w*0.25) continue;
+      const spine = (other+x+w)/2;
+      for (const r of paper) {
+        if (r[5] !== colour || r[4] !== h || r[3] >= w || Math.abs(r[2]-y) > h/2) continue;
+        if (Math.abs(r[1]-spine) < 0.02) current = {key, side:1};
+        if (Math.abs(r[1]+r[3]-spine) < 0.02) current = {key, side:-1};
+      }
+    }
+    if (previous?.side === -1 && current?.side === 1 && previous.key === current.key)
+      throw Error("Turn the page from screen right to left around the spine.");
+    previous = current;
+  }
+}
 
 // Compare actual rendered pixels, so changing only metadata or invisible shapes
 // cannot satisfy the movement contract. The builder also reviews the pictures.
@@ -73,7 +113,9 @@ export async function inspect(folder, { pictures = null, only = null, onScene } 
   for (const s of wanted) {
     try {
       const scene = s === "standing" ? standing : readFileSync(join(folder, "scenes", `${s}.js`), "utf8");
-      const film = await bake({ character, scene, given: { dir: 1 } });
+      const reviewReading = s === "reading" || s === "book";
+      const film = await bake({ character, scene, given: { dir: 1 }, reviewReading });
+      if (reviewReading) checkReading(film);
       if (s === "running" || s === "penning") await checkMotion(character, scene, s, shot, film);
       // Each scene says what it shows, and a scene of its own the moments it suits (the app's moods have theirs in required.json).
       if (s !== "standing" && !film.about) throw new Error("scene.about is empty: one line, what it shows");
@@ -219,7 +261,7 @@ export async function offer(folder, { player = playerFor(userFolder) } = {}) {
 // that comes from the user's own folders, can't be replaced. Its scripts are someone else's code: they only ever run
 // in the shut-away player, and only plain files of the kinds above, within the sizes above, are copied.
 // "expect": the id the user was shown; a folder whose character.json now names another is refused.
-export async function install(folder, { into = join(userFolder, "characters"), player = playerFor(userFolder), expect = null } = {}) {
+export async function install(folder, { into = storage(userFolder, "characters"), player = playerFor(userFolder), expect = null } = {}) {
   folder = resolve(folder);
   const id = placeable(folder, player).id;
   if (expect !== null && id !== expect) throw new Error("its character.json changed since it was looked at: drop it again");
@@ -234,6 +276,14 @@ export async function install(folder, { into = join(userFolder, "characters"), p
     files(fresh); if (manifest(fresh, id) === null) throw new Error("character.json changed while it was copied");
     report = await inspect(fresh);
     if (!report.ok) throw new Error("it isn't a whole character yet: " + JSON.stringify({ missing: report.missing, failed: report.failed }));
+    if (existsSync(there) && into === storage(userFolder, "characters")) {
+      const backup = join(userFolder, "Backups", "Characters", id + "-" + randomUUID());
+      mkdirSync(backup, { recursive: true, mode: 0o700 });
+      for (const f of files(there)) {
+        mkdirSync(join(backup, dirname(f)), { recursive: true });
+        copyFileSync(join(there, f), join(backup, f));
+      }
+    }
     publishCharacter(fresh, there);
   } finally { rmSync(fresh, { recursive: true, force: true }); }
   return { id, name: report.name, scenes: report.scenes.length, worn: report.worn, into: there };

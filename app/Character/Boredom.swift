@@ -167,7 +167,7 @@ struct Boredom: Codable, Equatable {
         return kept.map { "\($0.key) \($0.value > 0 ? "+" : "")\(String(format: "%.1f", $0.value))" }.joined(separator: ", ")
     }
 
-    static func file(_ character: String) -> URL { Setup.userFolder.appending(path: "boredom-\(character).json") }
+    static func file(_ character: String) -> URL { Setup.profile.file("boredom-\(character).json") }
     // Loaded after a restart or a change of character: what played until it was kept has rested since.
     static func load(_ character: String, now: Date = Date()) -> Boredom {
         var b = Store.load(Boredom.self, from: file(character), template: Boredom()) ?? Boredom()

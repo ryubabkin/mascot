@@ -7,6 +7,24 @@ tagged `v<version>`.
 
 ## Unreleased
 
+## 1.6.14 — 2026-12-20
+
+- Buddy can revisit a quiet moment without resetting its usual pace. Stickers and updates share attention during busy periods. Related stories can appear together, and ordinary conversations leave the delivery clock alone.
+
+## 1.6.13 — 2026-12-20
+
+- Reading follows the screen. Eyes move left to right along each line and follow turning pages back to the left. Character creation and review use the same convention.
+
+- Share a character as a ZIP from Settings → Buddy. Personal notes, settings, generated scenes and personality edits stay on your Mac.
+- Personal files have their own folder with verified backups and profile or individual character recovery. The previous layout migrates automatically.
+- Animation frames are checked in the background, cached with lossless compression and reused when their sources match. Memory and disk caches are bounded.
+- Idle companion checks skip unchanged folders. The installed helper reuses its built-in instructions.
+
+- “Who it is” edits personality alone. Resetting it keeps names and voices.
+- Open Buddy’s personal folder from Settings → Setup. Installation and first launch prepare its directories. Test builds use separate storage.
+
+- On the first launch after an update, Buddy knows what changed and decides whether to mention it.
+
 ## 1.6.12 — 2026-12-20
 
 - The scene critic can compare small movements using positions measured from the same animation frames it reviews.

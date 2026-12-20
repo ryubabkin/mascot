@@ -158,6 +158,19 @@ import EventKit
                           && alpaca?["name"] == "Buddy" && alpaca?["nameUk"] == "Жучок" && alpaca?["creature"] == "alpaca" && octopus?.text.contains("## Looks") == true && alpaca?.text.contains("## Looks") == true && CharacterPack.named("octopus")?.creature == "octopus")
                     UserDefaults.standard.set("alpaca", forKey: "character")
                     CharacterText.save("alpaca") { $0["name"] = "Clio"; $0["voice"] = "kokoro:am_puck" }
+                    let who = SettingsView.WhoForm()
+                    let onlyTemper = !who.text.isEmpty && who.text == alpaca?.originalTemperament &&
+                        !who.text.contains("##") && !who.text.contains("{name}") && !who.edited
+                    CharacterText.save("alpaca") { $0.temperament = "Curious\nand gentle." }
+                    who.load()
+                    let ownText = try? String(contentsOf: CharacterText.ownFile("alpaca"), encoding: .utf8)
+                    check("Who it is exposes one trait and stores no shared instructions",
+                          onlyTemper && who.edited && who.text == "Curious and gentle." &&
+                          ownText?.contains("##") == false && CharacterText.of("alpaca")?.text == alpaca?.text)
+                    CharacterText.save("alpaca") { $0.temperament = "" }
+                    who.load()
+                    check("personality reset keeps names and voices", !who.edited && who.text == alpaca?.originalTemperament &&
+                          who.name == "Clio" && CharacterText.of("alpaca")?["voice"] == "kokoro:am_puck")
                     check("character text: Settings writes a copy; the name, he or she and the wake phrase follow", Persona.name == "Clio" && Persona.gender == "male" && Persona.spellings.contains("clio") && CharacterText.edited("alpaca") && CharacterText.original("alpaca")?["name"] == "Buddy")
                     CharacterText.save("alpaca") { $0.text = String(repeating: "x", count: 20000) }
                     check("character text: a text too long is cut", CharacterText.of("alpaca")?.text.count == CharacterText.longest && CharacterText.of("alpaca")?["name"] == "Clio")
@@ -192,7 +205,7 @@ import EventKit
                           && Speaker.known("supertonic:M3", ukrainian: true) == "supertonic:M3" && Speaker.known("com.apple.voice.compact.en-GB.Daniel", ukrainian: false) == ""
                           && Speaker.voices.prefix(1).allSatisfy { Speaker.known($0.identifier, ukrainian: false) == $0.identifier })
                     // One put in the data folder: its text is in its folder, where the helper lists it.
-                    let kitFolder = Setup.userFolder.appending(path: "characters/kit", directoryHint: .isDirectory), kitFile = kitFolder.appending(path: "character.md"), listedBefore = CharacterPack.listedCharacters()
+                    let kitFolder = Setup.profile.file("characters").appendingPathComponent("kit"), kitFile = kitFolder.appending(path: "character.md"), listedBefore = CharacterPack.listedCharacters()
                     CharacterPack.setScripted(listedBefore + [["id": "kit", "own": true, "folder": kitFolder.path, "title": "Kit", "scenes": ["idle"]]])
                     try? FileManager.default.createDirectory(at: kitFolder, withIntermediateDirectories: true)
                     try? Data("---\nname: Kit\nvoice: kokoro:am_puck\n---\n\nYou are {name}.\n".utf8).write(to: kitFile)
@@ -564,6 +577,7 @@ import EventKit
                     @MainActor func pass(_ seconds: Double) { var left = seconds; while left > 0 { let step = min(30, left); tick(step); left -= step } }      // time going by with the app awake
                     func kinds(_ i: Int) -> [String] { told.indices.contains(i) ? told[i]["kinds"] as? [String] ?? [] : [] }
                     func change(_ i: Int) -> String { told.indices.contains(i) ? told[i]["change"] as? String ?? "" : "" }
+                    r.releaseContext = "Buddy updated from 1.0 to 1.1."
                     tick()
                     let widths = told.first?["stateWidths"] as? [Int] ?? []
                     check("each complete look field has a UTF-16 length", widths.count > 1 &&
@@ -574,6 +588,9 @@ import EventKit
                     sounding = [music]; tick(); tick(); tick(); sounding = []; for _ in 0..<10 { tick() }
                     check("around: a sound of a few seconds is no change", told.count == 1 && r.soundSince == nil)
                     sounding = [music]; tick(); tick(); tick(); tick(); tick()
+                    check("only the first ordinary look carries the upgrade facts",
+                          told.count == 2 && (told[0]["state"] as? String)?.contains("buddy update: Buddy updated") == true &&
+                          (told[1]["state"] as? String)?.contains("buddy update:") == false)
                     check("around: sound output that has run 10 seconds is a look at once", told.count == 2 && kinds(1) == ["sound"] && change(1).hasSuffix("sound output started, from Music"))
                     for _ in 0..<5 { tick() }; sounding = []; tick(10); sounding = [music]; tick()
                     check("around: a pause between songs is nothing", told.count == 2)
@@ -1779,23 +1796,22 @@ import EventKit
                     defer { d.set(prior, forKey: "lastVersion") }
                     var messages: [[String: Any]] = []
                     update.engine = "cloud"; update.online = true; update.testSend = { messages.append($0) }
-                    let noon = Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: Date())!
-                    d.set("0.9.0", forKey: "lastVersion"); update.newsDue = noon
-                    update.unread = true; update.tellNews(now: noon, changelog: log, version: "0.10.0")
-                    let held = update.updateInvitation == nil && !update.heldUnasked.isEmpty
-                    update.unread = false; update.heldUnasked = []; update.newsDue = noon; d.set("0.9.0", forKey: "lastVersion")
-                    update.tellNews(now: noon, changelog: log, version: "0.10.0")
-                    let shown = update.updateInvitation == noon && update.text.contains("0.10.0")
-                    update.updateInvitation = Date()
-                    update.input = "Що нового?"; update.submit()
-                    let offered = messages.last { $0["type"] as? String == "user" }?["updateInvitation"] as? Bool == true
-                    update.finish(); update.input = "Any new videos?"; update.submit()
-                    let consumed = messages.last { $0["type"] as? String == "user" }?["updateInvitation"] == nil
-                    update.finish(); update.updateInvitation = Date().addingTimeInterval(-601)
-                    update.input = "Anything new?"; update.submit()
-                    check("release invitation follows actual presentation, expires and only accompanies the next direct question",
-                          held && shown && offered && consumed && messages.last { $0["type"] as? String == "user" }?["updateInvitation"] == nil)
-                    update.finish()
+                    d.set("0.9.0", forKey: "lastVersion")
+                    update.loadUpdateContext(changelog: log, version: "0.10.0")
+                    let quiet = messages.isEmpty && update.heldUnasked.isEmpty && update.text.isEmpty
+                    for question in ["How are you?", "Що нового?"] {
+                        update.input = question; update.submit(); update.finish()
+                    }
+                    let turns = messages.filter { $0["type"] as? String == "user" }
+                    check("upgrade facts travel in ordinary status across turns without making Buddy speak",
+                          quiet && turns.count == 2 && turns.allSatisfy {
+                              ($0["status"] as? [String: String])?["buddy update"] == "Buddy updated from 0.9.0 to 0.10.0. ten fix"
+                          })
+                    update.loadUpdateContext(changelog: log, version: "0.10.0")
+                    let unchanged = update.releaseContext == nil
+                    d.removeObject(forKey: "lastVersion")
+                    update.loadUpdateContext(changelog: log, version: "0.10.0")
+                    check("a restart or first install is not an upgrade", unchanged && update.releaseContext == nil)
                 }
                 check("versions compare as numbers, and what's new is read from the changelog", AppVersion.isNewer("0.10.0", than: "0.9.3") && !AppVersion.isNewer("0.9.0", than: "0.9.0") && AppVersion.isNewer("1.0", than: "0.99.9")
                       && AppVersion.news(log, after: "0.9.0", upTo: "0.10.0") == ["ten", "fix"] && AppVersion.news(log, after: "0.10.0", upTo: "0.10.0").isEmpty)

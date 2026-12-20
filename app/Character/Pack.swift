@@ -78,7 +78,7 @@ struct CharacterPack: Equatable, Identifiable {
         return p
     }
     // Every character, as the helper last listed them: kept in a file, so the chosen one is known at once at the next start.
-    static var scriptedFile: URL { Setup.userFolder.appending(path: "scripted-characters.json") }
+    static var scriptedFile: URL { Setup.profile.file("scripted-characters.json") }
     static func listedCharacters() -> [[String: Any]] {
         guard let data = try? Data(contentsOf: scriptedFile), let list = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return [] }
         return Array(list.prefix(22))
@@ -124,7 +124,7 @@ struct CharacterPack: Equatable, Identifiable {
     // its own; the scenes it made itself are in its sketchbook, taken out there.
     static let shownByApp: [String: (en: String, uk: String)] = ["urgent": ("shown for an urgent warning", "показується з терміновим попередженням")]
     static func mayRemove(_ name: String) -> Bool { Mood(rawValue: name) == nil && shownByApp[name] == nil }
-    static var removedFile: URL { Setup.userFolder.appending(path: "removed-scenes.json") }
+    static var removedFile: URL { Setup.profile.file("removed-scenes.json") }
     nonisolated(unsafe) private static var removedRead: (folder: URL, list: [String: [String]])?
     static func removed(_ id: String) -> Set<String> {
         if removedRead?.folder != removedFile {

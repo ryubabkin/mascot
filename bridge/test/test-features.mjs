@@ -111,6 +111,16 @@ try {
     check("character text: the session gets it without the header", sheet.startsWith("## Who you are") && !/^nameUk:/m.test(sheet) && /## Looks/.test(sheet));
     const put = (id, text) => { mkdirSync(join(who, "characters", id), { recursive: true }); writeFileSync(join(who, "characters", id, "character.json"), JSON.stringify({ format: 1, id })); writeFileSync(join(who, "characters", id, "character.md"), text); };
     mkdirSync(join(who, "character-overrides"), { recursive: true }); put("kit", "---\nname: Kit\n---\n\nYou are {name}, a calm cat.\n");
+    const trait = "---\ntemperament: Calm and curious.\n---\n";
+    writeFileSync(join(who, "character-overrides", "octopus.character.md"), trait);
+    check("personality changes only the temperament, keeping shared instructions and looks",
+      characterText("octopus", who) === sheet.replace(/^- \*\*Temperament:\*\*.*$/m, "- **Temperament:** Calm and curious.") && characterText("octopus", who) !== sheet);
+    writeFileSync(join(who, "character-overrides", "kit.character.md"), trait);
+    check("free-form character packs keep their own text with a short personality", characterText("kit", who) === "You are {name}, a calm cat.\n\n- **Temperament:** Calm and curious.");
+    writeFileSync(join(who, "character-overrides", "kit.character.md"), trait + "Legacy character text.");
+    check("earlier custom character text survives a new personality edit", characterText("kit", who).startsWith("Legacy character text.\n\n"));
+    rmSync(join(who, "character-overrides", "kit.character.md"));
+    rmSync(join(who, "character-overrides", "octopus.character.md"));
     check("character text: one the user made has its own, and one without speaks with the octopus's", characterText("kit", who) === "You are {name}, a calm cat." && characterText("fox", who) === sheet && characterText("../x", who) === sheet);
     writeFileSync(join(who, "character-overrides", "octopus.character.md"), "---\nname: Ink\n---\nYou are {name}, gloomy.\n");
     check("character text: the user's copy from Settings comes first", characterText("octopus", who) === "You are {name}, gloomy." && character(characterText("octopus", who), "octopus", { name: "Ink" }) === "You are Ink, gloomy.");

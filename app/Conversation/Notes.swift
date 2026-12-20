@@ -17,9 +17,9 @@ enum Plain {
 }
 
 enum Notes {
-    static var file: URL { Setup.userFolder.appending(path: "notes.md") }
+    static var file: URL { Setup.profile.file("notes.md") }
     // What its looks around learned about how the user takes it: its own sentences, written by the helper.
-    static var looks: URL { Setup.userFolder.appending(path: "looks.md") }
+    static var looks: URL { Setup.profile.file("looks.md") }
     static func lines(in file: URL) -> [String] {
         ((try? String(contentsOf: file, encoding: .utf8)) ?? "").split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     }

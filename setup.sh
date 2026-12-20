@@ -15,7 +15,7 @@
 #   add --yes to skip the questions before each download
 #
 # Nothing here needs sudo. Your own choices (notes folder, folders read without asking) are made in the
-# app: Settings → Setup. They are kept in ~/Library/Application Support/Buddy/config.json.
+# app: Settings → Setup. They are kept in ~/Library/Application Support/Buddy/Configuration/config.json.
 src=$(cd "$(dirname "$0")" && pwd)
 uk=0 holos=0 whisper=0 check=0 yes=0 local=0
 for a in "$@"; do case "$a" in
@@ -24,11 +24,17 @@ for a in "$@"; do case "$a" in
 esac; done
 
 data="$HOME/Library/Application Support/Buddy"
-voices="$data/voices"
+# Keep personal data outside the checkout and the versioned helper runtime.
+if [ "$check" = 0 ]; then
+  (umask 077; mkdir -p "$data") || exit 1
+fi
+profile="$data"; models="$data"
+if [ -f "$data/.storage-v1" ]; then profile="$data/Configuration"; models="$data/Models"; fi
+voices="$models/voices"
 kokoro="$voices/onnx-community/Kokoro-82M-v1.0-ONNX/onnx/model_quantized.onnx"
 supertonic="$voices/supertonic-3"
 holosDir="$voices/holos"
-whisperModel="$data/whisper/ggml-large-v3-turbo-q5_0.bin"
+whisperModel="$models/whisper/ggml-large-v3-turbo-q5_0.bin"
 hf="https://huggingface.co"
 missing=0
 
@@ -53,7 +59,7 @@ setting() {
     if (!c || typeof c !== "object" || Array.isArray(c)) { console.log(`  ${f} is not a settings object: fix it, or set "${k}" there by hand`); process.exit(1); }
     if (field) { const o = c[k] && typeof c[k] === "object" && !Array.isArray(c[k]) ? c[k] : {}; if (o[field] === undefined) o[field] = v; c[k] = o; } else c[k] = v;
     fs.mkdirSync(require("path").dirname(f), { recursive: true });
-    fs.writeFileSync(f + ".tmp", JSON.stringify(c, null, 2) + "\n", { mode: 0o600 }); fs.renameSync(f + ".tmp", f);' "$data/config.json" "$@"
+    fs.writeFileSync(f + ".tmp", JSON.stringify(c, null, 2) + "\n", { mode: 0o600 }); fs.renameSync(f + ".tmp", f);' "$profile/config.json" "$@"
 }
 ok()   { echo "  ok       $1"; }
 need() { echo "  MISSING  $1"; missing=$((missing + 1)); }
@@ -85,7 +91,7 @@ if [ -f "$holosDir/decoder.onnx" ] && [ -f "$voices/stress/stress-common.json" ]
 if have whisper-server && [ -f "$whisperModel" ]; then ok "Whisper"; else opt "Whisper: sh setup.sh --whisper  (without it Apple's dictation is used, one language at a time)"; fi
 if security find-identity -p codesigning 2>/dev/null | grep -qF '"Buddy Signing"'; then ok "signing certificate (permissions survive rebuilds)"
 else opt "signing certificate: without it macOS asks for the permissions again after each build (docs/install.md)"; fi
-if [ -f "$data/config.json" ]; then ok "your settings ($data/config.json)"; else opt "your settings: chosen in the app on first launch (Settings → Setup)"; fi
+if [ -f "$profile/config.json" ]; then ok "your settings ($profile/config.json)"; else opt "your settings: chosen in the app on first launch (Settings → Setup)"; fi
 echo "  note     Ukrainian dictation: macOS offers its download the first time Ukrainian is chosen"
 
 if [ "$local" = 1 ]; then

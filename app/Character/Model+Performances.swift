@@ -369,11 +369,13 @@ import ServiceManagement
         if preparing == nil, given["eyes"] == nil, eyesFree(mood, scene: scene), let look = eyesToPointer() { given["eyes"] = look }
         if pack.scripted != nil { worn = worn.filter(pack.wornScripts.contains) }
         let key = (["\(pack.id)/\(scene)"] + given.keys.sorted().map { "\($0)=\(given[$0]!)" } + worn).joined(separator: " ")
-        // The first time in this run it is asked for afresh, even when a copy from last time can show meanwhile:
-        // a script may have changed since.
+        // An exact source match can use the validated frames already on disk.
         if !filmFresh.contains(key) { askFilm(key, scene: scene, given: given, worn: worn, now: now) }
-        if films[key] == nil, !filmLooked.contains(key) { filmLooked.insert(key); if let old = filmCache.read(key) { remember(old, as: key) } }
         if preparing != nil { return nil }
+        if films[key] != nil, filmOrder.last != key {
+            filmOrder.removeAll { $0 == key }
+            filmOrder.append(key)
+        }
         // A generic cached running film can face the wrong way. A writing film
         // would move the pencil and draw its own lines during a desktop stroke.
         if stride || mood == .running {
@@ -386,7 +388,10 @@ import ServiceManagement
             candidate.hasPrefix(base + " ") && candidate.dropFirst(base.count + 1).split(separator: " ").allSatisfy { worn.contains(String($0)) }
         } : nil
         let dressing = previous.flatMap { films[$0] }
-        if films[key] == nil, dressing == nil, films[base] == nil, !filmLooked.contains(base) { filmLooked.insert(base); if let old = filmCache.read(base) { remember(old, as: base) } }
+        if films[key] == nil, dressing == nil, films[base] == nil, !filmLooked.contains(base) {
+            if Self.underTest { filmLooked.insert(base); if let old = filmCache.read(base) { remember(old, as:base) } }
+            else if base != key { askFilm(base, scene:scene, given:[:], worn:[], now:now) }
+        }
         guard let film = films[key] ?? dressing ?? films[base] else { return nil }
         // A mood whose beginning the app keeps plays from that moment; the others go round with the clock.
         let timed = askedMood.map { $0.mood == mood && now < $0.until } ?? false || errandScene?.mood == mood || mood == .pastime || [.yawning, .appearing, .leaving, .hiding].contains(mood)
@@ -398,14 +403,35 @@ import ServiceManagement
         if let asked = filmFailed[key], now.timeIntervalSince(asked) < Film.retry { return }
         if testSend == nil { guard !Self.underTest else { return }; _ = try? connect() }
         filmId += 1; filmAsked[filmId] = key; filmFailed[key] = now
-        send(["type": "film", "id": filmId, "character": CharacterPack.chosen.id, "scene": scene, "given": given, "worn": worn])
+        let id = filmId, actor = CharacterPack.chosen.id
+        let lookup = films[key] == nil && filmLooked.insert(key).inserted
+        func request(_ cached: Film?, _ stamp: String?) {
+            guard filmAsked[id] == key else { return }
+            if let cached, films[key] == nil {
+                remember(cached,as:key); filmStamps[key] = stamp
+                objectWillChange.send()
+            }
+            var message: [String:Any] = ["type":"film", "id":id, "character":actor, "scene":scene, "given":given, "worn":worn]
+            if let stamp = filmStamps[key], films[key] != nil { message["source"] = stamp }
+            send(message)
+        }
+        let cache = filmCache
+        if !lookup || cache.folder == nil { request(nil,nil) }
+        else if Self.underTest { request(cache.read(key),nil) }
+        else {
+            FilmCache.fetch.async {
+                let hit = cache.cached(key)
+                let old = hit?.0 ?? cache.read(key)
+                DispatchQueue.main.async { request(old,hit?.1) }
+            }
+        }
     }
-    func filmArrived(id: Int, ok: Bool, film raw: Any?) {
+    func filmArrived(id: Int, ok: Bool, film raw: Any?, packet: Data? = nil, unchanged: Bool = false) {
         if let waiting = sceneWaiting.removeValue(forKey: id) {       // a kept scene's film: it plays now, if it is still wanted
             let now = Date()
             guard waiting.character == CharacterPack.chosen.id, waiting.worn == outfit.things else { return }
             // One that cannot be drawn leaves the drift, as a name it no longer has does, and is not asked for again and again.
-            guard ok, let film = Film(raw) else {
+            guard ok, let film = raw as? Film ?? Film(raw) else {
                 if forUser?.film == id { madeTold("could not render " + waiting.sketch.name, now: now) }
                 if !waiting.asked { drift?.removeAll { $0 == waiting.sketch.name }; record(["event": "drift", "kind": "skips", "why": "a kept scene it cannot draw"]) }
                 return
@@ -428,9 +454,16 @@ import ServiceManagement
             return
         }
         guard let key = filmAsked.removeValue(forKey: id) else { return }
-        guard ok, let new = Film(raw) else { record(["event": "film", "kind": ok ? "refused" : "failed"]); return }
+        if ok && unchanged {
+            filmFailed[key] = nil
+            if films[key] != nil { filmFresh.insert(key) }
+            return
+        }
+        guard ok, let new = raw as? Film ?? Film(raw) else { record(["event": "film", "kind": ok ? "refused" : "failed"]); return }
         filmFailed[key] = nil; filmFresh.insert(key); remember(new, as: key)
-        filmCache.write(key, raw)
+        filmStamps[key] = nil
+        if let packet { filmCache.persist(packet, forKey:key) }
+        else if Self.underTest { filmCache.write(key, raw) }
     }
     // A prototype: in idle its eyes turn towards the pointer, as one of the eyes every character's scenes
     // already have (left, right, up, down), so each way is a film drawn once and nothing runs live. Nil when the pointer
@@ -458,13 +491,17 @@ import ServiceManagement
     // Every frame of the character's plain idle film (nothing worn, no face given): where its body goes as it breathes.
     func plainIdle() -> [Film.Shape] {
         let base = "\(CharacterPack.chosen.id)/idle"
-        return (films[base] ?? filmCache.read(base))?.frames.flatMap { $0 } ?? []
+        return (films[base] ?? filmCache.cached(base)?.0 ?? filmCache.read(base))?.frames.flatMap { $0 } ?? []
     }
     func remember(_ film: Film, as key: String) {
         films[key] = film; filmOrder.removeAll { $0 == key }; filmOrder.append(key)
-        if filmOrder.count > Film.kept {
+        filmCosts[key] = film.memoryCost
+        var cost = filmOrder.reduce(0) { $0 + (filmCosts[$1] ?? 0) }
+        while filmOrder.count > 1 && (filmOrder.count > Film.kept || cost > 96 * 1024 * 1024) {
             let evicted = filmOrder.removeFirst()
             films[evicted] = nil
+            cost -= filmCosts.removeValue(forKey:evicted) ?? 0
+            filmStamps[evicted] = nil
             filmFresh.remove(evicted)
             filmLooked.remove(evicted)
         }
@@ -577,8 +614,6 @@ import ServiceManagement
         default: return (false, "Unknown action.")
         }
     }
-    // After an update, once things are quiet: its new version, and that it can say what's new. A first install says nothing.
-    static let newsAfter = 15.0
     // The app's own short line, said unasked, so it passes the gate (Unasked.swift); held, its facts reach the next request.
     @discardableResult func moveLine(_ facts: String, _ fallback: String, now: Date = Date()) -> Bool {
         guard !busy, !speaking, hiding == nil, chase == nil, approvals.isEmpty, questions.isEmpty, notices.isEmpty else { return false }

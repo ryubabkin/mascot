@@ -3,6 +3,7 @@
 // description and the list of occasions (`said` in the quick lane) and writes three short lines per occasion and
 // language. They are kept in lines.json beside notes.md and written again only when the character or the occasions
 // change. Until they exist the helper says a plain fixed line.
+import { storage } from "./storage.mjs";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
@@ -10,7 +11,7 @@ import { quietOptions } from "./quiet.mjs";
 
 export const languages = ["en", "uk"];
 export const perOccasion = 3, lineMost = 80;
-export const linesFile = folder => join(folder, "lines.json");
+export const linesFile = folder => storage(folder, "lines.json");
 
 // The occasions: one per value of an action, or one with {value} in it (the minutes, the time).
 export function occasions(lane) {

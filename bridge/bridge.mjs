@@ -1,5 +1,6 @@
 // Buddy agent bridge: JSON lines on stdin/stdout between the app and the Agent SDK.
 // Every message type both ways, with its fields, is in PROTOCOL.md beside this file (checked by helper-features).
+import { storage } from "./storage.mjs";
 import { cardQueue } from "./card-queue.mjs";
 import { execFile } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -194,11 +195,24 @@ const clean = (s, otherwise) => typeof s === "string" && /^[\p{L}\p{N} '’-]{1,
 // (character-overrides/<id>.character.md in the data folder: never <id>.md, which for claude is CLAUDE.md to Claude Code), which holds only what they changed. Its header (names, creature,
 // body, voices) is the app's to read (CharacterText); the text after it is what the session is given. A character
 // with no text of its own speaks with the octopus's, as the app does.
-const textOf = f => { try { if (!lstatSync(f).isFile()) return ""; return readFileSync(f, "utf8").replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, "").trim().slice(0, 12000); } catch { return ""; } };
-export function characterText(pack = "octopus", folder = userFolder, player = createPlayer({ own: join(folder, "characters") })) {
-  const id = characterId(pack) ? pack : "octopus", at = (typeof player.folder === "function" ? player : createPlayer()).folder(id);      // a test's stand-in may have no folders
-  return textOf(join(folder, "character-overrides", `${id}.character.md`)) || (at ? textOf(join(at, "character.md")) : "")
+const characterFile = f => {
+  try {
+    if (f && lstatSync(f).isFile()) return readFileSync(f, "utf8").replace(/\r\n/g, "\n");
+  } catch {}
+  return "";
+};
+const textOf = raw => raw.replace(/^---\n[\s\S]*?\n---(?:\n|$)/, "").trim().slice(0, 12000);
+export function characterText(pack = "octopus", folder = userFolder, player = createPlayer({ own: storage(folder, "characters") })) {
+  const id = characterId(pack) ? pack : "octopus", at = typeof player.folder === "function" ? player.folder(id) : createPlayer().folder(id);
+  const own = characterFile(storage(folder, "character-overrides", id));
+  const text = textOf(own) || textOf(characterFile(at && join(at, "character.md")))
     || (id === "octopus" ? "" : characterText("octopus", folder, player));
+  // A legacy full-text override remains intact. New edits replace one description only.
+  const header = own.match(/^---\n([\s\S]*?)\n---(?:\n|$)/)?.[1];
+  const temper = header?.match(/^temperament:[ \t]*(.*)$/m)?.[1].replace(/[{}<>]/g, "").trim().slice(0, 500);
+  if (!temper) return text;
+  const marker = /^- \*\*Temperament:\*\*.*$/m, description = "- **Temperament:** " + temper;
+  return marker.test(text) ? text.replace(marker, () => description) : text + "\n\n" + description;
 }
 // LOOK.md's parts marked "<!-- only with: KIND -->" … "<!-- end -->" are taken out of the look session's instructions
 // and given with the first look that needs them (around.mjs teach).
@@ -212,22 +226,23 @@ export const character = (text, pack = "octopus", persona = {}) => { const fill 
 
 // Only fixed categories, times and opaque numeric IDs. No titles, URLs, sources or board content.
 export async function newsAdvice(judge, rows) {
-  if (!judge?.ready || judge.failing || !Array.isArray(rows) || rows.length < 2 || rows.length > 5) return "";
+  if (!judge?.ready || !Array.isArray(rows) || rows.length < 2 || rows.length > 20) return null;
   const kinds = new Set(["task", "calendar", "sticker due", "mail", "connector", "feed", "topic", "sticker"]);
-  if (rows.some(r => !kinds.has(r?.kind) || ![r.id, r.age, r.left, r.group].every(Number.isSafeInteger))) return "";
+  if (rows.some(r => !kinds.has(r?.kind) || ![r.id, r.age, r.left, r.group].every(Number.isSafeInteger))) return null;
   const candidates = rows.map(({id, kind, age, left, group, repeat}) => ({id, kind, age, left, group, repeat: repeat === true}));
+  // Stay within Jev's existing 1,000-character state cap even on a crowded board.
+  const state = { candidates: candidates.map(r => [r.id, r.kind, r.age, r.left, r.group, Number(r.repeat)]) };
   const criteria = Object.fromEntries(candidates.map(r => ["item" + r.id, "Consider #" + r.id + " first"]));
   let timer;
   try {
-    const answer = await Promise.race([judge.ask({candidates}, {lead: {type: "choice", criteria,
-      instructions: "Suggest a lead item by relevance, age and urgency. Times are minutes since arrival and until expiry. Prefer unheard over repeats, consider related items sharing a group."}}),
+    const answer = await Promise.race([judge.ask(state, {lead: {type: "choice", criteria,
+      instructions: "Each row is [id, kind, minutes waiting, minutes until expiry, group, repeat (1=yes)]. Suggest a lead by age and urgency. Weigh overdue reminders and near expiry against fresh items. A repeat has already rested. Same group means same source, not necessarily the same story."}}, 350),
       new Promise(resolve => { timer = setTimeout(resolve, 350); })]);
     const best = top(answer?.lead);
     const item = candidates.find(r => "item" + r.id === best?.choice);
-    if (!item || !(best.p >= 0.65)) return "";
-    const group = candidates.filter(r => r.group === item.group && ["feed", "topic"].includes(r.kind));
-    return " Optional suggestion: consider #" + item.id + (group.includes(item) && group.length > 1 ? " together with " + group.filter(r => r !== item).map(r => "#" + r.id).join(", ") : "") + ".";
-  } catch { return ""; } finally { clearTimeout(timer); }
+    if (!item || !(best.p >= 0.65)) return null;
+    return item.id;
+  } catch { return null; } finally { clearTimeout(timer); }
 }
 
 export function createBridge(deliver, overrides = {}) {
@@ -358,7 +373,7 @@ export function createBridge(deliver, overrides = {}) {
   const looker = overrides.looker ?? createLooker({ query, claude, cleanEnv: () => engineSetup("cloud").env, models: { ...config.cloud.models, ...config.builder?.models } });
   const player = overrides.player ?? playerFor(overrides.userFolder ?? userFolder, config);
   // The scene writer (scenes as scripts) uses the model chosen for the builder; it is given no tools.
-  const writer = overrides.writer ?? createWriter({ query: overrides.query ?? query, claude, cleanEnv: () => engineSetup("cloud").env, models: config.builder.models, player, style: () => artStyle(), reviewFile: join(overrides.userFolder ?? userFolder, "scene-reviews.json") });
+  const writer = overrides.writer ?? createWriter({ query: overrides.query ?? query, claude, cleanEnv: () => engineSetup("cloud").env, models: config.builder.models, player, style: () => artStyle(), reviewFile: storage(overrides.userFolder ?? userFolder, "scene-reviews.json") });
 
   // The folders the app says the builder may work in, as of the latest request.
   let builderConstrained = false;
@@ -375,7 +390,7 @@ export function createBridge(deliver, overrides = {}) {
   // The standalone installer swaps a folder atomically. Check the parent only
   // at task completion, so ordinary builds need no player work or polling.
   function characterStamp() {
-    try { return statSync(join(notesHome, "characters"), { bigint: true }).mtimeNs; }
+    try { return statSync(storage(notesHome, "characters"), { bigint: true }).mtimeNs; }
     catch { return null; }
   }
   let catalogueRevision = 0, listedAt = characterStamp();
@@ -545,8 +560,15 @@ export function createBridge(deliver, overrides = {}) {
   // session lives (another character, name or voice; a scene made or taken out) goes with the next request as a note,
   // once: the system prompt and its cache stay as they are.
   // Its parts as written, before the character's names and body fill them: a change is told by the part that changed.
-  const selfParts = () => ({ rules: readFileSync(here("../assistant/prompts/CONVERSATION.md"), "utf8"), character: characterText(pack, notesHome, player), setup: setup(),
-    body: engine === "cloud" ? readFileSync(here("../assistant/prompts/BODY.md"), "utf8") : "" });
+  // The installed runtime is immutable for the lifetime of this helper.
+  // Keep development sessions live and continue reading personal edits.
+  const promptCache = new Map(), installed = existsSync(here("../SOURCE"));
+  const promptText = name => {
+    if (!promptCache.has(name) || !installed) promptCache.set(name, readFileSync(here("../assistant/prompts/" + name + ".md"), "utf8"));
+    return promptCache.get(name);
+  };
+  const selfParts = () => ({ rules: promptText("CONVERSATION"), character: characterText(pack, notesHome, player), setup: setup(),
+    body: engine === "cloud" ? promptText("BODY") : "" });
   // Keep the changing catalog after the invariant body and tool instructions.
   // The initial catalog still belongs to the system prompt, including after compaction.
   function selfText(later, p, scenes) {
@@ -718,7 +740,7 @@ export function createBridge(deliver, overrides = {}) {
       },
       handOver: async args => {
         const folder = projectFolder(pickProject(args.folder, projects), closedList());
-        const where = await (overrides.handOver ?? handOver)({ where: args.where, folder, brief: args.brief, claude, dir: join(userFolder, "handover") });
+        const where = await (overrides.handOver ?? handOver)({ where: args.where, folder, brief: args.brief, claude, dir: storage(userFolder, "handover") });
         return `Claude Code ${where === "terminal" ? "opened in Terminal" : "opened in the Claude app"}, in ${basename(folder)}, with the brief as its first message. Say so in a few words.`;
       },
       // Taken once: a second quit needs a second card.
@@ -785,10 +807,10 @@ export function createBridge(deliver, overrides = {}) {
         const given = Object.entries(status && typeof status === "object" && !Array.isArray(status) ? status : {})
           .filter(([k, v]) => /^[a-z][a-z ]{0,19}$/.test(k) && typeof v === "string" && v.trim());
         // A repeated request and existing timers matter even on a busy desktop.
-        const priority = new Set(["last delivered topic", "briefing paused", "morning briefing", "repeated", "timers", "screen access", "selection access", "pending scenes", "playing scene", "recent scenes", "drawing", "in hand", "builder"]);
+        const priority = new Set(["buddy update", "last delivered topic", "briefing paused", "morning briefing", "repeated", "timers", "screen access", "selection access", "pending scenes", "playing scene", "recent scenes", "drawing", "in hand", "builder"]);
         const facts = given.filter(([k]) => k !== "stickers")
           .sort(([a], [b]) => Number(priority.has(b)) - Number(priority.has(a))).slice(0, 20)
-          .map(([k, v]) => `${k}: ${v.replace(/[^\p{L}\p{N} ,.'_\-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 120)}`);
+          .map(([k, v]) => `${k}: ${v.replace(/[^\p{L}\p{N} ,.'_\-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, k === "buddy update" ? 3200 : 120)}`);
         // The board's list is long and needs "#", brackets and ";": a sentence of its own.
         const board = given.find(([k]) => k === "stickers")?.[1].replace(/[^\p{L}\p{N} ,.'#();:\-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 2500) ?? "";
         // Only what changed since the last request of this conversation (to save tokens): each status stays in the
@@ -1027,7 +1049,7 @@ export function createBridge(deliver, overrides = {}) {
   // Its looks around: a session of their own, apart from the conversation, with LOOK.md as instructions.
   const wornNow = () => { try { return player.worn(pack).filter(w => w !== "sign"); } catch { return null; } };      // the sign is a reply's, not clothes
   const clothingList = () => (wornNow() ?? []).join(", ") || "none";
-  const lookText = () => lookParts(character(readFileSync(here("../assistant/prompts/LOOK.md"), "utf8"), pack, persona));
+  const lookText = () => lookParts(character(promptText("LOOK"), pack, persona));
   const lookSystem = () => voiceNow() + "\n\n" + lookText().body.replace("{scenes}", "Use the most recent scenes list supplied with your looks.").replace("{worn}", "the most recent clothing list");
   const looks = config.around ?? {};
   const around = overrides.around ?? createAround({ query: overrides.aroundQuery ?? overrides.query ?? query, folder: notesHome, system: lookSystem,
@@ -1102,12 +1124,9 @@ export function createBridge(deliver, overrides = {}) {
       more: "Explicitly wants more frequent unsolicited updates.",
       none: "Anything else, including stopping playback, asking for news now, thanks, a follow-up or an ambiguous reaction." } };
   const repeatLane = Object.fromEntries(Object.entries(quickLane).filter(([, action]) => !action.tool));
-  // The update invitation is spoken locally. Both readers need that conversational turn.
-  const invited = m => m.updateInvitation === true && !m.private && !m.overheard && !withFiles(m);
-  const invitation = "You just announced your new Buddy version and invited the user to ask what changed.";
   const judgeAsk = (m, playback, grouped) => jev.ready && engine === "cloud" && m.offline !== true && m.overheard !== true && (m.private !== true || withFiles(m))
     && typeof m.text === "string" && m.text.trim().length <= 200 && !m.text.includes("selected or copied by the user")
-    ? jev.ask({ request: m.text.trim(), ...(invited(m) ? { previous: invitation } : {}) }, withFiles(m) ? { face: faceQuestion(lists.firstFaces) }
+    ? jev.ask({ request: m.text.trim() }, withFiles(m) ? { face: faceQuestion(lists.firstFaces) }
       : { ...(playback ? {} : quickQuestions(m.status?.repeated ? repeatLane : quickLane)), ...(m.attention === true ? { attention: attentionQuestion } : {}),
           ...(m.sceneFeedback === true ? { sceneFeedback: sceneQuestion } : {}), face: faceQuestion(lists.firstFaces), ...(grouped ? { group: groupQuestion(activeGroups()), ...readQuestions(readLane) } : {}) },
         grouped ? 400 : undefined).catch(() => null) : null;
@@ -1446,10 +1465,10 @@ export function createBridge(deliver, overrides = {}) {
         const request = m.overheard === true && engine === "cloud"
           ? `(Open microphone after your reply. Nobody called you by name. Transcript = ${JSON.stringify(m.text)}.\nIdentify the addressee of the whole utterance first. A goodbye within a phone conversation belongs to the other person. For another addressee or uncertain speech return only <stage silent="yes"/>. A direct follow-up or dismissal can be very short. Dropping our current request counts as closing the exchange: acknowledge with end="yes", even with a gesture alone. Praise alone can leave it open.)`
           : m.text;
-        const update = invited(m) ? "(" + invitation + " If they take up that offer, use whats_new for this release. Explicit requests about other news still take precedence.)\n\n" : "";
+
         session.briefingPlayback = !m.private && !m.overheard && !withFiles(m) &&
           Boolean(m.status?.["briefing paused"] || m.status?.["morning briefing"]);
-        session.push(selfChange(session) + troubleNote() + quickNotes.join("") + update + toolsNote + (read?.note ?? "") + heldText(m.held) + briefed + lookedText(m.looks) + receipts + playback + request, m.language, m.files, m.body, m.status, m.overheard); session.asked = String(m.text ?? ""); session.askedPrivate = m.private === true || m.overheard === true;
+        session.push(selfChange(session) + troubleNote() + quickNotes.join("") + toolsNote + (read?.note ?? "") + heldText(m.held) + briefed + lookedText(m.looks) + receipts + playback + request, m.language, m.files, m.body, m.status, m.overheard); session.asked = String(m.text ?? ""); session.askedPrivate = m.private === true || m.overheard === true;
         if (privateNext || m.private === true) { session.private = true; privateRead(); privateNext = false; }
         quickNotes = [];
         save();
@@ -1490,10 +1509,15 @@ export function createBridge(deliver, overrides = {}) {
       // A look around, on the cloud only; its answer goes back as `looked`. The app tells the conversation
       // what it did, with its why, with the next request (lookedText).
       if (engine !== "cloud") return deliver({ type: "looked", id: m.id, none: true, reason: "local" });
-      const advice = m.kinds?.some(k => ["news", "pace"].includes(k)) ? newsAdvice(jev, m.queue) : "";
+      // A slow judge must never delay this look or authorize an unseen item.
+      // Its anonymous nomination competes for a place in the next preview.
+      if (m.kinds?.some(k => ["news", "pace", "not started", "own", "start"].includes(k))) {
+        void newsAdvice(jev, m.queue).then(number => {
+          if (number && engine === "cloud") deliver({ type: "queue_lead", id: m.id, number });
+        }).catch(() => {});
+      }
       await describeScenes();
-      const suggestion = await advice;
-      if (engine === "cloud") around.look(suggestion ? { ...m, change: m.change + suggestion } : m);
+      if (engine === "cloud") around.look(m);
     } else if (m.type === "private") {
       // Something private was read in this conversation: no notes are taken from it.
       privateRead(); save(); if (session) session.private = true; else privateNext = true;
@@ -1523,7 +1547,7 @@ export function createBridge(deliver, overrides = {}) {
       offerCharacter(m.folder, { player }).then(o => send({ type: "character_offer", folder: m.folder, ...o }));
     } else if (m.type === "install_character" && typeof m.folder === "string" && m.folder.startsWith("/") && characterId(m.id)) {
       // The user's click on that card: put it in the data folder (the id they were shown, or nothing), then the new list.
-      installCharacter(m.folder, { into: join(overrides.userFolder ?? userFolder, "characters"), player, expect: m.id })
+      installCharacter(m.folder, { into: storage(overrides.userFolder ?? userFolder, "characters"), player, expect: m.id })
         .then(() => ({ type: "character_installed", folder: m.folder, id: m.id, ok: true }), e => ({ type: "character_installed", folder: m.folder, id: m.id, ok: false, why: String(e.message).slice(0, 200) }))
         .then(r => { if (r.ok && described.pack === m.id) described = { pack: null, list: [] }; send(r); if (r.ok) handle({ type: "characters" }); });
     } else if (m.type === "characters") {
@@ -1560,7 +1584,8 @@ export function createBridge(deliver, overrides = {}) {
       if (engine === "cloud") writer.lessons({ ...m, model: builderModel }).then(text => { if (text) send({ type: "lessons", id: m.id, character: m.character, text }); }, e => process.stderr.write(`lessons: ${e.message}\n`));
     } else if (m.type === "film") {
       // A scene of the chosen character, as frames the app can show. Not awaited; a scene that can't be made is just not there.
-      player.film(m.character, m.scene, m.given, m.worn).then(film => send({ type: "film", id: m.id, ok: true, film }), e => { process.stderr.write(`film: ${e.message}\n`); send({ type: "film", id: m.id, ok: false }); });
+      player.film(m.character, m.scene, m.given, m.worn, m.source).then(film => send({ type: "film", id: m.id, ok: true,
+        ...(film ? { film, source: player.sourceOf?.(film) } : { unchanged: true }) }), e => { process.stderr.write(`film: ${e.message}\n`); send({ type: "film", id: m.id, ok: false }); });
     } else if (m.type === "app_result") {
       appCalls.get(m.id)?.(m);
     } else if (m.type === "permission" || m.type === "answer") {
@@ -1662,7 +1687,7 @@ export function createBridge(deliver, overrides = {}) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const handle = createBridge(m => process.stdout.write(JSON.stringify(m) + "\n"), {
-    stateFile: process.env.CA_STATE === "off" ? null : join(userFolder, "state.json"), keptFile: process.env.CA_STATE === "off" ? null : join(userFolder, "builder-task.json") });
+    stateFile: process.env.CA_STATE === "off" ? null : storage(userFolder, "state.json"), keptFile: process.env.CA_STATE === "off" ? null : storage(userFolder, "builder-task.json") });
   process.on("SIGTERM", () => handle({ type: "quit" }));
   // The app is gone (its end of the pipe closed): nothing more can be said, so the helper ends, once.
   let appGone = false;

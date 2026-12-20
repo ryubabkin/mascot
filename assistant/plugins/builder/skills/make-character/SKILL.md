@@ -43,6 +43,8 @@ node ../../../../../bridge/sketch.mjs install <folder>
 - In `penning.js` keep the first frame clean of ink. Set `scene.penTip` to the grid centre of a visible rectangular or oval nib at most one cell wide and high. Keep the nib and grip in exactly the same place through the four drawing poses.
 - In `character.draw`, when `c.travelStep` is 0 or 1, alternate the feet or the character’s equivalent movement, such as a snake’s coils. Buddy also supplies `legs: "walk"` and time for walking characters. Use `c.look[0]` for gaze independently of the grip. Review `drawing-steps` on the preview page. Check left then right, visible movement, attached limbs and a stationary nib. Fix failures before installation.
 
+- **Reading is required.** Judge reading in screen coordinates, even when the reader faces us. Scan each line from screen left to right, then reset quickly. Read the left page before the right. When a page turns, hinge it at the spine from screen right to left and follow it with the gaze. Apply this to every visible reader. In the review GIFs for `reading`, `book` and any other reading scene, check the start and end of a line, then the start, midpoint and end of each turn. Fix reversed motion before installation. A note or a screen needs no page turn. Keep anatomy, writing and handedness independent.
+
 ## Job 1: a new character
 
 Six sittings, each ending in the user's word; nothing of the next is made before it. Show the user each page by its full path (they open it in a browser), say in a line or two what is on it and what you want from them, and wait. Every round of changes is a new version of the same page, with the one they chose before marked `ref: true` for comparison.
@@ -58,7 +60,7 @@ For a sketch or reference, start from the supplied image or the grid blocks the 
 
 ## Job 2: a scene for a character that exists
 
-Copy its `character.js` into a working folder (a shipped one from `../../../../characters/<id>/`, the user's own from `characters/<id>/` in the app's data folder, `~/Library/Application Support/Buddy`), write `scenes/<name>.js` by the scene guide and its manual, `look`, mend, show the user, and add the one file to that character's `scenes/` folder when they approve. This is for a scene made by hand; those it invents itself in conversation don't come through here.
+Copy its `character.js` into a working folder (a shipped one from `../../../../characters/<id>/`, the user's own from `Personal/Characters/<id>/` in the app's data folder, `~/Library/Application Support/Buddy`), write `scenes/<name>.js` by the scene guide and its manual, `look`, mend, show the user, and add the one file to that character's `scenes/` folder when they approve. This is for a scene made by hand; those it invents itself in conversation don't come through here.
 
 ## Job 3: a thing to wear
 

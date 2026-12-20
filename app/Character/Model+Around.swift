@@ -112,19 +112,19 @@ import Foundation
     // gate for anything unasked; the set it chose is what the body drifts among until the next look; its own time is kept.
     // The body's last choice is kept on disk (names and a number), so after a restart it carries on as its last look
     // left it until its next look, also when no look can be had then (the day's allowance spent).
-    static var bodyFile: URL { Setup.userFolder.appending(path: "body.json") }
+    static var bodyFile: URL { Setup.profile.file("body.json") }
     // A start of the app is a fresh day for what it does by itself: the helper's count of today's tokens is cleared (a
     // product decision: a restart drops all limits).
-    static var lookCount: URL { Setup.userFolder.appending(path: "looks-today.json") }
+    static var lookCount: URL { Setup.profile.file("looks-today.json") }
     static func freshLimits() { try? FileManager.default.removeItem(at: lookCount) }
     func keepBody() {
         var kept: [String: Any] = ["character": CharacterPack.chosen.id, "then": drift ?? [], "lasts": driftLasts, "while": driftWhile, "rest": driftRest, "wear": outfit.things]
         kept["wearSource"] = wearSource
         kept["wornSince"] = wornSince.mapValues { $0.timeIntervalSince1970 }
         if let off = tookOff { kept["tookOff"] = ["things": off.things, "at": off.at.timeIntervalSince1970, "afterShake": off.afterShake] }
-        guard let data = try? JSONSerialization.data(withJSONObject: kept) else { return }
+        guard let data = try? JSONSerialization.data(withJSONObject: kept, options:.sortedKeys), data != lastBodyWrite || !FileManager.default.fileExists(atPath: Self.bodyFile.path) else { return }
         try? FileManager.default.createDirectory(at: Setup.userFolder, withIntermediateDirectories: true)
-        try? data.write(to: Self.bodyFile, options: .atomic)
+        if (try? data.write(to: Self.bodyFile, options: .atomic)) != nil { lastBodyWrite = data }
     }
     var keptBody: [String: Any]? {
         guard let data = try? Data(contentsOf: Self.bodyFile), let kept = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -337,6 +337,7 @@ import Foundation
             did.append("chose to speak up about every \(Self.minutesText(Self.pace)) when something waits")
             record(["event": "look applied", "kind": "pace", "minutes": Int(Self.pace.rounded())])
         }
+        reviewQueue(after:m, now:now, acted:said && !items.isEmpty)
     }
     static let warningKinds: Set<String> = ["battery warning", "heat", "memory"]      // macOS's own warnings (8.6)
     // What always wakes it, whatever its last look chose to skip: macOS's warnings (as past the day's tokens), its own
@@ -540,12 +541,14 @@ import Foundation
             }
             factsNew = []
         }
-        // Its pace: something waits and it has been about that long since it last spoke (Queue.swift, paceDue).
+        // A queue review is separate from conversation recency.
         // Or the fixed rule: a sticker due today or overdue not started (an hour at most between looks); not to be skipped.
         if let why = paceWhy(now: now) {
+            let reconsidering = queueReviewAt != nil && why == "pace"
+            if why == "pace" { queueReviewAt = nil }
             paceWokeAt = now
             let unstarted = why != "not started" || stickerDueUnstarted.isEmpty ? "" : "; due today or overdue and not started: " + stickerDueUnstarted.joined(separator: ", ") + " (others' words)"
-            changes.append(why == "pace" ? .init("pace", "your pace (about every \(Self.minutesText(Self.pace))) has passed, and \(waitingFacts(now: now).count) things wait to be told" + unstarted)
+            changes.append(why == "pace" ? .init("pace", (reconsidering ? "time to reconsider the queue" : "your pace (about every \(Self.minutesText(Self.pace))) has passed") + ", and \(waitingFacts(now: now).count) things wait to be told" + unstarted)
                 : .init("not started", "an hour has passed since you last spoke, and the user's standing wish asks you to nudge them at least once an hour" + unstarted))
         }
         // A wish of the user's about how often it speaks up, told to the conversation (board_reminders): the look sets its pace by it.
@@ -601,12 +604,15 @@ import Foundation
         for c in told where c.kind != "own" && c.kind != "pace" && !c.counted && !counting.contains(c.kind) { counting.append(c.kind) }
         for k in counting { rhythm.happened(k, at: now) }; rhythmChanged()
         meetingAsked = nextMeeting(now: now).map(Notices.noticeId) ?? ""
-        var fields = aroundState(now: now)
+        newsPreviews = newsPreviews.filter { $0.key > aroundId - 8 }
+        if let lead = newsLead, lead.look < aroundId - 1 { newsLead = nil }
+        let waiting = waitingFacts(now:now)
+        let preview = previewNews(waiting)
+        var fields = aroundState(now: now, selection:(waiting,preview))
+        if aroundId == 1, let releaseContext { fields.append(("buddy update", String(releaseContext.prefix(1000)))) }
         if !often.isEmpty { fields.append(("how often these come", often)) }
         let lines = Self.packedLines(fields), state = lines.joined(separator: "; ")
-        newsPreviews = newsPreviews.filter { $0.key > aroundId - 8 }
         if let line = fields.first(where: { $0.key == "waiting to be told" }), state.contains("waiting to be told: " + line.value) {
-            let preview = previewNews(waitingFacts(now: now))
             newsPreviews[aroundId] = Set(preview.map(\.n))
             let live = Set(facts.map(\.n))
             newsLastPreview = newsLastPreview.filter { live.contains($0.key) }
@@ -614,11 +620,12 @@ import Foundation
             if preview.contains(where: \.stranger) { strangerLooks = Array((strangerLooks + [aroundId]).suffix(8)) }
         }
         // Only anonymous numbers and fixed categories reach the optional judge.
-        let candidates = waitingFacts(now: now).filter { newsPreviews[aroundId]?.contains($0.n) == true }
-        let metadata: [[String: Any]] = candidates.map { item in
-            ["id": item.n, "kind": item.category, "age": Int(now.timeIntervalSince(item.added) / 60),
-             "left": Int(item.ends.timeIntervalSince(now) / 60), "repeat": item.told != nil,
-             "group": candidates.firstIndex { $0.source == item.source } ?? 0]
+        let visible = newsPreviews[aroundId] ?? []
+        let metadata = queueMetadata(waiting, visible:visible, now:now)
+        if !waiting.isEmpty {
+            record(["event":"queue", "kind":visible.isEmpty ? "omitted" : "review",
+                    "pending":waiting.count, "given":visible.count,
+                    "holds":preview.filter { visible.contains($0.n) && $0.stickerId != nil }.count])
         }
         send(["type": "around", "id": aroundId, "kinds": kinds, "queue": metadata, "change": told.map(\.text).joined(separator: "; "),
               "state": state, "stateWidths": lines.map { $0.utf16.count }, "language": Language.code])
@@ -632,7 +639,7 @@ import Foundation
     }
 
     // The whole state, in order. `call` and `sound` say what the app senses; `body` how it carries on now.
-    func aroundState(now: Date) -> [(key: String, value: String)] {
+    func aroundState(now: Date, selection: ([Fact],[Fact])? = nil) -> [(key: String, value: String)] {
         var s: [(key: String, value: String)] = []
         let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "EEEE d MMMM HH:mm"
         let q = Self.quietHours
@@ -659,7 +666,7 @@ import Foundation
             s.append(("next meeting", "at \(Self.hourMinute.string(from: next.start)), in \(Self.minutes(next.start.timeIntervalSince(now))), \(next.placeKind); \(chosen)"))
             if !meetingActs.isEmpty { s.append(("last meetings said", meetingActs.suffix(3).map { "\($0.before) min before, clicked after \(Self.minutes(Double($0.clicked)))" }.joined(separator: "; "))) }
         }
-        if let waiting = waitingText(now: now) { s.append(("waiting to be told", waiting)) }
+        if let waiting = waitingText(now: now, selection:selection) { s.append(("waiting to be told", waiting)) }
         s.append(("speaking up", paceText(now: now)))
         if let evidence = attention.summary(sound: soundSince != nil, now: now) { s.append(("attention", evidence)) }
         syncBoredom()
@@ -738,9 +745,9 @@ import Foundation
         let lines = fields.map { "\($0.key): \($0.value)" }
         let full = lines.joined(separator: "; ")
         guard full.utf16.count > 4000 else { return lines }
-        let priority = ["time", "battery", "sound", "focus", "morning briefing", "card waiting", "next meeting",
+        let priority = ["time", "battery", "sound", "focus", "morning briefing", "card waiting", "next meeting", "waiting to be told",
                         "your body", "your then", "recovery", "recent activity", "boredom", "the user's touches by scene",
-                        "speaking up", "waiting to be told"]
+                        "speaking up"]
         let first = priority.compactMap { key in fields.firstIndex { $0.key == key } }
         var keep = Set<Int>(), left = 4000 - "omitted fields: \(lines.count)".utf16.count
         for i in first + lines.indices.filter({ !first.contains($0) }) {

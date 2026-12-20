@@ -5,6 +5,11 @@ extension SettingsView {
     // Setup: the first choices, where things are; right after the language, and open at a first launch.
     @ViewBuilder var setupChoices: some View {
         category("Setup", "Початкове налаштування", key: "setup") {
+            LabeledContent(Language.pick("Buddy’s personal folder", "Особиста тека Buddy")) {
+                Button(Language.pick("Show in Finder", "Показати у Finder")) { NSWorkspace.shared.open(Setup.profile.personal) }
+            }
+            .help(Setup.profile.personal.path)
+            ProfileSettings()
             LabeledContent(Language.pick("Notes folder", "Тека нотаток")) {
                 Button(Setup.shorten(Setup.notesFolder)) { if let chosen = pickFolder() { change("vault", Setup.shorten(chosen)) } }
             }

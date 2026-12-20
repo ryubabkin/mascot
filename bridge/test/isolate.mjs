@@ -2,6 +2,9 @@
 // user's settings or Claude Code settings, nor writes to the app's real data folder. What a test makes with
 // removeOnExit goes when it ends, also when it is stopped or timed out.
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { homedir } from "node:os";
+import { realpathSync } from "node:fs";
+import { resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -11,6 +14,12 @@ process.on("exit", () => { for (const p of made) { try { rmSync(p, { recursive: 
 // A test with a handler of its own keeps it: this one only ends a test that has none.
 for (const signal of ["SIGINT", "SIGTERM", "SIGALRM", "SIGHUP"]) process.on(signal, () => { if (process.listenerCount(signal) === 1) process.exit(130); });
 
+if (process.env.CA_USER_FOLDER) {
+  const actual = p => { try { return realpathSync(p); } catch { return resolve(p); } };
+  const live = actual(join(homedir(), "Library/Application Support/Buddy")).toLowerCase();
+  const requested = actual(process.env.CA_USER_FOLDER).toLowerCase();
+  if (requested === live || requested.startsWith(live + "/")) throw Error("Unsafe test folder");
+}
 if (!process.env.CA_USER_FOLDER) {
   const base = removeOnExit(mkdtempSync(join(tmpdir(), "ca-test-")));
   const user = join(base, "user"), notes = join(base, "notes");

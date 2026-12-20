@@ -38,7 +38,7 @@ import ServiceManagement
     var readClipboard: () -> Clip = { Clip.read() }
     var clipboardCount: () -> Int = { NSPasteboard.general.changeCount }
     var writeClipboard: (String) -> Void = { NSPasteboard.general.clearContents(); NSPasteboard.general.setString($0, forType: .string) }
-    var pictureFolder = Setup.dataFolder.appending(path: "clipboard", directoryHint: .isDirectory)
+    var pictureFolder = Setup.profile.file("clipboard")
     var screenshotFolder = ScreenshotWatch.systemFolder
     var copyBack: Int?                  // put the answer on the clipboard, if it still has this change count
     var silentTurn = false              // long wording isn't read aloud
@@ -61,6 +61,8 @@ import ServiceManagement
     // and how many seconds the last few took to be seen: told with each request, for its judgement.
     var keepMarked: Bool?, keptAt: Date?, keptSeen: [Int] = []
     @Published var pendingNews: NewsDelivery?
+    var queueDeliveredAt: Date?, queueReviewAt: Date?
+    var newsLead: (look:Int, number:Int)?
     var newsLastPreview: [Int: Int] = [:]
     var newsPreviews: [Int: Set<Int>] = [:]
     var plan = PlanMonitor()
@@ -268,6 +270,8 @@ import ServiceManagement
     var earlyFace: Expression?                                  // the judge's first guess shown, until the reply's own
     var performedSince = Date.distantPast
     var filmCache = FilmCache(folder: nil)                  // films from the last run; the real folder once the app is up
+    var lastBodyWrite: Data?
+    var filmCosts: [String:Int] = [:], filmStamps: [String:String] = [:]
     var filmFresh: Set<String> = [], filmLooked: Set<String> = []     // drawn afresh in this run; looked for among last run's
     var sketchbook = Sketchbook(folder: nil)                // scenes written as scripts; the real folder once the app is up
     var sceneWaiting: [Int: (sketch: Sketch, at: Date, asked: Bool, character: String, worn: [String])] = [:]     // kept scenes whose film is on its way
@@ -667,11 +671,11 @@ import ServiceManagement
         try? FileManager.default.removeItem(at: pictureFolder)      // a copied picture left from last time
         speaker.warmUp()
         sense = { SoundWatch.shared.apps() }; readMac = { MacReader.shared.read() }
-        filmCache = FilmCache(folder: Setup.userFolder.appending(path: "films", directoryHint: .isDirectory), shipped: FilmCache.inApp)
-        sketchbook = Sketchbook(folder: Setup.userFolder.appending(path: "sketchbook", directoryHint: .isDirectory))
-        newsDue = Date().addingTimeInterval(Self.newsAfter)
+        filmCache = FilmCache(folder: Setup.filmFolder, shipped: FilmCache.inApp)
+        sketchbook = Sketchbook(folder: Setup.profile.library)
+        loadUpdateContext()
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.welcomeIfNew() }
-        countdownFile = Setup.dataFolder.appending(path: "timers.json")
+        countdownFile = Setup.profile.file("timers.json")
         loadCountdowns()
         usageLog = .standard
         speaker.onRoute = { [weak self] in self?.record($0) }
@@ -679,17 +683,18 @@ import ServiceManagement
         macSound.set(on: UserDefaults.standard.bool(forKey: "hearMac"))
         let listener = SoundListener()
         soundKinds = { [macSound] playing in listener.listen(macSound.ring, playing: playing && macSound.on) }
-        watchFile = Setup.dataFolder.appending(path: "watches.json")
+        watchFile = Setup.profile.file("watches.json")
         loadWatches()
-        followFile = Setup.dataFolder.appending(path: "follows.json"); factFile = Setup.dataFolder.appending(path: "facts.json")
+        followFile = Setup.profile.file("follows.json"); factFile = Setup.profile.file("facts.json")
         loadFollows(); loadFacts(); loadRemarks()
-        wakeUpFile = Setup.dataFolder.appending(path: "wakeups.json")
+        wakeUpFile = Setup.profile.file("wakeups.json")
         loadWakeUps()
         Place.asked = { [weak self] in self?.record(["event": "service", "service": $0]) }
-        seenFile = Setup.dataFolder.appending(path: "announced.json")
-        meetingActsFile = Setup.dataFolder.appending(path: "meeting-acts.json")
-        rhythmFile = Setup.dataFolder.appending(path: "rhythm.json")
-        companionEvents = { CompanionEvent.collect(from: CompanionSetup.eventsFolder) }
+        seenFile = Setup.profile.file("announced.json")
+        meetingActsFile = Setup.profile.file("meeting-acts.json")
+        rhythmFile = Setup.profile.file("rhythm.json")
+        let events = DirectoryChanges(CompanionSetup.eventsFolder)
+        companionEvents = { events.changed() ? CompanionEvent.collect(from: CompanionSetup.eventsFolder) : [] }
         weatherNow = { [unowned self] in await weatherFacts($0) }
         comingUp = { [unowned self] in await macTools.comingUp(from: $0, to: $1) }
         calendarAhead = { [unowned self] in await macTools.calendarAhead(from: $0, to: $1) }
@@ -756,8 +761,7 @@ import ServiceManagement
     }
     // MARK: Performances. At most one every few minutes, never about anything private or serious.
 
-    var newsDue: Date?
-    var updateInvitation: Date?    // only an invitation actually presented, until the next direct request
+    var releaseContext: String?    // public changes on the first launch after an upgrade
 
     // MARK: Clipboard, dropped files and screenshots. Nothing is sent before the user asks.
 

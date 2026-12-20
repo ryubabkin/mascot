@@ -2,6 +2,7 @@
 // each of its scenes are small scripts (assistant/characters/<id>/), written by a model; they run in a separate
 // process that can touch nothing (player-run.mjs), and what comes back is checked here before it goes
 // anywhere. The app never runs a script: it plays frames.
+import { storage } from "./storage.mjs";
 import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
 import { readFileSync, readdirSync, mkdirSync, writeFileSync, renameSync, existsSync, lstatSync } from "node:fs";
@@ -13,6 +14,7 @@ export const limits = { seconds: 12, fps: 15, perFrame: 400, points: 40, ms: 600
 // The room a film may draw in, in grid units: the creature stands at x 0 to 16 on the ground at y 9.
 export const room = { x0: -8, x1: 24, y0: -11, y1: 11 };
 const runner = fileURLToPath(new URL("./player-run.mjs", import.meta.url));
+const renderer = createHash("sha256").update(readFileSync(runner)).update(readFileSync(fileURLToPath(import.meta.url))).digest("hex");
 // The child's whole allowance: reading its own file. No writing, no network, no processes, no workers, no add-ons.
 // And no making code from strings anywhere in it, so that even its own Function, if a script ever came by it, makes nothing.
 export const childArgs = () => ["--permission", `--allow-fs-read=${runner}`, "--disallow-code-generation-from-strings", "--max-old-space-size=96", "--disable-warning=ExperimentalWarning", runner];
@@ -97,12 +99,18 @@ export function shutIn(node = process.execPath) {
 }
 
 // Runs the scripts, shut away, and gives the checked film.
-export async function bake({ character, scene, worn = [], given = {}, strict = false }, options) {
+export async function bake({ character, scene, worn = [], given = {}, strict = false, reviewReading = false }, options) {
   const open = await shutIn(options?.node);
   if (open) throw new Error(`this Node (${process.version}) can't shut a script away (${open}): a newer Node is needed`);
   if (![character, scene, ...worn].every(s => typeof s === "string" && s.length <= limits.script)) throw new Error("a script is missing or too long");
   const plain = Object.fromEntries(Object.entries(given ?? {}).filter(([k, v]) => /^[a-z]{1,12}$/.test(k) && (Number.isFinite(v) || (typeof v === "string" && /^[a-z]{0,20}$/.test(v)))).slice(0, 8));
-  return checkFilm(await run({ character, scene, worn, given: plain, fps: limits.fps, most: limits.seconds, perFrame: limits.perFrame, strict: strict === true }, options));
+  const raw = await run({ character, scene, worn, given: plain, fps: limits.fps, most: limits.seconds, perFrame: limits.perFrame, strict: strict === true, reviewReading: reviewReading === true }, options);
+  const film = checkFilm(raw);
+  if (reviewReading) {
+    const gaze = JSON.parse(raw.gaze || "[]");
+    film.gaze = Array.isArray(gaze) ? gaze.slice(0,film.frames.length).filter(Number.isFinite) : [];
+  }
+  return film;
 }
 
 // A character's own manual (who it is, its controls), as plain text for the scene writer.
@@ -137,7 +145,7 @@ export function manifest(folder, id) {
 // in the settings file: one or a list, such as a private repository's), then those put in place in the data folder.
 export const playerFor = (folder, config = loadConfig()) => createPlayer({
   extra: [config.charactersPath ?? []].flat().filter(p => typeof p === "string" && p.trim()).map(p => resolve(expand(p))),
-  own: join(folder, "characters"), made: join(folder, "made-worn") });
+  own: storage(folder, "characters"), made: id => storage(folder, "made-worn", id) });
 // "made": where things to wear made for a character are kept, apart from those it has, which
 // they never replace: <made>/<character>/<name>.js. The app lists that folder in Settings, where the user can remove one.
 export function createPlayer({ shipped = shippedCharacters, extra = [], own = null, made = null, options } = {}) {
@@ -151,7 +159,7 @@ export function createPlayer({ shipped = shippedCharacters, extra = [], own = nu
     const text = readFileSync(f, "utf8"); if (text.length > limits.script) throw new Error("a script is too long"); return text; };
   const read = (character, p) => { const at = where(character); if (!at) throw new Error("no such character"); return plainScript(join(at, p)); };
   const list = (character, kind) => { const at = where(character); if (!at) return []; try { return readdirSync(join(at, kind)).filter(f => f.endsWith(".js")).map(f => f.slice(0, -3)).filter(name).sort(); } catch { return []; } };
-  const madeFolder = character => (made ? join(made, character) : null);
+  const madeFolder = character => (typeof made === "function" ? made(character) : made ? join(made, character) : null);
   const madeNames = character => { const f = madeFolder(character); if (!f) return []; try { return readdirSync(f).filter(x => x.endsWith(".js")).map(x => x.slice(0, -3)).filter(name).sort(); } catch { return []; } };
   const wornNames = character => { const has = list(character, "worn"); return [...has, ...madeNames(character).filter(w => !has.includes(w))]; };
   const wornScript = (character, w) => {
@@ -161,9 +169,15 @@ export function createPlayer({ shipped = shippedCharacters, extra = [], own = nu
   const wornOf = (character, worn) => { const has = wornNames(character); return worn.filter(w => has.includes(w)).slice(0, 4).map(w => wornScript(character, w)); };
   return {
     // "worn": the names of things it has on (worn/<name>.js in its folder), drawn in every scene. One it has no script for is left out.
-    async film(character, scene, given = {}, worn = []) {
+    async film(character, scene, given = {}, worn = [], previous = null) {
       if (!name(character) || !name(scene) || !Array.isArray(worn) || !worn.every(name)) throw new Error("no such scene");
-      return { ...await bake({ character: read(character, "character.js"), scene: read(character, `scenes/${scene}.js`), given: scene === "penning" ? { ...given, grip: 1 } : given, worn: wornOf(character, worn) }, options), name: scene };
+      const input = { character: read(character, "character.js"), scene: read(character, "scenes/" + scene + ".js"),
+        given: scene === "penning" ? { ...given, grip: 1 } : given, worn: wornOf(character, worn) };
+      const source = createHash("sha256").update(renderer).update(JSON.stringify({ ...input, given: Object.entries(input.given).sort(([a],[b]) => a.localeCompare(b)) })).digest("hex");
+      if (previous === source) return null;
+      const film = { ...await bake(input, options), name: scene };
+      sources.set(film, source);
+      return film;
     },
     scenes(character) { return name(character) ? list(character, "scenes") : []; },
     worn(character) { return name(character) ? wornNames(character) : []; },

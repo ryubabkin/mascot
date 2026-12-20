@@ -16,13 +16,44 @@ enum Setup {
     // Tests' logs go to their own folder too, so the real logs show only what the app did.
     static func log(_ name: String) -> URL {
         if let own = ProcessInfo.processInfo.environment["CA_USER_FOLDER"], !own.isEmpty { return URL(fileURLWithPath: own, isDirectory: true).appending(path: "log-\(name)") }
-        return FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Logs/\(dataName)-\(name)")
+        let dir = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Logs/\(dataName)")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions:0o700])
+        return FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Logs/\(dataName)/\(name)")
     }
     static var userFolder: URL { dataFolder }
-    static var userFile: URL { userFolder.appending(path: "config.json") }
-    static var instructionsFile: URL { userFolder.appending(path: "instructions.md") }
+    static var profile: Profile { Profile(userFolder) }
+    static var filmFolder: URL {
+        if ProcessInfo.processInfo.environment["CA_USER_FOLDER"] != nil { return userFolder.appendingPathComponent("TestCache/Films") }
+        return FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent(dataName + "/Films")
+    }
+    static func modelFolder(_ name: String) -> URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent(dataName)
+        let profile = Profile(base)
+        return profile.exists(profile.marker) ? profile.file(name) : base.appendingPathComponent(name)
+    }
+    static func prepareProfile(at root: URL) throws {
+        try Profile(root).prepare()
+        guard root == userFolder, ProcessInfo.processInfo.environment["CA_USER_FOLDER"] == nil else { return }
+        let fm = FileManager.default, old = root.appendingPathComponent("films")
+        if fm.fileExists(atPath:old.path), !fm.fileExists(atPath:filmFolder.path),
+           (try? old.resourceValues(forKeys:[.isSymbolicLinkKey]).isSymbolicLink) == false {
+            try? fm.createDirectory(at:filmFolder.deletingLastPathComponent(),withIntermediateDirectories:true,attributes:[.posixPermissions:0o700])
+            try? fm.moveItem(at:old,to:filmFolder)
+        }
+        let cache = filmFolder
+        FilmCache.io.async { _ = try? FilmCache.trim(cache) }
+        let logs = log("usage.jsonl").deletingLastPathComponent()
+        for name in ["usage.jsonl","usage-days.jsonl","ears.log","bridge.log","speech.log","selection.log"] {
+            for ext in ["",".1"] {
+                let from = logs.deletingLastPathComponent().appendingPathComponent(dataName + "-" + name + ext)
+                if fm.fileExists(atPath:from.path) { try? fm.moveItem(at:from,to:logs.appendingPathComponent(name+ext)) }
+            }
+        }
+    }
+    static var userFile: URL { Setup.profile.file("config.json") }
+    static var instructionsFile: URL { Setup.profile.file("instructions.md") }
     // The user's own notes on how new scenes should look and what they must never show; the scene writer and its critic read the file.
-    static var artStyleFile: URL { userFolder.appending(path: "art-style.md") }
+    static var artStyleFile: URL { Setup.profile.file("art-style.md") }
     static let longestArtStyle = 3000
     static var artStyle: String {
         get { String(((try? String(contentsOf: artStyleFile, encoding: .utf8)) ?? "").prefix(longestArtStyle)) }
@@ -39,16 +70,23 @@ enum Setup {
         guard let url, let data = try? Data(contentsOf: url) else { return nil }
         return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
     }
-    static var shipped: [String: Any] { read(helperFolder.map { URL(fileURLWithPath: $0).deletingLastPathComponent().appending(path: "assistant/config/config.json") }) }
+    static let shipped: [String: Any] = read(helperFolder.map { URL(fileURLWithPath: $0).deletingLastPathComponent().appending(path: "assistant/config/config.json") })
     static var user: [String: Any] { read(userFile) }
     // Lists the app, the helper and the instructions must agree on (assistant/config/lists.json). The helper reads them;
     // the app's own types are checked against them by its self-tests.
-    static var lists: [String: Any] { read(helperFolder.map { URL(fileURLWithPath: $0).deletingLastPathComponent().appending(path: "assistant/config/lists.json") }) }
+    static let lists: [String: Any] = read(helperFolder.map { URL(fileURLWithPath: $0).deletingLastPathComponent().appending(path: "assistant/config/lists.json") })
 
     // Both files together, read at most once every few seconds: the board asks often.
     nonisolated(unsafe) private static var cached: (at: Date, all: [String: Any])?
+    nonisolated(unsafe) private static var lastConfig: Date?
     static var all: [String: Any] {
         if let cached, Date().timeIntervalSince(cached.at) < 3 { return cached.all }
+        let stamp = (try? userFile.resourceValues(forKeys:[.contentModificationDateKey]))?.contentModificationDate
+        if let cached, stamp == lastConfig {
+            self.cached = (Date(), cached.all)
+            return cached.all
+        }
+        lastConfig = stamp
         let merged = merge(shipped, user)
         cached = (Date(), merged)
         return merged

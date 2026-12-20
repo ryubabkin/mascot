@@ -22,6 +22,8 @@ You’ll need **macOS 26**, Apple’s Command Line Tools, Node.js 20 or newer an
 
 Click Buddy to silence a reply and keep the text. **Esc** stops the current interaction. Drag Buddy to move it, or ask it to go to another display. Right-click for Settings. Calling it by name is optional and **Always listen** starts off.
 
+**Settings → Setup → Buddy’s personal folder → Show in Finder** opens your local characters, customizations and memory. They stay outside the Git checkout when you update Buddy. Your chosen notes folder or Obsidian vault stays where you put it. Use [Storage and recovery](docs/configuration.md#back-up-or-move-to-another-mac) to back up your profile, move it to a new Mac or restore just one character.
+
 ## Build your own
 
 | Add a feature with the Builder | Make a character with the character creator |
@@ -31,7 +33,7 @@ Click Buddy to silence a reply and keep the text. **Esc** stops the current inte
 
 **Add a feature.** Add a trusted project folder in **Settings → Advanced → Builder**. Describe what you want and click to start. In a Git project, Buddy works in a separate copy on a branch. Ask for changes, inspect the report and decide what to merge. To give Buddy a new capability, try “Build a read-only tool that counts open issues in my tracker.” Ask for an MCP server in your project, review it, then [connect it through Claude Code](docs/claude-code.md#connectors). You can now ask Buddy for that count or include it in your briefing. Changing the installed Buddy app itself requires a separate rebuild. [Builder guide](docs/claude-code.md#the-builder)
 
-**Create a companion.** Bring a design or choose from 20 proposals. Refine the look, review the animations as GIFs and choose names, temperament and voices. Every character needs its own way to travel, look where it’s going and move while drawing. A snake can slither. You approve the result and choose it in **Settings → Buddy → Character**. You can also [share or import a character folder](docs/characters.md#sharing-and-adding-a-character). [Creation walkthrough](docs/characters.md#making-a-character)
+**Create a companion.** Bring a design or choose from 20 proposals. Refine the look, review the animations as GIFs and choose names, temperament and voices. Every character needs its own way to travel, look where it’s going and move while drawing. A snake can slither. You approve the result and choose it in **Settings → Buddy → Character**. Use [Share character…](docs/characters.md#sharing-and-adding-a-character) to save a ZIP that leaves your memories, settings and personal scene library behind. Your friend can unzip it and drag the folder onto Buddy. [Creation walkthrough](docs/characters.md#making-a-character)
 
 **Extend Buddy without coding.** Try “Add my unread email count to my morning briefing” with a connected mailbox, “Follow this channel,” or “Make a scene where you skate across a frozen lake.” Review your choices under **Briefing**, **Follows** and **Scenes**.
 

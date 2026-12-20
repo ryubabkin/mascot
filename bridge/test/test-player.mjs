@@ -17,6 +17,14 @@ const octopus = readFileSync(fileURLToPath(new URL("../../assistant/characters/o
 const scene = body => `scene = { seconds: 2, about: "test", draw(t, k, d, creature) { ${body} } };`;
 
 const player = createPlayer();
+{
+  const first = await player.film("octopus", "running", {dir:1,stride:1});
+  const stamp = player.sourceOf(first);
+  const same = await player.film("octopus", "running", {stride:1,dir:1}, [], stamp);
+  const changed = await player.film("octopus", "running", {dir:-1,stride:1}, [], stamp);
+  check("only an identical renderer input skips drawing, independent of property order",
+    stamp?.length === 64 && same === null && changed && player.sourceOf(changed) !== stamp);
+}
 for (const id of ["octopus", "alpaca"]) {
   const render = body => player.filmOf(id, scene("creature({}); " + body));
   const hold = await render("const x=4+k; d.px(x,2,1,1,'#222222'); if (k < .8) d.contact([x,2],[x+.2,2])");
@@ -97,8 +105,8 @@ for (const id of ["octopus", "alpaca"]) {
   if (id === "octopus") {
     const eyes = frame => frame.filter(c => c[5] === "#1f1714");
     const reading = await player.film(id, "reading");
-    check("front-facing reading starts at the reader's left and penning uses its own right",
-      eyes(reading.frames[3])[0][1] > eyes(reading.frames[9])[0][1] && writing.penTip[0] < 8);
+    check("reading moves right on screen and penning still uses its own right",
+      eyes(reading.frames[3])[0][1] < eyes(reading.frames[9])[0][1] && writing.penTip[0] < 8);
     check("drawing eyes follow left and right travel", eyes(stride.frames[0])[0][1] < eyes(stride.frames[2])[0][1]);
     check("the held desktop grip does not freeze the initial blink", eyes(writing.frames[0]).length >= 2 &&
       JSON.stringify(eyes(writing.frames[0])) === JSON.stringify(eyes(writing.frames[3])));
@@ -122,12 +130,17 @@ const brolly = await player.film("octopus", "idle", {}, ["umbrella"]);
 {
   const overlap = (a,b) => [1,2].every(i => a[i] < b[i]+b[i+2] && b[i] < a[i]+a[i+2]);
   const tip = f => f.filter(r => r[5] === "#bf5440").at(-1);
-  for (const [id,name,dir] of [["octopus","reading",1],["octopus","book",1],["alpaca","reading",-1]]) {
-    const film = await player.film(id,name);
-    const pages = film.frames.map(f => f.filter(r => r[5] === "#faf5e6")).filter(p => p.length === 3);
+  for (const [id,name] of [["octopus","reading"],["octopus","book"],["alpaca","reading"]]) {
+    const {frames} = await player.film(id,name);
+    const eye = i => frames[i].find(r => r[5] === "#1f1714" && r[4] > 0.7)?.[1];
+    check(id + " " + name + " scans each line left to right and tracks the returning sheet",
+      [[3,11],[12,23],[24,35],[36,47]].every(([a,b]) => eye(a) < eye(b)) && eye(11) < eye(35) && eye(49) > eye(59));
+    const pages = frames.map(f => f.filter(r => r[5] === "#faf5e6")).filter(p => p.length === 3);
     const middle = r => r[1] + r[3]/2;
-    check(id + " " + name + " page moves around the spine from the reader’s right to left",
-      pages.length > 4 && dir * (middle(pages[0][2])-middle(pages[4][2])) < 0 &&
+    check(id + " " + name + " turns from screen right to left about the spine",
+      pages.length >= 11 && middle(pages[0][2]) > pages[0][1][1] &&
+      middle(pages[10][2]) < pages[0][0][1] + pages[0][0][3] &&
+      pages.slice(1,11).every((p,i) => middle(p[2]) < middle(pages[i][2])) &&
       Math.min(...pages.map(p => p[2][3])) < pages[0][2][3]/2);
   }
   const heart = await player.film("octopus","drawing");
@@ -206,6 +219,28 @@ check("player: a scene is at most twelve seconds", capped.seconds === limits.sec
   const part = await inspect(snake, { pictures: join(work, "look") });
   check("sketch: a character with a body of its own is drawn, with a picture of each scene", part.name === "Sprig" && part.scenes.length === 3 && !Object.keys(part.failed).length && existsSync(join(work, "look", "standing.png")) && existsSync(join(work, "look", "tea.png")), part.failed);
   check("sketch: it is not a whole character until it has every required scene", part.ok === false && part.missing.includes("idle") && part.missing.length === needed.length && /whole character|character.json/.test(await fails(install(snake, { into }))));
+  const reader = join(work,"reader");
+  mkdirSync(join(reader,"scenes"),{recursive:true});
+  writeFileSync(join(reader,"character.js"),octopus);
+  const read = player.script("octopus","reading");
+  async function readCheck(source) {
+    writeFileSync(join(reader,"scenes","reading.js"),source);
+    return (await inspect(reader,{only:["reading"]})).failed["scenes/reading.js"];
+  }
+  check("creator accepts the viewer-facing sweep", !await readCheck(read));
+  check("creator identifies a reversed sweep independently of page direction",
+    /screen left to right/.test(await readCheck(read.replace("[scan,", "[-scan,"))));
+  check("creator identifies a reversed page independently of gaze",
+    /screen right to left/.test(await readCheck(read.replace("span = 3.8", "span = -3.8"))));
+  const oneEye = `character = {name:"Solo", controls:"one eye ".repeat(12), draw(d,t,c) {
+    d.px(7 + (c.look?.[0] ?? 0), 2, 1, 1, "#222222"); return {};
+  } };`;
+  writeFileSync(join(reader,"character.js"),oneEye);
+  const note = `scene = {about:"Reading a note",seconds:3,loop:true,draw(t,k,d,creature) {
+    const x = Math.floor(t*6)%4; creature({look:[x/4,0]});
+  }};`;
+  check("creator checks a single square eye and accepts a note without a page turn",
+    !await readCheck(note) && /screen left to right/.test(await readCheck(note.replace("x/4","-x/4"))));
   const whole = join(work, "whole"); cpSync(snake, whole, { recursive: true });
   writeFileSync(join(whole, "character.json"), JSON.stringify({ format: 1, id: "sprig" }));
   const calm = `scene = { name: "x", about: "stands", when: "any", seconds: 2, loop: true, draw(t, k, d, creature) { creature({ rear: d.step(t, 2) % 2 ? 0.2 : 0 }); } };`;

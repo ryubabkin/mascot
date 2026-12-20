@@ -7,7 +7,7 @@
   { "name": "asking", "about": "has a question for the user and waits for the answer", "loop": true },
   { "name": "error", "about": "something went wrong: it is put out, a little sorry", "loop": true },
   { "name": "working", "about": "is busy with a job on the computer", "loop": true },
-  { "name": "reading", "about": "reads something (a file, a page, a note)", "loop": true },
+  { "name": "reading", "about": "reads left to right on screen, following a turning page from right to left if present", "loop": true },
   { "name": "searching", "about": "looks for something", "loop": true },
   { "name": "writing", "about": "writes something down or types it", "loop": true },
   { "name": "browsing", "about": "looks things up on the web", "loop": true },

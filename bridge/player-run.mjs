@@ -7,7 +7,7 @@ import vm from "node:vm";
 
 let input = "";
 for await (const chunk of process.stdin) input += chunk;
-const { character, scene, worn = [], given = {}, fps = 15, most = 12, perFrame = 400, manual = false, describe = null, strict = false } = JSON.parse(input);
+const { character, scene, worn = [], given = {}, fps = 15, most = 12, perFrame = 400, manual = false, describe = null, strict = false, reviewReading = false } = JSON.parse(input);
 
 // What each of many scenes says about itself (what it shows, when it fits, how long it is, the occasions it suits), without drawing
 // any of them: each in a world of its own, and only text comes back.
@@ -84,6 +84,9 @@ vm.runInContext(`{
   // What is on the head first: it reports its own top (over), so what comes after (a sign, an umbrella) sits over it.
   worns.sort((a, b) => (b && b.on === "head") - (a && a.on === "head"));
 }`, box, { timeout: 200 });
+// Creator only. Collect the horizontal look in the scene's own context.
+// Nothing from the host crosses into the script, and normal films do no tracing.
+if (reviewReading) vm.runInContext("const __readingGaze = [];", box);
 vm.runInContext(`pose = (t, c, step) => {
   c = Object.assign({}, c || {});
   for (const w of worns) Object.assign(c, w.controls || {});
@@ -97,6 +100,7 @@ vm.runInContext(`pose = (t, c, step) => {
     c.legs = "walk"; c.dir = 0; c.travelStep = step % 2; c.blink = false;
     c.watch = null; c.eyes = "open"; c.look = [step < 2 ? -0.9 : 0.9, 0];
   }
+  ${reviewReading ? "if (__readingGaze.length < 180) __readingGaze.push(c.watch?.[0] ?? c.look?.[0] ?? null);" : ""}
   const bodyTime = step == null ? t : (step % 2) * 0.13;
   const p = Object.assign({}, character.draw(d, bodyTime, c));
   // over: the top of whatever is on its head, where a sign floats and thinking dots rise; its head's top until a hat
@@ -121,5 +125,6 @@ for (let i = 0; i < Math.round(seconds * fps); i++) {
 // Stages: seconds of entry at the start and of exit at the end; what is between is the body that goes round.
 const stage = part => +text(`String(+(scene.stages && scene.stages.${part}) || 0)`) || 0;
 const penTip = [0, 1].map(i => Number(text("String(scene.penTip?.[" + i + "])") || "NaN"));
-const head = JSON.stringify({ penTip, fps, seconds, loop: text("String(scene.loop === true)") === "true", enter: stage("enter"), exit: stage("exit"), name: words("scene.name"), about: words("scene.about"), when: words("scene.when"), occasions: words("scene.occasions"), looksAround: text("String(scene.looksAround === true)") === "true" });
+const gaze = reviewReading ? text("JSON.stringify(__readingGaze)") : undefined;
+const head = JSON.stringify({ gaze, penTip, fps, seconds, loop: text("String(scene.loop === true)") === "true", enter: stage("enter"), exit: stage("exit"), name: words("scene.name"), about: words("scene.about"), when: words("scene.when"), occasions: words("scene.occasions"), looksAround: text("String(scene.looksAround === true)") === "true" });
 process.stdout.write(head.slice(0, -1) + ',"frames":[' + frames.join(",") + "]}");

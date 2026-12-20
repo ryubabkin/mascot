@@ -8,7 +8,9 @@
 # Everything it installs (Python packages with PyTorch, about 1.3 GB) goes in a temporary folder that is
 # deleted at the end; so is the tagger's model, which it downloads into it.
 set -e
-here=$(cd "$(dirname "$0")/.." && pwd); out="${CA_VOICES:-$HOME/Library/Application Support/Buddy/voices}/stress"; mkdir -p "$out"
+here=$(cd "$(dirname "$0")/.." && pwd); base="$HOME/Library/Application Support/Buddy"
+if [ -f "$base/.storage-v1" ]; then base="$base/Models"; fi
+out="${CA_VOICES:-$base/voices}/stress"; mkdir -p "$out"
 # The first Python that is 3.10 or newer (Apple's Command Line Tools bring 3.9, which is too old).
 py=""
 for p in python3.13 python3.12 python3.11 python3.10 python3; do

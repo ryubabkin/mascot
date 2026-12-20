@@ -711,12 +711,11 @@ extension SelfTests {
                     tm.lookDone = ["old reply"]
                     tm.heldRequest = ("old question", Date(), false)
                     tm.aroundId = 7
-                    tm.updateInvitation = Date()
                     tm.receive(["type": "memory_deleted", "ok": false])
                     let stayed = tm.memoryDeleteFailed && tm.contextUse == "old context" && tm.heldRequest != nil && !tm.lookDone.isEmpty
                     tm.receive(["type": "memory_deleted", "ok": true])
                     check("memory: only successful deletion clears previous chat context",
-                          stayed && !tm.memoryDeleteFailed && tm.contextUse.isEmpty && tm.updateInvitation == nil &&
+                          stayed && !tm.memoryDeleteFailed && tm.contextUse.isEmpty &&
                           tm.lookDone.isEmpty && tm.heldRequest == nil && tm.lookFloor == 8)
                     tm.tidyMemory()
                     tm.receive(["type": "memory_tidied", "before": ["one", "one again"], "after": ["one"]])
@@ -1817,6 +1816,7 @@ extension SelfTests {
                     q.watchAround(now: at)
                     check("queue: new things not first in the user's order bring no look of their own; they wait for its pace",
                           qs.filter { $0["type"] as? String == "around" }.count == aroundsBefore && q.factsNew.isEmpty)
+                    Self.queueReviewChecks(check)
                     let paceAt = q.startedAt.addingTimeInterval(16 * 60)
                     q.lastWatch = paceAt; q.watchAround(now: paceAt)
                     let news = qs.last { $0["type"] as? String == "around" }
@@ -2024,7 +2024,7 @@ extension SelfTests {
                           !pageBefore && st.readPage && !st.lookStranger)
                     st.lastRemark = nil
                     st.receive(["type": "done", "ok": true, "turn": st.turn])
-                    check("pace: an answer in a conversation is speaking to the user too: the pace counts from it", st.lastRemark != nil)
+                    check("pace: conversation updates social context separately from delivery", st.lastRemark != nil)
                     // Words with a link under them stay until the click; others leave after being spoken.
                     let d = Model(); d.text = "News."; d.link = URL(string: "https://example.com/p"); d.dropSpokenAnswer()
                     let keptWithLink = d.text == "News."; d.link = nil; d.dropSpokenAnswer()
@@ -2229,5 +2229,69 @@ extension SelfTests {
             }
             NSApplication.shared.run()
         }
+    }
+}
+
+extension SelfTests {
+    @MainActor static func queueReviewChecks(_ check: (String,Bool) -> Void) {
+        let m = Model()
+        m.testSend = { _ in }
+        m.userPresent = { true }
+        let now = m.startedAt.addingTimeInterval(16*60)
+        func sample(_ n:Int, _ category:String, _ age:Double, _ source:String = "Channel") -> Fact {
+            Fact(n:n, category:category, source:source, text:"Synthetic story \(n)", added:now.addingTimeInterval(-age))
+        }
+        var due = sample(1,"sticker due",9000,"Board")
+        due.told = now.addingTimeInterval(-3700)
+        due.key = "sticker due|synthetic|day"
+        let other = sample(2,"sticker",6000,"Board")
+        let feeds = (3...32).map { sample($0,"feed",Double($0)*500) }
+        m.facts = [due,other] + feeds
+        let all = m.waitingFacts(now:now)
+        let first = m.previewNews(all)
+        let ids = Set(first.map(\.n))
+        check("queue: an eligible reminder and the oldest source survive thirty unheard feeds",
+              first.count == 5 && ids.contains(1) && ids.contains(32) && first.filter { $0.category == "feed" }.count >= 2)
+        let summary = m.waitingText(now:now) ?? ""
+        check("queue: pressure is visible without expanding the five titles",
+              summary.contains("32 arrivals, 1 delivered") && summary.contains("oldest waiting") && summary.contains("next expiry") &&
+              summary.components(separatedBy:"Synthetic story").count == 6)
+        m.aroundId = 1
+        m.newsPreviews[1] = ids
+        for n in ids { m.newsLastPreview[n] = 1 }
+        let meta = m.queueMetadata(all,visible:ids,now:now)
+        let anonymous = meta.allSatisfy { Set($0.keys) == ["id","kind","age","left","repeat","group"] }
+        check("queue: judge sees more candidates, no names or text",meta.count == 20 && anonymous && m.queueMetadata(all,visible:[],now:now).isEmpty)
+        let nomination = meta.compactMap { $0["id"] as? Int }.first { !ids.contains($0) && $0 > 2 }!
+        m.receive(["type":"queue_lead","id":1,"number":nomination])
+        let next = m.previewNews(all)
+        check("queue: a new board item rotates in, and a nomination cannot authorize a hidden delivery",
+              next.contains { $0.n == 2 } && next.contains { $0.n == nomination } &&
+              m.lookItems(nomination,id:1,now:now).isEmpty && m.pendingNews == nil)
+        m.receive(["type":"queue_lead","id":0,"number":32])
+        check("queue: late nominations cannot replace the current choice",m.newsLead?.number == nomination)
+        let top = (40...44).map { sample($0,"calendar",1) }
+        check("queue: high-priority events keep every slot",m.previewNews(top + all).map(\.n) == top.map(\.n))
+        var near = sample(45,"topic",1)
+        near.until = now.addingTimeInterval(30)
+        check("queue: imminent expiry can surface an otherwise hidden topic",m.previewNews(all+[near]).contains { $0.n == 45 })
+        m.spokeToUser(now:now)
+        check("queue: ordinary conversation cannot consume a scheduled review", m.paceDue(now:now))
+        m.paceWokeAt = now
+        m.applyLook(["id":1,"kinds":["pace"],"recheck":8,"deferReason":"busy"],now:now)
+        check("queue: Buddy chooses a second look without changing pace, speech or delivery",
+              !m.paceDue(now:now.addingTimeInterval(479)) && m.paceDue(now:now.addingTimeInterval(480)) &&
+              m.queueDeliveredAt == nil && m.text.isEmpty && Model.pace == 15 && m.facts == [due,other]+feeds)
+        m.reviewQueue(after:["id":1,"kinds":["sound"]],now:now.addingTimeInterval(360),acted:false)
+        check("queue: unrelated silence leaves the review alone",m.queueReviewAt == now.addingTimeInterval(480))
+        m.reviewQueue(after:["id":1,"kinds":["pace"]],now:now,acted:false)
+        check("queue: silent fallback reconsiders before a full interval without a busy loop",
+              !m.paceDue(now:now.addingTimeInterval(30)) && m.paceDue(now:now.addingTimeInterval(600)))
+        m.pendingNews = NewsDelivery(numbers:[32],fromLook:true,audio:nil)
+        check("queue: an unacknowledged update prevents another scheduled review",!m.paceDue(now:now.addingTimeInterval(600)))
+        m.settleNews(.interrupted,now:now)
+        check("queue: interruption keeps both the item and a retry",m.queueReviewAt != nil && m.queueDeliveredAt == nil && m.waitingFacts(now:now).count == 32)
+        _ = m.factTold(32,said:true,now:now)
+        check("queue: delivery clears the retry and starts the normal interval",m.queueReviewAt == nil && m.queueDeliveredAt == now && !m.paceDue(now:now.addingTimeInterval(600)))
     }
 }

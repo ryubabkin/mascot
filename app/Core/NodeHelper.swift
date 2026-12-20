@@ -8,7 +8,7 @@ import Foundation
     // Writing to a helper that is busy and not reading can block once the pipe is full: it happens on a
     // queue of its own, in order, so the mascot never freezes. Closing goes through the same queue.
     private let writer = DispatchQueue(label: "helper-writer")
-    private var buffer = Data()
+    private var reader = HelperReader()
     var onMessage: (([String: Any]) -> Void)?
     var onExit: (() -> Void)?
 
@@ -44,10 +44,15 @@ import Foundation
             try? handle.write(contentsOf: Data("\(ISO8601DateFormatter().string(from: Date())) --- \(script) started\n".utf8))
             p.standardError = handle
         }
+        let stream = HelperReader()
+        reader = stream
         output.fileHandleForReading.readabilityHandler = { [weak self] h in
             let data = h.availableData
             if data.isEmpty { h.readabilityHandler = nil; return }
-            DispatchQueue.main.async { MainActor.assumeIsolated { self?.receive(data) } }
+            stream.consume(data) { [weak self] message in
+                guard let self, self.reader === stream else { return }
+                self.onMessage?(message)
+            }
         }
         p.terminationHandler = { [weak self] ended in
             DispatchQueue.main.async { MainActor.assumeIsolated {
@@ -57,7 +62,6 @@ import Foundation
         try p.run()
         process = p
         stdin = input.fileHandleForWriting
-        buffer = Data()
     }
 
     func send(_ message: [String: Any]) {
@@ -72,12 +76,27 @@ import Foundation
     // Stops the helper and forgets it, so the next start() makes a fresh one at once.
     func discard() { stop(); process = nil; stdin = nil }
 
-    private func receive(_ data: Data) {
-        buffer.append(data)
-        while let end = buffer.firstIndex(of: 10) {
-            let line = buffer.subdata(in: buffer.startIndex..<end)
-            buffer.removeSubrange(buffer.startIndex...end)
-            if let m = try? JSONSerialization.jsonObject(with: line) as? [String: Any] { onMessage?(m) }
+}
+
+// Only the serial reader owns the framing buffer. Deliver complete validated
+// packets in order, including those immediately following a large film.
+private final class HelperReader: @unchecked Sendable {
+    private let queue = DispatchQueue(label:"Buddy.helper.reader",qos:.userInitiated)
+    private var buffer = Data()
+    func consume(_ data: Data, deliver: @escaping @MainActor ([String:Any]) -> Void) {
+        queue.async { [self] in
+            buffer.append(data)
+            while let end = buffer.firstIndex(of: 10) {
+                let line = buffer.subdata(in: buffer.startIndex..<end)
+                buffer.removeSubrange(buffer.startIndex...end)
+                guard var m = try? JSONSerialization.jsonObject(with: line) as? [String: Any] else { continue }
+                if m["type"] as? String == "film", let raw = m.removeValue(forKey:"film") {
+                    if let film = Film(raw) { m["film"] = film; m["packet"] = line }
+                    else { m["ok"] = false }
+                }
+                let ready = m
+                DispatchQueue.main.async { deliver(ready) }
+            }
         }
     }
 }

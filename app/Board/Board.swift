@@ -296,7 +296,7 @@ enum Desktops {
     var hasRead: Bool { lastRead != .distantPast }      // the board file has been read at least once
     var wasShown = false
     private var timer: Timer?
-    private let placesFile = Setup.dataFolder.appending(path: "board-places.json")
+    private let placesFile = Setup.profile.file("board-places.json")
 
     // The board's note: the notes folder and the board's path in it (Setup.swift).
     static var file: URL? { Setup.boardFile }

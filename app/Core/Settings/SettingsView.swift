@@ -96,8 +96,8 @@ struct SettingsView: View {
         func load(keepingDraft: Bool = false) {
             let t = CharacterText.chosen
             id = CharacterText.chosenId
-            name = t["name"]; nameUk = t["nameUk"]; saved = t.text; edited = CharacterText.edited(id)
-            if !keepingDraft { text = t.text }
+            name = t["name"]; nameUk = t["nameUk"]; saved = t.temperament; edited = t.header["temperament"] != nil
+            if !keepingDraft { text = saved }
         }
     }
     @StateObject var who = WhoForm()

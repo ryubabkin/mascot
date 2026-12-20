@@ -85,7 +85,7 @@ struct Companion {
 enum CompanionSetup {
     // The real data folder, even under test: the one hook in Claude Code's settings writes there (bridge/companion.mjs).
     static var eventsFolder: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appending(path: "\(Setup.dataName)/companion", directoryHint: .isDirectory)
+        Setup.userFolder.appending(path:"companion", directoryHint:.isDirectory)
     }
 
     static func run(_ what: String) async -> (installed: Bool, error: String) {

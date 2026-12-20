@@ -104,7 +104,7 @@ For the first eligible short follow-up within two minutes of a voluntary update,
 |---|---|
 | The words of a request of 200 characters or fewer, with no selected or copied text, and not overheard (with files attached: the words alone, never the files, and only for the first face) | Each such request, on the cloud engine |
 | That text was selected, the app's name and the size, how long since you last spoke to it, and your last request (never the selected text) | A selection made while it isn't attending |
-| Temporary item IDs, categories, ages, time left in minutes, repeat flags and numbers grouping items from the same source | For a news or pace decision with two to five candidates. This suggestion omits titles, contents, links, source names and sound information. Claude decides whether to speak. |
+| Item numbers, categories, ages, time left in minutes, repeat flags and numbers grouping items from the same source | At selected background checks the optional judge can suggest one of 2–20 candidates for the next check. No titles, contents, links, source names or sound information are included. Claude decides whether to speak. |
 
 **Update follow-up.** When you answer a version announcement, the quick judge may also receive a fixed sentence saying that Buddy invited you to ask what changed. The release notes stay out of that call.
 
@@ -175,6 +175,6 @@ Off by default (**Settings → Advanced → Debug log**). It logs one line per e
 
 Never speech, answers, search words, commands or file names; its own words by length only. The cost figures are estimates, not what you pay. "What did you use today?" or "... this week?" shows the totals.
 
-The log keeps 90 days of these lines. Each older day becomes one line of numbers in `Buddy-usage-days.jsonl` (counts of each event, requests and failures, tokens, typical and slowest times, tools, services and approvals by name), and its lines are then removed. If the log passes 40 MB first, its oldest days are summarised the same way.
+The log keeps 90 days of these lines. Each older day becomes one line of numbers in `~/Library/Logs/Buddy/usage-days.jsonl` (counts of each event, requests and failures, tokens, typical and slowest times, tools, services and approvals by name), and its lines are then removed. If the log passes 40 MB first, its oldest days are summarised the same way.
 
 [All guides](README.md) · [Back to Buddy](../README.md)

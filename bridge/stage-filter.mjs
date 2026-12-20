@@ -89,6 +89,8 @@ export function parseLook(attributes) {
   const hearText = long(attributes, "hear", 20), hear = hearText === undefined || !hearText.trim() ? NaN : Number(hearText.trim());      // seconds a new sound must play before it wakes it
   const paceText = long(attributes, "pace", 20), pace = paceText === undefined || !paceText.trim() ? NaN : Number(paceText.trim());      // how often it speaks up, in minutes
   const revisit = Number(long(attributes, "revisit", 20));
+  const recheck = Number(long(attributes, "recheck", 20));
+  const deferReason = attr(attributes, "defer");
   // A single number stays backward compatible. A summary may cover up to one preview.
   const tellText = long(attributes, "tell", 64)?.trim() ?? "";
   const ids = /^#?[1-9]\d{0,8}(?:\s*,\s*#?[1-9]\d{0,8}){0,4}$/.test(tellText)
@@ -100,6 +102,8 @@ export function parseLook(attributes) {
   return { silent: attr(attributes, "silent") === "yes", scene, face: faceOf(attributes), ...(scene === "new" ? { what: plain(attr(attributes, "what"), 120) } : {}),
     ...(retire ? { retire } : {}), ...(then ? { then } : {}), ...(then && Object.keys(lasts).length ? { lasts } : {}), ...(Object.keys(tied).length ? { while: tied } : {}), ...(Number.isFinite(rest) && rest >= 0 ? { rest } : {}), look: Number.isFinite(minutes) && minutes >= 0 ? minutes : null,
     ...(attr(attributes, "urgent") === "yes" ? { urgent: true } : {}), ...(attr(attributes, "voice") === "no" ? { shown: true } : {}), ...(learnedText !== undefined ? { learned: plain(learnedText, 2000) } : {}),      // read whole here; the stated border is lookNotesMost (around.mjs), which tells the look when it is over
+    ...(Number.isFinite(recheck) && recheck > 0 ? { recheck: Math.max(1, Math.min(1440, recheck)) } : {}),
+    ...(["busy","timing","recent","relevance","quiet","grouping"].includes(deferReason) ? { deferReason } : {}),
     ...(why ? { why } : {}), ...(skip.length ? { skip } : {}), ...(Number.isFinite(hear) && hear >= 0 ? { hear: Math.min(hear, 3600) } : {}), ...(Number.isFinite(meeting) && meeting >= 0 ? { meeting } : {}), ...(attr(attributes, "remind") === "yes" ? { remind: true } : {}), ...(tell ? { tell } : ids.length ? { tell: ids } : {}), ...(tell && Number.isFinite(revisit) && revisit > 0 ? { revisit: Math.max(5, Math.min(60, revisit)) } : {}), ...(Number.isFinite(pace) && pace > 0 ? { pace: Math.min(pace, 24 * 60) } : {}), ...wardrobe(attributes) };
 }
 // The answer split into its line and the words after it; null when it does not begin with the line.

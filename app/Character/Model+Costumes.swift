@@ -98,7 +98,7 @@ import Foundation
     // The things made for a character, as the helper keeps them (player.mjs: made-worn/<character>/<name>.js in the
     // data folder), with what each says it is. Settings lists them; one removed there comes off first and is
     // gone for good: the helper reads the folder each time.
-    static func madeWornFolder(_ character: String) -> URL { Setup.userFolder.appending(path: "made-worn/\(character)", directoryHint: .isDirectory) }
+    static func madeWornFolder(_ character: String) -> URL { Setup.profile.file("made-worn", character) }
     // Read on every redraw of Settings (up to 100 files): kept a moment, as the character's text is.
     nonisolated(unsafe) static var madeWornSeen: [String: (list: [(name: String, about: String)], at: Date)] = [:]
     static func madeWorn(_ character: String) -> [(name: String, about: String)] {
@@ -139,15 +139,21 @@ import Foundation
     // a name freed earlier, is never shown as the old one.
     func forgetFilms(of id: String) {
         let has = { (key: String) in key.hasPrefix(id + "/") }
+        filmCosts = filmCosts.filter { !has($0.key) }; filmStamps = filmStamps.filter { !has($0.key) }
         films = films.filter { !has($0.key) }; filmOrder.removeAll(where: has)
         filmFresh = filmFresh.filter { !has($0) }; filmLooked = filmLooked.filter { !has($0) }; filmAsked = filmAsked.filter { !has($0.value) }
-        filmCache.forget(character: id)
+        let cache = filmCache
+        if Self.underTest { cache.forget(character:id) }
+        else { FilmCache.io.async { cache.forget(character:id) } }
     }
     func forgetFilms(wearing name: String) {
         let has = { (key: String) in key.split(separator: " ").contains(Substring(name)) }
+        filmCosts = filmCosts.filter { !has($0.key) }; filmStamps = filmStamps.filter { !has($0.key) }
         films = films.filter { !has($0.key) }; filmOrder.removeAll(where: has)
         filmFresh = filmFresh.filter { !has($0) }; filmLooked = filmLooked.filter { !has($0) }; filmAsked = filmAsked.filter { !has($0.value) }
-        filmCache.forget(wearing: name)
+        let cache = filmCache
+        if Self.underTest { cache.forget(wearing:name) }
+        else { FilmCache.io.async { cache.forget(wearing:name) } }
     }
     // What it last chose to wear: from the start, also with no looks to be had.
     func restoreWear(now: Date = Date()) {

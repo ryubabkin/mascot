@@ -12,6 +12,7 @@
 // Importance is a tag on the card's line: #high or #low (none is normal). On the desktop it is how high
 // the note sits: important ones at the top, unimportant ones at the bottom.
 // A card's state is its lane. "Outdated" isn't stored: the app shows a card red once its date has passed.
+import { storage } from "./storage.mjs";
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { randomBytes } from "node:crypto";
@@ -149,7 +150,7 @@ const dateOk = d => !d || /^\d{4}-\d{2}-\d{2}$/.test(d);
 // write its own copy over a change; so just before writing, the file is read once more, and if it
 // changed meanwhile the change is made again on the new text.
 let saves = 0;
-export function createBoard(file, history = join(userFolder, "board-history")) {
+export function createBoard(file, history = storage(userFolder, "board-history")) {
   const read = () => existsSync(file) ? readFileSync(file, "utf8") : null;
   // A card added in Obsidian has no id yet: it gets one, kept from the next save on.
   // Cards without a number (added in Obsidian, or before numbers) get the next ones, in board order.

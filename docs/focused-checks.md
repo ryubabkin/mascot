@@ -1,5 +1,9 @@
 # Focused Buddy checks
 
+## Release context
+
+Simulate an upgrade across two versions. Check that ordinary requests include the installed changes, exclude unreleased and older entries, and cause no automatic announcement. Check that a busy desktop preserves the notes and the next turn reuses conversation history. If Buddy mentions the update, try a follow-up in your own words and then ask about your followed channels. Judge relevance and accuracy without requiring particular wording.
+
 ## 20 December 2026 · Interaction and scene checks
 
 The whiteboard test routes a synthetic tool request through the app's dispatcher and movement code on an artificial display. It samples pencil contact, checks the order and number of completion replies and reads back the visible state for a follow-up. The physical hand test also covers cancellation and a moved target. These tests use simulated inputs and cannot grade the wording of a spoken reply.
@@ -331,3 +335,9 @@ A synthetic recommendation in the combined run suggested an excluded ingredient 
 These samples overlap with development examples and model outputs vary. The targeted columns describe separate runs, with the final memory hint exercised by the claims suite. Dashboard timings from user activity are separate from the synthetic evaluation. Physical use with a real speaker, microphone, call and foreground-app switches still needs hands-on evaluation.
 
 [All guides](README.md) · [Back to Buddy](../README.md)
+
+## 1.6.13 profile and film checks
+
+Run `sh check.sh` for the storage, character and helper checks. The app storage test interrupts a migration, repeats it, restores a character, memory, preferences and a whole profile, then tries a damaged export. It also checks lossless packet round trips, corrupted compressed data and eviction. The player test changes an input after a cache hit. The helper storage check verifies paths and local-only memory when the origin index is missing.
+
+On the development Mac, seven Octopus idle trials measured a median 45.4 ms to render and 0.38 ms to verify unchanged inputs in the player. These times exclude IPC and frame display. Over 21 Alpaca idle trials, saving JSON synchronously took a median 7.02 ms. Enqueuing the original validated packet took 0.016 ms, with 1.60 ms to completion including background compression and writing. The 266,185-byte JSON sample produced a 1,364-byte compressed packet. Repeated idle poses compress especially well. These are example measurements, not general latency guarantees.

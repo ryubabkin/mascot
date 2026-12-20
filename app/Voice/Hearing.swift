@@ -113,8 +113,7 @@ final class AudioMemory: Sendable {
 @MainActor final class Whisper {
     static let program = Setup.program("whisper-server", key: "whisperServer") ?? "/opt/homebrew/bin/whisper-server"
     // In the real data folder, even under test: a large file that is only read.
-    static let model = FileManager.default.homeDirectoryForCurrentUser
-        .appending(path: "Library/Application Support/\(Setup.dataName)/whisper/ggml-large-v3-turbo-q5_0.bin").path
+    static let model = Setup.modelFolder("whisper").appendingPathComponent("ggml-large-v3-turbo-q5_0.bin").path
     static var installed: Bool { FileManager.default.isExecutableFile(atPath: program) && FileManager.default.fileExists(atPath: model) }
     static var enabled: Bool { (UserDefaults.standard.object(forKey: "whisper") as? Bool ?? true) && installed }
     // How the names are spelled; Whisper takes it as what came before.

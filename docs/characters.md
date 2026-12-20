@@ -18,7 +18,7 @@ Choose the [English and Ukrainian voices](configuration.md#buddy-the-characters-
   - The wake phrase and its instructions follow the name.
   - A name given in one language is used in the other until you give one there.
   - Each character keeps its own name and voices.
-- **Its character text:** a short header with its names, creature, body and voices, then its temper, manner and appearance in plain words. **Settings → Buddy → Who it is** edits your copy; **Back to the original** undoes it.
+- **Personality.** Under **Settings → Buddy → Who it is**, describe how your character speaks and behaves in up to 500 characters. **Reset personality** keeps its name and voice. The shared instructions and outfit descriptions stay outside the editor.
 - **The octopus** is dry-witted, warm underneath, now and then put out (shaken, the same question three times, 3 a.m., a flat battery), and grumbles in one aside and helps anyway. He or she follows the chosen voice.
 - **Its own lines:** what the app says by itself (a timer ending, catch me, an update) is the app's plain line; everything in the character's own words comes from the conversation or a look around.
 
@@ -111,7 +111,11 @@ To make or check one by hand, see [character-format.md](character-format.md).
 
 ## Sharing and adding a character
 
-- **To share one:** export it to a folder ([how](character-format.md#the-sketchmjs-commands)). Your own changes from Settings and what it learned stay out.
+- **To share one**, choose it in **Settings → Buddy** and click **Share character…**. Save the ZIP. Finder selects the file for you to send yourself. Buddy never uploads it.
+- The ZIP contains the pack ID, a fresh manifest, artwork and scene scripts, built-in outfits and pack licenses. The original scripts, filenames and licenses are visible to recipients, so check anything personal you wrote directly in them. A built-in character gets a new ID so it can sit alongside the original.
+- For the original personality, check **Include the original names, body and personality** in the save dialog. This includes the creator’s description, including companions and clothing. Review it if you wrote personal details in the pack itself. Leave the box clear to share just the art and animations with Buddy’s default personality.
+- Notes, settings, voice selections, personal changes to temperament, personal costumes and your generated scene library stay behind. **Keep profile backups private.** They are for recovery and contain personal data.
+- **If you received a ZIP**, double-click it in Finder to get the `.buddy` folder.
 - **To add one shared with you:** drop its folder on the mascot. A card shows what it is (every scene is drawn first in the shut-away player), and it is copied in only when you click **Add**. **Attach as files** on that card gives it to the conversation as a plain folder instead.
 - Only share a character you have the right to share.
 

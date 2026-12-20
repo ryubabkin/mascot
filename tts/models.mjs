@@ -3,6 +3,8 @@
 // by hand, the default data folder is used.
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { existsSync } from "node:fs";
 
-export const models = process.env.CA_VOICES || join(homedir(), "Library/Application Support/Buddy/voices");
+const support = join(homedir(), "Library/Application Support/Buddy");
+export const models = process.env.CA_VOICES || join(support, existsSync(join(support, ".storage-v1")) ? "Models/voices" : "voices");
 export const voicePath = (...parts) => join(models, ...parts);

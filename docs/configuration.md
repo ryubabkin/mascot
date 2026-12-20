@@ -38,7 +38,7 @@ From the top: **macOS must allow** (only while something is missing), the langua
 |---|---|
 | Notes folder (`~/Buddy`) | Where notes, saved documents and the board live: any folder of Markdown files, or an Obsidian vault, which adds its links and skills. Click to choose another. Made on first use, ready to use: `Assistant/` (its own, with `Documents/`) and `Notes/` (daily notes) |
 | Read without asking (folded; Documents, Desktop, Downloads) | Folders read freely besides the notes folder; a file anywhere else asks with a card. Credential folders stay closed whatever is listed. **Remove**, **Add a folder...** |
-| Settings file | **Show** reveals `config.json` in the data folder ([below](#the-settings-file)). A change there starts a new conversation, once the request or builder task under way has ended. A file that doesn't parse is never written over: Settings says so in red, and the assistant doesn't start until it is corrected. If the file can't be written, nothing is changed |
+| Settings file | **Show** reveals `Configuration/config.json` in the data folder ([below](#the-settings-file)). A change there starts a new conversation, once the request or builder task under way has ended. A file that doesn't parse is never written over: Settings says so in red, and the assistant doesn't start until it is corrected. If the file can't be written, nothing is changed |
 | My own rules for the assistant | **Edit** opens `instructions.md`, added to its instructions: your folders' boundaries, how you like things. A change starts a new conversation |
 
 Your Claude Code rules are not a setting: when `~/.claude/settings.json` exists, its deny and ask rules, sandbox settings and hooks apply on top of the assistant's own (its allow rules ask here). If that file can't be read, it goes on without them and tells you once.
@@ -63,7 +63,7 @@ Your Claude Code rules are not a setting: when `~/.claude/settings.json` exists,
 | Name (Buddy; Жучок) | The name in the language chosen above; also how you call it ("Hey Buddy", «Жучку», «Привіт, Жучку»). Kept for the character it was typed for, without pressing Return |
 | Character (Octopus) | Octopus, Alpaca, or one you made or added ([characters.md](characters.md)); a live preview beside it. Each character keeps its own name and voices; another character says a few words |
 | Eyes follow the pointer (on) | While it stands by, it looks towards the pointer (left, right, up or down; straight out when the pointer is close) |
-| Who it is (folded) | The character's text: temper, manner of speaking, what it likes, its appearance and when each fits. Told at the start of each conversation, and a change at once. `{name}`, `{nameUk}`, `{creature}`, `{body}` and `{gender}` are filled in. **Save**; **Back to the original** also undoes its name and voice |
+| Who it is (folded) | Edit a short description of personality and speaking style. **Reset personality** preserves names, voices and other customizations. Shared instructions stay hidden. |
 | Holidays (folded; none ticked) | Tick only public holiday calendars (such as macOS's Holidays). On a holiday the name of that day's all-day event goes to Claude at its looks around, so it can dress for it; nothing else of these calendars does. Needs Calendar access |
 
 **Calling and listening**
@@ -88,7 +88,7 @@ Your Claude Code rules are not a setting: when `~/.claude/settings.json` exists,
 | Setting | What it does |
 |---|---|
 | Quiet hours (none) | From and to, by the hour. Nothing unasked: no reminders of its own, no scenes, no remarks. What it held is mentioned when you next speak to it. The same hour twice means none. Timers and alarms you set still ring. The tokens a day for what it does by itself (below) are spread around them |
-| Speaks up when something waits (about every 15 min) | Its own pace, shown, never set here: more often when you answer or stroke it, less when you shake it or let it be, more often when much waits. **Reset** starts again from 15 minutes |
+| Speaks up when something waits (about every 15 min) | Buddy can adjust this pace. A conversation leaves the notification clock alone. Buddy may choose to reconsider a silent check sooner. **Reset** starts again from 15 minutes. |
 | Tokens a day for what it does by itself (1,000,000) | 250,000, 500,000, 1,000,000, 2,000,000 or 4,000,000. Its looks around, the news it looks up for your follows, checks and counts through your connectors, and the scenes and costumes it draws by itself. Spread evenly over the hours outside quiet hours, one hour's share at a time, so the morning can't use up the evening; a lookup or a count may use what is left of the whole day. A re-read from the cache counts a tenth. Starting the app begins the count afresh. What you ask for is never counted |
 | Appear if urgent (on) | In quiet hours, a call or focus, what you asked to be told (a reminder, a meeting, a wake-up, a page it watches) and a macOS warning it finds urgent still appear, under a big "!", not spoken; one click closes it. A timer rings as always. Off: wake-ups, pages and its warnings wait until you next speak to it; reminders and meetings come in the usual way |
 | Hide Buddy while screen sharing | On by default for all displays during detected sharing or recording. Turn off to show Buddy and its conversation, including typed input and approvals. New demo drawings are visible. Direct replies can be spoken during a demo call if speech is on. Typed requests also need **Speak also when I typed the request**. Earlier drawings, stickers and alerts stay hidden. Disabled when macOS cannot detect capture. |
@@ -146,7 +146,7 @@ Default scenes, invented scenes and the things it made to wear: see [characters.
 
 ## The settings file
 
-Your choices are in `config.json` in the data folder, which survives updates; `assistant/config/config.json` in the repository holds only what ships. These keys have no switch:
+Your choices are in `Configuration/config.json` in the data folder, which survives updates; `assistant/config/config.json` in the repository holds only what ships. These keys have no switch:
 
 | Key | What it is (shipped value) |
 |---|---|
@@ -171,37 +171,36 @@ Your choices are in `config.json` in the data folder, which survives updates; `a
 
 ## Where things are kept
 
-The data folder is `~/Library/Application Support/Buddy/`. Unless a path is given, the files below are in it.
+Buddy uses `~/Library/Application Support/Buddy/` for this macOS account. **Settings → Setup → Buddy’s personal folder → Show in Finder** opens the portable part, `Personal/`. The Git checkout and installed program have separate lifecycles. The first start moves files from the previous layout and keeps a copy of the small originals under `Backups/Before-layout-…`. Leave Buddy open while it finishes. If both layouts already contain an item, it stops before replacing either copy.
+
+### Back up or move to another Mac
+
+1. Open **Settings → Setup → Storage and recovery**. Choose **Back up now** for a local snapshot or **Export** to select a destination. Keep the entire dated folder, including `Buddy-v1.json`. Treat it as private. It contains readable personal notes and character scripts.
+2. On the destination Mac, install Buddy and choose **Import profile**. Select that dated folder. Only import a backup you trust. Integrity checks detect damage but cannot establish who made it.
+3. Confirm and relaunch Buddy. You can cancel before relaunch. Buddy takes a snapshot of the current profile before switching to the restored one. Open **Backups** to find it. **Restore only** can recover memory, the selected character or its preferences independently.
+
+Profiles include installed packs, character customizations, generated scenes and costumes, personal features, notes, memory and instructions. Characters referenced from external folders need their original files. Select your notes folder or vault separately and install the required voice models on the new Mac. Account credentials, app preferences, tasks in progress, caches, logs, downloaded models and the external vault are outside the export. Keep a separate backup of the vault. For recovery from an update, preserve the whole support folder before downgrading. A previous app may expect the old layout.
+
+**Clear cache** removes rendered frames. The original characters and saved scripts stay available. Buddy regenerates frames as needed.
 
 | What | Where |
 |---|---|
-| Your choices, your own rules, your style notes for scenes | `config.json`, `instructions.md`, `art-style.md` |
-| Conversation state | `state.json` |
-| Timers, folder watches, its own wake-ups | `timers.json`, `watches.json`, `wakeups.json` |
-| Follows (each followed page in its own file beside the list); what waits to be told | `follows.json` and `follows-pages/`; `facts.json` |
-| Its notes about you | `notes.md` |
-| What its looks around learned about how you take it; what its own work spent today, by part and hour | `looks.md`, `looks-today.json` |
-| Your usual pace (counts only) | `rhythm.json` |
-| The quick judge's confirmation lines | `lines.json` |
-| Your copy of a character's text | `character-overrides/<id>.character.md` |
-| Each character's sketchbook | `sketchbook/` |
-| Characters you made or installed (a folder each); costumes made for one; the list the app shows | `characters/<id>/`, `made-worn/<character>/`, `scripted-characters.json` |
-| Saved films | `films/` |
-| Voice models | `voices/` |
-| Where each sticker sits; what the app knows about each for reminders (since when in its state, put off, mentioned today), quiet today, less or more | `board-places.json`, `board-reminders.json` |
-| Earlier versions of the board | `board-history/` |
-| Which notices it has already announced | `announced.json` |
-| Builder copies | `builds/` |
-| The builder's last task (its session id and copy, for follow-ups) | `builder-task.json` |
-| A hand-over to Terminal, until Terminal reads it | `handover/` |
-| The helpers the app runs (the three newest builds) | `runtime/` |
-| Whisper model | `whisper/` (where `setup.sh` puts it) |
-| The companion's events | `companion/` |
-| The board, daily notes, documents | In the notes folder: `Board.md`, daily notes in Obsidian's daily-notes folder (else `Notes/`), and its own folder `Assistant/` with `Documents/` |
-| Logs (no speech or answers) | `~/Library/Logs/Buddy-ears.log`, `Buddy-bridge.log`, `Buddy-speech.log` (each line timed; a large one moves to `.1`) |
-| Debug log (90 days, under 40 MB) | `~/Library/Logs/Buddy-usage.jsonl` |
-| Debug log, one line a day for older days | `~/Library/Logs/Buddy-usage-days.jsonl` |
-| Which app was in front when text was selected (debug mode only, never the text) | `~/Library/Logs/Buddy-selection.log` |
+| Machine preferences and paths | `Configuration/config.json` |
+| Personal instructions and scene style | `Personal/Instructions/instructions.md`, `Personal/Instructions/art-style.md` |
+| Learned notes and their origins | `Personal/Memory/` |
+| Installed character packs | `Personal/Characters/<id>/` |
+| Character preferences, sketchbook and generated costumes | `Personal/Library/<id>/Preferences.md`, `Scenes.json`, `Costumes/` |
+| Disabled scenes and personal features | `Personal/removed-scenes.json`, `Personal/Features/` |
+| Conversation reference, timers, watches, wake-ups, follows, pending news and attention | `State/` |
+| Board positions, reminder history and earlier board versions | `State/board-places.json`, `State/board-reminders.json`, `State/board-history/` |
+| Helper lists, recent activity and handover files | `State/` |
+| Voice models and Whisper | `Models/voices/`, `Models/whisper/` |
+| Snapshots, older versions of replaced packs and migration copies | `Backups/` |
+| Builder workspaces and installed helpers | `builds/`, `runtime/` |
+| Companion hook and events | `companion.sh`, `companion/` |
+| Animation cache | `~/Library/Caches/Buddy/Films/` |
+| Logs and daily usage totals | `~/Library/Logs/Buddy/` |
+| Board, daily notes and documents | In the configured notes folder or Obsidian vault |
 | The TypeSafe key | Your Keychain |
 | The conversation | Claude Code's session file under `~/.claude/projects/`, kept as Claude Code keeps it (its own clean-up removes it after `cleanupPeriodDays`, 30 days by default) |
 

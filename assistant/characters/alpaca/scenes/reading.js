@@ -5,8 +5,10 @@ scene = {
   about: "Reads a book open on the ground in front of it, head bowed, eyes along the lines; a page turns now and then.",
   draw(t, k, d, creature, given) {
     const beat = t % 4;
-    const line = beat < 3.2 ? Math.floor(beat / 1.6) * 0.5 + Math.floor(beat * 5) % 4 / 8 : (4 - beat) / 0.8;
-    const scan = 0.15 + 0.65 * line;
+    // Follow each visible line from left to right, then follow the turning sheet.
+    const phase = (beat - 3.2) / 0.8;
+    const line = Math.floor(beat / 1.6) * 0.5 + (Math.floor(beat * 5) % 4) / 7;
+    const scan = phase >= 0 ? 0.45 + 0.45 * Math.cos(phase * Math.PI) : 0.9 * line;
     const frame = "#332927", paper = "#faf5e6", gray = "#8e8e93";
     creature({ neck: 2, look: [scan, 0.6] });
     // the book, open, propped up on the ground
@@ -17,8 +19,7 @@ scene = {
       d.px(15.2, 6.6 + row * 0.6, 2, 0.2, gray);
       d.px(18, 6.6 + row * 0.6, 2, 0.2, gray);
     }
-    // Hinge at the spine. A page travels from the reader's right to their left.
-    const phase = (t % 4 - 3.2) / 0.8;
+    // Hinge at the spine. The visible page folds from screen right to screen left.
     if (phase > 0 && phase < 1) {
       const spine = 17.6, lift = Math.sin(phase * Math.PI);
       const span = 2.6 * Math.cos(phase * Math.PI);

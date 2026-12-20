@@ -21,7 +21,7 @@ iteration() {
   run 15 helper-reflection node "$src/tools/reflection.mjs" --selftest
 }
 suites() {
-  for t in keys preferences sharing plan diagnostics news-queue attention reflection drawings hand-tools rehearsal wardrobe selection moods boredom conversation tools reliability cards notices chase chase-window quick incremental hearing \
+  for t in keys storage preferences sharing plan diagnostics news-queue attention reflection drawings hand-tools rehearsal wardrobe selection moods boredom conversation tools reliability cards notices chase chase-window quick incremental hearing \
            controls character nonverbal performance film sketchbook opening playback voice textwork pasteboard uk quit fixes wake timers builder parallel-builder features lines; do
     run 120 "app-$t" "$app" "--selftest-$t"
   done
@@ -40,11 +40,13 @@ suites() {
   cd "$src/bridge" || exit 1
   iteration
   run 30 helper-memory node test/test-memory.mjs
+  run 30 helper-storage node test/test-storage.mjs
   run 15 helper-activity node test/test-activity.mjs
   run 120 helper-bridge node test/test-bridge.mjs
   run 60 helper-trouble node test/test-trouble.mjs
   run 120 helper-builder node test/test-builder.mjs
   run 60 helper-player node test/test-player.mjs
+  run 90 helper-share node test/test-share.mjs
   run 60 helper-writer node test/test-writer.mjs
   run 60 helper-features node test/test-features.mjs
   run 120 helper-tools-offline node test/test-tools.mjs offline
@@ -138,7 +140,7 @@ export CA_USER_FOLDER="$out/user"
 export CA_CLAUDE_SETTINGS="$out/user/claude-settings.json"
 mkdir -p "$CA_USER_FOLDER" "$out/notes"
 # The test copy's own settings (build.sh gives it a bundle id of its own) start empty each run.
-defaults delete local.buddy.test 2>/dev/null || true
+defaults delete "local.buddy.test${CA_TEST_SUFFIX:+.$CA_TEST_SUFFIX}" 2>/dev/null || true
 # A pretend local model, so the engine switch can be tested; nothing listens at that address.
 printf '{ "vault": "%s", "blockedInVault": ["Personal/Money/Accounts"], "local": { "configDir": "%s", "model": "test-model", "url": "http://127.0.0.1:9" } }\n' "$out/notes" "$out/local-config" > "$CA_USER_FOLDER/config.json"
 

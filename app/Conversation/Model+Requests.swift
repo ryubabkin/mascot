@@ -329,10 +329,6 @@ extension Model {
                   "projects": BuilderFolders.all, "builderConstrained": builderConstrained, "builderModel": BuilderFolders.model, "builderAdvisor": BuilderFolders.advisor, "held": heldUnasked, "looks": lookDone,
                   "connectorsOff": Connectors.off, "overheard": overheardNext, "private": requestPrivate]
             let eligible = canHold && !privateTalk && !requestPrivate && !overheardNext && !resent && lastFiles.isEmpty && online && engine == "cloud"
-            if let invited = updateInvitation, !overheardNext {
-                updateInvitation = nil
-                if eligible, (0..<600).contains(Date().timeIntervalSince(invited)) { request["updateInvitation"] = true }
-            }
             if attention.request(turn: turn, eligible: eligible, now: Date()) { request["attention"] = true }
             if sceneLearning.request(turn: turn, eligible: eligible, now: Date()) { request["sceneFeedback"] = true }
             let position = speaker.playback.take()
@@ -467,6 +463,7 @@ extension Model {
             }
         }
         s["your version"] = AppVersion.label
+        if let releaseContext { s["buddy update"] = releaseContext }
         s["wearing"] = outfit.things.isEmpty ? "nothing" : outfit.things.joined(separator: " and ")
         // Facts only: numbers, never a conclusion such as "low" or "late"; the time goes with every request.
         // Which app plays and the Mac's state go to the deciders only (aroundState), not into the conversation.
@@ -658,7 +655,6 @@ extension Model {
                 if !busy { speaker.stop(); clearAnswer(); lastRequest = ""; lastFiles = [] }
                 startedFresh = Self.clock() + ", memory deletion"
                 memoryTidy = .idle
-                updateInvitation = nil
             }
             objectWillChange.send()
         case "memory_tidied":
@@ -739,7 +735,7 @@ extension Model {
             if flag("cue") { receiveCue(face: string("face"), scene: string("scene")) }
             else { take(stage: m) }
         case "film":
-            filmArrived(id: id, ok: flag("ok"), film: m["film"])
+            filmArrived(id: id, ok: flag("ok"), film: m["film"], packet: m["packet"] as? Data, unchanged: flag("unchanged"))
         case "scene":
             sceneArrived(id: id, m)
         case "characters":
@@ -757,6 +753,13 @@ extension Model {
         case "spent":
             // What its own work spent from the day's allowance, by part; the log's time gives the hour.
             record(["event": "spent", "kind": string("part"), "tokens": m["tokens"] as? Int ?? 0])
+        case "queue_lead":
+            // A hint can only affect a future preview. It cannot authorize delivery.
+            if let id = m["id"] as? Int, id == aroundId, id >= lookFloor,
+               let n = m["number"] as? Int, newsPreviews[id] != nil,
+               facts.contains(where: { $0.n == n && $0.available(Date()) }) {
+                newsLead = (id,n)
+            }
         case "looked":
             noteLookResult(m, now: Date())
             // A look's answer: logged as names and numbers, then applied.
@@ -935,7 +938,6 @@ extension Model {
         watchBoard(now: now)
         watchScreenshots(now: now)
         watchSelection(now: now)
-        tellNews(now: now)
         if now.timeIntervalSince(powerLooked) > 30 {
             powerLooked = now
             let on = !Model.underTest && Power.saving(Power.read())

@@ -28,10 +28,10 @@ if (process.argv[2] === "--selftest") {
   assert.deepEqual(totals([() => ({scenes}), () => JSON.parse("{")]),
     {recorded: 4, unseen: 1, once: 1, repeated: 1, assigned: 1, rejected: 1, unreadable: 1});
 } else {
-  const dir = join(process.env.CA_USER_FOLDER || join(homedir(), "Library/Application Support/Buddy"), "sketchbook");
+  const dir = join(process.env.CA_USER_FOLDER || join(homedir(), "Library/Application Support/Buddy"), "Personal/Library");
   let files = [];
   try { files = readdirSync(dir, {withFileTypes:true}); }
   catch (error) { if (error.code !== "ENOENT") { console.error("Could not read sketchbooks"); process.exit(1); } }
-  console.log(totals(files.filter(f => f.isFile() && f.name.endsWith(".json"))
-    .map(f => () => JSON.parse(readFileSync(join(dir, f.name), "utf8")))));
+  console.log(totals(files.filter(f => f.isDirectory())
+    .map(f => () => JSON.parse(readFileSync(join(dir, f.name, "Scenes.json"), "utf8")))));
 }

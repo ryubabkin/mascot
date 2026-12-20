@@ -125,7 +125,7 @@ then quit Buddy and open it again. `setup.sh` installs any new packages and rebu
 4. Quit Buddy (**Settings → General → Quit Buddy**).
 5. Delete `Buddy.app` from the repository's folder, or the whole folder.
 6. Delete the data folder, `~/Library/Application Support/Buddy/`: settings, what it learned, voices, the running copy of the helpers.
-7. Delete the logs, `~/Library/Logs/Buddy-*`.
+7. Delete the logs, `~/Library/Logs/Buddy/` and the animation cache in `~/Library/Caches/Buddy/`.
 8. Delete the signing certificate: open Keychain Access (find it with Spotlight), search for `Buddy Signing`, and delete it.
 9. Delete its preferences: `defaults delete local.buddy` in Terminal.
 10. If the builder made copies of a project for you, they are git worktrees: delete them with `git worktree remove` in that project (or delete the folders, then `git worktree prune`).

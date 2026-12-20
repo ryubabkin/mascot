@@ -67,6 +67,7 @@ if [ -z "$1" ]; then
 fi
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 mv "$bin" "$app/Contents/MacOS/Buddy"
+cp "$src/bridge/storage.json" "$app/Contents/Resources/storage.json"
 cp "$src/CHANGELOG.md" "$app/Contents/Resources/CHANGELOG.md"
 # The shipped characters' idle and arrival films, so the mascot shows at the very first start (bridge/first-films.mjs).
 rm -rf "${app:?}/Contents/Resources/films"

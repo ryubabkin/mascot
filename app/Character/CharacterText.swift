@@ -5,18 +5,33 @@
 import Foundation
 
 struct CharacterText: Equatable {
-    static let keys = ["name", "nameUk", "creature", "body", "voice", "voiceUk"]
+    static let keys = ["name", "nameUk", "creature", "body", "voice", "voiceUk", "temperament"]
     static let longest = 12000
     var header: [String: String] = [:]
     var text = ""
 
     subscript(_ key: String) -> String {
         get { header[key] ?? "" }
-        set { let v = Self.line(newValue); header[key] = v.isEmpty ? nil : v }
+        set { let v = Self.line(newValue, limit: key == "temperament" ? Self.temperamentLimit : 200); header[key] = v.isEmpty ? nil : v }
     }
     // A header value: one line, plain, not too long, nothing that looks like a placeholder or a tag.
-    static func line(_ s: String) -> String {
-        String(s.split(whereSeparator: \.isNewline).joined(separator: " ").filter { !"{}<>".contains($0) }.trimmingCharacters(in: .whitespaces).prefix(200))
+    static func line(_ s: String, limit: Int = 200) -> String {
+        String(s.split(whereSeparator: \.isNewline).joined(separator: " ").filter { !"{}<>".contains($0) }.trimmingCharacters(in: .whitespaces).prefix(limit))
+    }
+    static let temperamentLimit = 500
+    // The shared instructions and looks always stay outside the editor. Older packs
+    // without a temperament bullet start with an empty field.
+    var originalTemperament: String {
+        let marker = "- **Temperament:**"
+        guard let line = text.split(separator: "\n").first(where: { $0.hasPrefix(marker) }) else { return "" }
+        return String(line.dropFirst(marker.count)).trimmingCharacters(in: .whitespaces)
+    }
+    var temperament: String {
+        get { header["temperament"] ?? originalTemperament }
+        set {
+            let value = Self.line(newValue, limit: Self.temperamentLimit)
+            self["temperament"] = value == originalTemperament ? "" : value
+        }
     }
 
     init(header: [String: String] = [:], text: String = "") {
@@ -41,10 +56,17 @@ struct CharacterText: Equatable {
         Setup.helperFolder.map { URL(fileURLWithPath: $0).deletingLastPathComponent().appending(path: "assistant/characters/\(id)/character.md") }
     }
     // The user's copy from Settings: apart from every character's folder, so sharing a character never takes it along.
-    static func ownFile(_ id: String) -> URL { Setup.userFolder.appending(path: "character-overrides/\(id).character.md") }
+    static func ownFile(_ id: String) -> URL { Setup.profile.file("character-overrides", id) }
+    private struct Parsed { let changed: Date; let text: CharacterText }
+    nonisolated(unsafe) private static var parsed: [URL:Parsed] = [:]
     private static func read(_ url: URL?) -> CharacterText? {
-        guard let url, let s = try? String(contentsOf: url, encoding: .utf8) else { return nil }
-        return CharacterText(parsing: s)
+        guard let url, let stamp = (try? url.resourceValues(forKeys:[.contentModificationDateKey]))?.contentModificationDate else { return nil }
+        if let previous = parsed[url], previous.changed == stamp { return previous.text }
+        guard let s = try? String(contentsOf:url,encoding:.utf8) else { return nil }
+        let result = CharacterText(parsing:s)
+        if parsed.count >= 96 { parsed.removeAll() }
+        parsed[url] = Parsed(changed: stamp, text: result)
+        return result
     }
 
     // The character's own text, in the folder the helper listed for it (the first place that has the id, so one that
@@ -97,7 +119,7 @@ struct CharacterText: Equatable {
         t = CharacterText(header: t.header, text: t.text)
         let under = base(id) ?? CharacterText()
         let own = CharacterText(header: t.header.filter { under[$0.key] != $0.value }, text: t.text == under.text ? "" : t.text)
-        cache = [:]; baseCache = [:]; CharacterPack.reload()      // one with no text of its own leans on the octopus's
+        cache = [:]; baseCache = [:]; parsed = [:]; CharacterPack.reload()      // one with no text of its own leans on the octopus's
         if own == CharacterText() { restore(id); return true }
         do {
             try FileManager.default.createDirectory(at: ownFile(id).deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -108,7 +130,7 @@ struct CharacterText: Equatable {
     static func restore(_ id: String) {
         guard valid(id) else { return }
         try? FileManager.default.removeItem(at: ownFile(id))
-        cache = [:]; baseCache = [:]; CharacterPack.reload()      // one with no text of its own leans on the octopus's
+        cache = [:]; baseCache = [:]; parsed = [:]; CharacterPack.reload()      // one with no text of its own leans on the octopus's
     }
     static func reload() { cache = [:]; baseCache = [:] }
 

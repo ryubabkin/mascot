@@ -6,6 +6,7 @@
 // have spent the share of those minutes up to an hour from now (so an hour's share to begin with); a share not used
 // stays for later. Nothing is released deep in quiet hours, so a night of looks can't eat the morning's share. So a busy morning can't use up the evening. `ahead` spends from what is left of the whole day (for what
 // can't wait). What was spent, by part and by hour, is kept in one small file in the app's folder, for today only.
+import { storage } from "./storage.mjs";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 
@@ -31,7 +32,7 @@ export function released(daily, now, from, to) {
 }
 
 export function createAllowance({ folder, daily = 1000000, quietFrom = 22, quietTo = 7, now = () => new Date(), log = () => {}, spent: told = () => {} }) {
-  const file = join(folder, "looks-today.json");
+  const file = storage(folder, "looks-today.json");
   let size = daily, from = quietFrom, to = quietTo;
 
   const read = () => {

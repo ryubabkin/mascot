@@ -1,5 +1,6 @@
 // Its notes about the user: the NOTES: block at the end of a compaction's summary becomes notes.md. Whether
 // a conversation may give notes at all (nothing private read) is decided in createBridge (bridge.mjs, takeNotes).
+import { storage } from "./storage.mjs";
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createHash, randomUUID } from "node:crypto";
@@ -16,15 +17,15 @@ export const compactHook = () => ({ type: "command", command: `cat ${shellQuote(
 // Keep notes.md as the source of truth for Settings, including deletions. The
 // index contains no note text. Edited and unrecorded lines stay local; lines from before there was an index
 // (1.6.1 and older) went to every cloud conversation already, so they count as cloud (the maintainer's decision).
-const indexFile = home => join(home, "note-origins.json");
-const staging = home => join(home, ".memory-writes");
+const indexFile = home => storage(home, "note-origins.json");
+const staging = home => storage(home, ".memory-writes");
 // Never expose the backing files through tools. The model sees the filtered view.
 // The same list whether or not the files exist yet: it is part of a session's policy, and a
 // change there starts the conversation again (the first notes written must not).
 export function memoryPaths(home) {
   let real = home;
   try { real = realpathSync(home); } catch { /* absent */ }
-  const files = folder => [notesFile(folder), indexFile(folder), staging(folder)];
+  const files = folder => [notesFile(folder), indexFile(folder), staging(folder), join(folder, "Backups"), join(folder, ".restore-v1")];
   const paths = new Set([...files(home), ...files(real)]);
   for (const path of files(home)) try { paths.add(realpathSync(path)); } catch { /* absent */ }      // a file linked elsewhere
   return [...paths];
@@ -89,7 +90,7 @@ export function contextNotes(home, engine) {
 }
 
 function atomic(file, data) {
-  const directory = staging(dirname(file));
+  const directory = join(dirname(file), ".memory-writes");
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   const tmp = join(directory, randomUUID());
   try {

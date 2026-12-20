@@ -161,15 +161,13 @@ import ServiceManagement
         if let meetingActsFile { Store.save(meetingActs, to: meetingActsFile) }
     }
 
-    func tellNews(now: Date, changelog: String = AppVersion.changelog, version: String = AppVersion.short) {
-        guard let due = newsDue, now >= due, !busy, !speaking, !awake, hiding == nil, chase == nil, approvals.isEmpty, notices.isEmpty, !inCallNow else { return }
-        newsDue = nil
+    func loadUpdateContext(changelog: String = AppVersion.changelog, version: String = AppVersion.short) {
+        releaseContext = nil
         let d = UserDefaults.standard, last = d.string(forKey: "lastVersion")
         d.set(version, forKey: "lastVersion")
         guard let last, AppVersion.isNewer(version, than: last) else { return }
         let points = AppVersion.news(changelog, after: last, upTo: version)
         guard !points.isEmpty else { return }
-        if moveLine("You, the app, were just updated from version \(last) to \(version). What's new: \(points.prefix(8).joined(separator: " | ")).",
-                 Language.pick("I'm version \(version) now. Ask me what's new.", "Я тепер версії \(version). Спитайте, що нового."), now: now) { updateInvitation = now }
+        releaseContext = "Buddy updated from \(last) to \(version). " + points.prefix(8).joined(separator: " ")
     }
 }

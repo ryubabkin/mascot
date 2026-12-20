@@ -550,7 +550,7 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
         model.boardRead = { [unowned self] in board.hasRead }
         board.onImportance = { [unowned self] id, importance in model.setBoardImportance(id, importance) }
         board.faded = { [unowned self] card in model.boardMemory.faded(card, now: Date()) }
-        model.boardMemoryFile = Setup.dataFolder.appending(path: "board-reminders.json")      // the old coach's file: its notes' memory reads on
+        model.boardMemoryFile = Setup.profile.file("board-reminders.json")      // the old coach's file: its notes' memory reads on
         Creature.source = { [unowned self] mood, at, dir in model.filmShapes(for: mood, at: at, dir: dir) }
         let sinceInput = {
             [CGEventType.keyDown, .mouseMoved, .leftMouseDown, .scrollWheel].map { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) }.min() ?? .infinity
@@ -779,6 +779,17 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
 
 @main struct Main {
     @MainActor static func main() {
+        #if SELFTEST
+        SelfTests.isolateProfile()
+        #endif
+        do { try Setup.prepareProfile(at: Setup.userFolder) }
+        catch {
+            let alert = NSAlert(error: error)
+            alert.messageText = Language.pick("Buddy couldn’t open its personal folder", "Не вдалося відкрити особисту теку Buddy")
+            alert.informativeText = Setup.userFolder.path + "\n" + error.localizedDescription
+            alert.runModal()
+            exit(1)
+        }
         Prefs.register()
         #if SELFTEST
         SelfTests.run(CommandLine.arguments)        // only in a test copy (sh build.sh <folder>, as check.sh makes)

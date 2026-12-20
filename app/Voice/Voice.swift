@@ -192,8 +192,7 @@ struct PlaybackPosition {
     // The voice models: voices/ in the real data folder, even under test (large files that are only read), where
     // setup.sh puts them; CA_VOICES names another place. The speech helper is told the same folder.
     nonisolated static var voicesFolder: String {
-        ProcessInfo.processInfo.environment["CA_VOICES"] ?? FileManager.default.homeDirectoryForCurrentUser
-            .appending(path: "Library/Application Support/\(Setup.dataName)/voices").path
+        ProcessInfo.processInfo.environment["CA_VOICES"] ?? Setup.modelFolder("voices").path
     }
     // HolosTTS is there only after setup.sh --holos fetched it.
     static var holosInstalled: Bool {

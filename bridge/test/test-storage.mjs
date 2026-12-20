@@ -1,0 +1,42 @@
+import { removeOnExit } from "./isolate.mjs";
+import assert from "node:assert/strict";
+import { mkdtempSync, mkdirSync, writeFileSync, unlinkSync, existsSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { notesFor, saveNotes, memoryPaths } from "../notes.mjs";
+import { playerFor } from "../player.mjs";
+import { storage } from "../storage.mjs";
+import { loadConfig, personalInstructions, artStyle } from "../config.mjs";
+import { linesFile } from "../lines.mjs";
+import { lookNotesFile } from "../around.mjs";
+
+const root = removeOnExit(mkdtempSync(join(tmpdir(), "buddy-storage-")));
+assert.equal(storage(root,"characters"),join(root,"characters"));
+for (const dir of ["State", "Configuration", "Personal/Library/kit/Costumes", "Personal/Memory", "Personal/Instructions", "Personal/Characters/kit"]) {
+  mkdirSync(join(root,dir), { recursive:true });
+}
+const put = (name, data) => writeFileSync(join(root,name),data);
+put(".storage-v1","1");
+put("Configuration/config.json",JSON.stringify({ city:"Sampletown" }));
+put("Personal/Instructions/instructions.md","Short replies");
+put("Personal/Instructions/art-style.md","Muted colours");
+put("Personal/Characters/kit/character.json", JSON.stringify({id:"kit",format:1}));
+put("Personal/Library/kit/Costumes/hat.js","// placeholder");
+assert.equal(loadConfig(root).city,"Sampletown");
+assert.equal(personalInstructions(root),"Short replies");
+assert.equal(artStyle(root),"Muted colours");
+assert.equal(lookNotesFile(root),join(root,"Personal/Memory/looks.md"));
+assert.equal(linesFile(root),join(root,"State/lines.json"));
+assert.equal(storage(root,"character-overrides","kit"),join(root,"Personal/Library/kit/Preferences.md"));
+const player = playerFor(root);
+assert.equal(player.folder("kit"),join(root,"Personal/Characters/kit"));
+assert.ok(player.worn("kit").includes("hat"));
+assert.throws(() => storage(root,"made-worn","../bad"));
+saveNotes(root,"local",["The user prefers a blue mug."]);
+assert.equal(notesFor(root,"local").length,1);
+assert.deepEqual(notesFor(root,"cloud"),[]);
+unlinkSync(storage(root,"note-origins.json"));
+assert.deepEqual(notesFor(root,"cloud"),[]);
+assert.ok(memoryPaths(root).includes(join(root,"Backups")));
+assert.ok(!existsSync(join(root,"notes.md")));
+console.log("PASS storage layout, local notes, recovery folders and character assets");

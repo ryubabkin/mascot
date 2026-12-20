@@ -148,6 +148,6 @@ if (process.argv[2] === "--selftest") {
 } else {
   const date = process.argv[2] ?? day(Date.now());
   if (!/^\d{4}-\d\d-\d\d$/.test(date)) throw Error("Expected YYYY-MM-DD");
-  const input = createReadStream(process.argv[3] ?? join(homedir(), "Library/Logs/Buddy-usage.jsonl"));
+  const input = createReadStream(process.argv[3] ?? join(homedir(), "Library/Logs/Buddy/usage.jsonl"));
   console.log(JSON.stringify(await report(createInterface({ input }), date), null, 2));
 }

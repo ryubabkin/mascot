@@ -150,7 +150,7 @@ struct FilmCache {
     // first start, before the helper has drawn anything. Read only when the user's own folder has none.
     var shipped: URL? = nil
     static var inApp: URL? { Bundle.main.resourceURL?.appending(path: "films", directoryHint: .isDirectory) }
-    private func file(_ key: String, in folder: URL?) -> URL? {
+    func file(_ key: String, in folder: URL?) -> URL? {
         let name = key.unicodeScalars.map { CharacterSet.alphanumerics.contains($0) || $0 == "-" ? String($0) : "_" }.joined()
         return name.isEmpty || name.count > 120 ? nil : folder?.appending(path: name + ".json")
     }
@@ -171,10 +171,10 @@ struct FilmCache {
     // Every film of one character: a character put in place again is drawn afresh.
     func forget(character id: String) {
         guard let folder, let files = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return }
-        for f in files where f.hasSuffix(".json") && f.hasPrefix(id + "_") { try? FileManager.default.removeItem(at: folder.appending(path: f)) }
+        for f in files where (f.hasSuffix(".json") || f.hasSuffix(".film")) && f.hasPrefix(id + "_") { try? FileManager.default.removeItem(at: folder.appending(path: f)) }
     }
     func forget(wearing name: String) {
         guard let folder, let files = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return }
-        for f in files where f.hasSuffix(".json") && f.dropLast(5).split(separator: "_").contains(Substring(name)) { try? FileManager.default.removeItem(at: folder.appending(path: f)) }
+        for f in files where (f.hasSuffix(".json") || f.hasSuffix(".film")) && f.dropLast(5).split(separator: "_").contains(Substring(name)) { try? FileManager.default.removeItem(at: folder.appending(path: f)) }
     }
 }

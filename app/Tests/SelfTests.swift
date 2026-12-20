@@ -7,14 +7,38 @@ import WebKit
 import EventKit
 
 @MainActor enum SelfTests {
+    // A test bundle ID only isolates UserDefaults. Keep files separate too, including
+    // when a developer starts a single self-test outside check.sh.
+    static func testFolder(_ supplied: String?, live: URL) -> URL? {
+        let folder: URL
+        if let supplied, !supplied.isEmpty {
+            folder = URL(fileURLWithPath: supplied, isDirectory: true)
+        } else {
+            folder = FileManager.default.temporaryDirectory.appendingPathComponent("buddy-test-" + UUID().uuidString)
+        }
+        let path = folder.resolvingSymlinksInPath().standardizedFileURL.path.lowercased()
+        let real = live.resolvingSymlinksInPath().standardizedFileURL.path.lowercased()
+        return path == real || path.hasPrefix(real + "/") ? nil : folder
+    }
+
+    static func isolateProfile() {
+        let fm = FileManager.default
+        let live = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent(Setup.dataName)
+        guard let folder = testFolder(ProcessInfo.processInfo.environment["CA_USER_FOLDER"], live: live),
+              setenv("CA_USER_FOLDER", folder.path, 1) == 0, Setup.userFolder.path == folder.path else {
+            print("Self-tests require an isolated data folder")
+            exit(1)
+        }
+    }
+
     // Returns only when no test was asked for.
     static func run(_ args: [String]) {
-        // Whatever a test starts, it stays away from the microphone and the user's files.
         if args.count > 1, args[1].hasPrefix("--selftest") {
             Model.underTest = true
             // The characters as the helper lists them, before any test asks for one (the app knows none by heart).
             if CharacterPack.listedCharacters().isEmpty { CharacterPack.setScripted(shippedListed()) }
         }
+        storage(args)
         idleCost(args)
         speech(args)
         wake(args)
