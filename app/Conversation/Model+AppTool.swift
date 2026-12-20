@@ -73,7 +73,7 @@ extension Model {
             guard busy, hiding == nil, chase == nil else { send(["type": "app_result", "id": id, "ok": false, "text": "That isn't possible now."]); return }
             let spot = randomSpot(), mine = turn
             record(["event": "local", "kind": "random street view"])
-            Task {
+            Task { [self] in
                 let result = await openStreet(spot) { [unowned self] in busy && turn == mine }
                 guard busy, turn == mine else { send(["type": "app_result", "id": id, "ok": false, "text": "That request is over."]); return }
                 let ok = result == .shown
@@ -202,7 +202,7 @@ extension Model {
         if name == "follow" {        // asked for with a card first, which shows the address
             guard busy else { send(["type": "app_result", "id": id, "ok": false, "text": "That isn't possible now."]); return }
             let mine = turn
-            Task {
+            Task { [self] in
                 let done = await addFollow(args, still: { [unowned self] in busy && turn == mine })
                 send(["type": "app_result", "id": id, "ok": done.0, "text": done.1])
             }
@@ -223,7 +223,7 @@ extension Model {
             let ok = busy && !wanted.isEmpty && wanted.count <= 120
             if ok && args["street_view"] as? Bool == true {
                 let mine = turn
-                Task {
+                Task { [self] in
                     // Looking a place up takes a moment: if Stop was pressed meanwhile, nothing opens.
                     let current = { [unowned self] in busy && turn == mine }
                     var found = Place(name: wanted)
@@ -344,7 +344,7 @@ extension Model {
                 send(["type": "app_result", "id": id, "ok": false, "text": "Finding things on the screen needs Accessibility access for the assistant (System Settings, Privacy & Security, Accessibility). Tell the user so; don't open an app instead."]); return
             }
             let mine = turn, revision = desktopRevision
-            Task {
+            Task { [self] in
                 let find = findOnScreen ?? { await ScreenFinder.find($0) }
                 let found = await find(wanted)
                 guard busy, turn == mine, revision == desktopRevision else { send(["type": "app_result", "id": id, "ok": false, "text": "That request is over."]); return }

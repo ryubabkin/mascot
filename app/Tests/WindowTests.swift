@@ -185,8 +185,8 @@ import EventKit
                 UserDefaults.standard.set("", forKey: "settingsOpen"); await pause()
                 // Folded on the first tab, then another tab: the window grows to that tab's content.
                 let shortHeight = w.contentLayoutRect.height
-                func scrolls(in v: NSView) -> [NSScrollView] { (v as? NSScrollView).map { [$0] } ?? v.subviews.flatMap(scrolls) }
-                func views() -> String { scrolls(in: w.contentView!).map { "\(Int($0.frame.height))/\(Int($0.documentView?.frame.height ?? -1))\($0.isHiddenOrHasHiddenAncestor ? "h" : "")" }.joined(separator: " ") }
+                @MainActor func scrolls(in v: NSView) -> [NSScrollView] { (v as? NSScrollView).map { [$0] } ?? v.subviews.flatMap(scrolls) }
+                @MainActor func views() -> String { scrolls(in: w.contentView!).map { "\(Int($0.frame.height))/\(Int($0.documentView?.frame.height ?? -1))\($0.isHiddenOrHasHiddenAncestor ? "h" : "")" }.joined(separator: " ") }
                 let beforeViews = views()
                 // As tall as the shown tab's content and what is around it, within 200 pt and the screen.
                 @MainActor func fits() -> Bool {

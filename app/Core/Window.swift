@@ -468,7 +468,7 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
         model.actAtSticker = { [unowned self] id, scene, seconds, reply in
             board.refresh()
             // For the debug log: whether it carries or goes to the sticker, and if not, why, by name.
-            let log = { (kind: String, why: String) in model.record(["event": "act", "kind": kind, "scene": model.logName(scene), "why": why]) }
+            let log = { (kind: String, why: String) in self.model.record(["event": "act", "kind": kind, "scene": self.model.logName(scene), "why": why]) }
             guard let change = board.claim(id) else {
                 log("stays", BoardWall.shown ? "sticker not in view" : "board hidden")
                 return reply("Board updated. The sticker is not in view here, so you stayed where you were.")

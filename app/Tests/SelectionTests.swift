@@ -168,7 +168,7 @@ extension SelfTests {
             check("TOOL-141 a read-only field is left untouched, with why", readOnly.sets == 0 && readOnlyWhy == .readOnly)
             let (secret, _) = replaced { $0.password = true }
             check("TOOL-141 a password field is never written", secret.sets == 0)
-            let (deaf, deafWhy) = replaced { $0.obeys = false }
+            let (_, deafWhy) = replaced { $0.obeys = false }
             check("TOOL-141 an app that says yes but shows no change is reported as unconfirmed, not taken as done", deafWhy == .unconfirmed)
             let (elsewhere, elsewhereWhy) = replaced { $0.location = 12 }
             check("TOOL-141 the same words selected elsewhere (another place, tab or document) are not replaced", elsewhere.sets == 0 && elsewhereWhy == .changed)

@@ -25,7 +25,7 @@ struct MorningPart {
 }
 
 @MainActor extension Model {
-    static let builtInTopics: [(id: String, name: String)] = [("today", "This day"), ("stickers", "Stickers"), ("meetings", "Meetings"), ("reminders", "Reminders"), ("birthdays", "Birthdays"), ("weather", "Weather"), ("news", "Followed news")]
+    nonisolated static let builtInTopics: [(id: String, name: String)] = [("today", "This day"), ("stickers", "Stickers"), ("meetings", "Meetings"), ("reminders", "Reminders"), ("birthdays", "Birthdays"), ("weather", "Weather"), ("news", "Followed news")]
     static let ownTopicsKept = 8
     // The topics in the user's order. A built-in topic not stored yet comes on, at the end. The weather's switch is the
     // weather for its looks ("weatherLooks"), one consent for the city going to Open-Meteo.

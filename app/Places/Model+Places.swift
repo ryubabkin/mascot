@@ -104,7 +104,7 @@ import ServiceManagement
         let c = Calendar.current.dateComponents([.month, .day], from: now), language = Language.pick("en", "uk")
         guard let month = c.month, let day = c.day else { return nil }
         // The two parts it uses, side by side (the whole day, with births and deaths, is about 780 KB).
-        func part(_ kind: String) async -> [String: Any] {
+        @Sendable func part(_ kind: String) async -> [String: Any] {
             guard let url = URL(string: String(format: "https://api.wikimedia.org/feed/v1/wikipedia/%@/onthisday/%@/%02d/%02d", language, kind, month, day)) else { return [:] }
             return (try? await json(url)) ?? [:]
         }

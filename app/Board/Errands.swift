@@ -76,7 +76,7 @@ import Combine
     lazy var length: (Mood) -> Double? = { [unowned model] in model.sceneSeconds($0) }      // a scene's own length (tests give one)
     private var watching: AnyCancellable?, sharing: AnyCancellable?
 
-    static let speed = 900.0            // points a second
+    nonisolated static let speed = 900.0            // points a second
     static let longest = 1.0            // a walk lasts a second at most (the plan)
 
     init(model: Model, anchor: @escaping () -> NSPoint, move: @escaping (NSPoint) -> Void) {

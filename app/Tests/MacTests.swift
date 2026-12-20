@@ -2211,7 +2211,7 @@ extension SelfTests {
                 // "This": the conversation decides what it means; the status says what there is.
                 defaults(["selectedText": true])
                 var asked: [[String: Any]] = []; let h = Model(); h.testSend = { asked.append($0) }
-                var selection: String? = "chosen words"
+                let selection: String? = "chosen words"
                 h.selectionAllowed = { true }; h.reportedSelection = { selection }
                 let shots = folder.appending(path: "shots", directoryHint: .isDirectory); try? FileManager.default.createDirectory(at: shots, withIntermediateDirectories: true)
                 h.screenshotFolder = shots

@@ -174,7 +174,7 @@ import EventKit
                 let a = act("bbbb2"), b = act("dddd4")
                 let aPanel = a?.change.panel, bPanel = b?.change.panel
                 let bothHeld = wall.carried["bbbb2"] != nil && wall.carried["dddd4"] != nil
-                func written(_ p: NSPanel?, _ c: StickerCarry?) -> Bool { p.map { !($0.contentView is DraggablePicture) && $0.contentView !== c?.change.before } ?? false }
+                @MainActor func written(_ p: NSPanel?, _ c: StickerCarry?) -> Bool { p.map { !($0.contentView is DraggablePicture) && $0.contentView !== c?.change.before } ?? false }
                 var aWriting = false, bWaits = false, bWriting = false
                 for _ in 0..<200 where !aWriting { try? await Task.sleep(for: .milliseconds(15)); aWriting = written(aPanel, a); if aWriting { bWaits = bPanel?.contentView === b?.change.before } }
                 for _ in 0..<200 where !bWriting { try? await Task.sleep(for: .milliseconds(15)); bWriting = written(bPanel, b) }
