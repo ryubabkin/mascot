@@ -116,12 +116,71 @@ export function reviewPlan(film) {
   return { samples, policy: changed ? policy + JSON.stringify(ids) : policy };
 }
 
+// Describe only visible paint in the same raster the critic receives. Equal
+// colour and size are observations, not object identities or a verdict.
+function visibleMarks(rgb, width, cw, ch, count, across) {
+  const groups = new Map(), seen = new Uint8Array(cw * ch), stack = [];
+  for (let frame = 0; frame < count; frame++) {
+    seen.fill(0);
+    const offset = Math.floor(frame / across) * ch * width + (frame % across) * cw;
+    const pixel = i => 3 * (offset + Math.floor(i / cw) * width + i % cw);
+    for (let i = 0; i < seen.length; i++) {
+      if (seen[i]) continue;
+      const colour = rgb.readUIntBE(pixel(i), 3);
+      if (colour === 0xe4e4e4) continue;
+      let left = cw, top = ch, right = 0, bottom = 0, area = 0;
+      function add(j) {
+        if (!seen[j] && rgb.readUIntBE(pixel(j), 3) === colour) {
+          seen[j] = 1;
+          stack.push(j);
+        }
+      }
+      add(i);
+      while (stack.length) {
+        const j = stack.pop(), x = j % cw, y = Math.floor(j / cw);
+        left = Math.min(left,x); right = Math.max(right,x);
+        top = Math.min(top,y); bottom = Math.max(bottom,y);
+        area++;
+        if (x) add(j-1);
+        if (x+1 < cw) add(j+1);
+        if (y) add(j-cw);
+        if (y+1 < ch) add(j+cw);
+      }
+      if (!left || !top || right === cw-1 || bottom === ch-1 || area < 16) continue;
+      const key = "#" + rgb.toString("hex", pixel(i), pixel(i)+3) + " " + (right-left+1) + "x" + (bottom-top+1);
+      if (!groups.has(key)) groups.set(key, {});
+      const marks = groups.get(key);
+      (marks[frame+1] ??= []).push([(left+right+1)/2, (top+bottom+1)/2]);
+    }
+  }
+  // The pictures already convey broad gestures. Prioritise subtle shifts,
+  // and avoid pairing clusters that change count or move inconsistently.
+  const pairs = [];
+  for (const [key, marks] of groups) {
+    const frames = Object.keys(marks), first = frames[0], a = marks[first];
+    if (a.length > 3 || frames.some(i => marks[i].length !== a.length)) continue;
+    for (const row of Object.values(marks)) row.sort((p,q) => p[0]-q[0] || p[1]-q[1]);
+    for (const i of frames.reverse()) {
+      const b = marks[i], dx = b[0][0]-a[0][0], dy = b[0][1]-a[0][1];
+      const distance = Math.hypot(dx,dy);
+      if (!distance || distance > Math.min(cw,ch)/4) continue;
+      if (a.some(([x,y], j) => b[j][0]-x !== dx || b[j][1]-y !== dy)) continue;
+      pairs.push({ key, distance, points: { [first]: a, [i]: b } });
+      break;
+    }
+  }
+  const result = {};
+  for (const pair of pairs.sort((a,b) => a.distance-b.distance).slice(0,4)) result[pair.key] = pair.points;
+  return result;
+}
+
 // "count" frames spread over the film, "across" to a row, each unit of the grid "scale" pixels.
-export function sheet(film, { count = 6, across = 3, scale = 8 } = {}) {
+export function sheet(film, { count = 6, across = 3, scale = 8, measure = false } = {}) {
   const cw = (room.x1 - room.x0) * scale, ch = (room.y1 - room.y0) * scale, n = Math.min(count, film.frames.length), rows = Math.ceil(n / across);
   const width = cw * across, height = ch * rows, rgb = Buffer.alloc(width * height * 3, 0xe4);
   for (let j = 0; j < n; j++) paint(film.frames[Math.floor((j + 0.5) * film.frames.length / n)], rgb, width, (j % across) * cw, Math.floor(j / across) * ch, scale, true);
-  return { width, height, frames: n, png: png(width, height, rgb) };
+  return { width, height, frames: n, png: png(width, height, rgb),
+    ...(measure ? { marks: visibleMarks(rgb, width, cw, ch, n, across) } : {}) };
 }
 
 // One frame alone as a PNG of the whole room, a unit "scale" pixels, on a light background (tools/demo-gifs.py).

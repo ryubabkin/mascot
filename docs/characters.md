@@ -61,7 +61,11 @@ A look around is a short glance its own session takes at what is going on, and i
 
 ## New scenes, and how it learns
 
-Buddy can use up to two examples from its library, including older scenes that match your request. When the critic spots a problem, the artist gets the rejected animation frames and feedback for one repair. These images come from the animation renderer. They contain no desktop capture. The repaired scene must pass review before playback. When learning from feedback, Buddy keeps up to 24 verdicts and sends full script examples for only the three most recent ones, subject to the script length limit.
+Buddy can use up to two examples from its library, including older scenes that match your request. When the critic spots a problem, the artist gets the rejected animation frames and feedback for one repair. These images come from the animation renderer. They contain no desktop capture. The repaired scene must pass review before playback.
+
+The critic gets up to six frames and, for a single animation, up to four comparisons of visible patches of colour. This helps it see a small shift beside a much larger movement. The comparisons are clues. Two patches can share a colour and size yet belong to different objects. Buddy still chooses its own gestures, style and staging. Costume checks across different activities skip the comparisons.
+
+When learning from feedback, Buddy keeps up to 24 verdicts and sends full script examples for only the three most recent ones, subject to the script length limit.
 
 - **Asked to act something out** ("juggle", "play a guitar", «зроби сальто»): it picks a scene that fits, or asks for a new one.
   - A separate session with no tools (the builder's model) writes the scene. Nothing waits for it: the reply is spoken at once.

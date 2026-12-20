@@ -195,7 +195,7 @@ export function createWriter({ query, claude, cleanEnv = () => ({ ...process.env
   function fingerprint(m, film, plan) {
     const source = player.sourceOf?.(film);
     if (!source || !critic) return null;
-    return createHash("sha256").update(JSON.stringify(["scene-review-v1", m.character, source, m.worn ?? [], film,
+    return createHash("sha256").update(JSON.stringify(["scene-review-v2", m.character, source, m.worn ?? [], film,
       style(), models.opus ?? models[m.model] ?? models.sonnet, readFileSync(criticFile, "utf8"), plan.policy, String(readVerdict), String(criticFor)])).digest("hex");
   }
   function approve(hash) {
@@ -238,8 +238,10 @@ export function createWriter({ query, claude, cleanEnv = () => ({ ...process.env
     let one, t; const rules = style();
     try {
       one = open(criticFor({ manual: await player.manual(m.character), style: rules }), models.opus ?? models[m.model] ?? models.sonnet);
-      const content = [{ type: "image", source: { type: "base64", media_type: "image/png", data: sheet({ frames: plan.samples }).png.toString("base64") } },
-        { type: "text", text: JSON.stringify({ wanted: text(m.wanted, limits.wanted), shows: text(film.about, 200), wearing, mixedPoses: Boolean(film.poses?.length) }) }];
+      const mixedPoses = Boolean(film.poses?.length);
+      const { png, marks } = sheet({ frames: plan.samples }, { measure: !mixedPoses });
+      const content = [{ type: "image", source: { type: "base64", media_type: "image/png", data: png.toString("base64") } },
+        { type: "text", text: JSON.stringify({ wanted: text(m.wanted, limits.wanted), shows: text(film.about, 200), wearing, mixedPoses, marks }) }];
       const said = await Promise.race([answer(one, content), new Promise((_, no) => { t = setTimeout(() => no(new Error("the critic took too long")), limits.look); })]);
       const verdict = readVerdict(said);
       return { ...verdict, ...(verdict.broken ? { evidence: content[0] } : {}), ms: Date.now() - started, tokens: one.tokens };

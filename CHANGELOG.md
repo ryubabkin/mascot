@@ -7,6 +7,8 @@ tagged `v<version>`.
 
 ## Unreleased
 
+- The scene critic can compare small movements using positions measured from the same animation frames it reviews.
+
 - Buddy waits for movement and sticker actions to finish before reporting the result. If interrupted, it distinguishes an updated board from a completed carry.
 - Morning briefing sources can load together while topics keep their configured order.
 - New scenes can borrow relevant examples from earlier work. When a picture fails review, the artist can see the rejected frames during repair. The critic checks the result again.

@@ -51,7 +51,7 @@ const ask = { character: "octopus", wanted: "wave", model: "sonnet" };
   check("the rejected sheet is visible to this repair alone and never reused as approval",
     typeof w.inputs[0] === "string" && w.inputs[1][0].source.data === w.shown[0][0].source.data &&
     JSON.parse(w.told[1]).review.includes("actual pose") && JSON.parse(w.told[1]).wanted === ask.wanted &&
-    criticFor({manual:{}}).includes("either hand is valid") && w.shown.length === 3 &&
+    criticFor({manual:{}}).includes("either hand is valid") && w.shown.length === 3 && JSON.parse(w.shown[0][1].text).marks &&
     w.systems.length === 2 && typeof w.inputs[2] === "string");
   w.writer.close();
 }
@@ -191,7 +191,7 @@ check("reply: a script, or nothing; a pick is no longer read", readReply("none")
   const sent = JSON.parse(told[0]);
   check("costume: written from its own guide with the coat control, the user's style and what it has; tried on and looked at once",
     r.script === costume && r.name === "santa hat" && sent.wanted === "a Santa costume" && sent.has.includes("hat") && systems[0].systemPrompt.includes("coat (rest") && systems[0].systemPrompt.includes("No food.")
-    && systems[0].systemPrompt.includes("woolly hat") && systems[0].tools.length === 0 && shown.length === 1 && JSON.parse(shown[0][1].text).mixedPoses && r.tokens > 0, { r: Object.keys(r), sent });
+    && systems[0].systemPrompt.includes("woolly hat") && systems[0].tools.length === 0 && shown.length === 1 && JSON.parse(shown[0][1].text).mixedPoses && !JSON.parse(shown[0][1].text).marks && r.tokens > 0, { r: Object.keys(r), sent });
   const mended = writerWith([costume.replace("points.top.x", "nowhere.x"), costume]), m2 = await mended.writer.wear({ character: "octopus", wanted: "a Santa costume" });
   const broken2 = writerWith([costume, costume], "", ["broken: the hat floats off its head", "broken: still"]), m3 = await broken2.writer.wear({ character: "octopus", wanted: "a Santa costume" });
   check("costume: one that fails or that the critic stops is sent back once; still broken, nothing", m2.script === costume && mended.told.length === 2 && /failed/.test(mended.told[1]) && m3.none === true && broken2.told.length === 2 && broken2.shown.length === 2); }
@@ -212,6 +212,26 @@ check("reply: a script, or nothing; a pick is no longer read", readReply("none")
   const text = await writer.lessons({ character: "octopus", lessons: "1. Old note.", model: "opus", judged: [{ verdict: "rejected", reason: "the spyglass is far from an eye", about: "spyglass", script: good }, { verdict: "kept", script: good }, { verdict: "trial", script: good }, "junk"] });
   check("writer: lessons are written from the verdicts, the reasons and the notes so far", text.startsWith("1. I keep the prop") && told[0].includes("REJECTED (the user's reason: the spyglass is far from an eye)") && !told[0].includes("KEPT") && told[0].includes("Old note.") && !told[0].includes("TRIAL") && systems[0].model === "o");
   check("writer: with nothing judged, the notes stay as they are", await writer.lessons({ character: "octopus", lessons: "1. Old note.", judged: [] }) === "1. Old note."); writer.close(); }
+{
+  const tile = (x,y,colour="#125baa") => ["r",x,y,1,1,colour,1];
+  const row = step => [
+    ...Array.from({length:5}, (_,i) => tile(i*3,step*3,"#55440"+i)),
+    tile(0,5+step/4),tile(4,5+step/4),
+    tile(step,-4,"#abcdef"),["r",-1,-5,4,3,"#112233",1],
+    tile(step,-7,"#123456"),tile(4-step,-7,"#123456")
+  ];
+  const frames = [0,0,0,0,1,0].map(row);
+  const s = sheet({frames},{measure:true}), marks = s.marks;
+  check("the same image records a two-pixel transient shift across rows even beside five larger movements",
+    s.png.equals(sheet({frames}).png) && Object.keys(marks).length === 4 &&
+    JSON.stringify(marks["#125baa 8x8"]) === '{"1":[[68,132],[100,132]],"5":[[68,134],[100,134]]}', {marks});
+  const flipped = sheet({frames:[row(1),row(0)]},{measure:true});
+  check("centres follow the picture order even when motion reverses",
+    JSON.stringify(flipped.marks["#125baa 8x8"]) === '{"1":[[68,134],[100,134]],"2":[[68,132],[100,132]]}');
+  const alone = sheet({frames:[row(0).slice(7),row(1).slice(7)]},{measure:true});
+  check("hidden paint, inconsistent clusters and stills make no motion claims",
+    !Object.keys(alone.marks).length && !Object.keys(sheet({frames:[row(0),row(0)]},{measure:true}).marks).length);
+}
 { const film = await player.filmOf("octopus", good, {}, ["hat"]), s = sheet(film), raw = inflateSync(s.png.subarray(s.png.indexOf("IDAT") + 4, s.png.length - 16)), row = s.width * 3 + 1;
   const at = (x, y) => [...raw.subarray(y * row + 1 + x * 3, y * row + 4 + x * 3)], colours = new Set(); for (let y = 0; y < s.height; y += 4) for (let x = 0; x < s.width; x += 4) colours.add(at(x, y).join());
   check("frames: a film becomes one small picture of six frames, the creature in each", s.png.subarray(1, 4).toString() === "PNG" && s.width === 768 && s.height === 352 && s.frames === 6 && raw.length === row * s.height && colours.size > 4
