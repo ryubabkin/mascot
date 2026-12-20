@@ -43,7 +43,13 @@ async function checkMotion(character, scene, name, shot, right) {
   const [x,y] = grip.penTip ?? [];
   const tip = grip.frames[0].find(c => (c[0] === "r" || c[0] === "e") && c[3] <= 1 && c[4] <= 1 &&
     Math.abs(c[1] + c[3]/2 - x) < 0.05 && Math.abs(c[2] + c[4]/2 - y) < 0.05);
-  if (!tip || !poses.every(frame => frame.some(c => JSON.stringify(c) === JSON.stringify(tip))))
+  // A valid coordinate can still be invisible behind a later layer.
+  const nib = JSON.stringify(tip);
+  function visible(frame) {
+    const without = frame.filter(c => JSON.stringify(c) !== nib);
+    return without.length < frame.length && !picture(frame).equals(picture(without));
+  }
+  if (!tip || ![grip.frames[0], ...poses].every(visible))
     throw new Error("Set scene.penTip to the centre of the small visible nib in frame zero. Keep it fixed through every travelStep.");
   const [a,b,c,d] = poses.map(picture);
   if (a.equals(b) || c.equals(d)) throw new Error("Move the feet or body on c.travelStep 0 and 1 while drawing in both directions.");

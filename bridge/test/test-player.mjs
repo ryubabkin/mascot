@@ -222,6 +222,10 @@ check("player: a scene is at most twelve seconds", capped.seconds === limits.sec
     creature({}); d.px(15.75,3.75,0.5,0.5,"#111111");
   }};`;
   writeFileSync(runFile,runScene);writeFileSync(penFile,penScene);
+  writeFileSync(penFile, penScene.replace('");', '"); d.px(15,3,2,2,"#eecc88");'));
+  const covered = await inspect(whole,{only:["penning"]});
+  check("a declared nib hidden behind a layer cannot make contact", /penTip/.test(covered.failed["scenes/penning.js"]));
+  writeFileSync(penFile,penScene);
   const body = join(whole, "character.js"), originalBody = readFileSync(body,"utf8");
   writeFileSync(body,originalBody.replaceAll("c.travelStep","undefined"));
   const frozen = await inspect(whole,{only:["penning"]});
