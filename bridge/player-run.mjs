@@ -34,7 +34,7 @@ vm.runInContext(`"use strict";
 var character = null, scene = null, worn = null, worns = [], given = null, pose = null, strictWorn = false;
 const { d, __frame } = (() => {
   const perFrame = ${Math.max(1, Math.min(2000, Math.round(+perFrame) || 400))};
-  const cmds = []; let shade = 1;
+  const cmds = []; let shade = 1, secondsIntoScene = 0, contactNumber = 0;
   const num = v => (Number.isFinite(+v) ? +v : 0);
   const add = c => { if (cmds.length < perFrame) cmds.push(c); };
   const d = {
@@ -48,15 +48,19 @@ const { d, __frame } = (() => {
     contact: (hand, target) => {
       const coords = [hand?.[0], hand?.[1], target?.[0], target?.[1]];
       if (!coords.every(Number.isFinite)) throw Error("contact needs two finite [x,y] points");
+      contactNumber++;
       const dx = coords[2] - coords[0], dy = coords[3] - coords[1];
-      if (Math.hypot(dx,dy) > 0.5) throw Error("contact missed: target minus tip (" + dx.toFixed(2) + "," + dy.toFixed(2) + ")");
+      if (Math.hypot(dx,dy) > 0.5) throw Error("contact missed: target minus tip (" + dx.toFixed(2) + "," + dy.toFixed(2) +
+        ") at t=" + secondsIntoScene.toFixed(3) + "s, contact " + contactNumber +
+        ", tip (" + coords[0].toFixed(2) + "," + coords[1].toFixed(2) +
+        "), target (" + coords[2].toFixed(2) + "," + coords[3].toFixed(2) + ")");
     },
     shadow: k => { shade = Math.max(0, Math.min(1, num(k))); },
     step: (t, perSecond) => Math.floor(num(t) * num(perSecond)),
     between: (a, b, k) => num(a) + (num(b) - num(a)) * Math.max(0, Math.min(1, num(k))),
   };
   // One frame: what the scene drew at this moment, as text.
-  const frame = (t, k, step) => { cmds.length = 0; shade = 1; scene.draw(t, k, d, c => pose(t, c, step), given); return JSON.stringify([["s", shade], ...cmds]); };
+  const frame = (t, k, step) => { cmds.length = 0; shade = 1; secondsIntoScene = t; contactNumber = 0; scene.draw(t, k, d, c => pose(t, c, step), given); return JSON.stringify([["s", shade], ...cmds]); };
   return { d, __frame: frame };
 })();`, box);
 // Only text and numbers cross back: a value of another kind is the script's own object, and is not touched here.
