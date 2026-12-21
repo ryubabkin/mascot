@@ -117,10 +117,10 @@ import ServiceManagement
         sensed = now
         signals.settle(at: now)
         if !Self.underTest {
-            TimeBook.shared.tick(now: now, available: {
+            TimeBook.shared.tick(now: now, application: {
                 guard !desktopUnavailable, !presenting, !sharedHolds, sinceInput() < 120,
-                      let id = NSWorkspace.shared.frontmostApplication?.bundleIdentifier else { return false }
-                return !PrivateApps.covers(id)
+                      let id = NSWorkspace.shared.frontmostApplication?.bundleIdentifier, !PrivateApps.covers(id) else { return nil }
+                return id
             }, focus: focusing, busy: { activeMeetingEnd?(now) })
         }
         weatherCapability.poll(self, now: now)

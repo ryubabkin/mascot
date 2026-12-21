@@ -30,5 +30,10 @@ enum PrivateApps {
 // What Settings shows: the list as it is kept.
 final class PrivateAppsForm: ObservableObject {
     @Published var list = PrivateApps.list
-    func save(_ next: [String]) { if Setup.set(PrivateApps.key, next) { list = PrivateApps.list } }
+    @MainActor func save(_ next: [String]) {
+        if Setup.set(PrivateApps.key, next) {
+            list = PrivateApps.list
+            TimeBook.shared.exclude { PrivateApps.covers($0, in: list) }
+        }
+    }
 }
