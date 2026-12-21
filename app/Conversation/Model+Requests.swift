@@ -741,6 +741,9 @@ extension Model {
         case "wake_judged":
             wakeJudged(id: m["id"] as? Int ?? -1, wake: flag("wake"))
         case "stage":
+            if morningActive?.turn == turn, m["turn"] as? Int == turn, let ids = m["covered"] as? [Int] {
+                morningActive?.part.markCoverage(ids)
+            }
             if flag("cue") { receiveCue(face: string("face"), scene: string("scene")) }
             else { take(stage: m) }
         case "film":
@@ -764,10 +767,19 @@ extension Model {
             record(["event": "spent", "kind": string("part"), "tokens": m["tokens"] as? Int ?? 0])
         case "queue_group":
             if shareHeadlines, let id = m["id"] as? Int, id == aroundId, id >= lookFloor,
-               let numbers = m["numbers"] as? [Int], (2...8).contains(numbers.count),
-               Set(numbers).count == numbers.count, newsPreviews[id] != nil,
-               numbers.allSatisfy({ n in facts.contains { $0.n == n && $0.category == "feed" && $0.available(Date()) } }) {
-                relatedNews = numbers
+               let numbers = m["numbers"] as? [Int], let anchor = numbers.first,
+               newsPreviews[id] != nil, Set(numbers).count == numbers.count,
+               let i = facts.firstIndex(where: { $0.n == anchor }) {
+                let checked = m["checked"] as? [Int] ?? numbers
+                let live = Set(facts.filter { $0.category == "feed" && $0.available(Date()) }.map(\.n))
+                guard (2...8).contains(checked.count), checked.first == anchor,
+                      Set(checked).count == checked.count, Set(numbers).isSubset(of: checked),
+                      Set(checked).isSubset(of: live) else { break }
+                let seen = Set(facts[i].comparedWith ?? []).intersection(live)
+                let peers = Set(facts[i].storyMatches ?? []).intersection(live)
+                facts[i].comparedWith = seen.union(checked.dropFirst()).sorted()
+                facts[i].storyMatches = peers.union(numbers.dropFirst()).sorted()
+                factsChanged()
             }
         case "queue_lead":
             // A hint can only affect a future preview. It cannot authorize delivery.

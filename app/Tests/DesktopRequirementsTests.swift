@@ -195,6 +195,14 @@ extension SelfTests {
         matching.receive(["type":"queue_group","id":1,"numbers":[1,6]])
         check("grouping changes visibility only", matching.previewNews(matching.facts).contains { $0.n == 6 } &&
               matching.lookItems([1,6],id:1,now:now).isEmpty && matching.facts.allSatisfy { $0.told == nil })
+        let next = matching.storyTitles(matching.facts,candidates:meta)
+        let saved = try? JSONEncoder().encode(matching.facts)
+        let reloaded = saved.flatMap { try? JSONDecoder().decode([Fact].self,from:$0) } ?? []
+        check("stored digest skips compared pairs and forgets delivered peers",
+              !next.contains { $0["id"] as? Int == 6 } &&
+              NewsDigest(reloaded,useMatches:true).related == [[1,6]] &&
+              NewsDigest(reloaded.filter { $0.n != 6 },useMatches:true).related.isEmpty &&
+              NewsDigest(reloaded,useMatches:false).related.isEmpty)
         matching.sharedHolds = true
         check("sharing suppresses title comparisons",matching.storyTitles(matching.facts,candidates:meta).isEmpty)
         defaults.setVolatileDomain(preferenceBefore,forName:UserDefaults.argumentDomain)

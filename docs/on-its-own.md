@@ -80,7 +80,7 @@ The briefing and daytime updates share a list of waiting items. A newly discover
 
 **Daytime topics.** Buddy can choose several topics in one response, with separate playback and delivery receipts. Interrupting leaves unfinished topics waiting. Ask Buddy to defer specific items or the daytime inbox, resume, or archive particular feed stories. Buddy interprets your request in context. When speech is enabled, an update uses the chosen voice or stays pending. With speech off a card waits for acknowledgment.
 
-**Related reports.** Buddy sees source counts and a few titles, with more available in pages of ten. A digest can cover the titles Buddy actually reviewed. The optional headline comparison in Advanced asks Jev about similar reports across sources. It is off by default, runs in the background and has no power to dismiss news.
+**Related reports.** Buddy sees source counts and a few titles, with more available in pages of ten. During the day Buddy can credit only the specific items it reviewed. A compact overview shows the number of sources and the size of the busiest ones. The optional headline comparison in Advanced asks Jev about similar reports across sources. Buddy saves comparison results with local inbox items so it can reuse them after a restart. It is off by default, runs in the background and has no power to dismiss news.
 
 **What happens next.** Completed playback or acknowledgment takes a delivered item out of the waiting list. A recurring task or due sticker normally waits an hour before returning. Buddy can shorten this to as little as five minutes as urgency increases. Snoozing, resolving or removing a sticker changes its eligibility. Interrupted playback leaves the item available.
 
@@ -120,8 +120,10 @@ Buddy gathers the slower information while you are at the Mac. If you press Fn o
 | Reminders | How many are overdue or due today. |
 | Birthdays | The count from the Birthdays calendar. |
 | Weather | The forecast for the last city you asked about. This switch also enables weather-aware activity. |
-| Followed news | Pending feed and topic updates grouped by source, plus counts for new tasks, mail and other connected services. |
+| Followed news | One spoken overview across channels and topics. Buddy may connect related stories or suggest where to start. Tasks, mail and other connected services get counts only. |
 | Your topics | Up to eight additions, including counts from a connected service. Each keeps its position in the list. |
+
+Buddy receives totals and a sample of up to 24 public headlines across all sources for the morning overview. A source summary can cover a whole batch, even if there are more than ten videos. Sources Buddy leaves out stay in the daytime queue. An interrupted overview leaves its items pending.
 
 Buddy skips empty or unavailable topics. Switching off **Followed news** here leaves your daytime follows in place. A count you heard can mark the corresponding items as delivered. Ask for details even after they leave the waiting list.
 

@@ -249,16 +249,24 @@ export async function newsAdvice(judge, rows) {
 // can help compose a preview but cannot merge or acknowledge any records.
 export function storyMatcher(judge) {
   const cache = new Map();
-  return async (rows, entries) => {
+  return async (rows, entries, report) => {
     if (!judge?.ready || !Array.isArray(rows) || !Array.isArray(entries) ||
         entries.length < 2 || entries.length > 8) return [];
     const allowed = new Set(rows.filter(x => x?.kind === "feed").map(x => x.id));
     const ids = entries.map(x => x?.id);
     if (new Set(ids).size !== ids.length || ids.some(n => !Number.isSafeInteger(n) || !allowed.has(n)) ||
         entries.some(x => typeof x.title !== "string" || !x.title.trim() || /https?:\/\/|www\.|@/i.test(x.title))) return [];
-    const key = ids.join(",");
+    const key = JSON.stringify(entries.map(({id,title}) => [id,title]));
     const cached = cache.get(key);
-    if (cached && cached.until > Date.now()) return cached.work;
+    // A later look can reuse an in-flight comparison even if the earlier
+    // look has expired. Each recipient needs its own current look ID.
+    const receive = async work => {
+      const {matches, checked} = await work;
+      if (!checked) return [];
+      if (checked.length > 1) report?.([ids[0], ...matches], checked);
+      return matches.length ? [ids[0], ...matches] : [];
+    };
+    if (cached && cached.until > Date.now()) return receive(cached.work);
     const titles = entries.map(x => x.title.slice(0,90));
     const questions = {};
     for (let i = 1; i < titles.length; i++) questions["pair"+i] = {
@@ -275,12 +283,13 @@ export function storyMatcher(judge) {
           const p = result["pair"+(i+1)];
           return p?.choice === "same" && p.probabilities?.same >= 0.85;
         });
-        return matches.length ? [ids[0], ...matches] : [];
+        const checked = ids.filter((_,i) => !i || ["same","other"].includes(result["pair"+i]?.choice));
+        return {matches, checked};
       } catch { return []; } finally { clearTimeout(timer); }
     })();
     cache.set(key,{work,until:Date.now()+300000});
     if (cache.size > 32) cache.delete(cache.keys().next().value);
-    return work;
+    return receive(work);
   };
 }
 
@@ -1553,8 +1562,8 @@ export function createBridge(deliver, overrides = {}) {
       // A slow judge must never delay this look or authorize an unseen item.
       // Its anonymous nomination competes for a place in the next preview.
       if (m.kinds?.some(k => ["news", "pace", "not started", "own", "start"].includes(k))) {
-        if (m.storyTitles?.length) void matchStories(m.queue, m.storyTitles).then(numbers => {
-          if (numbers.length && engine === "cloud" && jev.ready) deliver({type:"queue_group", id:m.id, numbers});
+        if (m.storyTitles?.length) void matchStories(m.queue, m.storyTitles, (numbers, checked) => {
+          if (numbers.length && engine === "cloud" && jev.ready) deliver({type:"queue_group", id:m.id, numbers, checked});
         }).catch(() => {});
         void newsAdvice(jev, m.queue).then(number => {
           if (number && engine === "cloud") deliver({ type: "queue_lead", id: m.id, number });

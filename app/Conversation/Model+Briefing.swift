@@ -17,8 +17,9 @@ struct BriefingTopic: Codable, Equatable {
 // Each part owns its delivery IDs. A prepared part has no effect on the conversation.
 struct MorningPart {
     let topic: String
-    let text: String
-    var summary: String? = nil
+    var text: String
+    var sources: [[Int]] = []
+    var covered: [Int] = []
     var numbers: [Int] = []
     var hint: String = ""
     var slot = 0, slots = 0
@@ -246,7 +247,9 @@ struct MorningPart {
     func pauseMorning() {
         if let active = morningActive {
             tracePart(active.part, .interrupted)
-            morningQueue.insert(active.part, at: 0)
+            var retry = active.part
+            retry.covered = []
+            morningQueue.insert(retry, at: 0)
             morningActive = nil
         }
         if morningHeld == nil && !morningQueue.isEmpty { morningPaused = true }
@@ -277,21 +280,24 @@ struct MorningPart {
         guard eventsOpen, !buddyHidden, online, unaskedHold(now: now) == nil, !requestPrivate, !typing, !holding, userPresent() else { return }
         let enabled = Set(Self.briefingTopics.filter(\.on).map(\.name))
         let waiting = Set(waitingFacts(now: now).map(\.n))
-        while let part = morningQueue.first {
+        while var part = morningQueue.first {
+            // A follow-up during a pause may already have covered part of the snapshot.
+            if !part.sources.isEmpty && !part.numbers.allSatisfy(waiting.contains) {
+                let remaining = Set(part.numbers).intersection(waiting)
+                guard !remaining.isEmpty else { tracePart(part, .skipped); morningQueue.removeFirst(); continue }
+                let updated = newsPart(waitingFacts(now: now).filter { remaining.contains($0.n) }, topic: part.topic)
+                part.text = updated.text
+                part.numbers = updated.numbers
+                part.sources = updated.sources
+            }
             guard enabled.contains(part.topic), part.topic != "Stickers" || Self.stickersToClaude && !boardMemory.quiet(on: now),
                   part.numbers.allSatisfy(waiting.contains) else { tracePart(part, .skipped); morningQueue.removeFirst(); continue }
             let audio = speaker.audioProgress
-            if let words = part.summary {
-                turn += 1; eventTurn = turn
-                begin("", "", fresh: false)
-                text = words; speaker.say(words, reply: true, ukrainian: Language.isUkrainian)
-                unread = speaker.muted || !speaker.enabled
-                answeredAt = now; finish()
-            } else {
-                guard happened("briefing", "Morning briefing continuation. Speak only this topic in one short part. No greeting, no other topics or task names. " + part.text) else { return }
-            }
+            let context = "Morning briefing continuation. Tell this topic in your own voice. Choose what matters and how it connects. No greeting or other topics. For private counts use only the supplied numbers, never names or details. "
+            guard happened("briefing", context + part.text) else { return }
             tracePart(part, .started)
-            morningActive = (turn, morningQueue.removeFirst(), audio)
+            morningQueue.removeFirst()
+            morningActive = (turn, part, audio)
             return
         }
         completeMorning(today)
@@ -300,11 +306,16 @@ struct MorningPart {
     func finishMorningPart(_ part: MorningPart, outcome: NewsOutcome, now: Date) {
         tracePart(part, outcome == .spoken ? .spoken : outcome == .acknowledged ? .acknowledged : .interrupted)
         guard outcome != .interrupted else { return }
-        if !part.numbers.isEmpty {
-            _ = recordDelivery(NewsDelivery(numbers: part.numbers, fromLook: false), outcome, now: now)
+        let numbers = part.sources.isEmpty ? part.numbers : part.covered
+        if !numbers.isEmpty {
+            _ = recordDelivery(NewsDelivery(numbers: numbers, fromLook: false), outcome, now: now)
         }
-        recentTopic = (now, part.hint.isEmpty ? part.topic : part.hint)
-        record(["event": "briefing", "kind": "part delivered", "count": part.numbers.count])
+        var hint = part.hint.isEmpty ? part.topic : part.hint
+        if !part.sources.isEmpty {
+            hint = "Followed news. Use follows news for details, up to ten IDs per lookup. Covered IDs: " + numbers.map(String.init).joined(separator: ",")
+        }
+        recentTopic = (now, hint)
+        record(["event": "briefing", "kind": "part delivered", "count": numbers.count])
     }
 
     // The user's first words to it since their day started (opening the Mac and going for coffee is not a
@@ -395,8 +406,8 @@ struct MorningPart {
         let start = cal.startOfDay(for: now), end = cal.date(byAdding: .day, value: 1, to: start) ?? now
         let slow = early != nil ? early! : await briefingSlowParts(now: now), counted = slow.counted
         for topic in Self.briefingTopics where topic.on {
-            func add(_ words: String, summary: String? = nil, items: [Fact] = [], hint: String = "") {
-                facts.append(MorningPart(topic: topic.name, text: words, summary: summary, numbers: items.map(\.n), hint: hint))
+            func add(_ words: String, items: [Fact] = [], hint: String = "") {
+                facts.append(MorningPart(topic: topic.name, text: words, numbers: items.map(\.n), hint: hint))
             }
             switch topic.id {
             case "today":
@@ -414,7 +425,7 @@ struct MorningPart {
                     let counts = Language.pick("Open stickers: \(open.count), including \(active) in progress. Overdue: \(overdue). Due today: \(due). Resolved: \(resolved).",
                                                "Відкритих стікерів: \(open.count), з них у роботі: \(active). Прострочено: \(overdue). На сьогодні: \(due). Завершено: \(resolved).")
                     let ids = Set(open.map(\.id))
-                    add(counts, summary: counts, items: waiting.filter { $0.stickerId.map(ids.contains) == true }, hint: "open stickers. For details call board_list and filter to open stickers.")
+                    add(counts, items: waiting.filter { $0.stickerId.map(ids.contains) == true }, hint: "open stickers. For details call board_list and filter to open stickers.")
                 }
             case "meetings":
                 guard let comingUp else { continue }
@@ -422,33 +433,19 @@ struct MorningPart {
                 if let first = meetings.first { add("Meetings today: \(meetings.count), the first at \(Self.hourMinute.string(from: first.start)).") }
             case "reminders":
                 if let n = await remindersDue?(end), n > 0 { let words = Language.pick("Reminders due today or overdue: \(n).", "Нагадувань на сьогодні або прострочених: \(n).")
-                    add(words, summary: words, hint: "due reminders. Read reminders for details.") }
+                    add(words, hint: "due reminders. Read reminders for details.") }
             case "birthdays":
                 if let n = birthdaysToday?(now), n > 0 { add("Birthdays today: \(n), in the calendar.") }
             case "weather":
                 if let words = slow.weather { add("Weather today: \(words).") }
             case "news":
-                // Summarise the exact snapshot by source. No external text becomes a prompt.
-                let news = waiting.filter { ["feed", "topic", "task", "mail", "connector"].contains($0.category) }
-                var used = Set<String>()
-                for item in news {
-                    let key = item.category + "|" + item.source
-                    guard used.insert(key).inserted else { continue }
-                    let group = news.filter { $0.category == item.category && $0.source == item.source }
-                    let countOnly = ["task", "mail", "connector"].contains(item.category)
-                    let source = String(item.source.prefix(80))
-                    if countOnly {
-                        let label = ["task": "завдання", "mail": "пошта"][item.category] ?? "сервіс"
-                        let words = Language.pick("Updates (\(item.category)): \(group.count).", "Оновлення (\(label)): \(group.count).")
-                        add(words, summary: words, items: group, hint: item.category + " updates. Check the relevant connector for details.")
-                    } else {
-                        // Keep every group addressable by one follows news lookup (at most ten IDs).
-                        for i in stride(from: 0, to: group.count, by: 10) {
-                            let chunk = Array(group.dropFirst(i).prefix(10))
-                            let words = Language.pick("New updates from \(source): \(chunk.count).", "Нових оновлень від \(source): \(chunk.count).")
-                            let ids = chunk.map { String($0.n) }.joined(separator: ", ")
-                            add(words, summary: words, items: chunk, hint: "updates, IDs \(ids). For details use follows news.")
-                        }
+                let publicNews = waiting.filter { $0.category == "feed" || $0.category == "topic" }
+                if !publicNews.isEmpty { facts.append(newsPart(publicNews, topic: topic.name)) }
+                for kind in ["task", "mail", "connector"] {
+                    let group = waiting.filter { $0.category == kind }
+                    if !group.isEmpty {
+                        add("Private count only. Category \(kind), total \(group.count).", items: group,
+                            hint: kind + " updates. Check the relevant connector for details.")
                     }
                 }
             default:

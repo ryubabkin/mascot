@@ -1135,14 +1135,16 @@ extension SelfTests {
                     // Reproduce a complete day with 21 separate parts. Keep the
                     // session private and acknowledge muted parts one by one.
                     let full = Model()
-                    full.engine = "cloud"; full.testSend = { _ in }; full.quiet = true; full.privateTalk = true
+                    var requested = [String]()
+                    full.engine = "cloud"; full.testSend = { if let facts = $0["facts"] as? String { requested.append(facts) } }; full.quiet = true; full.privateTalk = true
                     full.morningHeld = (today, "Opening")
-                    full.morningQueue = (2...21).map { MorningPart(topic: "This day", text: "Topic", summary: "Part \($0)") }
+                    full.morningQueue = (2...21).map { MorningPart(topic: "This day", text: "Part \($0)") }
                     full.briefingSent(now: lateNow)
                     var ordered = full.boardMemory.morningDay != today
                     for slot in 2...21 {
                         full.advanceMorning(now: lateNow)
-                        ordered = ordered && full.text == "Part \(slot)" && full.morningQueue.count == 21 - slot && full.boardMemory.morningDay != today
+                        ordered = ordered && requested.last?.hasSuffix("Part \(slot)") == true && full.eventTurn == full.turn && full.morningQueue.count == 21 - slot && full.boardMemory.morningDay != today
+                        full.eventTurn = nil; full.text = "Composed answer"; full.silentTurn = true
                         full.unread = false
                     }
                     full.advanceMorning(now: lateNow)
@@ -1304,9 +1306,26 @@ extension SelfTests {
                     ]
                     let plan = await demo.briefingFacts(now: now, early: (BoardMemory.dayKey(now), nil, nil, [:]))
                     let news = plan.filter { $0.topic == "Followed news" }
+                    let sample = (1...25).map { i in
+                        Fact(n:i, category:"feed", source:i < 24 ? "Studio A" : "Studio \(i)", text:"Title \(i)", link:"https://www.youtube.com/watch?v=\(i)", added:now)
+                    }
+                    var digest = demo.newsPart(sample, topic:"Followed news")
+                    check("23+1+1 videos go to one editorial turn without a ten-item speech limit",
+                          digest.sources.map(\.count) == [23,1,1] && digest.text.components(separatedBy:"Studio A").count == 2 &&
+                          digest.text.contains("\"total\":23") && digest.text.contains("videos") && !digest.text.contains("New updates from"))
+                    digest.markCoverage([0,4]); digest.markCoverage([2,2])
+                    check("invalid coverage cannot clear news", digest.covered.isEmpty)
+                    digest.markCoverage([1,3])
+                    check("unmentioned source stays waiting", digest.covered == Array(1...23) + [25])
+                    let synthetic = Model()
+                    synthetic.facts = sample
+                    synthetic.finishMorningPart(digest, outcome:.interrupted, now:now)
+                    let heldAll = synthetic.waitingFacts(now:now).count == 25
+                    synthetic.finishMorningPart(digest, outcome:.spoken, now:now)
+                    check("a digest only settles covered sources after playback", heldAll && synthetic.waitingFacts(now:now).map(\.n) == [24])
                     check("shared briefing: one snapshot per source, counts only for stickers and tasks",
                           news.flatMap(\.numbers).sorted() == [1,2,3] && plan.allSatisfy { !$0.text.contains("Confidential") } && plan.contains { $0.topic == "Stickers" && $0.numbers == [4] })
-                    if let group = news.first(where: { $0.numbers.contains(1) }), let board = plan.first(where: { $0.topic == "Stickers" }) {
+                    if var group = news.first(where: { $0.numbers.contains(1) }), let board = plan.first(where: { $0.topic == "Stickers" }) {
                         demo.morningQueue = [group]
                         demo.morningActive = (demo.turn, board, demo.speaker.audioProgress)
                         demo.pauseMorning()
@@ -1318,6 +1337,7 @@ extension SelfTests {
                               held && resumed && !demo.morningPaused && status["last delivered topic"]?.contains("board_list") == true && !(status["stickers"] ?? "").contains("Confidential"))
                         demo.finishMorningPart(group, outcome: .interrupted, now: now)
                         let retained = demo.waitingFacts(now: now).count == 3
+                        group.markCoverage([1])
                         demo.finishMorningPart(group, outcome: .acknowledged, now: now)
                         let detail = demo.followsTool(["action":"news", "items":[1,2]])
                         check("shared briefing: delivered news is retrievable by ID without daytime repeats or lost tasks",

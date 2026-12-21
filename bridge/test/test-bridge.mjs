@@ -23,7 +23,15 @@ const check = (name, pass, extra = {}) => { if (!pass) failures++; console.log(J
   }});
   const rows = [1,2,3].map(id=>({id,kind:"feed"}));
   const titles = rows.map(({id})=>({id,title:"Sample "+id,source:"never",link:"never"}));
-  const groups = await Promise.all([match(rows,titles),match(rows,titles)]);
+  let comparison;
+  const groups = await Promise.all([match(rows,titles,(hits, checked) => { comparison = [hits, checked]; }),match(rows,titles)]);
+  check("cache comparisons separately from confident links", comparison?.[0].join() === "1,2" && comparison[1].join() === "1,2,3");
+  let replay;
+  await match(rows,titles,hits => { replay = hits; });
+  check("current look receives cached matches under its own callback", calls === 1 && replay?.join() === "1,2");
+  const negative = storyMatcher({ready:true,ask:async()=>({pair1:{choice:"other"}})});
+  await negative(rows,titles,(hits, checked) => { comparison = [hits, checked]; });
+  check("unanswered pairs stay eligible and a negative answer links nothing", comparison[0].join() === "1" && comparison[1].join() === "1,2");
   check("group similar reports once, exclude uncertain matches and metadata", calls===1 && groups.every(g=>g.join()==="1,2") &&
     !JSON.stringify(payload).includes("never") && (await match(rows,titles)).length===2 && calls===1);
   check("title matching fails closed for non-feed items, links, opt-out and disabled judge",
@@ -1178,6 +1186,9 @@ rmSync(dir, { recursive: true, force: true });
   const quietly = splitLook('<stage tell="3" voice="no"/>\nModel 9 is out.'), aloud = splitLook('<stage tell="3"/>\nModel 9 is out.');
   check("look: voice=\"no\" shows its words without speaking them; left out, they are spoken", quietly.shown === true && quietly.words === "Model 9 is out." && !("shown" in aloud), { quietly, aloud }); }
 { const { parseStage } = await import("../stage-filter.mjs");
+  check("briefing coverage accepts only numeric source references",
+    parseStage(' covered="1, 3"').covered?.join() === "1,3" && !parseStage(' covered="1,x"').covered &&
+    !parseStage(' silent="yes" covered="1"').covered);
   const dress = parseStage(' wearrequest="put on a hat" wear="hat,new" wearwhat="a gold cape"');
   check("direct wardrobe changes require a request and support making and removal",
     dress.wearrequest === "put on a hat" && dress.wear?.join() === "hat" && dress.wearNew === "a gold cape" &&
