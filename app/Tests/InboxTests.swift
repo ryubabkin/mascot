@@ -75,7 +75,16 @@ extension SelfTests {
         restarted.facts[0].postponedUntil = cutoff.addingTimeInterval(3600)
         restarted.facts.append(Fact(n: 502,category:"feed",source:first.name,text:"legacy",added:now))
         restarted.facts.append(Fact(n: 503,category:"sticker",source:first.name,text:"mine",added:cutoff))
+        let retiring = restarted.facts[1]
+        restarted.daytime = [DaytimeTopic(items:[retiring], words:"old", turn:1)]
+        restarted.morningQueue = [MorningPart(topic:"news", text:"old", numbers:[retiring.n]),
+                                  MorningPart(topic:"other", text:"keep", numbers:[501])]
+        restarted.pendingNews = NewsDelivery(numbers:[retiring.n], fromLook:true)
+        restarted.text = "old"
         let stopped = restarted.followsTool(["action":"stop","which":first.name])
+        check("inbox: unfollow withdraws active and prepared batches before a follow-up",
+              restarted.daytime.isEmpty && restarted.morningQueue.map(\.text) == ["keep"] &&
+              restarted.pendingNews == nil && restarted.text.isEmpty && restarted.interruptedTopic == nil)
         check("inbox: unfollow drops postponed, waiting and legacy news only from that follow",
               stopped.0 && restarted.facts.count == 2 && restarted.facts.first?.followID == other.id &&
               restarted.facts.last?.text == "mine" && Store.load([Fact].self, from:file) == restarted.facts)

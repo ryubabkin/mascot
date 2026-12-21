@@ -143,7 +143,9 @@ extension Fact {
         follows = remaining
         guard followsChanged() else { follows = original; return false }
         if next.count != facts.count {
+            let removed = Set(facts.map(\.n)).subtracting(next.map(\.n))
             facts = next
+            withdrawInbox(removed)
             factsChanged()
         }
         return true
@@ -209,26 +211,32 @@ extension Fact {
         }
         if !removed.isEmpty {
             facts.removeAll { removed.contains($0.n) }
-            lookAnswer = nil
-            lookFloor = aroundId + 1
-            listedNews?.waiting.subtract(removed)
-            daytime.removeAll { topic in topic.items.contains { removed.contains($0.n) } }
-            if daytime.isEmpty { daytimeReady = nil }
-            morningQueue.removeAll { !removed.isDisjoint(with: $0.numbers) }
-            if let active = morningActive, !removed.isDisjoint(with: active.part.numbers) {
-                morningActive = nil
-                stop(now: true)
-                clearAnswer()
-            } else if let batch = pendingNews, !removed.isDisjoint(with: batch.numbers) {
-                if batch.audio != nil { speaker.stop() }
-                clearAnswer()
-            }
-            // clearAnswer can record the interrupted batch. Invalidate after
-            // every playback callback so it cannot recreate a withdrawn hint.
-            if let recentTopic, !removed.isDisjoint(with: recentTopic.deliveredIDs) { self.recentTopic = nil }
-            if let interruptedTopic, !removed.isDisjoint(with: interruptedTopic.ids) { self.interruptedTopic = nil }
+            withdrawInbox(removed)
         }
         if upgraded || !removed.isEmpty { factsChanged() }
         if clearedLines { followsChanged() }
+    }
+
+    // Unfollowing and switching off a connector both revoke prepared delivery.
+    // Keep mixed groups pending for a new summary using only surviving facts.
+    private func withdrawInbox(_ removed: Set<Int>) {
+        lookAnswer = nil
+        lookFloor = aroundId + 1
+        listedNews?.waiting.subtract(removed)
+        daytime.removeAll { topic in topic.items.contains { removed.contains($0.n) } }
+        if daytime.isEmpty { daytimeReady = nil }
+        morningQueue.removeAll { !removed.isDisjoint(with: $0.numbers) }
+        if let active = morningActive, !removed.isDisjoint(with: active.part.numbers) {
+            morningActive = nil
+            stop(now: true)
+            clearAnswer()
+        } else if let batch = pendingNews, !removed.isDisjoint(with: batch.numbers) {
+            if batch.audio != nil { speaker.stop() }
+            clearAnswer()
+        }
+        // clearAnswer can record the interrupted batch. Invalidate after
+        // every playback callback so it cannot recreate a withdrawn hint.
+        if let recentTopic, !removed.isDisjoint(with: recentTopic.deliveredIDs) { self.recentTopic = nil }
+        if let interruptedTopic, !removed.isDisjoint(with: interruptedTopic.ids) { self.interruptedTopic = nil }
     }
 }
