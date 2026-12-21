@@ -1,3 +1,4 @@
+import "./isolate.mjs";
 import assert from "node:assert/strict";
 import {pair, preview, fingerprint} from "../research.mjs";
 import {createMacTools, alwaysAsk, preApproved} from "../mac-tools.mjs";
@@ -35,3 +36,42 @@ await assert.rejects(()=>pair(opts).run({...a,second:a.first}));
 const slow=await pair({...opts,timeout:2}).run(a);
 assert.ok(slow.includes("time limit")&&slow.includes('"incompleteUsage":true'));
 console.log("PASS review, isolation, two lanes, capacity, cancellation, timeout, usage and conflict evidence");
+
+// Exercise the actual bridge gate with a simulated SDK. No live tools or profile.
+const {createBridge} = await import("../bridge.mjs");
+const {mkdtempSync, rmSync} = await import("node:fs");
+const dir=mkdtempSync(tmpdir()+"/pair-");
+let main, bridge, grant=false, cards=[], count=0;
+const fake=({options,prompt})=>{
+  if(typeof prompt==="string"){count++;return query({options,prompt});}
+  main=options;
+  return {async *[Symbol.asyncIterator](){await new Promise(()=>{});},close(){},async interrupt(){},async mcpServerStatus(){return [];}};
+};
+try {
+  bridge=createBridge(m=>{
+    if(m.type==="permission"){
+      cards.push(m);
+      setTimeout(()=>bridge({type:"permission",id:m.id,allow:grant}),0);
+    }
+  },{query:fake,workdir:dir,vault:dir,userFolder:dir,stateFile:dir+"/state",instructions:"test",connectorChecks:[]});
+  await bridge({type:"user",turn:1,text:"Compare two sources."});
+  for(let n=0;!main&&n<60;n++)await new Promise(r=>setTimeout(r,20));
+  const call = args=>main.mcpServers.mac.instance._registeredTools.research_pair.handler(args,{});
+  const permit = ()=>main.canUseTool("mcp__mac__research_pair",a,{signal:new AbortController().signal});
+  assert.equal((await permit()).behavior,"deny");
+  assert.ok((await call(a)).isError);
+  grant=true;
+  assert.equal((await permit()).behavior,"allow");
+  assert.ok(cards.at(-1).detail.includes("double")&&!cards.at(-1).sessionRule);
+  assert.ok((await call({...a,first:"Different?"})).isError);
+  assert.equal(count,0);
+  assert.equal((await permit()).behavior,"allow");
+  const completed=await call(a);
+  assert.ok(!completed.isError,completed.content[0].text);
+  assert.equal(count,2);
+  assert.ok((await call(a)).isError);
+  console.log("PASS one approval, exact pair, no replay");
+} finally {
+  await bridge?.({type:"stop"});
+  rmSync(dir,{recursive:true,force:true});
+}
