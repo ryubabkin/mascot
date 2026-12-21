@@ -84,7 +84,7 @@ Use a plain Markdown folder or an Obsidian vault. Add stickers, set importance a
 |---|---|
 | ![Buddy recalls a preference for short hikes.](docs/demo-memory.gif) | ![Buddy starts a focus session and suggests a break when it ends.](docs/demo-focus.gif) |
 
-Ask Buddy to remember a preference or shared joke. Review personal notes in **Settings → Memory**. Deleting one starts a fresh chat. For quiet time, set a timer, start a focus session with a break or choose quiet hours.
+Ask Buddy to remember a preference or shared joke. Review personal notes or set [project-specific response preferences](docs/features.md#response-preferences) in **Settings → Memory**. Deleting one starts a fresh chat. For quiet time, set a timer, start a focus session with a break or choose quiet hours.
 
 [Sticker board and notes](docs/board-and-notes.md) · [Personal memory](docs/privacy.md#notes-about-you) · [Timers and focus](docs/features.md#requests-and-tools)
 
@@ -94,7 +94,7 @@ Ask Buddy to remember a preference or shared joke. Review personal notes in **Se
 |---|---|
 | ![An English sentence translated into Ukrainian.](docs/demo-translate.gif) | ![Buddy extracts two decisions from a sample proposal.](docs/demo-file.gif) |
 
-- **Text and files.** Explain, translate, rewrite, correct grammar or summarize a selection, clipboard preview or attached document. Find files with Spotlight or open a note, link or app.
+- **Text and files.** Explain, translate, rewrite, correct grammar or summarize a selection, clipboard preview or attached document. Find a proposal in [approved folders](docs/features.md#search-and-organise-documents), cite a page, compare copies or preview and undo a batch of file moves.
 - **Screen and sound.** Ask about a diagram or screenshot. With optional Mac audio enabled, ask “What did they just say?” Buddy can transcribe the last 30 seconds of Mac sound locally.
 - **Point and draw.** Ask “Where’s Export?” Buddy can find a named control, walk to it and point by hand. Ask for a circle, arrow, label or sketch. Say “Wipe that” to clear it.
 - **Presentations.** Buddy hides during detected screen sharing by default. Turn off **Hide Buddy while screen sharing** under the character’s **Behaviour** settings to demonstrate it. People watching may see your conversation.

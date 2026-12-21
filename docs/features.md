@@ -97,7 +97,7 @@ Which of these take a click, and when, is in [privacy.md](privacy.md#what-asks-f
 | Who or what is … | A Wikipedia summary and photo, shown at once |
 | Web | Search for anything current (rates, news, prices), with dates checked; read a page |
 | Opening things | Apps, links, files, notes, Shortcuts |
-| Files | Find files with Spotlight; read in the allowed folders |
+| Files | [Search approved folders, cite a passage, compare copies and preview moves](#search-and-organise-documents) |
 | Saving | "Save this as a note": a document in its own folder; "remember that …" goes to its notes about you |
 | Shortcuts | List and run your Shortcuts |
 | Cards and pictures | Agendas, lists, tables, bar and line charts, small custom drawings in its cloud |
@@ -121,6 +121,24 @@ It can quit an app or stop a background process you agree to: a card shows what 
   - If there is none, the map of the place opens.
 - **One tab:** with Chrome as the default browser, the same tab is reused. macOS asks once to let the app control Chrome. If refused, each map opens a new tab.
 - **What is sent:** see [privacy.md](privacy.md#what-leaves-the-mac).
+
+## Search and organise documents
+
+1. Open **Settings → Setup → Archive** and choose a folder. Pick **Names only** or **Search and read**, then **until quit** or **until revoked**. For one file, attach it to the conversation. Attaching a document grants no access to its neighbours.
+2. Ask “Find my proposal about local speech engines.” Buddy can search approved locations with Spotlight. It ranks a sample locally by filename matches and date and returns up to five paths. Search without an explicit location uses archive folders only. A missing result can mean Spotlight missed a document. Try “Check the filenames directly in this folder.” The direct scan checks up to 300 entries at that level.
+3. Try “Show the paragraph about memory on page two.” With content permission Buddy can quote a short passage from UTF-8 text or a PDF page and cite the source. It uses local recognition for images and scanned pages. Check extracted numbers against the original. Files over 24 MiB, links, hidden files, blocked paths and offline placeholders are excluded.
+4. Ask “Compare these two drafts.” Equal hashes identify exact copies. If the bytes differ, Buddy can show the first text difference on a selected page. Similar text alone cannot establish which draft came later.
+5. Try “Propose clearer names for these documents and show me the changes.” Review the source, destination and reason for each move. Only **Move** applies the batch. Buddy carries a file icon and moves the document at drop. Stop to cancel the remaining moves. Ask “Undo the last batch” and review the reversal. Occupied destinations and changed documents stay untouched.
+
+The archive tool supports up to eight folders and up to eight moves per batch inside one approved tree. Use existing destination folders and keep the extension. Undo is in memory until the next successful batch, an archive permission change or quit. Movement must be available. Reduce Motion, for example, prevents the drop.
+
+**Privacy.** Search results and excerpts can reach the conversation provider. No background index is built. The archive uses its own permissions. Existing read permissions, attached files, Builder access and separately approved tools keep their own rules. Revoke a folder to invalidate pending archive results and start a fresh chat. Previously sent material can remain with the provider. If a folder changes identity, revoke it and add it again. macOS can also require permission.
+
+## Response preferences
+
+In **Settings → Memory → Response preferences**, save a short preference such as “For diagnostics, give me the conclusion first.” You can make it general or choose a project folder. A project preference applies only on requests where all attached files belong to that folder. Choosing the project grants no document access.
+
+A new request can override saved preferences. Temporary preferences last up to an hour or until quit. Edit or forget an entry to start a fresh chat. Recent notification reactions have their own six-hour window. A single interruption never saves a preference. No extra model call is needed.
 
 ## Text, files and pictures
 

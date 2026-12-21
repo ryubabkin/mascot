@@ -7,6 +7,10 @@ tagged `v<version>`.
 
 ## Unreleased
 
+- Choose which folders Buddy may search by name or read for cited passages. Revoke access from Settings.
+- Save temporary, general or project-specific response preferences separately from character and personal notes.
+- Compare documents, review a batch of moves and ask Buddy to undo unchanged items.
+
 ## 1.6.18 — 2026-12-21
 
 - Buddy keeps every new item in a busy feed. Unheard news stays pending. Delivered history and search hints expire after 48 hours.
