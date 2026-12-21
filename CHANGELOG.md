@@ -7,6 +7,15 @@ tagged `v<version>`.
 
 ## Unreleased
 
+## 1.6.18 — 2026-12-21
+
+- Buddy keeps every new item in a busy feed. Unheard news stays pending. Delivered history and search hints expire after 48 hours.
+- Unfollowing withdraws pending stories. Disabling a connector clears its inbox and prepared announcements while keeping your follows.
+- The morning briefing tracks readiness by topic. Ask “Which ones?” after a summary and Buddy can refer back to the items you heard.
+- A forecast for another city leaves your usual city alone. Saving a new default needs a click.
+- Builder folders now need separate permission for ordinary conversation. If an older chat had access through Builder alone, Buddy starts a fresh chat once and keeps your personal notes.
+- Buddy distinguishes a saved sticker edit from a finished gesture and checks uncertain edits before trying again. Generated scenes get a separate visual review after a script repair.
+
 ## 1.6.17 — 2026-12-21
 
 - Teach Buddy how to spell and pronounce names in Settings → Memory → Personal vocabulary. Keep terms specific to a project or use them everywhere. Automatic learning is off by default.
