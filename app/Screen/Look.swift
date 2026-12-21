@@ -24,12 +24,26 @@ struct Look {
     // otherwise what failed (macOS's error, no text of the screen). Not every failure is a missing permission.
     @MainActor static var failure: String?
     static let noAccess = "no access"
+    static let blank = "blank frame"
+    // A solid black capture may still contain the pointer. Reject only
+    // near-empty frames, before asking Accessibility for any labels.
+    static func blankFrame(_ pixels: [UInt8]) -> Bool {
+        var visible = 0
+        for level in pixels where level > 5 {
+            visible += 1
+            if visible > pixels.count / 1000 { return false }
+        }
+        return true
+    }
 
     // Where the pointer is: that display, captured. Nil without Screen Recording access or on failure (see failure).
-    @MainActor static func take() async -> Look? {
+    @MainActor static func take(only target: PrivateWindow? = nil) async -> Look? {
         failure = nil
         let pointer = NSEvent.mouseLocation
-        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(pointer) }) ?? NSScreen.main,
+        guard let screen = NSScreen.screens.first(where: { screen in
+            if let target { return screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID == target.display }
+            return screen.frame.contains(pointer)
+        }) ?? NSScreen.main,
               let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID else { failure = "no display under the pointer"; return nil }
         guard ScreenLook.allowed else { failure = noAccess; return nil }
         let content: SCShareableContent
@@ -42,9 +56,22 @@ struct Look {
         let scale = min(1, longest / Double(max(display.width, display.height)))
         let setup = SCStreamConfiguration()
         setup.width = Int(Double(display.width) * scale); setup.height = Int(Double(display.height) * scale); setup.showsCursor = true
+        let filter: SCContentFilter
+        if let target {
+            guard target.display == number, PrivateWindow.eligible(target.bundle, hidden: hidden),
+                  let window = content.windows.first(where: { target.matches($0.windowID, $0.owningApplication?.processID, $0.owningApplication?.bundleIdentifier) }),
+                  window.isOnScreen, window.windowLayer == 0, window.frame.intersects(CGDisplayBounds(number)) else { return nil }
+            filter = SCContentFilter(display: display, including: [window])
+            setup.showsCursor = false
+            setup.includeChildWindows = false
+        } else {
+            filter = SCContentFilter(display: display, excludingApplications: mine, exceptingWindows: [])
+        }
         let image: CGImage
-        do { image = try await ScreenWatch.capturing { try await SCScreenshotManager.captureImage(contentFilter: SCContentFilter(display: display, excludingApplications: mine, exceptingWindows: []), configuration: setup) } }
+        do { image = try await ScreenWatch.capturing { try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: setup) } }
         catch { failure = Self.said(error); return nil }
+        let greyscale = ScreenLook.grey(image, origin: .zero, width: image.width, height: image.height)
+        if let greyscale, blankFrame(greyscale.pixels) { failure = blank; return nil }
         guard let jpeg = NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [.compressionFactor: 0.8]) else { failure = "the picture could not be encoded"; return nil }
 
         // The shapes: the front app's named controls on this display, then the longest lines.
@@ -56,7 +83,7 @@ struct Look {
             let round = { (v: CGFloat) in (Double(v) * 1000).rounded() / 1000 }
             shapes.append(["id": id, "what": what, "x0": round(f.minX), "y0": round(f.minY), "x1": round(f.maxX), "y1": round(f.maxY)])
         }
-        if let front, front.processIdentifier != ProcessInfo.processInfo.processIdentifier, !PrivateApps.covers(front.bundleIdentifier, in: hidden), AXIsProcessTrusted() {
+        if target == nil, let front, front.processIdentifier != ProcessInfo.processInfo.processIdentifier, !PrivateApps.covers(front.bundleIdentifier, in: hidden), AXIsProcessTrusted() {
             let found = await Task.detached { ScreenFinder.elements(of: front.processIdentifier, budget: 1500) }.value
             var n = 0
             for (element, role, label) in found where n < 80 {
@@ -66,7 +93,7 @@ struct Look {
                     CGRect(x: (r.minX - cgDisplay.minX) / cgDisplay.width, y: (r.minY - cgDisplay.minY) / cgDisplay.height, width: r.width / cgDisplay.width, height: r.height / cgDisplay.height))
             }
         }
-        if let grey = ScreenLook.grey(image, origin: .zero, width: image.width, height: image.height) {
+        if let grey = greyscale {
             let w = CGFloat(image.width), h = CGFloat(image.height)
             for (k, line) in ScreenEdges.lines(in: grey).sorted(by: { $0.length > $1.length }).prefix(40).enumerated() {
                 let r = line.horizontal ? CGRect(x: CGFloat(line.from) / w, y: CGFloat(line.at) / h, width: CGFloat(line.length) / w, height: 0)
@@ -78,8 +105,8 @@ struct Look {
         let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
         let window = windows.first { ($0[kCGWindowOwnerPID as String] as? pid_t) == front?.processIdentifier && ($0[kCGWindowLayer as String] as? Int) == 0 }?[kCGWindowNumber as String] as? CGWindowID
         return Look(jpeg: jpeg, preview: NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height)), display: screen.frame,
-                    shapes: shapes, rects: rects, window: PrivateApps.covers(front?.bundleIdentifier, in: hidden) ? nil : window,
-                    app: PrivateApps.covers(front?.bundleIdentifier, in: hidden) ? "a private app" : front?.localizedName ?? "the screen")
+                    shapes: shapes, rects: rects, window: target != nil || PrivateApps.covers(front?.bundleIdentifier, in: hidden) ? nil : window,
+                    app: target != nil || PrivateApps.covers(front?.bundleIdentifier, in: hidden) ? "a private app" : front?.localizedName ?? "the screen")
     }
 
     // macOS's error in a few words: its domain and code, and a refusal of Screen Recording as such.

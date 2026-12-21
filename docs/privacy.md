@@ -140,7 +140,8 @@ For the first eligible short follow-up within two minutes of a voluntary update,
 - **Drawing follow-up.** After the authorized look, moving marks uses the attached window’s ID, owner process ID, visibility and bounds locally. Buddy checks on mouse release and app activation. It takes no follow-up pictures and reads no titles. Resizing, losing the window or switching desktops stops tracking. Scrolling and changing tabs can leave a mark out of date.
 - **Pictures:** screen pictures for hide and seek are never saved or sent; a picture for a look is never saved.
 - **Sound activity.** A single app needs to play continuously for about ten seconds to count as sustained playback. A notification chime alone should leave Buddy available. With hearing enabled outside calls, Apple’s classifier analyses short samples locally. A background look can receive the app name and sound labels such as music. Call detection works separately.
-- **Never pictured or heard:** a look at the screen leaves out the apps on that list. Not covered are their message previews in notifications and their web versions in a browser.
+- **Never pictured or heard** excludes listed apps from ordinary screenshots and audio. Notification banners and browser versions can still appear.
+- **One-window exception for messages.** With Telegram, Signal, WhatsApp or Messages in front on the display under the pointer, a direct request can offer a local preview. The first click captures only that window. Anyone watching your shared display might see the preview. Only a separate confirmation sends the picture to Claude. The review expires after 90 seconds. Audio, other windows, accessibility labels, password managers and future captures stay excluded. Cancel or decline to discard the preview. Screen sharing alone grants no permission. macOS and apps may still withhold protected content.
 
 ## Notes about you
 

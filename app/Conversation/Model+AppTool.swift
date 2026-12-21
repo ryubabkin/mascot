@@ -257,7 +257,7 @@ extension Model {
             guard busy, !lookCalledOff, let look = pendingLook, Date().timeIntervalSince(look.at) < 300 else {
                 send(["type": "app_result", "id": id, "ok": false, "text": "There is no confirmed picture of the screen: ask the user again."]); return
             }
-            pendingLook = nil; lookShown = look; lookShown?.jpeg = Data()
+            pendingLook = nil; lookShown = look; lookShown?.jpeg = Data(); lookShown?.preview = NSImage()
             record(["event": "look", "tool": look.app])
             let handed: [String: Any] = ["image": look.jpeg.base64EncodedString(), "shapes": look.shapes, "language": Language.code,
                                          "model": UserDefaults.standard.string(forKey: "lookModel") ?? "sonnet"]
@@ -407,6 +407,12 @@ extension Model {
         // until it is allowed, and then only by Whisper on this Mac.
         let listening = string("tool") == Self.listenTool
         if (string("tool") == "mcp__mac__look_at_screen" || listening) && m["captured"] == nil {
+            if !listening, busy, windowReview == nil, eventTurn != turn, !overheardTurn, !readPage, !soundHeard,
+               !flag("builder"), !flag("subagent"), slides == nil, leftAt == nil,
+               let target = PrivateWindow.front() {
+                reviewWindow(target, id: id, question: string("detail"))
+                return
+            }
             // Not card-free: words perhaps not meant for it (overheard), after a web page was read (its text could
             // ask for a look), while the mascot is hidden (no visible sign), or when Esc can't be heard (no
             // Accessibility access, which a key watch needs).
@@ -452,6 +458,11 @@ extension Model {
                     guard let look else {
                         let why = takeLook == nil ? Look.failure ?? "unknown" : lookFailure
                         record(["event": "look failed", "why": why])
+                        if why == Look.blank {
+                            send(["type": "permission", "id": id, "allow": false, "session": false,
+                                  "reason": "The captured display was black. Nothing was sent. The content may be protected or hidden. Ask the user to show the original document on the display under the pointer. Do not retry automatically."])
+                            return
+                        }
                         let reason = why == Look.noAccess
                             ? "No picture could be taken: macOS refuses the assistant Screen Recording access right now (System Settings, Privacy & Security, Screen & System Audio Recording; if it is already on there, the assistant needs a restart). Tell the user so; nothing was sent."
                             : "No picture could be taken this time (\(why)); Screen Recording access is not the cause. Try once more, and if it fails again tell the user it failed and that a restart of the assistant may help; nothing was sent."

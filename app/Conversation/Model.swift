@@ -543,6 +543,7 @@ import ServiceManagement
     var takeLook: (() async -> Look?)?          // tests stand in for the screen capture
     var lookFailure = Look.noAccess             // and say why their capture failed
     var screenAllowed: () -> Bool = { ScreenLook.allowed }
+    var windowReview: Int?
     var pendingLook: Look?          // taken for its approval card; sent only after the click, then dropped
     var desktopRevision = 0
     var lookCalledOff = false       // Esc during the visible look before a picture

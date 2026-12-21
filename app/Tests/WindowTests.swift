@@ -798,6 +798,11 @@ import EventKit
                 for _ in 0..<20 where !answers.contains(where: { $0["type"] as? String == "app_result" }) { try? await Task.sleep(for: .milliseconds(20)) }
                 check("find: nothing found is said plainly", (answers.first?["text"] as? String ?? "").hasPrefix("Nothing named"))
 
+                var dark = [UInt8](repeating: 0, count: 10000)
+                dark[42] = 255
+                check("look rejects a black capture with only a cursor", Look.blankFrame(dark))
+                for i in 200..<400 { dark[i] = 28 }
+                check("a dark nonempty document remains visible", !Look.blankFrame(dark))
                 // A look at the screen: in a turn of its own the card shows the picture; it is handed over once, after the click, and never kept.
                 let tmp = FileManager.default.temporaryDirectory, before = Set((try? FileManager.default.contentsOfDirectory(atPath: tmp.path)) ?? [])
                 let tiny = NSImage(size: NSSize(width: 8, height: 8)), display = CGRect(x: 0, y: 0, width: 1000, height: 800)
@@ -869,6 +874,34 @@ import EventKit
                 if let a = l.approvals.first { l.decide(a, allow: false) }
                 check("look: refused, the picture goes at once", l.pendingLook == nil && said.contains { $0["type"] as? String == "permission" && $0["allow"] as? Bool == false })
                 l.receive(["type": "done", "ok": true, "stopped": false, "error": "", "turn": l.turn])
+                let target = PrivateWindow(display: 1, window: 2, pid: 3, bundle: "ru.keepcoder.Telegram")
+                check("private window requires an exact owner and window, never a password manager",
+                      PrivateWindow.eligible(target.bundle, hidden: [target.bundle]) &&
+                      !PrivateWindow.eligible("com.apple.Passwords", hidden: ["com.apple.Passwords"]) &&
+                      target.matches(2, 3, target.bundle) && !target.matches(4, 3, target.bundle) &&
+                      !target.matches(2, 5, target.bundle) && !target.matches(2, 3, "other"))
+                for action in ["deny", "cancel", "refuse", "confirm"] {
+                    said = []; taken = 0; l.input = "inspect window"; l.submit(); l.presenting = true
+                    l.cardsWaitUntil = .distantPast
+                    l.reviewWindow(target, id: 32, question: "review")
+                    let first = l.approvals.first
+                    check("no capture before first click", first != nil && first?.preview == nil && taken == 0 && permissionSent() == nil)
+                    if let first { l.decide(first, allow: action != "deny") }
+                    if action == "cancel" { l.receive(["type":"cancel", "id":32, "turn":l.turn]) }
+                    try? await Task.sleep(for:.milliseconds(50))
+                    if action == "deny" || action == "cancel" {
+                        check("denied or cancelled windows stay private", taken == 0 && l.approvals.isEmpty && l.pendingLook == nil)
+                    } else {
+                        l.cardsWaitUntil = .distantPast
+                        check("preview waits for distinct second click", taken == 1 && l.pendingLook == nil &&
+                              l.approvals.first?.preview === tiny && permissionSent() == nil && first.map { !l.decide($0, allow:true) } == true)
+                        if let second = l.approvals.first { l.decide(second, allow:action == "confirm") }
+                        check("only the confirmed image is available", (l.pendingLook != nil) == (action == "confirm") &&
+                              permissionSent()?["allow"] as? Bool == (action == "confirm"))
+                    }
+                    l.presenting = false; l.pendingLook = nil
+                    l.receive(["type":"done","ok":true,"stopped":false,"error":"","turn":l.turn])
+                }
                 l.takeLook = { nil }; said = []; l.input = "look once more"; l.submit(); l.eventTurn = l.turn
                 l.receive(["type": "permission", "id": 41, "tool": "mcp__mac__look_at_screen", "detail": "question: x", "sessionRule": "", "turn": l.turn])
                 for _ in 0..<20 where !said.contains(where: { $0["type"] as? String == "permission" }) { try? await Task.sleep(for: .milliseconds(20)) }

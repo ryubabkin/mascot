@@ -207,3 +207,7 @@ This example uses the character player and a sample request. [How drawing and pr
 - **Cards during a game wait.** It says it has something for an adult to answer, and shows them once the game is over, with **Allow** off for a moment so the next click can't approve anything by accident. After a game it stays where it was caught or found.
 
 [All guides](README.md) · [Back to Buddy](../README.md)
+
+### Inspect a shared chat window
+
+Bring the Telegram call or chat window to the front, keep the pointer on its display, then ask Buddy to look. Click once to preview that window locally. Check it for messages you want to keep private, then approve sending that picture or decline. The same flow supports listed Signal, WhatsApp and Messages windows. For a document you are presenting, you can instead bring the original document to the front and ask about it directly. Buddy sees the local window, not a separate copy of the outgoing stream.

@@ -372,7 +372,7 @@ extension Model {
         if partsWaiting.isEmpty { speaker.playback.endInput(playing: speaking) }
         if eventTurn == turn { eventTurn = nil }
         if urgent && text.isEmpty && card == nil && hours.isEmpty { urgent = false }      // nothing shown: nothing to click
-        pendingLook = nil; pendingSound = nil     // a picture or sound not handed over goes with the turn
+        windowReview = nil; pendingLook = nil; pendingSound = nil     // a picture or sound not handed over goes with the turn
         compacting = false; busy = false; activity = ""; approvals.removeAll { !$0.builder }; questions.removeAll { !$0.builder }
         onTurnEnd?()
         applyWaitingSetup()
@@ -536,7 +536,7 @@ extension Model {
         drawingWaited = []      // stopped: no longer waited for (it is still kept if it comes)
         lookNumber += 1; stopWalking()       // a move under way (a walk, a look for lines) doesn't finish into hiding
         speaker.stop(); heldRequest = nil; send(["type": "stop", "turn": turn])
-        lookCalledOff = true; pendingLook = nil; pendingSound = nil    // a look or listen about to be taken, or taken and not yet handed over, is called off
+        lookCalledOff = true; windowReview = nil; pendingLook = nil; pendingSound = nil    // a look or listen about to be taken, or taken and not yet handed over, is called off
         guard busy else { return }
         if now { text += (text.isEmpty ? "" : "\n\n") + "(stopped)"; turn += 1; finish(); return }
         let stopping = turn
@@ -865,6 +865,7 @@ extension Model {
             speaker.flush()
             if let first = items.first, !silentTurn { speaker.say(SpeechFilter.clean(first.text)) }
         case "cancel":
+            if windowReview == id { windowReview = nil }
             approvals.removeAll { $0.id == id }; questions.removeAll { $0.id == id }
             heldCards.removeAll { ($0["id"] as? Int) == id }
         case "briefed":
@@ -1043,7 +1044,7 @@ extension Model {
     }
     // Returns whether the click was taken.
     @discardableResult func decide(_ a: Approval, allow: Bool, session: Bool = false, choice: String? = nil) -> Bool {
-        guard let pending = approvals.first(where: { $0.id == a.id }) else { return false }
+        guard let pending = approvals.first(where: { $0.id == a.id }), pending.preview === a.preview else { return false }
         if allow && Date() < cardsWaitUntil { return false }          // just shown after a game: a stray click
         approvals.removeAll { $0.id == a.id }
         if let local = pending.localDecision {

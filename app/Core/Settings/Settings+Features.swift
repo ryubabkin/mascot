@@ -26,8 +26,8 @@ extension SettingsView {
                         }
                     }
                 }
-                .help(tip("A look at the screen leaves these apps' windows out and reads none of their buttons; their sound is never kept. It starts with password managers, Keychain and private messages.",
-                          "Погляд на екран не показує вікон цих програм і не читає їхніх кнопок; їхній звук не зберігається. Спочатку тут менеджери паролів, Keychain і особисті повідомлення."))
+                .help(tip("These apps are excluded from ordinary looks and audio. For supported messaging apps, two clicks let you preview one window and send that picture once. Password managers stay hidden.",
+                          "Ці програми приховано під час звичайного перегляду й запису звуку. Для підтримуваних месенджерів можна двома натисканнями переглянути одне вікно й надіслати знімок один раз. Менеджери паролів залишаються прихованими."))
             }
             Group { subhead(Language.pick("Stickers", "Стікери"))
                 Toggle(Language.pick("Stickers go to Claude", "Стікери йдуть до Claude"), isOn: Binding(get: { boardReminders != "off" }, set: { boardReminders = $0 ? "on" : "off" }))
