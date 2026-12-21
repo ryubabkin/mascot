@@ -26,7 +26,11 @@ if (await listen(server, check)) {
 
   let seen = [];
   let bridge = createBridge(m => seen.push(m), fake);
-  await bridge({ type: "engine", engine: "local" }); await wait(1500);
+  await bridge({ type: "engine", engine: "local" });
+  // Inspect the actual readiness event, even when macOS delays the first
+  // launch of the temporary serverctl. Missing readiness must still fail.
+  const deadline = performance.now() + 5000;
+  while (!seen.some(m => m.type === "server" && m.state === "ready") && performance.now() < deadline) await wait(25);
   check("local chosen with the server down: it is started", calls().join() === "start" && seen.some(m => m.type === "server" && m.state === "ready"));
   await bridge({ type: "engine", engine: "cloud" }); await wait(500);
   check("back to cloud: the server this app started is stopped", calls().join() === "start,stop" && !existsSync(flag));
