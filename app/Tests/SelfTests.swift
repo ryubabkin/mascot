@@ -90,6 +90,7 @@ import EventKit
         trends(args)
         timeledger(args)
         proof(args)
+        captions(args)
         archive(args)
         responses(args)
         controls(args)

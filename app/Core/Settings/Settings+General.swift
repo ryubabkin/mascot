@@ -6,6 +6,7 @@ extension SettingsView {
     @ViewBuilder var general: some View {
         category("General", "Загальне", key: "general") {
             fold("Personal time", "Особистий час", key: "timeTotals") { TimeSettings(model: model) }
+            fold("Local captions", "Локальні субтитри", key: "clipCaptions") { CaptionSettings(model: model) }
             Picker(Language.pick("Model", "Модель"), selection: $conversationModel) {
                 Text("Haiku").tag("haiku"); Text("Sonnet").tag("sonnet"); Text("Opus").tag("opus")
             }
