@@ -425,7 +425,8 @@ async function ask(text) {
 }
 await handle({ type: "new" });
 const instantly = await ask("Who is Bruce Lee?");
-check("who is: answered with look_up's photo", instantly.card?.kind === "picture" && /martial/i.test(instantly.reply), { seconds: instantly.seconds, reply: instantly.reply.slice(0, 100) });
+check("who is: answered with look_up's photo", instantly.card?.kind === "picture" && /martial/i.test(instantly.reply), { seconds: instantly.seconds, reply: instantly.reply.slice(0, 100),
+  tools: events.filter(e => e.type === "tool").map(e => e.name), cards: events.filter(e => e.type === "card").map(e => e.card?.kind) });
 const follow = await ask("In which year was he born? Answer with the year only.");
 check("who is: the follow-up has the facts", /1940/.test(follow.reply) && follow.usedModel, { seconds: follow.seconds, reply: follow.reply.slice(0, 100) });
 await handle({ type: "new" });
