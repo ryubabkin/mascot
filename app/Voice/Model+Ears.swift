@@ -35,6 +35,21 @@ import ServiceManagement
     func earsNeedSpeechModel() { needsSpeechModel = true }
     func earsTook(whisper milliseconds: Int) { record(["event": "whisper", "ms": milliseconds]) }
     func earsDropped(_ why: String) { record(["event": "heard", "outcome": why]) }
+    func earsUncertain(_ draft: String, now: Date) {
+        // The proposed text stays local. It must not reach a shortcut, a tool
+        // or the conversation without the user reviewing it.
+        input = ""; calledNow = false
+        guard !busy, !typing, !presenting, !sharedHolds, !inCallNow, !draft.isEmpty,
+              approvals.isEmpty, questions.isEmpty, attachments.isEmpty, clip == nil, screenshot == nil else {
+            ears.refresh(); return
+        }
+        awake = true; quiet = true; typing = true
+        typed = draft; speechDraft = draft
+        text = Language.pick("Uncertain transcription. Edit or repeat.", "Невпевнене розпізнавання. Виправте або повторіть.")
+        awakeUntil = now.addingTimeInterval(Self.typingTime)
+        ears.refresh()
+    }
+
     func earsOpened() {
         if chimeWhenReady { chime(); awakeUntil = Date().addingTimeInterval(max(followUp, 10)) }
     }

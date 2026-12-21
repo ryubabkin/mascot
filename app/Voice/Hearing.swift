@@ -174,21 +174,25 @@ final class AudioMemory: Sendable {
 
     // The words, or nil if Whisper can't help: then Apple's text is used.
     func transcribe(_ wav: Data, prompt: String = names) async -> String? {
+        if case .heard(let words) = await recognise(wav, prompt:prompt) { return words }
+        return nil
+    }
+
+    func recognise(_ wav: Data, prompt: String) async -> Recognition {
         let began = Date()
-        guard !Task.isCancelled, await ready(), !Task.isCancelled else { return nil }
+        guard !Task.isCancelled, !SpeechQuality.stationary(wav), await ready(), !Task.isCancelled else { return .heard(nil) }
         do {
-            var json = try await ask(wav, language: "auto", prompt:prompt)
-            try Task.checkCancellation()
-            let language = Self.language(of: json)
-            if language.askAgain { json = try await ask(wav, language: language.code, prompt:"") }
+            var attempts = 0
+            let result = try await SpeechQuality.decode(duration: Double(wav.count - 44) / 32000, prompt:prompt) { language,hints in
+                attempts += 1
+                return try await self.ask(wav,language:language,prompt:hints)
+            }
             used = Date()
-            let words = Self.words(in: json).flatMap { $0 == prompt ? nil : $0 }
-            EarsLog.note(String(format: "whisper: %@ in %.1f s%@", language.code, Date().timeIntervalSince(began), words == nil ? ", nothing" : ""))
-            return words
+            EarsLog.note(String(format: "whisper: %d attempt(s) in %.2f s", attempts, Date().timeIntervalSince(began)))
+            return result
         } catch {
-            if Task.isCancelled { return nil }
-            EarsLog.note("whisper: " + error.localizedDescription); stop()
-            return nil
+            if !Task.isCancelled { EarsLog.note("whisper: decoder unavailable"); stop() }
+            return .heard(nil)
         }
     }
 
@@ -229,7 +233,7 @@ final class AudioMemory: Sendable {
         do {
             let json = try await ask(wav, language: "auto", prompt: "")
             used = Date()
-            let parts = Self.parts(in: json)
+            let parts = Self.parts(in: json, duration:Double(wav.count - 44) / 32000)
             EarsLog.note(String(format: "whisper: mac sound in %.1f s, %d parts", Date().timeIntervalSince(began), parts.count))
             return parts
         } catch {
@@ -239,14 +243,16 @@ final class AudioMemory: Sendable {
         }
     }
 
-    nonisolated static func parts(in json: [String: Any]) -> [(start: Double, end: Double, text: String)] {
+    nonisolated static func parts(in json: [String: Any], duration: Double = .infinity) -> [(start: Double, end: Double, text: String)] {
         let parts = (json["segments"] as? [[String: Any]] ?? []).compactMap { s -> (start: Double, end: Double, text: String)? in
             guard (s["no_speech_prob"] as? Double ?? 0) < 0.6 else { return nil }
             let text = (s["text"] as? String ?? "")
                 .replacingOccurrences(of: #"\[[^\]]*\]|\([^)]*\)|\*[^*]*\*"#, with: "", options: .regularExpression)
                 .split(whereSeparator: \.isWhitespace).joined(separator: " ")
             guard !text.trimmingCharacters(in: .punctuationCharacters).isEmpty else { return nil }
-            return (s["start"] as? Double ?? 0, s["end"] as? Double ?? 0, text)
+            let start = s["start"] as? Double ?? 0, end = s["end"] as? Double ?? 0
+            guard start.isFinite, end.isFinite, start >= 0, end >= start, start < duration, !SpeechQuality.loop(text) else { return nil }
+            return (start, min(end,duration), text)
         }
         return parts.count == 1 && isPhantom(parts[0].text) ? [] : parts
     }

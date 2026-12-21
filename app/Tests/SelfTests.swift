@@ -81,6 +81,7 @@ import EventKit
         settingsWindow(args)
         incrementalHearing(args)
         vocabulary(args)
+        speechQuality(args)
         hearing(args)
         whisper(args)
         controls(args)

@@ -126,7 +126,7 @@ extension Model {
 
     func cancelTyping() {
         guard typing else { return }
-        typing = false; typed = ""; clip = nil; clipSelected = false
+        typing = false; typed = ""; speechDraft = nil; clip = nil; clipSelected = false
         if !busy { sleep() }
     }
 
@@ -227,10 +227,11 @@ extension Model {
     func sendTyped() {
         yieldEvent()
         guard !busy, !typed.trimmingCharacters(in: .whitespaces).isEmpty else { return }
-        if wordBook.data.learn, !wordBook.scope.isEmpty, !privateTalk, !requestPrivate, !sharedHolds, !presenting,
+        if speechDraft == nil, wordBook.data.learn, !wordBook.scope.isEmpty, !privateTalk, !requestPrivate, !sharedHolds, !presenting,
            attachments.isEmpty, clip == nil, screenshot == nil, !overheardNext {
             wordBook.edit { $0.observe(typed, language:Language.code, scope:wordBook.scope, turn:UUID(), now:Date()) }
         }
+        speechDraft = nil
         ears.endCapture(); input = typed; typing = false; typed = ""; quiet = true
         submit()
     }

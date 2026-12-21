@@ -21,6 +21,7 @@ import AVFoundation
     func earsCapturing(_ on: Bool)          // something is being said
     func earsTranscribing(_ on: Bool)       // Whisper is writing it down
     func earsHeard(_ words: String, now: Date, voiceEnd: TimeInterval?)   // a complete utterance, perhaps empty
+    func earsUncertain(_ draft: String, now: Date)
     func earsOpened()                       // the microphone has just opened
     func earsNeedSpeechModel()
     func earsTook(whisper milliseconds: Int)
@@ -44,10 +45,15 @@ import AVFoundation
     private struct Early {
         let sound: Data
         let changed: Date
-        let task: Task<String?, Never>
+        let task: Task<Recognition, Never>
     }
     private var early: Early?
     var secondOpinion: () -> Bool = { false }                   // on once the app is up and Whisper is there
+    var checkedDecode: ((Data) async -> Recognition)?
+    private func decode(_ data: Data) async -> Recognition {
+        if let checkedDecode { return await checkedDecode(data) }
+        return .heard(await understand(data))
+    }
     var understand: (Data) async -> String? = { _ in nil }
     var takeAudio: (Int) -> Data? = { _ in nil }                // the sound since a mark
     var voiceSince: (Int) -> (heard: Double, quiet: Double)? = { _ in nil }
@@ -78,7 +84,7 @@ import AVFoundation
     func goLive() {
         allowed = true
         secondOpinion = { Whisper.enabled }
-        understand = { [unowned self] in await whisper.transcribe($0, prompt:personalHints()) }
+        checkedDecode = { [unowned self] in await whisper.recognise($0, prompt:personalHints()) }
         takeAudio = { [unowned self] in listener.memory.wav(from: $0) }
         voiceSince = { [unowned self] in isOpen ? listener.memory.voice(since: $0) : nil }
         audioMark = { [unowned self] in listener.memory.mark(back: $0) }
@@ -259,9 +265,9 @@ import AVFoundation
                     let voice, voice.heard >= 2, voice.quiet >= 0.6, voice.quiet < Self.quietAfterVoice,
                     earlyEnabled(), let sound = takeAudio(captureMark),
                     AudioMemory.quietTail(sound, from: sound.count - AudioMemory.rate / 2) {
-                let decode = understand
+                let decode = self.decode
                 early = Early(sound: sound, changed: changedAt, task: Task {
-                    guard !Task.isCancelled else { return nil }
+                    guard !Task.isCancelled else { return .heard(nil) }
                     return await decode(sound)
                 })
             }
@@ -296,7 +302,7 @@ import AVFoundation
         }
         let said = command, woke = openedByWake
         let sound = secondOpinion() ? takeAudio(captureMark) : nil
-        let reuse: Task<String?, Never>?
+        let reuse: Task<Recognition, Never>?
         if let candidate = early, let sound, candidate.changed == changedAt, !candidate.task.isCancelled,
            earlyEnabled(), owner?.saving == false, owner?.holding == false,
            AudioMemory.onlySilenceAdded(to: candidate.sound, final: sound) {
@@ -312,12 +318,19 @@ import AVFoundation
         refresh()
         Task {
             let began = Date()
-            var better = await reuse?.value
+            var outcome = await reuse?.value
             guard mine == hearing, transcribing else { owner?.earsDropped("called off"); return }
-            if better == nil { better = await understand(sound) }
+            if outcome == nil || (checkedDecode == nil && outcome == .heard(nil)) { outcome = await decode(sound) }
             owner?.earsTook(whisper: Int(Date().timeIntervalSince(began) * 1000))
             guard mine == hearing, transcribing else { owner?.earsDropped("called off"); return }    // called off meanwhile
             setTranscribing(false)
+            guard case .heard(let better) = outcome else {
+                if case .review(let draft) = outcome { owner?.earsUncertain(draft, now:Date()) }
+                return
+            }
+            if let better, SpeechQuality.conflictingNumbers(said,better) {
+                owner?.earsUncertain(said, now:Date()); return
+            }
             var words = better ?? said
             if said.isEmpty && Whisper.isPhantom(words) { words = "" }
             if let better, woke { words = WakePhrase.afterWake(better) }

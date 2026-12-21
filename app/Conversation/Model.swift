@@ -415,6 +415,7 @@ import ServiceManagement
     @Published var typed = "" {                 // what is typed under them, or in the line the shortcut opens
         didSet { if typing { awakeUntil = Date().addingTimeInterval(max(followUp, Self.typingTime)) } }
     }
+    var speechDraft: String?
     @Published var typing = false               // the typing line is open and has the keyboard
     var quiet = false              // a typed conversation: no microphone and, unless chosen, no voice
     static let typingTime = 120.0
