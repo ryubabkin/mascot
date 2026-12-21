@@ -534,10 +534,10 @@ export function createBridge(deliver, overrides = {}) {
     const id = nextId++;
     // Long enough for the user to answer macOS's own permission prompt.
     const timer = setTimeout(() => { appCalls.delete(id); reject(new Error("the app did not answer")); }, 120000);
-    appCalls.set(id, ({ ok, text }) => {
+    appCalls.set(id, ({ ok, text, physicalCompleted }) => {
       clearTimeout(timer); appCalls.delete(id);
       if (receipt && ok === true) { receipt.unknown--; receipt.confirmed++; }
-      ok ? resolve(text) : reject(new Error(text));
+      ok ? resolve(name === "act" ? { text, physicalCompleted } : text) : reject(new Error(text));
     });
     send({ type: "app_tool", id, name, args });
   });
@@ -799,7 +799,14 @@ export function createBridge(deliver, overrides = {}) {
     const judged = judgedGroups();
     // Made before the options: its note on the tools loaded when needed goes into the instructions, on the cloud engine,
     // where Claude Code's tool search is known to work.
-    const macServer = createMacTools({ judged, askApp: (name, args) => s.quick ? Promise.reject(new Error("The app has done this request already; don't do it again.")) : askApp(name, args, s), vault, folder: config.assistantFolder, notesFolder: notesHome, notesEngine: engine, board: config.board, obsidianVault: isVault(vault), daily: config.dailyFolder, properties: config.properties, areas: config.areas,
+    const macServer = createMacTools({ judged, verifyEdit: async () => {
+      if (s.event || s.userStopped || s !== session) return;
+      const question = "A previous board edit was interrupted. Did it take effect?";
+      const reply = await ask({type:"question", questions:[{question,header:"Board",multiSelect:false,
+        options:[{label:"Yes",description:"I see the change."},{label:"No",description:"I checked and it did not happen."}]}]}, turnAbort.signal);
+      const answer = reply.answers?.[question];
+      return answer === "Yes" ? "completed" : answer === "No" ? "not_applied" : undefined;
+    }, askApp: (name, args) => s.quick ? Promise.reject(new Error("The app has done this request already; don't do it again.")) : askApp(name, args, s), vault, folder: config.assistantFolder, notesFolder: notesHome, notesEngine: engine, board: config.board, obsidianVault: isVault(vault), daily: config.dailyFolder, properties: config.properties, areas: config.areas,
       obsidian: findProgram("obsidian", config.obsidian), look: looksOn && engine === "cloud" ? looker : null,
       // The plan's limits, as Claude Code's /usage shows them (an experimental SDK call): only the cloud engine has a plan.
       planUsage: engine === "cloud" ? () => monitor.read(q) : null, listen: hearsOn, showCard: card => send({ type: "card", card }), showPlace: p => send({ type: "place", ...p }), showLink: url => send({ type: "link", url }), stopSignal: () => turnAbort.signal,
