@@ -1014,11 +1014,16 @@ import EventKit
                     state = MacState()
                     r.macState = state
                     r.macState.thermal = 2
+                    _ = r.resourceBudget.update(r.macState, active: false, now: at)
                     let beforePause = r.performId
                     r.applyLook(["type": "looked", "id": id, "scene": "new", "what": "a quiet idea"], now: day)
                     check("a hot Mac defers only background drawing without consuming a slot",
                           r.reflection == nil && r.performId == beforePause && r.scenesText(now: day).contains("conserve resources"))
                     r.macState = state
+                    _ = r.resourceBudget.update(state, active: false, now: at + 10)
+                    check("optional drawing stays deferred during thermal recovery", r.reflectionPause != nil)
+                    _ = r.resourceBudget.update(state, active: false, now: at + 61)
+                    check("optional drawing resumes on stable normal readings", r.reflectionPause == nil)
                     r.applyLook(["type": "looked", "id": id, "scene": "new", "what": "spins an umbrella"], now: day)
                     check("look answer: a new scene it starts drawing by itself is marked unasked, to be paid from the day's allowance",
                           sent.last { $0["type"] as? String == "write_scene" }?["unasked"] as? Bool == true)
