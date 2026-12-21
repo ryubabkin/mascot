@@ -61,6 +61,7 @@ import AVFoundation
 
     // The microphone.
     private var listener = Listener()
+    private let retry = RouteRecovery()
     private(set) var allowed = false    // set once the app is up; tests never open the microphone
     private(set) var isOpen = false
     #if SELFTEST
@@ -106,6 +107,7 @@ import AVFoundation
     // One worker brings the microphone in line with what is wanted, so changes never race.
     func refresh() {
         guard allowed, !working else { return }
+        retry.cancel()
         working = true; workingSince = Date(); turn += 1
         let mine = turn
         Task {
@@ -126,23 +128,32 @@ import AVFoundation
             endCapture()
             await current.cancel()              // releases the microphone
             guard mine == turn else { return }
-            guard want else { EarsLog.note("closed"); continue }
+            guard want, owner?.micWanted == true else { EarsLog.note("closed"); continue }
             guard await Listener.modelInstalled() else { owner?.earsNeedSpeechModel(); return }
+            guard mine == turn, owner?.micWanted == true else { continue }
             do {
                 let source = session
                 try await current.start(onText: { [weak self] in self?.heard($0, from: source) },
-                                        onWake: { [weak self] in self?.heardWake($0, from: source) }, wakeEar: owner?.wantsWakeEar ?? false)
-                guard mine == turn else { await current.cancel(); return }
+                                        onWake: { [weak self] in self?.heardWake($0, from: source) }, wakeEar: owner?.wantsWakeEar ?? false,
+                                        wantedNow: { [weak self] in
+                                            guard let self else { return false }
+                                            return self.allowed && self.session == source && self.owner?.micWanted == true
+                                        })
+                guard mine == turn, owner?.micWanted == true else { await current.cancel(); continue }
                 isOpen = true; openedAt = Date(); failures = 0; listenMark = 0
                 EarsLog.note(current.hearsEnglishWake ? "open, with the English wake listener" : "open")
                 owner?.earsOpened()
             } catch {
                 guard mine == turn else { return }
+                if owner?.micWanted != true { continue }
                 EarsLog.note("could not open: " + error.localizedDescription)
                 // A device can be briefly missing (headphones, wake from sleep): try a few times.
                 failures += 1
                 if failures <= 3 {
-                    Task { try? await Task.sleep(for: .seconds(3)); refresh() }
+                    retry.schedule(after: Double(1 << (failures - 1))) { [weak self] in
+                        guard let self, self.turn == mine, self.owner?.micWanted == true else { return }
+                        self.refresh()
+                    }
                     return
                 }
                 owner?.earsFailed(error.localizedDescription, repeated: false)
@@ -164,7 +175,10 @@ import AVFoundation
             Task { await old.cancel() }
             refresh()
         } else if isOpen && now.timeIntervalSince(openedAt) > 3 {
-            guard let fault = listener.fault else { revivals = 0; return }
+            guard let fault = listener.fault else {
+                if now.timeIntervalSince(openedAt) > 15 { revivals = 0 }
+                return
+            }
             EarsLog.note("dead: " + fault)
             revivals += 1
             if revivals > 4 {

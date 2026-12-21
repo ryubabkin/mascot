@@ -82,6 +82,7 @@ import EventKit
         incrementalHearing(args)
         vocabulary(args)
         speechQuality(args)
+        audioRecovery(args)
         hearing(args)
         whisper(args)
         controls(args)

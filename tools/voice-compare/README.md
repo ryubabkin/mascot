@@ -17,3 +17,18 @@ Report first inference per setup separately from subsequent calls. A shared deco
 ## Initial synthetic baseline on macOS 26.7.3
 
 Eight cases per split, including silence and seeded noise. On development phrases, the English and Ukrainian Apple passes took about 70 and 60 ms typically. Raw Whisper took about 670 ms after loading and returned “Thank you” on silence. With static hints it also invented a subtitle credit on noise. Both Whisper passes missed the mixed name in the synthetic Ukrainian prompt. Check the rendering of borrowed names with human speech before drawing conclusions. Keep the existing engine. No extra model downloads or microphone recordings are needed to reproduce the harness.
+
+## Playback and recovery checks
+
+Run `sh check.sh` from the repository root. The audio recovery suite uses simulated buffer times and route notifications. The voice suites play muted audio, interrupt the queue and verify delivery state. They cannot establish which physical output a person heard.
+
+For hardware acceptance, use a consenting tester and harmless requests on a test profile. Repeat each transition once while listening is permitted and once with listening disabled. Do not save microphone audio.
+
+| Transition | Check |
+| --- | --- |
+| Reconnect AirPods during a request | The first word survives, the request arrives once and the microphone closes when Buddy speaks. |
+| Unplug the selected USB microphone | A missing stream, all-zero buffers and a quiet room have distinct outcomes. Reconnect and verify a new request works. |
+| Switch the display or dock output during news | Interrupt playback. The unfinished item stays pending. Verify the next item uses the selected voice. |
+| Sleep and wake with a retry pending | No stale restart, duplicate request or new microphone access after disabling listening. |
+
+Record the route, permission state, time to recover, first word present, request count and delivery outcome. Compare the content-free attempt counts in the test profile's ears log against the same clips on the previous build. Local synthetic replay in P0 used two sets of six spoken requests plus four quiet controls. Four spoken requests needed a second pass. The slowest took 1.16 seconds. Both timer values and the deliberate repetitions survived. The mixed names still failed. Treat these as fixture results until human recordings and live routes have been checked.

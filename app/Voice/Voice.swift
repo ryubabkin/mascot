@@ -493,10 +493,10 @@ struct PlaybackPosition {
     }
 
     #if SELFTEST
-    func simulateSpeechFailure(_ audio: Data?) {
+    func simulateSpeechFailure(_ audio: Data?, voice: String = "F2") {
         nextId += 1
         queue.append((nextId, "Test", nil, false, "supertonic", "F2", nil, nil, false, nil, nil))
-        var result: [String: Any] = ["id": nextId, "engine":"supertonic", "voice":"F2"]
+        var result: [String: Any] = ["id": nextId, "engine":"supertonic", "voice":voice]
         if let audio { result["audio"] = audio.base64EncodedString() }
         receive(result)
     }
@@ -545,7 +545,7 @@ struct PlaybackPosition {
             } else if let audio = first.audio {
                 queue.removeFirst()
                 guard let p = Self.player(audio, engine: first.engine) else { audioProgress.failed += 1; continue }
-                p.delegate = self; p.volume = volume; player = p
+                stalledSince = nil; p.delegate = self; p.volume = volume; player = p
                 guard p.play() else { player = nil; audioProgress.failed += 1; continue }
                 first.cue?()
                 onSpoken?(first.engine, first.text)
@@ -618,6 +618,7 @@ struct PlaybackPosition {
 
     func stop() {
         if isSpeaking { audioProgress.failed += 1 }
+        stalledSince = nil; appleQuietSince = nil; quietSince = nil
         playback.stop(); playingText = nil; applePlaying = nil
         openingWait?.cancel(); openingWait = nil
         _ = filter.flush()
@@ -632,6 +633,9 @@ struct PlaybackPosition {
         hushed = true; onChange?(false); hushed = false
     }
 
+    nonisolated func audioPlayerDecodeErrorDidOccur(_ player: AVAudioPlayer, error: Error?) {
+        audioPlayerDidFinishPlaying(player, successfully: false)
+    }
     nonisolated func audioPlayerDidFinishPlaying(_ p: AVAudioPlayer, successfully ok: Bool) {
         let finished = ObjectIdentifier(p)
         Task { @MainActor in
@@ -651,6 +655,7 @@ struct PlaybackPosition {
         Task { @MainActor in
             guard appleSaying.remove(done) != nil else { advance(); return }
             if applePlaying == done { endedPiece(true); applePlaying = nil }
+            else { audioProgress.failed += 1 }
             appleCues[done] = nil; advance()
         }
     }
@@ -724,9 +729,25 @@ enum WakePhrase {
 // Feeds audio to Apple's on-device transcriber. Nothing is recorded to disk or sent anywhere.
 // When sound last came from the microphone. Written on the audio thread.
 final class Pulse: Sendable {
-    private let last = OSAllocatedUnfairLock(initialState: 0.0)
-    func beat() { last.withLock { $0 = ProcessInfo.processInfo.systemUptime } }
-    var age: Double { ProcessInfo.processInfo.systemUptime - last.withLock { $0 } }
+    enum Health { case normal, missing, zeroes }
+    private struct State: Sendable {
+        var last = 0.0
+        var zeroSince: Double?
+    }
+    private let state = OSAllocatedUnfairLock(initialState: State())
+    func beat(zero: Bool = false, now: Double = ProcessInfo.processInfo.systemUptime) {
+        state.withLock {
+            $0.last = now
+            $0.zeroSince = zero ? ($0.zeroSince ?? now) : nil
+        }
+    }
+    func health(now: Double = ProcessInfo.processInfo.systemUptime) -> Health {
+        state.withLock {
+            if now - $0.last > 2.5 { return .missing }
+            if let since = $0.zeroSince, now - since >= 8 { return .zeroes }
+            return .normal
+        }
+    }
 }
 
 // What happened to the microphone, for finding faults. Never anything that was said.
@@ -772,13 +793,19 @@ struct AudioRestarts {
     var fault: String? {
         guard let engine else { return "not open" }
         if !engine.isRunning { return "the audio engine stopped" }
-        if pulse.age > 2.5 { return "no sound is arriving" }
+        switch pulse.health() {
+        case .missing: return "no input buffers"
+        case .zeroes: return "input buffers contain only zeros"
+        case .normal: break
+        }
         return recogniserEnded ? "the recogniser stopped" : nil
     }
     private var engine: AVAudioEngine?
     private var wanted: AVAudioFormat?          // what the transcriber takes
     private var watching: NSObjectProtocol?
     private var restarts = AudioRestarts()
+    private let route = RouteRecovery()
+    private var stillWanted: @MainActor () -> Bool = { false }
     private var analyzer: SpeechAnalyzer?
     private var input: AsyncStream<AnalyzerInput>.Continuation?
     private var results: Task<String, Error>?, wakeResults: Task<String, Error>?
@@ -863,7 +890,7 @@ struct AudioRestarts {
     }
 
     // `wakeEar`: also listen for "Hey Buddy" in English (Ukrainian only), needed only when it waits for the wake phrase.
-    func start(onText: @escaping @MainActor (String) -> Void, onWake: @escaping @MainActor (String) -> Void = { _ in }, wakeEar: Bool = true) async throws {
+    func start(onText: @escaping @MainActor (String) -> Void, onWake: @escaping @MainActor (String) -> Void = { _ in }, wakeEar: Bool = true, wantedNow: @escaping @MainActor () -> Bool) async throws {
         guard await AVCaptureDevice.requestAccess(for: .audio) else {
             throw Failure("I need the microphone: System Settings > Privacy & Security > Microphone.")
         }
@@ -894,6 +921,8 @@ struct AudioRestarts {
         self.analyzer = analyzer; input = continuation; wanted = format; restarts = AudioRestarts()
         do {
             try await analyzer.start(inputSequence: stream)
+            guard wantedNow() else { throw CancellationError() }
+            stillWanted = wantedNow
             try use(AVAudioEngine())
         } catch {
             await cancel()
@@ -908,8 +937,11 @@ struct AudioRestarts {
         guard let wanted, let input else { throw Failure("No microphone found.") }
         if let watching { NotificationCenter.default.removeObserver(watching) }
         engine = new
-        watching = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: new, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.devicesChanged() }
+        watching = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: new, queue: .main) { [weak self, weak new] _ in
+            MainActor.assumeIsolated {
+                guard let self, let new, self.engine === new else { return }
+                self.devicesChanged()
+            }
         }
         try Self.tap(new, to: wanted, input, pulse, memory)
     }
@@ -917,9 +949,10 @@ struct AudioRestarts {
     // Never inside the notification itself: the engine is still busy with the change then.
     private func devicesChanged(after delay: Double = 0.05) {
         guard let engine else { return }
-        Task { [weak self] in
-            try? await Task.sleep(for: .seconds(delay))
-            self?.restart(engine)
+        route.schedule(after: delay) { [weak self, weak engine] in
+            guard let self, let engine, self.stillWanted(),
+                  AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else { return }
+            self.restart(engine)
         }
     }
 
@@ -966,7 +999,6 @@ struct AudioRestarts {
               let remember = AVAudioConverter(from: source, to: plain) else { throw Failure("No microphone found.") }
         remember.primeMethod = .none
         node.installTap(onBus: 0, bufferSize: 4096, format: source) { buffer, _ in
-            pulse.beat()
             if let kept = AVAudioPCMBuffer(pcmFormat: plain, frameCapacity: AVAudioFrameCount(Double(buffer.frameLength) * plain.sampleRate / source.sampleRate) + 32) {
                 var used = false
                 var problem: NSError?
@@ -975,7 +1007,11 @@ struct AudioRestarts {
                     used = true; status.pointee = .haveData
                     return buffer
                 }
-                if problem == nil, let channel = kept.floatChannelData { memory.add(Array(UnsafeBufferPointer(start: channel[0], count: Int(kept.frameLength)))) }
+                if problem == nil, kept.frameLength > 0, let channel = kept.floatChannelData {
+                    let samples = UnsafeBufferPointer(start: channel[0], count: Int(kept.frameLength))
+                    pulse.beat(zero: samples.allSatisfy { $0 == 0 })
+                    memory.add(Array(samples))
+                }
             }
             let capacity = AVAudioFrameCount(Double(buffer.frameLength) * format.sampleRate / source.sampleRate) + 32
             guard let converted = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: capacity) else { return }
@@ -994,6 +1030,8 @@ struct AudioRestarts {
 
     // Stops the microphone and throws the transcript away.
     func cancel() async {
+        route.cancel()
+        stillWanted = { false }
         let old = analyzer, collecting = results, waking = wakeResults
         wakeResults = nil
         if let watching { NotificationCenter.default.removeObserver(watching); self.watching = nil }
