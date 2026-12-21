@@ -19,6 +19,7 @@ import { offer as offerCharacter, install as installCharacter } from "./sketch.m
 import { createStageFilter } from "./stage-filter.mjs";
 import { createAround } from "./around.mjs";
 import { planWatch } from "./plan-watch.mjs";
+import { pair, preview as pairPreview, fingerprint as pairKey } from "./research.mjs";
 import { quietOptions } from "./quiet.mjs";
 import { createBuilder, pickProject, projectFolder } from "./builder.mjs";
 import { handOver, handOverPlaces } from "./handover.mjs";
@@ -177,7 +178,7 @@ export function engineSetup(engine, chosen = "haiku") {
 // Messages that belong to one request carry its number, so the app can drop late ones.
 // What the app may tell the session about unasked (the `event` message).
 const eventKinds = new Set(["stroked", "shaken", "files", "due", "selection", "screenshot", "wake", "watch", "follow", "hiding", "briefing"]);
-const ofARequest = new Set(["attention", "delta", "paragraph", "part", "tool", "permission", "question", "app_tool", "done", "error", "card", "stage", "retrying", "place", "link"]);
+const ofARequest = new Set(["research_state", "attention", "delta", "paragraph", "part", "tool", "permission", "question", "app_tool", "done", "error", "card", "stage", "retrying", "place", "link"]);
 
 // The characters that ship: the names each starts with. What kind of creature it is and what its body is like
 // fill the placeholders in the instructions too, and come from the app with the chosen character (the one place
@@ -426,6 +427,7 @@ export function createBridge(deliver, overrides = {}) {
   const writer = overrides.writer ?? createWriter({ query: overrides.query ?? query, claude, cleanEnv: () => engineSetup("cloud").env, models: config.builder.models, player, style: () => artStyle(), reviewFile: storage(overrides.userFolder ?? userFolder, "scene-reviews.json") });
 
   // The folders the app says the builder may work in, as of the latest request.
+  let research, researchApproval;
   let builderConstrained = false;
   // Builder selection grants no conversation access. Direct reads use SDK approval.
   // Confined shell commands run without a card, so exclude Builder-only roots there.
@@ -620,10 +622,14 @@ export function createBridge(deliver, overrides = {}) {
     }
     // What leaves comes first, above a brief that may scroll.
     const handCard = handing ? `${handOverNote()}\n\nfolder: ${handFolder.replace(home, "~")}\n\n${String(input.brief ?? "")}` : null;
-    const detail = name === "Bash" ? input.command : handCard ?? quitCard ?? Object.entries(input).map(([k, v]) => k === "follow_up" && followed ? `goes on with: the last task in ${followed}, in its copy` : `${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`).join("\n");
+    const reviewingPair = name === "mcp__mac__research_pair";
+    if (reviewingPair && (engine !== "cloud" || !owner || owner !== session || owner.event || owner.overheard || agentID || owner.userStopped || research))
+      return { behavior:"deny", message:"Research needs a foreground conversation." };
+    const detail = reviewingPair ? pairPreview(input) : name === "Bash" ? input.command : handCard ?? quitCard ?? Object.entries(input).map(([k, v]) => k === "follow_up" && followed ? `goes on with: the last task in ${followed}, in its copy` : `${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`).join("\n");
     const reply = await ask({ type: "permission", tool: name, detail, readOnly: readOnly.has(name), subagent: Boolean(agentID), unsandboxed: input.dangerouslyDisableSandbox === true,
       page: name === "mcp__mac__follow" && typeof input.page === "string" && input.page !== "", ...(handing ? { choices: handOverPlaces } : {}),
       sessionRule: forSession.flatMap(s => s.rules.map(r => r.ruleContent ? `${r.toolName}(${r.ruleContent})` : r.toolName)).join(", ") }, signal);
+    if (reviewingPair) researchApproval = reply.allow ? { key:pairKey(input), cancellation } : null;
     if (name === "mcp__mac__quit_process") { approvedQuit = reply.allow ? { ...pendingQuit, at: Date.now() } : null; pendingQuit = null; }
     // Where it opens is the user's click, never the conversation's word.
     const { where: _said, ...asked } = input;
@@ -816,7 +822,21 @@ export function createBridge(deliver, overrides = {}) {
       obsidian: findProgram("obsidian", config.obsidian), look: looksOn && engine === "cloud" ? looker : null,
       // The plan's limits, as Claude Code's /usage shows them (an experimental SDK call): only the cloud engine has a plan.
       planUsage: engine === "cloud" ? () => monitor.read(q) : null, listen: hearsOn, showCard: card => send({ type: "card", card }), showPlace: p => send({ type: "place", ...p }), showLink: url => send({ type: "link", url }), stopSignal: () => turnAbort.signal,
+      researchPair: async args => {
+        const ticket = researchApproval;
+        researchApproval = null;
+        if (!ticket || ticket.key !== pairKey(args) || ticket.cancellation !== turnAbort || research || engine !== "cloud" ||
+            s !== session || s.event || s.userStopped || s.overheard || turnAbort.signal.aborted || builder.busy())
+          throw Error("Needs a fresh click on this pair and free worker capacity.");
+        const { env, model } = engineSetup("cloud", chosenModel);
+        const current = turn, signal = turnAbort.signal, id = nextId++;
+        const job = pair({ query: overrides.query ?? query, env, model, claude, signal, constrained: () => builderConstrained,
+          progress: active => { if (turn === current && session === s) send({type:"research_state", id, active}); } });
+        research = { job, id };
+        try { return await job.run(args); } finally { research = null; }
+      },
       startTask: async args => {
+        if (research) throw Error("Wait for the research workers to finish.");
         // On the local engine nothing goes to the cloud, and the builder is a cloud agent.
         if (engine !== "cloud") throw new Error("The builder works only on the cloud engine.");
         if (s !== session || turnAbort.signal.aborted) throw new Error("That request ended.");
@@ -1709,6 +1729,8 @@ export function createBridge(deliver, overrides = {}) {
       } catch (e) { deliver({ type: "connectors", list: [], error: String(e.message ?? e) }); }
     } else if (m.type === "build_stop") {
       if (!builder.stop(m.taskId) && !builder.busy()) deliver({ type: "build", event: "idle", taskId: m.taskId });
+    } else if (m.type === "cancel_research") {
+      if (research && m.id === research.id && [0,1].includes(m.index)) research.job.stop(m.index);
     } else if (m.type === "builder_pressure") {
       builderConstrained = m.constrained === true;
     } else if (m.type === "stop" && session?.busy && turn !== null && session.turn !== turn) {

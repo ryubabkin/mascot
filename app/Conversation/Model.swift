@@ -12,7 +12,9 @@ import ServiceManagement
     @Published var activity = ""
     @Published var hours: [Hour] = []
     @Published var card: Card?
-    @Published var busy = false { didSet { if busy != oldValue { ears.refresh(); if !busy && holding { Task { @MainActor in if !self.busy && self.holding { self.summon(); self.awakeUntil = .distantFuture } } } } } }
+    @Published var researchLanes: [Int] = []
+    var researchID = 0
+    @Published var busy = false { didSet { if !busy { researchLanes = [] }; if busy != oldValue { ears.refresh(); if !busy && holding { Task { @MainActor in if !self.busy && self.holding { self.summon(); self.awakeUntil = .distantFuture } } } } } }
     @Published var failed = false
     // Values that only decide the mascot's mood are not published: the frame clock asks for the mood
     // 40 times a second anyway, and publishing them redrew every window on each change.
@@ -595,7 +597,7 @@ import ServiceManagement
     var showsCloud: Bool { cloudVisible(includingText: true) }
     func cloudVisible(includingText: Bool) -> Bool {
         if presenting && (hideBuddyWhileSharing || urgent || !notices.isEmpty || reportOpen) { return false }
-        return showsCompaction || !approvals.isEmpty || !questions.isEmpty || needsSpeechModel || (includingText && !text.isEmpty) || !hours.isEmpty || card != nil || characterOffer != nil || !attachments.isEmpty || !notices.isEmpty || clip != nil || offeredReplacement != nil || screenshot != nil || typing || (reportOpen && report != nil)
+        return !researchLanes.isEmpty || showsCompaction || !approvals.isEmpty || !questions.isEmpty || needsSpeechModel || (includingText && !text.isEmpty) || !hours.isEmpty || card != nil || characterOffer != nil || !attachments.isEmpty || !notices.isEmpty || clip != nil || offeredReplacement != nil || screenshot != nil || typing || (reportOpen && report != nil)
     }
 
     var holding = false, heldTurn = false

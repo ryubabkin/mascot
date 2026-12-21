@@ -51,6 +51,12 @@ struct Cloud: View {
                 ApprovalCard(model: model, approval: a, waiting: model.approvals.count - 1).id(a.id)
             } else if let q = model.questions.first {
                 QuestionCard(model: model, questions: q).id(q.id)
+            } else if !model.researchLanes.isEmpty && !model.presenting && !model.sharedHolds {
+                HStack {
+                    ForEach(model.researchLanes, id: \.self) { i in
+                        Button("Stop research \(i + 1)") { model.send(["type":"cancel_research", "id":model.researchID, "index":i]) }
+                    }
+                }
             } else if model.needsSpeechModel {
                 speechModelCard
             } else if let notice = model.notices.first {

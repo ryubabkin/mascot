@@ -141,7 +141,7 @@ export function planText(u, now = new Date()) {
   return [`Plan: ${u.subscription_type ?? "unknown"}.`, ...lines].join("\n");
 }
 
-export function createMacTools({ askApp, verifyEdit, closed, vault, folder, notesFolder = userFolder, notesEngine = "local", board: boardPath = "Board.md", properties = {}, areas = [], showCard, showPlace = () => {}, showLink = () => {}, stopSignal = () => undefined, startTask, handOver, taskStatus = () => ({ projects: [], running: false }), obsidian = null, system = { readSystem, readProcesses },
+export function createMacTools({ askApp, researchPair, verifyEdit, closed, vault, folder, notesFolder = userFolder, notesEngine = "local", board: boardPath = "Board.md", properties = {}, areas = [], showCard, showPlace = () => {}, showLink = () => {}, stopSignal = () => undefined, startTask, handOver, taskStatus = () => ({ projects: [], running: false }), obsidian = null, system = { readSystem, readProcesses },
   obsidianVault = true, daily = "Notes", takeApprovedQuit = () => null, look = null, listen = false, judged = false, planUsage = null }) {
   // Obsidian's link tools need a vault and its command-line tool; without them a move is a plain rename.
   const withApp = obsidianVault && Boolean(obsidian);
@@ -250,6 +250,10 @@ export function createMacTools({ askApp, verifyEdit, closed, vault, folder, note
       {}, safely(async () => planText(planUsage ? await planUsage() : null)), { annotations: { readOnlyHint: true } }),
     tool("random_place", "Open street view at a random interesting spot in the world, when the user asks to be taken somewhere (\"surprise me\", \"jump somewhere\"). Gives the spot's name; \"there\" then means it.",
       {}, viaApp("random_place")),
+    tool("research_pair", "For two independent research questions, first collect cited sources with ordinary tools. Offer two isolated Claude analyses of those extracts only. Requires a click and costs extra. Use one analysis for overlapping work. Synthesize results and report usage.",
+      { goal:z.string().trim().min(1).max(250), first:z.string().trim().min(1).max(300), second:z.string().trim().min(1).max(300),
+        leftSources:z.string().min(1).max(3000), rightSources:z.string().min(1).max(3000) },
+      safely(args => { if (!researchPair) throw Error("Research unavailable here."); return researchPair(args); })),
     tool("builder", "The builder agent's work: its status, stopping it, or showing its last report on screen, when the user asks about the builder or a task it runs.",
       { action: z.enum(["status", "stop", "report"]), taskId: z.string().optional().describe("Task ID from status. Required to stop one of two tasks or open a specific report.") }, viaApp("builder")),
     tool("focus", "Start or stop the focus companion (a work session followed by a short break; reminders wait for the break), only when the user asks. How long is left is in your status (\"focus\").",
@@ -465,7 +469,7 @@ export function createMacTools({ askApp, verifyEdit, closed, vault, folder, note
 // and a request with a file, a selection or no judge got "I have no such tool" without them.
 export const toolGroups = {
   watching: { about: "monitoring file arrivals or completed downloads in folders, starting a new follow for a channel, blog, page or topic, wake-ups to come back to something later, and the topics of the morning briefing", tools: ["watch_start", "watch_manage", "follow", "wake_up", "briefing"] },
-  mac: { about: "diagnosing laptop or Mac performance (overheating, fan noise, battery, memory, heavy apps), quitting an app, the assistant's own usage, the user's Claude plan limits and what is new in it", tools: ["system_status", "quit_process", "usage_summary", "plan_usage", "whats_new"] },
+  mac: { about: "parallel research on independent questions, diagnosing laptop or Mac performance (overheating, fan noise, battery, memory, heavy apps), quitting an app, the assistant's own usage, the user's Claude plan limits and what is new in it", tools: ["research_pair", "system_status", "quit_process", "usage_summary", "plan_usage", "whats_new"] },
   scenes: { about: "the scenes its body plays: listing them, giving one to a moment, removing a made-up one, the user's style rules for them", tools: ["repertoire_list", "repertoire_change", "remove_scene", "scene_rule"] },
   // Rarely used (in a usage log, none of them called in 206 requests).
   screen: { about: "finding where something is on the user's screen, the user's newest screenshot or the files they dropped on you, and the text they selected or copied", tools: ["find_on_screen", "screenshot", "selected_text", "replace_selection"] },
@@ -532,7 +536,7 @@ export function groupText(list) {
 // table of tools. Claude Code's own tools are named here too; a tool not named is "working", and cards and views show none.
 const activityOf = {
   reading: ["Read", "desktop", "NotebookRead", "calendar_events", "reminders_list", "board_list", "selected_text", "screenshot", "system_status", "usage_summary", "plan_usage", "local_weather", "builder", "task_folders", "repertoire_list", "whats_new"],
-  searching: ["advisor", "Grep", "Glob", "LS", "ToolSearch", "search_notes", "spotlight_search", "shortcuts_list", "obsidian_links", "find_on_screen"],
+  searching: ["research_pair", "advisor", "Grep", "Glob", "LS", "ToolSearch", "search_notes", "spotlight_search", "shortcuts_list", "obsidian_links", "find_on_screen"],
   writing: ["Write", "Edit", "MultiEdit", "NotebookEdit", "take_note", "remember", "save_document", "delete_own", "reminder_create", "calendar_create_event", "board_add", "board_update", "scene_rule"],
   browsing: ["WebSearch", "WebFetch", "look_up", "open_link"],
   listening: ["listen"],
@@ -585,4 +589,4 @@ export const readLane = {
 };
 // Anything that changes something or runs an automation is confirmed every single time.
 // Memory is included: it shapes every later conversation.
-export const alwaysAsk = new Set(["mcp__mac__briefing", "mcp__mac__hand_over", "mcp__mac__follow", "mcp__mac__look_at_screen", "mcp__mac__listen", "mcp__mac__selected_text", "mcp__mac__screenshot", "mcp__mac__open_link", "mcp__mac__open_file", "mcp__mac__calendar_create_event", "mcp__mac__reminder_create", "mcp__mac__shortcut_run", "mcp__mac__remember", "mcp__mac__move_note", "mcp__mac__open_map", "mcp__mac__look_up", "mcp__mac__scene_rule", "mcp__mac__start_task", "mcp__mac__watch_start", "mcp__mac__quit_process"]);
+export const alwaysAsk = new Set(["mcp__mac__research_pair", "mcp__mac__briefing", "mcp__mac__hand_over", "mcp__mac__follow", "mcp__mac__look_at_screen", "mcp__mac__listen", "mcp__mac__selected_text", "mcp__mac__screenshot", "mcp__mac__open_link", "mcp__mac__open_file", "mcp__mac__calendar_create_event", "mcp__mac__reminder_create", "mcp__mac__shortcut_run", "mcp__mac__remember", "mcp__mac__move_note", "mcp__mac__open_map", "mcp__mac__look_up", "mcp__mac__scene_rule", "mcp__mac__start_task", "mcp__mac__watch_start", "mcp__mac__quit_process"]);

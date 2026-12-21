@@ -836,6 +836,10 @@ extension Model {
             // Its body shows thinking whatever the tool: the helper's "activity" isn't used for it.
             let first = string("detail").split(separator: "\n").first.map(String.init) ?? ""
             activity = (flag("subagent") ? "Subagent · " : "") + Self.label(string("name")) + (first.isEmpty ? "" : ": " + first)
+        case "research_state":
+            guard busy, (m["turn"] as? Int) == turn else { return }
+            researchID = id
+            researchLanes = m["active"] as? [Int] ?? []
         case "app_tool":
             appTool(m)
         case "permission":
