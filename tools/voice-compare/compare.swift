@@ -4,13 +4,15 @@
 // Everything runs on this Mac. Recordings stay in voice-test/ (ignored by git). Delete them when you're done.
 import AVFoundation
 import Speech
+import CryptoKit
 
 struct Failure: LocalizedError { let errorDescription: String?; init(_ m: String) { errorDescription = m } }
 
 nonisolated(unsafe) var toolDir = URL(fileURLWithPath: "."), audioDir = URL(fileURLWithPath: ".")
 
 func lines(_ name: String) throws -> [String] {
-    try String(contentsOf: toolDir.appending(path: name), encoding: .utf8).split(separator: "\n").map(String.init)
+    let local = audioDir.appending(path: name)
+    return try String(contentsOf: FileManager.default.fileExists(atPath: local.path) ? local : toolDir.appending(path: name), encoding: .utf8).split(separator: "\n").map(String.init)
         .filter { !$0.hasPrefix("#") && !$0.trimmingCharacters(in: .whitespaces).isEmpty }
 }
 func audioFile(_ i: Int) -> URL { audioDir.appending(path: String(format: "%02d.wav", i + 1)) }
@@ -67,15 +69,17 @@ func kind(_ phrase: String) -> String {
     return !cyrillic ? "English" : latin ? "mixed" : "Ukrainian"
 }
 
-struct Heard { var text: String; var language: String; var confidence = 0.0 }
+struct Heard { var text: String; var language: String; var confidence = 0.0; var retried = false }
 
 let names = ["Claude", "Obsidian", "GitHub", "Ollama", "Gemma"]
 
 // Apple's recogniser for one language, set up as the app uses it, plus how sure it is.
 func apple(_ url: URL, _ language: String) async throws -> Heard {
     func run<M: SpeechModule>(_ module: M, _ collect: @escaping @Sendable () async throws -> (String, [Double])) async throws -> Heard {
-        // Reserves the model for this program; downloads it only if the Mac lacks it.
-        if let request = try await AssetInventory.assetInstallationRequest(supporting: [module]) { try await request.downloadAndInstall() }
+        // A comparison must never install assets.
+        let locales = language == "uk" ? await DictationTranscriber.installedLocales : await SpeechTranscriber.installedLocales
+        guard locales.contains(where: { $0.identifier(.bcp47) == (language == "uk" ? "uk-UA" : "en-US") })
+        else { throw Failure("Apple model unavailable locally") }
         let analyzer = SpeechAnalyzer(modules: [module])
         let context = AnalysisContext()
         context.contextualStrings[.general] = (language == "uk" ? ["Привіт Клод", "Клод"] : ["Hey Claude"]) + names
@@ -125,9 +129,9 @@ func both(_ url: URL) async throws -> Heard {
 
 // whisper.cpp's own server, so the model is loaded once. It listens only to this Mac.
 final class Whisper {
-    static let server = "/opt/homebrew/bin/whisper-server"
+    static let server = (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":").map { String($0) + "/whisper-server" }.first { FileManager.default.isExecutableFile(atPath: $0) } ?? ""
     static let model = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Application Support/Buddy/Models/whisper/ggml-large-v3-turbo-q5_0.bin").path
-    static let port = 8178
+    static let port = Int.random(in: 50000...62000)
     private let process = Process()
 
     init() async throws {
@@ -177,11 +181,11 @@ final class Whisper {
         // Ukrainian is often taken for a close relative, and asking for English then still gives that
         // language's text. With only two languages allowed, a relative means Ukrainian.
         let relative = ["russian", "ru", "belarusian", "be"].contains(detected)
-        let wanted = relative || uk > en ? "uk" : "en"
+        let wanted = ["english","en"].contains(detected) ? "en" : ["ukrainian","uk"].contains(detected) || relative || uk > en ? "uk" : "en"
         let isWanted = detected == wanted || detected == (wanted == "uk" ? "ukrainian" : "english")
         if odds.isEmpty { throw Failure("The reply has no language probabilities.") }
         if !isWanted { json = try await ask(url, language: wanted, prompt: prompt) }
-        return Heard(text: (json["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines), language: wanted)
+        return Heard(text: (json["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines), language: wanted, retried: !isWanted)
     }
 }
 
@@ -199,7 +203,7 @@ func score() async throws {
     if FileManager.default.fileExists(atPath: Whisper.server) && FileManager.default.fileExists(atPath: Whisper.model) {
         let w = try await Whisper()
         whisper = w
-        _ = try? await w.transcribe(audioFile(phrases[0].offset), prompt: "")       // the first run is slow: not counted
+
         setups.append(("B: Whisper", true, { try await w.transcribe($0, prompt: "") }))
         setups.append(("B: Whisper, told the names", true, { try await w.transcribe($0, prompt: "Claude, Клод, " + names.dropFirst().joined(separator: ", ") + ".") }))
     } else { print("Whisper isn't installed: comparing Apple's recognisers only.") }
@@ -207,6 +211,7 @@ func score() async throws {
 
     var table: [String] = []
     for setup in setups {
+        var first = true
         print("\n== \(setup.name)")
         var wrong: [String: Int] = [:], total: [String: Int] = [:]
         var rightLanguage = 0, woke = 0, shouldWake = 0, falseWakes = 0, quiet = 0, times: [Double] = []
@@ -215,10 +220,17 @@ func score() async throws {
                 let started = Date()
                 let heard = try await setup.run(audioFile(i))
                 times.append(Date().timeIntervalSince(started))
-                let expected = words(phrase), errors = edits(expected, words(heard.text)), group = kind(phrase)
+                let reference = ["<silence>", "<noise>"].contains(phrase) ? "" : phrase
+                let digest = SHA256.hash(data: try Data(contentsOf: audioFile(i))).map { String(format: "%02x", $0) }.joined()
+                let row: [String:Any] = ["digest": digest, "retried": heard.retried, "engine": setup.name, "id": i+1, "ms": Int(times.last! * 1000),
+                    "first": first, "heard": heard.text, "expected": reference, "language": reference.isEmpty ? "quiet" : kind(reference)]
+                let data = try JSONSerialization.data(withJSONObject: row)
+                print("RESULT " + String(decoding: data, as: UTF8.self))
+                first = false
+                let expected = words(reference), errors = edits(expected, words(heard.text)), group = reference.isEmpty ? "quiet" : kind(reference)
                 wrong[group, default: 0] += min(errors, expected.count); total[group, default: 0] += expected.count
                 let languageRight = heard.language == (group == "English" ? "en" : "uk")
-                if languageRight { rightLanguage += 1 }
+                if !reference.isEmpty && languageRight { rightLanguage += 1 }
                 let isRequest = WakePhrase.command(in: phrase) != nil, didWake = WakePhrase.command(in: heard.text) != nil
                 if isRequest { shouldWake += 1; if didWake { woke += 1 } } else { quiet += 1; if didWake { falseWakes += 1 } }
                 print(String(format: "%02d %@ ", i + 1, errors == 0 ? "   " : "x\(errors)") + (setup.choosesLanguage ? "[\(heard.language)\(languageRight ? "" : " WRONG")] " : "") + heard.text)
@@ -227,9 +239,12 @@ func score() async throws {
         let rates = ["English", "Ukrainian", "mixed"].map { group in
             total[group].map { String(format: "%@ %.0f%%", group, 100 * Double(wrong[group] ?? 0) / Double($0)) } ?? "\(group) -"
         }.joined(separator: ", ")
+        var usage = rusage()
+        getrusage(RUSAGE_SELF, &usage)
+        print("Harness peak bytes", usage.ru_maxrss)
         let sorted = times.sorted()
         table.append("\(setup.name)\n    word errors: \(rates)\n    "
-            + (setup.choosesLanguage ? "right language \(rightLanguage)/\(phrases.count), " : "")
+            + (setup.choosesLanguage ? "right language \(rightLanguage)/\(phrases.filter { !$0.element.hasPrefix("<") }.count), " : "")
             + "woke \(woke)/\(shouldWake), false wakes \(falseWakes)/\(quiet), "
             + String(format: "typical %.2f s, slowest %.2f s per line", sorted[sorted.count / 2], sorted.last!))
     }

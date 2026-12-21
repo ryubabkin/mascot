@@ -12,6 +12,7 @@
 src=$(cd "$(dirname "$0")" && pwd)
 # Print the actual commands without building, opening the app or calling any service.
 iteration() {
+  run 15 voice-baseline sh "$src/tools/voice-compare/run.sh" selftest
   run 15 voice-contour node "$src/tools/voice-contour.mjs" --selftest
   run 30 helper-outcomes node test/test-outcomes.mjs
   run 15 helper-cache node test/test-cache.mjs
