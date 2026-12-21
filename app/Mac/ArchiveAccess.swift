@@ -5,6 +5,8 @@ import SwiftUI
     @Published private(set) var roots: [ArchiveGrant]
     @Published var exclusions: [String] = []
     @Published var error = ""
+    var undo = [ArchiveMove]()
+    var moving = false
     private let defaults: UserDefaults
     private(set) var revision = 0
 
@@ -17,6 +19,7 @@ import SwiftUI
         roots.removeAll { $0.path == path }
         if let grant { roots.append(grant) }
         defaults.set(try? JSONEncoder().encode(roots.filter { !$0.session }), forKey: "archiveGrants")
+        undo.removeAll()
         revision += 1
         error = ""
     }
@@ -81,10 +84,20 @@ extension Model {
         let query = args["query"] as? String ?? "", folder = args["folder"] as? String
         let action = args["action"] as? String ?? "search", path = args["path"] as? String ?? ""
         let names = args["namesOnly"] as? Bool ?? false, limit = args["limit"] as? Int ?? 5, page = args["page"] as? Int ?? 1
+        let second = args["second"] as? String ?? ""
+        let proposals = args["moves"] as? [[String: String]] ?? []
+        let deadline = Date().addingTimeInterval(105)
+        let valid = { [self] in busy && mine == turn && revision == access.revision && !presenting && Date() < deadline }
         privateTalk = true
         Task { [self] in
             do {
+                if action == "move" || action == "undo" {
+                    let result = try await organizeArchive(proposals, undo: action == "undo", scope: scope, valid: valid)
+                    reply(true, valid() ? result : "Stopped. Check local files before retrying.")
+                    return
+                }
                 let result = try await Task.detached(priority: .userInitiated) {
+                    if action == "compare" { return try scope.compare(path, second, page: page) }
                     if action == "passage" { return try scope.passage(path, query: query, page: page) }
                     return try scope.search(query, folder: folder, names: names, scan: action == "scan", limit: limit)
                 }.value

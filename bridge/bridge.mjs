@@ -531,7 +531,7 @@ export function createBridge(deliver, overrides = {}) {
       if (!owner || owner !== session || owner.event || owner.userStopped || owner.overheard)
         return reject(new Error("Archive requires a foreground request."));
       owner.private = true; privateRead(); save();
-      args = { ...args, denied: archiveBlocks(policy(closedList())) };
+      args = { ...args, denied: archiveBlocks(policy(closedList()), ["move", "undo"].includes(args.action)) };
     }
     const kind = name === "calendar_create_event" ? "events" : name === "reminder_create" ? "reminders" : null;
     const receipt = kind && owner?.saves && !owner.event && !owner.private && !owner.askedPrivate

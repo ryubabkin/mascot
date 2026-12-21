@@ -671,6 +671,7 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
         errands = Errands(model: model, anchor: { [unowned self] in anchor }, move: { [unowned self] in anchor = $0; place() })
         // walk's nil means it goes: not to be mistaken for no walker at all (`errands?.walk(…) ?? …` was, so every hide
         // was answered "the app is not up yet" while it walked and hid anyway).
+        model.archiveWalker = errands
         model.walkTo = { [unowned self] at, done in
             guard let errands else { return "the app is not up yet" }
             return errands.walk(to: at, then: done)

@@ -103,6 +103,7 @@ import ServiceManagement
     // The window's legs (Errands.swift), in AppKit's points: go there and play a scene (nil while the app isn't up);
     // walk there, then "arrived" (false: stopped on the way), or why it stays; a sticker's frame on screen.
     var goTo: ((NSPoint, String, Double?, @escaping (Bool, String) -> Void) -> Void)?
+    weak var archiveWalker: Errands?
     var walkTo: ((NSPoint, @escaping (Bool) -> Void) -> String?)?
     var stopWalking: () -> Void = {}
     // Cards that came during a game (or while it hides) wait for it to end, so a child's next click can't land on Allow;

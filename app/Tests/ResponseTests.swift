@@ -2,7 +2,7 @@ import Foundation
 
 extension SelfTests {
     static func responses(_ args: [String]) {
-        guard args.contains("--selftest-responses") else { return }
+        guard args.count > 1, args[1] == "--selftest-responses" else { return }
         let suite = UUID().uuidString, now = Date()
         let defaults = UserDefaults(suiteName: suite)!
         let book = ResponsePreferences(defaults)

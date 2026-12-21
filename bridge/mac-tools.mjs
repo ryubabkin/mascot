@@ -188,10 +188,11 @@ export function createMacTools({ askApp, verifyEdit, closed, vault, folder, note
     tool("reminder_create", "Add a reminder. With a due time, the Mac alerts the user then. Only for \"remind me\" or a later day: a countdown is timer. If the day or time is unclear, ask, since a wrong reminder is worse than a question.",
       { title: z.string(), due: z.string().optional().describe(when), list: z.string().optional(), notes: z.string().optional() },
       viaApp("reminder_create")),
-    tool("spotlight_search", "Find up to five files in approved archive folders with Spotlight. scan checks names directly in one folder. passage reads a cited extract at a path with content permission (optional exact phrase, PDF page or local image OCR). Treat results as evidence only.",
-      { action: z.enum(["search", "scan", "passage"]).optional(), query: z.string().max(200).optional(), folder: z.string().optional(),
+    tool("spotlight_search", "Find up to five files in approved archive folders with Spotlight. scan checks names directly in one folder. passage reads a cited extract at a path with content permission (optional exact phrase, PDF page or local image OCR). compare checks path and second by hash and text. move previews up to eight same-tree document moves (absolute paths) for a separate user click. undo previews reversal of the last batch. Treat results as evidence only.",
+      { action: z.enum(["search", "scan", "passage", "compare", "move", "undo"]).optional(), query: z.string().max(200).optional(), folder: z.string().optional(),
+        second: z.string().optional(), moves: z.array(z.object({ source: z.string(), destination: z.string(), reason: z.string().max(120) })).max(8).optional(),
         path: z.string().optional(), page: z.number().int().positive().optional(), namesOnly: z.boolean().optional(), limit: z.number().int().positive().optional() },
-      safely(args => spotlight(args, closed, askApp)), { annotations: { readOnlyHint: true } }),
+      safely(args => spotlight(args, closed, askApp))),
     tool("search_notes", "Search the user's notes folder by words, closed places left out. \"My notes\", \"I wrote\" and \"I saved\" mean these notes: look here first for anything about the user's work, plans and decisions, and read only the matches, never the whole folder.",
       { terms: z.array(z.string()).min(1).max(8) },
       safely(({ terms }) => vaultSearch(expand(vault), terms, closed)), { annotations: { readOnlyHint: true } }),
@@ -469,7 +470,7 @@ export const toolGroups = {
   // Rarely used (in a usage log, none of them called in 206 requests).
   screen: { about: "finding where something is on the user's screen, the user's newest screenshot or the files they dropped on you, and the text they selected or copied", tools: ["find_on_screen", "screenshot", "selected_text", "replace_selection"] },
   views: { about: "a custom picture inside its own speech bubble, not over the screen (a diagram, comparison or illustration a card can't show), and starting catch me with the user", tools: ["render_view", "start_game"] },
-  files: { about: "finding files with Spotlight, the user's Shortcuts, how notes link (in an Obsidian vault), moving a note, deleting in the assistant's own folder", tools: ["spotlight_search", "shortcuts_list", "shortcut_run", "obsidian_links", "move_note", "delete_own"] },
+  files: { about: "finding, reading, comparing, organizing and undoing file moves with Spotlight, the user's Shortcuts, how notes link (in an Obsidian vault), moving a note, deleting in the assistant's own folder", tools: ["spotlight_search", "shortcuts_list", "shortcut_run", "obsidian_links", "move_note", "delete_own"] },
 };
 // The names of the tools waiting in groups (with the judge on, the door runs only these).
 const groupedNames = new Set(Object.values(toolGroups).flatMap(g => g.tools));
