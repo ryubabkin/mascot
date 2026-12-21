@@ -496,8 +496,11 @@ import ServiceManagement
     func remember(_ film: Film, as key: String) {
         films[key] = film; filmOrder.removeAll { $0 == key }; filmOrder.append(key)
         filmCosts[key] = film.memoryCost
+        trimFilms(count: Film.kept, bytes: 96 * 1024 * 1024)
+    }
+    func trimFilms(count: Int, bytes: Int) {
         var cost = filmOrder.reduce(0) { $0 + (filmCosts[$1] ?? 0) }
-        while filmOrder.count > 1 && (filmOrder.count > Film.kept || cost > 96 * 1024 * 1024) {
+        while filmOrder.count > 1 && (filmOrder.count > count || cost > bytes) {
             let evicted = filmOrder.removeFirst()
             films[evicted] = nil
             cost -= filmCosts.removeValue(forKey:evicted) ?? 0

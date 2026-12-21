@@ -697,7 +697,7 @@ import Foundation
     // Use the existing macOS sample. No polling or separate model request.
     var reflectionPause: String? {
         if !drawingAsked.isEmpty { return "a requested scene is still being prepared" }
-        if macState.thermal >= 2 || macState.pressure == 4 || (macState.onBattery && macState.warning >= 2) {
+        if resourceBudget.conserving || macState.thermal >= 2 || macState.pressure == 4 || (macState.onBattery && macState.warning >= 2) {
             return "the Mac needs to conserve resources"
         }
         return nil

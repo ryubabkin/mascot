@@ -123,6 +123,10 @@ import ServiceManagement
             if calling != inCallNow { inCallNow = calling; ears.refresh() }
             let wasConstrained = builderConstrained
             macState = readMac?() ?? MacState()
+            let active = busy || speaking || listening || transcribing || performance != nil
+            if resourceBudget.update(macState, active: active, now: now) {
+                trimFilms(count: 20, bytes: 32 * 1024 * 1024)
+            }
             if wasConstrained != builderConstrained { send(["type": "builder_pressure", "constrained": builderConstrained]) }
             expireBuildReports(now: now)
             hearSound(calling ? [] : apps, now: now)      // a call is not sound playing

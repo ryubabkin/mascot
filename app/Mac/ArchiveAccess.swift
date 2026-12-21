@@ -95,6 +95,7 @@ extension Model {
         let proposals = args["moves"] as? [[String: String]] ?? []
         let deadline = Date().addingTimeInterval(105)
         let valid = { [self] in busy && mine == turn && revision == access.revision && !scope.cancellation.isCancelled && !presenting && Date() < deadline }
+        let priority: TaskPriority = resourceBudget.conserving ? .utility : .userInitiated
         privateTalk = true
         Task { [self] in
             do {
@@ -103,7 +104,7 @@ extension Model {
                     reply(true, valid() ? result : "Stopped. Check local files before retrying.")
                     return
                 }
-                let result = try await Task.detached(priority: .userInitiated) {
+                let result = try await Task.detached(priority: priority) {
                     if action == "compare" { return try scope.compare(path, second, page: page) }
                     if action == "passage" { return try scope.passage(path, query: query, page: page) }
                     return try scope.search(query, folder: folder, names: names, scan: action == "scan", limit: limit)
