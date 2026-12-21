@@ -589,7 +589,7 @@ struct Remark: Codable, Equatable {
         }
         record(receipt)
         if outcome != .interrupted, let reference = TopicReference.daytime(items) {
-            recentTopic = (now, reference)
+            recentTopic = DeliveredTopic(at: now, reference: reference, providerID: items.first?.category ?? "queue", deliveredIDs: items.map(\.n))
         }
         guard batch.fromLook, outcome != .interrupted, !items.isEmpty else { return }
         let ids = items.map { "#\($0.n)" }.joined(separator: ", ")

@@ -46,6 +46,9 @@ suites() {
   run 120 helper-bridge node test/test-bridge.mjs
   run 60 helper-trouble node test/test-trouble.mjs
   run 120 helper-builder node test/test-builder.mjs
+  run 15 helper-action node test/test-action.mjs
+  run 30 helper-interaction node test/test-interaction.mjs
+  run 45 inbox-rollback sh "$src/tools/inbox/rollback.sh" --selftest
   run 60 helper-player node test/test-player.mjs
   run 90 helper-share node test/test-share.mjs
   run 60 helper-writer node test/test-writer.mjs

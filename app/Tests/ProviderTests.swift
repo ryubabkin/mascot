@@ -26,8 +26,18 @@ extension SelfTests {
             host.recentTopic = nil
             for part in parts {
                 host.finishMorningPart(part,outcome:.acknowledged,now:now)
-                check("providers: actual delivered reference " + (part.providerID ?? ""),host.recentTopic?.reference == part.reference)
+                check("providers: actual delivered reference " + (part.providerID ?? ""),host.recentTopic?.reference == part.reference && host.recentTopic?.providerID == part.providerID)
             }
+            host.agendaAccess = { _ in false }
+            check("providers: lost permission blocks prepared evidence in " + language,
+                  parts.filter { $0.available() }.compactMap(\.providerID) == ["stickers"])
+            _ = await host.briefingFacts(now:now,early:early)
+            check("providers: denied differs from empty",host.preparation["meetings"] == .unavailable)
+            host.agendaAccess = { _ in true }
+            host.agenda.remindersDue = { _ in 0 }
+            _ = await host.briefingFacts(now:now,early:early)
+            check("providers: zero is empty",host.preparation["reminders"] == .empty)
+            host.agenda.remindersDue = { _ in 4 }
             host.briefingProviders.removeValue(forKey:"meetings")
             let remaining = await host.briefingFacts(now:now,early:early)
             check("providers: absent built-in never turns into an agent lookup",remaining.compactMap(\.providerID) == ["reminders","stickers"])
@@ -47,7 +57,7 @@ extension SelfTests {
         var part = host.newsPart([sample],topic:"Updates")
         part.markCoverage([1])
         host.finishMorningPart(part,outcome:.spoken,now:now)
-        check("providers: exact delivered IDs, without spoken text",host.recentTopic?.reference == .news([42]))
+        check("providers: exact delivered IDs, without spoken text",host.recentTopic?.reference == .news([42]) && host.recentTopic?.deliveredIDs == [42])
         let prior = host.recentTopic?.reference
         host.finishMorningPart(MorningPart(topic:"Other",text:"test"),outcome:.interrupted,now:now)
         check("providers: interruption preserves last heard topic",host.recentTopic?.reference == prior)

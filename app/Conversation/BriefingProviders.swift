@@ -29,10 +29,21 @@ enum TopicReference: Equatable {
     }
 }
 
+enum Preparation: String { case preparing, ready, empty, unavailable, timedOut }
+
+struct DeliveredTopic {
+    let at: Date
+    let reference: TopicReference
+    let providerID: String
+    let deliveredIDs: [Int]
+    var available: @MainActor () -> Bool = { true }
+}
+
 struct ConnectorCount {
     let key: String
     let revision: Int
-    let value: Int
+    let value: Int?
+    var timedOut = false
 }
 
 typealias EarlyBriefing = (day: String, thisDay: (days: [String], events: [String])?, weather: String?,
@@ -112,8 +123,8 @@ struct BriefingProvider {
         let count = snapshot.flatMap { entry in
             entry.key == key && host.connectorRevisions[entry.key, default: 0] == entry.revision ? entry.value : nil
         }
-        let text = count.map { "\(topic.name): \($0) (\(topic.about), counted through \(via))." } ?? "\(topic.name): couldn't be counted through \(via) this morning."
-        return MorningPart(topic: topic.name, text: text, reference: .connector(topic.name), available: { [weak host] in
+        let text = count.map { "\(topic.name): \($0) (\(topic.about), counted through \(via))." } ?? "\(topic.name): couldn't be counted through \(via) this morning." + (snapshot?.timedOut == true ? " Timed out." : "")
+        return MorningPart(topic: topic.name, text: text, reference: .connector(via), available: { [weak host] in
             guard let host else { return false }
             guard let snapshot, count != nil else { return true }
             return host.connectorRevisions[snapshot.key, default: 0] == snapshot.revision &&

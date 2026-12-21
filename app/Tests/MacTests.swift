@@ -1280,6 +1280,11 @@ extension SelfTests {
                 let mailListed = quiet.briefingTool(["action": "list"]).1
                 quiet.eventTurn = nil; quiet.morningRunDay = nil; quiet.boardMemory.morningDay = ""
                 await morning(quiet, day(3, 0)); let mailFacts = prepared(quiet); defaults()
+                let states = Model.briefingTopics.map { ($0.name, quiet.preparation[$0.id]) }
+                check("briefing: timeout differs from failure and success",
+                      states.contains { $0 == "Stuck mail" && $1 == .timedOut } &&
+                      states.contains { $0 == "Old mail" && $1 == .unavailable } &&
+                      states.contains { $0 == "Mail" && $1 == .ready })
                 let countAsk = quietTold.first { $0["type"] as? String == "count_through" }
                 check("briefing: a topic with a connector is counted through it before the briefing; only the number goes in, or that it couldn't be counted (a failure, no answer in time, or the connector switched off since: not asked at all); a connector that isn't there is named as missing",
                       mailAdded.0 && mailAdded.1.contains("only the number") && Model.briefingTopics.first { $0.name == "Mail" }?.connector == "claude.ai Gmail" && !noOutlook.0 && noOutlook.1.contains("claude.ai → Settings → Connectors")

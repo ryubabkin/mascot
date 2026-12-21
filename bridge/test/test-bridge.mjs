@@ -1508,7 +1508,7 @@ rmSync(dir, { recursive: true, force: true });
 // once a conversation (again after a compaction), and run through the door, which asks as the tool itself would.
 { const folder = mkdtempSync(join(tmpdir(), "ca-groups-")), cs = process.env.CA_CLAUDE_SETTINGS;
   const ch = probabilities => ({ type: "choice", probabilities });
-  const run = async ({ answers, ready = true, texts = ["what are you watching?", "and now?"], compactAfter = -1, onOptions = async () => {}, sessionReply = false, extra = {}, failing = false, holdApp = false, playback, save = false, statuses = [], duringPrompt, failApp = false, between = async () => {}, stopAfter = 0, turns = true }) => {
+  const run = async ({ answers, ready = true, texts = ["what are you watching?", "and now?"], compactAfter = -1, onOptions = async () => {}, sessionReply = false, extra = {}, failing = false, holdApp = false, playback, save = false, statuses = [], duringPrompt, physicalCompleted, failApp = false, between = async () => {}, stopAfter = 0, turns = true }) => {
     const out = [], asked = [], calls = [], order = []; let options = null, b;
     const q = ({ prompt: input, options: o }) => {
       order.push("open"); options = o; const results = []; let finish;
@@ -1529,7 +1529,7 @@ rmSync(dir, { recursive: true, force: true });
     const jev = { ready, failing, set() {}, ask: (state, questions, deadline) => { calls.push({ state, questions, deadline }); return new Promise(r => setTimeout(() => r(typeof answers === "function" ? answers(state) : answers), 40)); } };
     b = createBridge(m => { out.push(m); if (m.type === "permission") b({ type: "permission", id: m.id, allow: true, session: sessionReply });
       if (m.type === "app_tool") order.push("read");
-      if (m.type === "app_tool" && !holdApp) setTimeout(() => b({ type: "app_result", id: m.id, ok: !failApp, text: failApp ? "Unavailable" : m.name === "calendar_events" ? "- 10:00 to 11:00: Dentist [Home]" : "Done." }), 5); },
+      if (m.type === "app_tool" && !holdApp) setTimeout(() => b({ type: "app_result", id: m.id, ok: !failApp, physicalCompleted, text: failApp ? "Unavailable" : m.name === "calendar_events" ? "- 10:00 to 11:00: Dentist [Home]" : "Done." }), 5); },
       { query: q, instructions: "test", connectorChecks: [], jev, userFolder: folder, ...extra });
     for (const [i, text] of texts.entries()) {
       const going = b({ type: "user", text, language: "en", status: statuses[i], playback, ...(turns ? { turn: i + 1 } : {}) });
@@ -1539,6 +1539,18 @@ rmSync(dir, { recursive: true, force: true });
     return { out, asked, calls, order, options, dones: out.filter(m => m.type === "done") };
   };
   const sure = { tool: ch({ none: 0.99 }), group: ch({ watching: 0.92, none: 0.08 }) };
+  for (const physicalCompleted of [true, false]) {
+    let result;
+    const example = await run({ answers:sure, ready:false, texts:["synthetic board trial"],
+      physicalCompleted, extra:{vault:folder},
+      duringPrompt:async o=>{
+        result = await o.mcpServers.mac.instance._registeredTools.board_add.handler({title:"Trial divider"}, {});
+      } });
+    check("board: native reply crosses the bridge once with motion " + physicalCompleted,
+      example.out.filter(m=>m.type==="app_tool" && m.name==="act").length===1 &&
+      result?.structuredContent?.operation==="completed" &&
+      result.structuredContent.physical===(physicalCompleted ? "completed" : "incomplete"));
+  }
   {
     const decisions = [];
     const example = await run({ answers: sure, statuses: [{ ...Object.fromEntries(Array.from({length: 24}, (_,i) => ["fact "+String.fromCharCode(97+i), "other"])), "morning briefing": "Awaiting consent" }, {}],

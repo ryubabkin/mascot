@@ -145,7 +145,9 @@ import ServiceManagement
     var morningPaused = false
     var morningActive: (turn: Int, part: MorningPart, audio: AudioProgress)?
     var briefingProviders = Dictionary(uniqueKeysWithValues: BriefingProvider.builtIns.map { ($0.id, $0) })
-    var recentTopic: (at: Date, reference: TopicReference)?
+    var recentTopic: DeliveredTopic?
+    var preparation = [String: Preparation]()
+    var agendaAccess: (TopicReference) -> Bool = { _ in true }
     var briefingTurn: Int?                         // the request that carries the morning briefing, until it is answered
     var sinceInput: () -> TimeInterval = { 0 }     // seconds since the keyboard or pointer was last used (a number only)
     var inCall: () -> Bool = { false }
@@ -204,7 +206,7 @@ import ServiceManagement
     var feedValidators: [UUID: FeedValidator] = [:]
     var fetchFeed: (URLRequest) async throws -> (Data, URLResponse) = { try await Model.publicSession.data(for: $0) }
     var followLookup: (id: Int, follows: [UUID], at: Date)?      // the topics being looked up now (bridge/follow.mjs)
-    var counting: [Int: CheckedContinuation<Int?, Never>] = [:], countId = 0     // numbers counted through a connector (Model+Briefing)
+    var counting: [Int: CheckedContinuation<(Int?, Bool), Never>] = [:], countId = 0     // numbers counted through a connector (Model+Briefing)
     var followLookupId = 0
     var placesFound: [String: (lat: Double, lon: Double, name: String?)] = [:]     // a city's place, found once a run
     // A followed feed as it is: no cookies, nothing kept, a short wait (tests give their own).
@@ -725,6 +727,7 @@ import ServiceManagement
         companionEvents = { events.changed() ? CompanionEvent.collect(from: CompanionSetup.eventsFolder) : [] }
         weatherCapability.lookup = { [unowned self] in try await weather(in: $0, days: $1) }
         weatherNow = { [unowned self] in await weatherFacts($0) }
+        agendaAccess = { $0 == .reminders ? MacTools.hasAccess(.reminder) : MacTools.hasAccess(.event) }
         agenda.comingUp = { [unowned self] in await macTools.comingUp(from: $0, to: $1) }
         inboxPausedUntil = UserDefaults.standard.object(forKey: "inboxPausedUntil") as? Date ?? .distantPast
         shakeUntil = UserDefaults.standard.object(forKey: "shakeUntil") as? Date ?? .distantPast

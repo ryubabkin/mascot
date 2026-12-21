@@ -425,7 +425,7 @@ extension Model {
         // The stickers on the board, for a "by the way" when a request touches one and for questions about the board (the
         // remind-well skill): with how long each has been as it is, what was put off, and what was mentioned today.
         let cards = boardCapability.cards().filter { $0.state != "resolved" || boardMemory.memory[$0.id] != nil }
-        let recent = recentTopic.flatMap { now.timeIntervalSince($0.at) >= 0 && now.timeIntervalSince($0.at) < 600 ? $0.reference.hint : nil }
+        let recent = recentTopic.flatMap { $0.available() && now.timeIntervalSince($0.at) >= 0 && now.timeIntervalSince($0.at) < 600 ? $0.reference.hint : nil }
         if !requestPrivate && !overheardNext && !privateTalk {
             if let recent { s["last delivered topic"] = recent }
             if !presenting && !sharedHolds, let stopped = interruptedTopic, stopped.at > (recentTopic?.at ?? .distantPast), now.timeIntervalSince(stopped.at) < 600 {

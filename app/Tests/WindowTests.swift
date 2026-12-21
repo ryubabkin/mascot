@@ -658,6 +658,11 @@ import EventKit
                 check("interrupted sticker motion never claims success or retries the board edit",
                       inkReply(33)?["physicalCompleted"] as? Bool == false &&
                       (inkReply(33)?["text"] as? String)?.contains("Do not repeat") == true)
+                m.boardCapability.perform = nil
+                m.boardCapability.act(m, id: 309, args: ["sticker":"trial"])
+                check("no walker never claims physical completion",
+                      inkReply(309)?["physicalCompleted"] as? Bool == false &&
+                      inkReply(309)?["text"] as? String == StickerOutcome.unavailable.detail)
                 // The user's rule: a drawing doesn't come from the air. The marks begin once it is there.
                 let waitedForIt = m.whiteboard.marks.allSatisfy { $0.since == nil }
                 check("a follow-up sees the number and kind of marks without their contents",

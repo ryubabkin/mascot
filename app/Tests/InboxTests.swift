@@ -134,11 +134,13 @@ extension SelfTests {
         m.pendingNews = NewsDelivery(numbers:[3],fromLook:true)
         m.text = "private card"
         m.followLookup = (81,[follow.id],now)
+        m.recentTopic = DeliveredTopic(at:now, reference:.connector("mail"), providerID:"mail", deliveredIDs:[1,3])
+        m.interruptedTopic = (now,[3])
         m.setConnector(service,disabled:true)
         check("connector off: only its records removed from memory, disk and prepared delivery",
               Connectors.off.contains(service.key) && m.facts == [foreign] && Store.load([Fact].self,from:file) == [foreign] &&
               m.pendingNews == nil && m.text.isEmpty && m.daytime.isEmpty && m.morningQueue.isEmpty &&
-              m.follows == [follow,other] && m.followLookup == nil)
+              m.follows == [follow,other] && m.followLookup == nil && m.recentTopic == nil && m.interruptedTopic == nil)
         let restart = Model()
         restart.follows = [follow,other]
         restart.follows[0].news = ["legacy pending"]

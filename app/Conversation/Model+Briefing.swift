@@ -309,14 +309,15 @@ struct MorningPart {
 
     func finishMorningPart(_ part: MorningPart, outcome: NewsOutcome, now: Date) {
         tracePart(part, outcome == .spoken ? .spoken : outcome == .acknowledged ? .acknowledged : .interrupted)
-        guard outcome != .interrupted else { return }
+        guard outcome != .interrupted, part.available() else { return }
         let numbers = part.sources.isEmpty ? part.numbers : part.covered
         let delivered = recordDelivery(NewsDelivery(numbers: numbers, fromLook: false), outcome, now: now)
         if !part.sources.isEmpty {
             guard !delivered.isEmpty else { return }
-            recentTopic = (now, .news(delivered.map(\.n)))
+            recentTopic = DeliveredTopic(at: now, reference: .news(delivered.map(\.n)), providerID: part.providerID ?? "news", deliveredIDs: delivered.map(\.n), available: part.available)
         } else if numbers.isEmpty || !delivered.isEmpty {
-            recentTopic = (now, part.reference ?? .topic(part.topic))
+            if let id = part.providerID, [.unavailable, .timedOut].contains(preparation[id]) { return }
+            recentTopic = DeliveredTopic(at: now, reference: part.reference ?? .topic(part.topic), providerID: part.providerID ?? "custom", deliveredIDs: delivered.map(\.n), available: part.available)
         }
         record(["event": "briefing", "kind": "part delivered", "count": delivered.count])
     }
@@ -382,6 +383,7 @@ struct MorningPart {
     // The parts that take long: what goes out (only the date to Wikipedia, the city to Open-Meteo) or through a connector.
     func briefingSlowParts(now: Date) async -> EarlyBriefing {
         let on = Set(Self.briefingTopics.filter(\.on).map(\.id))
+        preparation = Dictionary(uniqueKeysWithValues: on.map { ($0, .preparing) })
         // Start independent reads together. Assemble topics below in settings order.
         let scope = WeatherCapability.background
         async let dayRead = dayFacts(now, enabled: on.contains("today"))
@@ -393,8 +395,8 @@ struct MorningPart {
                 guard let via = topic.connector, let key = Connectors.usable(via, in: connectors)?.key else { continue }
                 let revision = connectorRevisions[key, default: 0]
                 group.addTask { @MainActor in
-                    let count = await self.countThrough(via, topic.about)
-                    return (topic.id, count.map { ConnectorCount(key:key, revision:revision, value:$0) })
+                    let (count, timedOut) = await self.countThrough(via, topic.about)
+                    return (topic.id, ConnectorCount(key:key, revision:revision, value:count, timedOut:timedOut))
                 }
             }
             for await (id, n) in group { counted[id] = n }
@@ -410,14 +412,43 @@ struct MorningPart {
         if let early, early.day == BoardMemory.dayKey(now) { slow = early }
         else { slow = await briefingSlowParts(now: now) }
         var parts = [MorningPart]()
-        for topic in Self.briefingTopics where topic.on {
+        let topics = Self.briefingTopics.filter(\.on)
+        preparation = Dictionary(topics.map { ($0.id, Preparation.preparing) }, uniquingKeysWith: { first, _ in first })
+        for topic in topics {
+            let id = topic.id
+            let allowed: @MainActor () -> Bool = { [weak self] in
+                guard let self else { return false }
+                switch id {
+                case "meetings", "birthdays": return self.agendaAccess(.calendar)
+                case "reminders": return self.agendaAccess(.reminders)
+                case "stickers": return Self.stickersToClaude && self.boardCapability.ready()
+                default: return true
+                }
+            }
+            guard allowed() else { preparation[id] = .unavailable; continue }
             let contribution: [MorningPart]
             if let provider = briefingProviders[topic.id] {
                 contribution = await provider.collect(self, topic, now, slow)
             } else if topic.own {
                 contribution = [BriefingProvider.custom(self, topic, slow)]
-            } else { continue }
+            } else { preparation[id] = .unavailable; continue }
+            guard allowed() else { preparation[id] = .unavailable; continue }
+            var status: Preparation = contribution.isEmpty ? .empty : .ready
+            if contribution.isEmpty && (id == "weather" || (id == "today" && slow.thisDay == nil)) { status = .unavailable }
+            if let via = topic.connector {
+                let snapshot = slow.counted[id]
+                if let snapshot, snapshot.key == Connectors.usable(via, in: connectors)?.key,
+                   connectorRevisions[snapshot.key, default: 0] == snapshot.revision {
+                    status = snapshot.timedOut ? .timedOut : snapshot.value == nil ? .unavailable : snapshot.value == 0 ? .empty : .ready
+                } else { status = .unavailable }
+            }
+            preparation[id] = status
             for var part in contribution {
+                let current = part.available
+                part.available = { [weak self] in
+                    guard let self, allowed(), current(), topic.own || self.briefingProviders[id] != nil else { return false }
+                    return Self.briefingTopics.contains { $0.id == id && $0.on && $0.connector == topic.connector }
+                }
                 part.providerID = topic.id
                 parts.append(part)
             }
@@ -443,8 +474,8 @@ struct MorningPart {
     // A number counted through a connector by a small background session (bridge/follow.mjs), or nil; a border on the
     // wait, so the briefing isn't held by a session that hangs.
     nonisolated(unsafe) static var countLongest: TimeInterval = 180      // a test shortens it
-    func countThrough(_ name: String, _ what: String) async -> Int? {
-        guard let key = Connectors.usable(name, in: connectors)?.key else { return nil }      // switched off, gone, or not connected
+    func countThrough(_ name: String, _ what: String) async -> (Int?, Bool) {
+        guard let key = Connectors.usable(name, in: connectors)?.key else { return (nil, false) }      // switched off, gone, or not connected
         countId += 1; let id = countId
         record(["event": "service", "service": "counted through a connector"])
         send(["type": "count_through", "id": id, "connector": key, "others": connectors.map(\.key).filter { $0 != key }, "what": what])
@@ -455,7 +486,7 @@ struct MorningPart {
         guard let id = m["id"] as? Int, let waiting = counting.removeValue(forKey: id) else { return }
         let n = (m["count"] as? NSNumber)?.intValue
         record(["event": "service", "service": "counted through a connector", "ok": n != nil])
-        waiting.resume(returning: n.flatMap { $0 >= 0 ? $0 : nil })
+        waiting.resume(returning: (n.flatMap { $0 >= 0 ? $0 : nil }, m["error"] as? String == "late"))
     }
     // Today's forecast in words, from the hours left until 22:00: the lowest and highest temperature, and when it is wet.
     static func forecastWords(hours: [(hour: Int, temperature: Double, code: Int)], from now: Int) -> String? {

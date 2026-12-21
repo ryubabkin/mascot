@@ -223,6 +223,10 @@ extension Fact {
                 if batch.audio != nil { speaker.stop() }
                 clearAnswer()
             }
+            // clearAnswer can record the interrupted batch. Invalidate after
+            // every playback callback so it cannot recreate a withdrawn hint.
+            if let recentTopic, !removed.isDisjoint(with: recentTopic.deliveredIDs) { self.recentTopic = nil }
+            if let interruptedTopic, !removed.isDisjoint(with: interruptedTopic.ids) { self.interruptedTopic = nil }
         }
         if upgraded || !removed.isEmpty { factsChanged() }
         if clearedLines { followsChanged() }
