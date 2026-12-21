@@ -461,7 +461,7 @@ import EventKit
                 check("the clipboard is not read unasked", reads == 0)
                 m.openClipboard()
                 check("showing it sends nothing", m.clip == "helo wrold" && users().isEmpty && m.showsCloud)
-                m.useClipboard(.grammar)
+                m.useClipboard(.polite)
                 check("a button sends it, never as an instant command", users().count == 1 && users()[0]["quick"] == nil && (users()[0]["text"] as? String)?.contains("helo wrold") == true && m.clip == nil)
                 reply("hello world")
                 check("a rewrite goes back to the clipboard", written == ["hello world"] && m.copied)
@@ -512,7 +512,7 @@ import EventKit
                 check("a short translation is read aloud, and still goes to the clipboard", spoken.contains("translation: Good morning") && written.last == "Good morning" && m.copied)
                 spoken = []; m.text = ""; m.useClipboard(.translate); reply(String(repeating: "long text ", count: 40))
                 check("a long one is only announced", !spoken.contains { $0.hasPrefix("translation:") } && spoken.contains { $0.contains("clipboard") })
-                spoken = []; m.text = ""; m.useClipboard(.grammar); reply("Fixed.")
+                spoken = []; m.text = ""; m.useClipboard(.polite); reply("Fixed.")
                 check("other rewrites are not read out", !spoken.contains { $0.hasPrefix("translation:") })
 
                 // A screenshot: the conversation is told there is one, and fetches it with a tool if it wants.

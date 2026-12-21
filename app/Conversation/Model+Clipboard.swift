@@ -139,6 +139,7 @@ import ServiceManagement
         deliverRequest(question + "\n" + instruction + "\n" + TextAction.dataBlock(found), canHold: false)
     }
     func send(_ action: TextAction, target: String?, on found: String) {
+        if action == .grammar { proofread(found); return }
         let change = clipboardCount()
         deliverRequest(action.request(forText: found, target: target), canHold: false)
         guard busy else { return }
