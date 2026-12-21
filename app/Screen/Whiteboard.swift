@@ -8,6 +8,7 @@ import SwiftUI
 
 @MainActor extension Model {
     func desktopChanged() {
+        slides?.pause(clear: true)
         desktopRevision += 1
         lookShown = nil; pendingLook = nil
         whiteboard.desktopChanged()
@@ -327,6 +328,10 @@ struct Mark: Equatable {
         let s = NSScreen.screens.first { $0.frame == display }?.visibleFrame ?? display
         let tip = NSPoint(x: display.minX + p.x * display.width, y: display.maxY - p.y * display.height)
         return NSPoint(x: max(s.minX + 90, min(s.maxX - 90, tip.x - Self.pen.x)), y: max(s.minY, min(s.maxY - 180, tip.y - Self.pen.y)))
+    }
+    func discardSlideMarks(_ ids: Set<Int>) {
+        marks.removeAll { ids.contains($0.id) }
+        if marks.isEmpty { clear() } else { show() }
     }
     func clear() {
         marks = []; frontApp = nil; trackedMarks = []

@@ -22,7 +22,7 @@ iteration() {
   run 15 helper-reflection node "$src/tools/reflection.mjs" --selftest
 }
 suites() {
-  for t in captions proof timeledger trends resources signals archive responses keys storage preferences sharing plan diagnostics news-queue attention reflection drawings hand-tools rehearsal wardrobe selection moods boredom conversation tools reliability cards notices chase chase-window quick incremental vocabulary speech-quality audio-recovery hearing \
+  for t in slides captions proof timeledger trends resources signals archive responses keys storage preferences sharing plan diagnostics news-queue attention reflection drawings hand-tools rehearsal wardrobe selection moods boredom conversation tools reliability cards notices chase chase-window quick incremental vocabulary speech-quality audio-recovery hearing \
            controls character nonverbal performance film sketchbook opening playback voice textwork pasteboard uk quit fixes wake timers builder parallel-builder features lines; do
     run 120 "app-$t" "$app" "--selftest-$t"
   done

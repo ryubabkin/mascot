@@ -5,6 +5,7 @@ extension SettingsView {
     // The engine, the conversation, the app itself.
     @ViewBuilder var general: some View {
         category("General", "Загальне", key: "general") {
+            fold("Presentation", "Презентація", key: "slides") { SlideSettings(model:model) }
             fold("Personal time", "Особистий час", key: "timeTotals") { TimeSettings(model: model) }
             fold("Local captions", "Локальні субтитри", key: "clipCaptions") { CaptionSettings(model: model) }
             Picker(Language.pick("Model", "Модель"), selection: $conversationModel) {

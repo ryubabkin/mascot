@@ -423,6 +423,7 @@ extension Model {
     // private belongs in it: it is the app's own state, never what was read or said.
     func status(now: Date) -> [String: String] {
         var s: [String: String] = [:]
+        if let slides, slides.available { s["slides"] = slides.session.status(now) }
         s["network change"] = signals.evidence(at: now)
         s["mac trends"] = macTrends.evidence
         // The stickers on the board, for a "by the way" when a request touches one and for questions about the board (the
@@ -525,6 +526,7 @@ extension Model {
 
     // now: the request ends here at once (Fn: the user wants to speak), not when the helper says it has stopped.
     func stop(now: Bool = false) {
+        slides?.pause()
         ArchiveAccess.shared.interrupt()
         cancelDaytime()
         pauseMorning()
@@ -843,8 +845,14 @@ extension Model {
         case "app_tool":
             appTool(m)
         case "permission":
+            if slides != nil && (presenting || sharedHolds) && !flag("builder") {
+                send(["type": "permission", "id": id, "allow": false, "session": false]); return
+            }
             permission(m)
         case "question":
+            if slides != nil && (presenting || sharedHolds) && !flag("builder") {
+                send(["type":"answer", "id":id]); return
+            }
             if hiding != nil || hidingSoon || chase != nil { holdCard(m); break }
             typing = false
             let items = (m["questions"] as? [[String: Any]] ?? []).map { q in

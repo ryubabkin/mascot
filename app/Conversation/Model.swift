@@ -12,6 +12,7 @@ import ServiceManagement
     @Published var activity = ""
     @Published var hours: [Hour] = []
     @Published var card: Card?
+    @Published var slides: SlideWindow?
     @Published var researchLanes: [Int] = []
     var researchID = 0
     @Published var busy = false { didSet { if !busy { researchLanes = [] }; if busy != oldValue { ears.refresh(); if !busy && holding { Task { @MainActor in if !self.busy && self.holding { self.summon(); self.awakeUntil = .distantFuture } } } } } }
@@ -246,6 +247,10 @@ import ServiceManagement
     var buddyHidden: Bool { presenting && hideBuddyWhileSharing }
     @Published var presenting = false { didSet { BoardWall.presenting = presenting; updateSharing(); traceAvailability() } }
     func updateSharing() {
+        if slides != nil && presenting {
+            slides?.pause(clear: true)
+            if busy && (!approvals.isEmpty || !questions.isEmpty || requestPrivate) { stop(now: true) }
+        }
         whiteboard.sharing(presenting, hidden: buddyHidden)
         if buddyHidden {
             speaker.muted = true
@@ -596,6 +601,7 @@ import ServiceManagement
     var showsCompaction: Bool { compacting && busy && !silentTurn && !silentReply && text.isEmpty && !presenting }
     var showsCloud: Bool { cloudVisible(includingText: true) }
     func cloudVisible(includingText: Bool) -> Bool {
+        if slides != nil && (presenting || sharedHolds) { return false }
         if presenting && (hideBuddyWhileSharing || urgent || !notices.isEmpty || reportOpen) { return false }
         return !researchLanes.isEmpty || showsCompaction || !approvals.isEmpty || !questions.isEmpty || needsSpeechModel || (includingText && !text.isEmpty) || !hours.isEmpty || card != nil || characterOffer != nil || !attachments.isEmpty || !notices.isEmpty || clip != nil || offeredReplacement != nil || screenshot != nil || typing || (reportOpen && report != nil)
     }

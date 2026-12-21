@@ -91,6 +91,7 @@ import EventKit
         timeledger(args)
         proof(args)
         captions(args)
+        slides(args)
         archive(args)
         responses(args)
         controls(args)
