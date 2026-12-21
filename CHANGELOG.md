@@ -7,11 +7,14 @@ tagged `v<version>`.
 
 ## Unreleased
 
+## 1.7.0 — 2026-12-22
+
+- Preview one Telegram or supported messaging window locally, then confirm before sharing that picture with Claude.
+- Recover from a malformed photo lookup without reading tool instructions aloud.
 - Check sustained Mac pressure and network changes. Optional work backs off when the Mac is busy.
 - Keep optional daily activity totals per non-private app, with pause, retention and deletion controls.
 - Review spelling locally, caption selected clips and rehearse a public PDF.
 - Review two research questions and their cost before starting independent Claude analyses.
-
 - Choose which folders Buddy may search by name or read for cited passages. Revoke access from Settings.
 - Review suggestions and save general or temporary response preferences separately from character and personal notes.
 - Compare documents, review a batch of moves and ask Buddy to undo unchanged items.
