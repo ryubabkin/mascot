@@ -218,18 +218,8 @@ extension Model {
             send(["type": "app_result", "id": id, "ok": ok, "text": line])
             return
         }
-        if name == "act" {      // a board tool's sticker: the creature goes there and plays the scene named
-            // Each way it stays is logged by name (two sticker changes once left no walk and no trace).
-            let stays = { [unowned self] (why: String) in record(["event": "act", "kind": "stays", "scene": logName(args["scene"] as? String ?? ""), "why": why]) }
-            let act = actOf(args), sticker = String((args["sticker"] as? String ?? "").prefix(20))
-            if !busy { stays("the request is over") } else if actAtSticker == nil { stays("no walker") }
-            let mine = turn
-            let reply: (String) -> Void = { [weak self] result in
-                guard let self, self.turn == mine else { return }
-                self.send(["type": "app_result", "id": id, "ok": true, "text": result])
-            }
-            guard busy, let actAtSticker else { reply("No physical action was performed."); return }
-            actAtSticker(sticker, act.scene, act.seconds, reply)
+        if name == "act" {
+            boardCapability.act(self, id: id, args: args)
             return
         }
         if name == "clear_marks" || name == "draw_marks" {

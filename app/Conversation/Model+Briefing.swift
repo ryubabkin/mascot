@@ -21,14 +21,15 @@ struct MorningPart {
     var sources: [[Int]] = []
     var covered: [Int] = []
     var numbers: [Int] = []
-    var hint: String = ""
+    var reference: TopicReference?
+    var providerID: String?
     var slot = 0, slots = 0
     // A provider can retire prepared information while another topic is playing.
     var available: @MainActor () -> Bool = { true }
 }
 
 @MainActor extension Model {
-    nonisolated static let builtInTopics: [(id: String, name: String)] = [("today", "This day"), ("stickers", "Stickers"), ("meetings", "Meetings"), ("reminders", "Reminders"), ("birthdays", "Birthdays"), ("weather", "Weather"), ("news", "Followed news")]
+    nonisolated static let builtInTopics: [(id: String, name: String)] = BriefingProvider.builtIns.map { ($0.id, $0.name) }
     static let ownTopicsKept = 8
     // The topics in the user's order. A built-in topic not stored yet comes on, at the end. The weather's switch is the
     // weather for its looks ("weatherLooks"), one consent for the city going to Open-Meteo.
@@ -209,7 +210,7 @@ struct MorningPart {
             || boardMemory.lastPresent.map { Self.dayStarts(after: $0, now: now, quiet: Self.quietHours) } ?? false
         if (morningRunDay == today || boardMemory.morningDay == today) && morningHeld == nil && !morningPaused && (!morningQueue.isEmpty || morningActive != nil) { return true }
         return engine == "cloud" && preference("boardMorning", true) && Self.briefingTopics.contains(where: \.on) && dayOn
-            && (boardRead() || !Self.stickersToClaude) && morningRunDay != today && (boardMemory.morningDay != today || morningHeld?.day == today)
+            && (boardCapability.ready() || !Self.stickersToClaude) && morningRunDay != today && (boardMemory.morningDay != today || morningHeld?.day == today)
     }
     func briefingComing(now: Date) -> String? {
         let today = BoardMemory.dayKey(now)
@@ -280,7 +281,7 @@ struct MorningPart {
         // Historical private reads keep their privacy protections, but never
         // deadlock playback. An active private request still holds the queue.
         guard eventsOpen, !buddyHidden, online, unaskedHold(now: now) == nil, !requestPrivate, !typing, !holding, userPresent() else { return }
-        let enabled = Set(Self.briefingTopics.filter(\.on).map(\.name))
+        let enabled = Self.briefingTopics.filter(\.on)
         let waiting = Set(waitingFacts(now: now).map(\.n))
         while var part = morningQueue.first {
             // A follow-up during a pause may already have covered part of the snapshot.
@@ -292,7 +293,8 @@ struct MorningPart {
                 part.numbers = updated.numbers
                 part.sources = updated.sources
             }
-            guard part.available(), enabled.contains(part.topic), part.topic != "Stickers" || Self.stickersToClaude && !boardMemory.quiet(on: now),
+            let active = enabled.contains { topic in part.providerID.map { $0 == topic.id } ?? (topic.name == part.topic) }
+            guard part.available(), active, part.reference != .board || Self.stickersToClaude && !boardMemory.quiet(on: now),
                   part.numbers.allSatisfy(waiting.contains) else { tracePart(part, .skipped); morningQueue.removeFirst(); continue }
             let audio = speaker.audioProgress
             let context = "Morning briefing continuation. Tell this topic in your own voice. Choose what matters and how it connects. No greeting or other topics. For private counts use only the supplied numbers, never names or details. "
@@ -309,15 +311,14 @@ struct MorningPart {
         tracePart(part, outcome == .spoken ? .spoken : outcome == .acknowledged ? .acknowledged : .interrupted)
         guard outcome != .interrupted else { return }
         let numbers = part.sources.isEmpty ? part.numbers : part.covered
-        if !numbers.isEmpty {
-            _ = recordDelivery(NewsDelivery(numbers: numbers, fromLook: false), outcome, now: now)
-        }
-        var hint = part.hint.isEmpty ? part.topic : part.hint
+        let delivered = recordDelivery(NewsDelivery(numbers: numbers, fromLook: false), outcome, now: now)
         if !part.sources.isEmpty {
-            hint = "Followed news. Use follows news for details, up to ten IDs per lookup. Covered IDs: " + numbers.map(String.init).joined(separator: ",")
+            guard !delivered.isEmpty else { return }
+            recentTopic = (now, .news(delivered.map(\.n)))
+        } else if numbers.isEmpty || !delivered.isEmpty {
+            recentTopic = (now, part.reference ?? .topic(part.topic))
         }
-        recentTopic = (now, hint)
-        record(["event": "briefing", "kind": "part delivered", "count": numbers.count])
+        record(["event": "briefing", "kind": "part delivered", "count": delivered.count])
     }
 
     // The user's first words to it since their day started (opening the Mac and going for coffee is not a
@@ -369,9 +370,9 @@ struct MorningPart {
         if morningHeld?.day != today { record(["event": "briefing", "kind": "gathered", "count": facts.count]) }
         morningPaused = false; morningActive = nil
         morningQueue = numberedParts(facts)
-        openingTopicCount = facts[0].topic == "This day" ? facts.count : nil
+        openingTopicCount = facts[0].providerID == "today" ? facts.count : nil
         // The opening may accompany the user's greeting. Every subsequent topic has its own turn.
-        let first = facts[0].topic == "This day" ? morningQueue.removeFirst().text : "Acknowledge the morning briefly. The app delivers all topics separately."
+        let first = facts[0].providerID == "today" ? morningQueue.removeFirst().text : "Acknowledge the morning briefly. The app delivers all topics separately."
         morningHeld = (today, "The morning briefing (set in Settings), gathered at \(Self.hourMinute.string(from: now)): " + dayWords()
             + ". Use the briefing skill: in parts, a topic each. Only give this opening now. Never list tasks or stickers. " + first)
         tellMorningLate(now: now)
@@ -379,16 +380,23 @@ struct MorningPart {
     // The day's facts, a sentence each, in the user's order of topics; none for what is empty, switched off or not allowed.
     // The user's own topics are told as what to look at with its tools.
     // The parts that take long: what goes out (only the date to Wikipedia, the city to Open-Meteo) or through a connector.
-    func briefingSlowParts(now: Date) async -> (day: String, thisDay: (days: [String], events: [String])?, weather: String?, scope: WeatherCapability.Scope?, counted: [String: Int?]) {
+    func briefingSlowParts(now: Date) async -> EarlyBriefing {
         let on = Set(Self.briefingTopics.filter(\.on).map(\.id))
         // Start independent reads together. Assemble topics below in settings order.
         let scope = WeatherCapability.background
         async let dayRead = dayFacts(now, enabled: on.contains("today"))
         async let weatherRead = weatherCapability.briefing(scope)
 
-        var counted: [String: Int?] = [:]
-        await withTaskGroup(of: (String, Int?).self) { group in
-            for topic in Self.briefingTopics where topic.on { if let via = topic.connector { group.addTask { @MainActor in (topic.id, await self.countThrough(via, topic.about)) } } }
+        var counted: [String: ConnectorCount] = [:]
+        await withTaskGroup(of: (String, ConnectorCount?).self) { group in
+            for topic in Self.briefingTopics where topic.on {
+                guard let via = topic.connector, let key = Connectors.usable(via, in: connectors)?.key else { continue }
+                let revision = connectorRevisions[key, default: 0]
+                group.addTask { @MainActor in
+                    let count = await self.countThrough(via, topic.about)
+                    return (topic.id, count.map { ConnectorCount(key:key, revision:revision, value:$0) })
+                }
+            }
             for await (id, n) in group { counted[id] = n }
         }
         return await (BoardMemory.dayKey(now), dayRead, weatherRead, scope, counted)
@@ -397,63 +405,24 @@ struct MorningPart {
         guard enabled else { return nil }
         return await onThisDay?(now)
     }
-    func briefingFacts(now: Date, early: (day: String, thisDay: (days: [String], events: [String])?, weather: String?, scope: WeatherCapability.Scope?, counted: [String: Int?])? = nil) async -> [MorningPart] {
-        var facts: [MorningPart] = []
-        let waiting = waitingFacts(now: now)
-        let today = BoardMemory.dayKey(now), cal = Calendar.current
-        let start = cal.startOfDay(for: now), end = cal.date(byAdding: .day, value: 1, to: start) ?? now
-        let slow = early != nil ? early! : await briefingSlowParts(now: now), counted = slow.counted
+    func briefingFacts(now: Date, early: EarlyBriefing? = nil) async -> [MorningPart] {
+        let slow: EarlyBriefing
+        if let early, early.day == BoardMemory.dayKey(now) { slow = early }
+        else { slow = await briefingSlowParts(now: now) }
+        var parts = [MorningPart]()
         for topic in Self.briefingTopics where topic.on {
-            func add(_ words: String, items: [Fact] = [], hint: String = "") {
-                facts.append(MorningPart(topic: topic.name, text: words, numbers: items.map(\.n), hint: hint))
-            }
-            switch topic.id {
-            case "today":
-                // Only the date goes to Wikipedia; without its list the date alone is not worth a wake-up.
-                if let day = slow.thisDay {
-                    add(Self.thisDayWords((day.days, []), now: now))
-                    if !day.events.isEmpty { add("Events: " + day.events.joined(separator: "; ") + ". Choose one historical event and say how long ago.") }
-                }
-            case "stickers":
-                guard Self.stickersToClaude, boardRead(), !boardMemory.quiet(on: now) else { continue }
-                let cards = boardCards(), open = cards.filter { $0.state != "resolved" }
-                if !open.isEmpty {
-                    let overdue = open.filter { $0.outdated(today: today) }.count, due = open.filter { $0.due == today }.count
-                    let active = open.filter { $0.state == "active" }.count, resolved = cards.count - open.count
-                    let counts = Language.pick("Open stickers: \(open.count), including \(active) in progress. Overdue: \(overdue). Due today: \(due). Resolved: \(resolved).",
-                                               "Відкритих стікерів: \(open.count), з них у роботі: \(active). Прострочено: \(overdue). На сьогодні: \(due). Завершено: \(resolved).")
-                    let ids = Set(open.map(\.id))
-                    add(counts, items: waiting.filter { $0.stickerId.map(ids.contains) == true }, hint: "open stickers. For details call board_list and filter to open stickers.")
-                }
-            case "meetings":
-                guard let comingUp else { continue }
-                let meetings = await comingUp(start, end).meetings.filter { $0.start > now }.sorted { $0.start < $1.start }
-                if let first = meetings.first { add("Meetings today: \(meetings.count), the first at \(Self.hourMinute.string(from: first.start)).") }
-            case "reminders":
-                if let n = await remindersDue?(end), n > 0 { let words = Language.pick("Reminders due today or overdue: \(n).", "Нагадувань на сьогодні або прострочених: \(n).")
-                    add(words, hint: "due reminders. Read reminders for details.") }
-            case "birthdays":
-                if let n = birthdaysToday?(now), n > 0 { add("Birthdays today: \(n), in the calendar.") }
-            case "weather":
-                if let part = weatherCapability.topic(topic.name, text: slow.weather, scope: slow.scope) { facts.append(part) }
-            case "news":
-                let publicNews = waiting.filter { $0.category == "feed" || $0.category == "topic" }
-                if !publicNews.isEmpty { facts.append(newsPart(publicNews, topic: topic.name)) }
-                for kind in ["task", "mail", "connector"] {
-                    let group = waiting.filter { $0.category == kind }
-                    if !group.isEmpty {
-                        add("Private count only. Category \(kind), total \(group.count).", items: group,
-                            hint: kind + " updates. Check the relevant connector for details.")
-                    }
-                }
-            default:
-                if let via = topic.connector {
-                    let n = counted[topic.id] ?? nil
-                    add(n.map { "\(topic.name): \($0) (\(topic.about), counted through \(via))." } ?? "\(topic.name): couldn't be counted through \(via) this morning.")
-                } else { add("On the user's list, to look at with your tools: \(topic.name): \(topic.about).") }
+            let contribution: [MorningPart]
+            if let provider = briefingProviders[topic.id] {
+                contribution = await provider.collect(self, topic, now, slow)
+            } else if topic.own {
+                contribution = [BriefingProvider.custom(self, topic, slow)]
+            } else { continue }
+            for var part in contribution {
+                part.providerID = topic.id
+                parts.append(part)
             }
         }
-        return facts
+        return parts
     }
     // Wikipedia's "on this day": the day's observances, international days among them, and chosen events
     // with their years, in the app's language; which, if any, is worth a word is the conversation's. Borders on how many

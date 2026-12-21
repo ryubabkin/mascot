@@ -84,7 +84,7 @@ import ServiceManagement
             if let at = settleAt, now >= at, !speaking { settleWaitingCards(now: now) }
         } else { waitingSince = now }
 
-        if preference("dueAlerts", true), let comingUp, !checkingAgenda, now.timeIntervalSince(lastAgendaCheck) >= 20 {
+        if preference("dueAlerts", true), let comingUp = agenda.comingUp, !checkingAgenda, now.timeIntervalSince(lastAgendaCheck) >= 20 {
             lastAgendaCheck = now; checkingAgenda = true
             Task {
                 let found = await comingUp(now.addingTimeInterval(-Notices.lateReminder), now.addingTimeInterval(Notices.meetingHorizon + 60))

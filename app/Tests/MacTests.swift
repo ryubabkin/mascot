@@ -1006,7 +1006,7 @@ extension SelfTests {
                       tops[0] > tops[1] && tops[1] > tops[2] && zip(["high", "normal", "low"], tops).allSatisfy { BoardCard.importance(atMiddle: $0.1, on: screenRect) == $0.0 }
                       && [0.0, 1.0].allSatisfy { b in ["high", "normal", "low"].allSatisfy { BoardCard.importance(atMiddle: BoardCard.height($0, on: screenRect, size: win, at: b) + win.height / 2, on: screenRect) == $0 } })
                 var boardTold: [[String: Any]] = []
-                let b = Model(); b.testSend = { boardTold.append($0) }; b.engine = "cloud"; b.boardCards = { notes }
+                let b = Model(); b.testSend = { boardTold.append($0) }; b.engine = "cloud"; b.boardCapability.cards = { notes }
                 b.boardMemory.observe(notes, now: day(-9, 0))
                 // The morning briefing (Model+Briefing.swift): the app gathers the day's facts, the conversation judges them.
                 @MainActor func prepared(_ model: Model) -> String {
@@ -1029,7 +1029,7 @@ extension SelfTests {
                 check("board: once a day", boardTold.filter { $0["type"] as? String == "event" }.count == 1)
                 b.eventTurn = nil; await morning(b, day(1, 0))
                 check("board: and again the next day", boardTold.filter { $0["type"] as? String == "event" }.count == 2)
-                let unread = Model(); unread.testSend = { _ in }; unread.boardCards = { [] }; unread.boardRead = { false }
+                let unread = Model(); unread.testSend = { _ in }; unread.boardCapability.cards = { [] }; unread.boardCapability.ready = { false }
                 unread.boardMemory.observe(notes, now: day(-9, 0)); let remembered = unread.boardMemory
                 unread.watchBoard(now: day(0, 0))
                 check("board: a board not read yet (the vault not there yet) leaves the stickers' memory as it was", unread.boardMemory.memory == remembered.memory && !remembered.memory.isEmpty)
@@ -1195,12 +1195,12 @@ extension SelfTests {
                       && b.status(now: day(2, 0))["sticker reminders"]?.hasPrefix("quiet") == true && boardTold.filter { $0["type"] as? String == "event" }.count == 2 && b.boardMemory.morningDay == BoardMemory.dayKey(day(2, 1)))
                 // Without stickers it still comes, with the rest of the day: meetings to come and reminders due (counts, never titles),
                 // birthdays (a count), and today's forecast only with the weather for its looks on and a city known.
-                let quiet = Model(); var quietTold: [[String: Any]] = []; quiet.testSend = { quietTold.append($0) }; quiet.engine = "cloud"; quiet.boardCards = { [] }; quiet.userPresent = { true }
+                let quiet = Model(); var quietTold: [[String: Any]] = []; quiet.testSend = { quietTold.append($0) }; quiet.engine = "cloud"; quiet.boardCapability.cards = { [] }; quiet.userPresent = { true }
                 var gathered = 0
-                quiet.comingUp = { _, _ in gathered += 1; return ([Meeting(id: "a", title: "Secret plans", start: day(3, 3), place: "Room 4"), Meeting(id: "b", title: "x", start: day(3, 1), place: ""),
+                quiet.agenda.comingUp = { _, _ in gathered += 1; return ([Meeting(id: "a", title: "Secret plans", start: day(3, 3), place: "Room 4"), Meeting(id: "b", title: "x", start: day(3, 1), place: ""),
                                             Meeting(id: "c", title: "gone", start: day(3, -1), place: "")], []) }
-                quiet.remindersDue = { _ in 1 }
-                quiet.birthdaysToday = { _ in 2 }
+                quiet.agenda.remindersDue = { _ in 1 }
+                quiet.agenda.birthdaysToday = { _ in 2 }
                 var forecastAsked = ""
                 quiet.forecastNow = { forecastAsked = $0; return "4 to 7 °C, rain from 12:00 to 15:00" }
                 UserDefaults.standard.set("Lviv", forKey: "city"); UserDefaults.standard.removeObject(forKey: "briefingTopics")
@@ -1265,6 +1265,7 @@ extension SelfTests {
                       down == [ids[1], ids[2], ids[0]] + ids.dropFirst(3) && up == [ids[0], ids[3], ids[1], ids[2]] + ids.dropFirst(4)
                       && Model.movedTopic(base, id: ids[1], to: ids[1]) == base && Model.movedTopic(base, id: "nope", to: ids[1]) == base && Model.builtInTopics.allSatisfy { !SettingsView.topicNote($0.id).isEmpty && SettingsView.topicName($0.id) == $0.name })
                 UserDefaults.standard.removeObject(forKey: "briefingTopics")
+                await Self.providerChecks(check)
                 // Item 33: a topic counted through a connector before the briefing; only the number reaches the conversation.
                 quiet.connectors = [Connector(["name": "claude.ai Gmail", "key": "claude_ai_Gmail", "status": "connected"]), Connector(["name": "GitHub", "key": "GitHub", "status": "connected"])]
                 quiet.testSend = { m in
@@ -1301,8 +1302,8 @@ extension SelfTests {
                     let demo = Model(), now = Date()
                     demo.engine = "cloud"; demo.testSend = { _ in }
                     demo.boardMemory.morningDay = BoardMemory.dayKey(now)
-                    demo.boardCards = { [BoardCard(id: "example", state: "active", title: "Confidential sticker")] }
-                    demo.boardRead = { true }
+                    demo.boardCapability.cards = { [BoardCard(id: "example", state: "active", title: "Confidential sticker")] }
+                    demo.boardCapability.ready = { true }
                     demo.facts = [
                         Fact(n: 1, category: "feed", source: "Space", text: "Moon", added: now),
                         Fact(n: 2, category: "feed", source: "Space", text: "Mars", added: now),
@@ -2107,7 +2108,7 @@ extension SelfTests {
                           listed.contains("Blog: A post") && listed.contains("Paint the fence white") && o.waitingFacts(now: tomorrow.addingTimeInterval(260)).contains { $0.category == "feed" }
                           && o.waitingFacts(now: tomorrow.addingTimeInterval(260)).contains { $0.stickerId == "c" })
                     // The board as the app reads it, every 20 seconds.
-                    let wb = Model(); wb.factFile = folder.appending(path: "wb-facts.json"); wb.boardCards = { [BoardCard(id: "z", state: "new", title: "Water the plants", due: BoardMemory.dayKey(Date()))] }
+                    let wb = Model(); wb.factFile = folder.appending(path: "wb-facts.json"); wb.boardCapability.cards = { [BoardCard(id: "z", state: "new", title: "Water the plants", due: BoardMemory.dayKey(Date()))] }
                     UserDefaults.standard.removeObject(forKey: "factKeys"); wb.watchBoard(now: Date())
                     check("own: the board read by the app fills what waits", wb.facts.map(\.category) == ["sticker due"])
                     // The calendar's own: day and time only, until it starts; priority 1 brings a look at once.
@@ -2122,7 +2123,7 @@ extension SelfTests {
                     let calendarItem = cal.facts.first { $0.key?.hasPrefix("calendar|e1|") == true }
                     let task = Fact(n: 10, category: "task", source: "Project", text: "Send estimate", added: c0)
                     let paper = Fact(n: 11, category: "sticker due", source: "Board", text: "Due", added: c0, key: "sticker due|a|today")
-                    cal.boardCards = { [BoardCard(id: "a", state: "active", title: "Renew pass")] }
+                    cal.boardCapability.cards = { [BoardCard(id: "a", state: "active", title: "Renew pass")] }
                     check("daytime: with calendar alerts off the title stays hidden", cal.daytimeWords("Event.", item: calendarItem) == "Event.")
                     defaults(["dueAlerts": true, "sayTitles": true])
                     let named = cal.daytimeWords("Your event changed.", item: calendarItem)

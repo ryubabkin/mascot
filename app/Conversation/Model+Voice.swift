@@ -17,7 +17,7 @@ import Foundation
         }
         // The pace, beside what is usual for this user: numbers, never a verdict.
         f.merge(rhythm.facts(now: now, quiet: Self.quietHours)) { a, _ in a }
-        let overdue = boardCards().filter { $0.state != "resolved" && $0.outdated(today: BoardMemory.dayKey(now)) }.count
+        let overdue = boardCapability.cards().filter { $0.state != "resolved" && $0.outdated(today: BoardMemory.dayKey(now)) }.count
         if overdue > 0 { f["overdue stickers"] = "\(overdue)" }
         return f
     }

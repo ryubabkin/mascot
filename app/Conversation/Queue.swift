@@ -588,9 +588,8 @@ struct Remark: Codable, Equatable {
             queueReviewAt = min(queueReviewAt ?? next,next)
         }
         record(receipt)
-        if outcome != .interrupted, let first = items.first {
-            let ids = items.map { String($0.n) }.joined(separator: ", ")
-            recentTopic = (now, first.stickerId != nil ? "stickers. For details call board_list." : ["feed", "topic"].contains(first.category) ? "Followed updates, IDs \(ids). Use follows news with these IDs." : first.category)
+        if outcome != .interrupted, let reference = TopicReference.daytime(items) {
+            recentTopic = (now, reference)
         }
         guard batch.fromLook, outcome != .interrupted, !items.isEmpty else { return }
         let ids = items.map { "#\($0.n)" }.joined(separator: ", ")
@@ -746,7 +745,7 @@ struct Remark: Codable, Equatable {
         switch item.category {
         case "sticker due", "sticker":
             guard Self.stickersToClaude, let id = item.stickerId else { return words }
-            title = boardCards().first { $0.id == id && $0.state != "resolved" }?.title
+            title = boardCapability.cards().first { $0.id == id && $0.state != "resolved" }?.title
         case "task": title = item.text
         case "calendar":
             guard preference("sayTitles", true), preference("dueAlerts", true),

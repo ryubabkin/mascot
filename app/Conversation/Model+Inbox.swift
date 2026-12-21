@@ -170,6 +170,7 @@ extension Fact {
             Connectors.set(off: connector.key, false)
             return
         }
+        connectorRevisions[connector.key, default: 0] += 1
         Connectors.set(off: connector.key, true)
         reconcileConnectorInbox(disabled: [connector.key])
     }

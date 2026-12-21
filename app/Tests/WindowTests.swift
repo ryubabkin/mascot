@@ -634,11 +634,15 @@ import EventKit
                 check("scene \"none\": the marks show and it still goes there, playing nothing", acts == ["writing 3.0", "none 0.0"] && m.whiteboard.marks.count == 3
                       && inkReply(31) == nil)
                 var stickers: [String] = []
-                var stickerDone: ((String) -> Void)?
-                m.actAtSticker = { id, scene, seconds, done in stickers.append("\(id) \(scene) \(seconds ?? -1)"); stickerDone = done }
+                var stickerDone: ((StickerOutcome) -> Void)?
+                m.boardCapability.perform = { id, scene, seconds, done in stickers.append("\(id) \(scene) \(seconds ?? -1)"); stickerDone = done }
                 m.receive(["type": "app_tool", "id": 32, "name": "act", "args": ["sticker": "ab12cd", "scene": "penning"], "turn": m.turn])
                 check("a queued sticker does not count as a completed action", inkReply(32) == nil)
-                stickerDone?("Sticker action finished (changed).")
+                stickerDone?(.finished(.changed))
+                stickerDone?(.interrupted)
+                check("sticker action reports exactly one verified completion",
+                      sent.filter { $0["type"] as? String == "app_result" && $0["id"] as? Int == 32 }.count == 1 &&
+                      inkReply(32)?["physicalCompleted"] as? Bool == true)
                 let actReply = sent.last { $0["type"] as? String == "app_result" }
                 let actLog = UsageLog(file: FileManager.default.temporaryDirectory.appending(path: "ca-act-\(UUID().uuidString).jsonl")); m.usageLog = actLog
                 let actArgued = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
@@ -650,6 +654,10 @@ import EventKit
                 check("each way it stays is in the log by name: an earlier request (\"none\" isn't one)", whys == ["an earlier request"])
                 check("a board tool's sticker: the creature goes there with its scene, and the answer says so; with \"none\" it goes too, playing nothing",
                       stickers == ["ab12cd penning -1.0", "ab12cd none 0.0"] && actReply?["id"] as? Int == 32 && actReply?["text"] as? String == "Sticker action finished (changed).")
+                stickerDone?(.interrupted)
+                check("interrupted sticker motion never claims success or retries the board edit",
+                      inkReply(33)?["physicalCompleted"] as? Bool == false &&
+                      (inkReply(33)?["text"] as? String)?.contains("Do not repeat") == true)
                 // The user's rule: a drawing doesn't come from the air. The marks begin once it is there.
                 let waitedForIt = m.whiteboard.marks.allSatisfy { $0.since == nil }
                 check("a follow-up sees the number and kind of marks without their contents",

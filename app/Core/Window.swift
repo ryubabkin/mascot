@@ -465,13 +465,13 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
             errands?.wipe(at: at, scene: scene, seconds: seconds, arrived: given)
         }
         // A board tool's sticker: the board is read now, and it goes beside the sticker, or where it was.
-        model.actAtSticker = { [unowned self] id, scene, seconds, reply in
+        model.boardCapability.perform = { [unowned self] id, scene, seconds, reply in
             board.refresh()
             // For the debug log: whether it carries or goes to the sticker, and if not, why, by name.
             let log = { (kind: String, why: String) in self.model.record(["event": "act", "kind": kind, "scene": self.model.logName(scene), "why": why]) }
             guard let change = board.claim(id) else {
                 log("stays", BoardWall.shown ? "sticker not in view" : "board hidden")
-                return reply("Board updated. The sticker is not in view here, so you stayed where you were.")
+                return reply(.outOfView)
             }
             // The note itself is carried and written: see StickerCarry.
             let carry = StickerCarry(id: id, change: change, board: board, screen: { note in NSScreen.screens.first { $0.frame.intersects(note) }?.visibleFrame ?? .zero },
@@ -479,18 +479,17 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
             if UsageLog.enabled { carry.onContact = { [weak self] in self?.model.record($0) } }
             guard let errands, errands.whyStays(asked: false, change: true) == nil else {
                 log("stays", errands?.whyStays(asked: false, change: true) ?? "no walker"); carry.finish()
-                return reply("Board updated without carrying or writing. " + (errands?.stays(change: true) ?? ""))
+                return reply(.stayed(errands?.stays(change: true) ?? ""))
             }
             let last = Errands.Act(at: .zero, scene: scene, seconds: seconds)
             let writing = errands.playing(last) ?? 0.8
             let acts = carry.acts(scene: scene, seconds: seconds, writing: writing)
-            guard !acts.isEmpty else { carry.finish(); return reply("The board changed, but the sticker is outside the reachable desktop.") }
+            guard !acts.isEmpty else { carry.finish(); return reply(.unreachable) }
             // Behind the stickers it is already seeing to, in turn.
             // join invokes ended exactly once, including refusal, replacement and Stop.
             guard let before = errands.join(acts, ended: {
                 carry.ended()
-                reply(carry.completed ? "Sticker action finished (\(carry.kind.rawValue))."
-                      : "Board updated. The physical action did not finish. Do not repeat the board change.")
+                reply(carry.completed ? .finished(carry.kind) : .interrupted)
             }, began: { carry.begin() }) else { log("stays", "may not move"); return }
             if before > 0 { carry.wait() }
             log(carry.kind.rawValue, before > 0 ? "to the sticker, after \(before) before it" : "to the sticker")
@@ -511,9 +510,9 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
             })
         }
         model.stopWalking = { [unowned self] in errands?.stop() }
-        model.stickerFrame = { [unowned self] id in board.refresh(); return board.frame(of: id) }
+        model.boardCapability.frame = { [unowned self] id in board.refresh(); return board.frame(of: id) }
         wirePerception()
-        model.onBoardTool = { [unowned self] in
+        model.boardCapability.refresh = { [unowned self] in
             for delay in [0.6, 1.5, 3.0] { DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in self?.board.refresh() } }
         }
         board.start()
@@ -546,8 +545,8 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
         }
         model.onSetupChanged = { [unowned self] in board.refresh() }
         model.openSettings = { [unowned self] in settings.show(model) }
-        model.boardCards = { [unowned self] in board.cards }
-        model.boardRead = { [unowned self] in board.hasRead }
+        model.boardCapability.cards = { [unowned self] in board.cards }
+        model.boardCapability.ready = { [unowned self] in board.hasRead }
         board.onImportance = { [unowned self] id, importance in model.setBoardImportance(id, importance) }
         board.faded = { [unowned self] card in model.boardMemory.faded(card, now: Date()) }
         model.boardMemoryFile = Setup.profile.file("board-reminders.json")      // the old coach's file: its notes' memory reads on

@@ -321,7 +321,7 @@ import EventKit
                 m.onAlert = { said.append($0) }
                 let at = m.startedAt.addingTimeInterval(30)
                 var asked = 0
-                m.comingUp = { _, _ in asked += 1; return ([Meeting(id: "m2", title: "Review", start: at.addingTimeInterval(240), place: "")], []) }
+                m.agenda.comingUp = { _, _ in asked += 1; return ([Meeting(id: "m2", title: "Review", start: at.addingTimeInterval(240), place: "")], []) }
                 m.input = "tidy up"; m.submit(); sent = []
                 m.notify(now: at); try? await Task.sleep(for: .milliseconds(100)); m.notify(now: at.addingTimeInterval(1))
                 check("nothing interrupts a request in progress", asked == 1 && said.isEmpty && m.notices.isEmpty)

@@ -90,7 +90,7 @@ import AppKit
             if let window { target = flipped(Self.standing(in: window.win.frame, side: side, onTop: true)) }
             else if let screen { target = flipped(Self.standing(in: screen.visible, side: side, onTop: false)) }
             else if let id = args["sticker"] as? String, !id.isEmpty {
-                guard let frame = stickerFrame(id) else { answer(false, "That sticker is not in view here."); return }
+                guard let frame = boardCapability.frame(id) else { answer(false, "That sticker is not in view here."); return }
                 target = Errands.beside(frame)
             }
             if wasHiding { stopHiding() }

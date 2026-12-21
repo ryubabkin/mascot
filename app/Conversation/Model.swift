@@ -95,7 +95,6 @@ import ServiceManagement
     // cardJudged: a look answered while it waited (else, as when no look can be had, the app reminds by itself);
     // cardHeld: why the reminder its look chose was held, told to the next look.
     var cardTold = false, cardBackTold = false, cardJudged = false, cardHeld = "", cardWaits: [String] = []
-    var comingUp: ((Date, Date) async -> (meetings: [Meeting], reminders: [DueReminder]))?   // set once the app is up
     var onAlert: ((String) -> Void)?            // for tests
     @Published var hiding: Hiding? { didSet { if hiding == nil { releaseHeldCards() } } }      // it hides (Model+HideSeek.swift)
     @Published var hidingSoon = false        // it walks to a hiding place: cards keep waiting, Esc stops it
@@ -106,7 +105,6 @@ import ServiceManagement
     var goTo: ((NSPoint, String, Double?, @escaping (Bool, String) -> Void) -> Void)?
     var walkTo: ((NSPoint, @escaping (Bool) -> Void) -> String?)?
     var stopWalking: () -> Void = {}
-    var stickerFrame: (String) -> NSRect? = { _ in nil }
     // Cards that came during a game (or while it hides) wait for it to end, so a child's next click can't land on Allow;
     // then Allow stays off for a moment.
     var heldCards: [[String: Any]] = []
@@ -133,8 +131,8 @@ import ServiceManagement
                              : Language.pick("not answering: its last call failed or was late (\(time))", "не відповідає: останній виклик не вдався або запізнився (\(time))")
     }
     // MARK: The board (see BoardMemory.swift)
-    var boardCards: () -> [BoardCard] = { [] }
-    var boardRead: () -> Bool = { true }      // false until the board file could be read: no cards is then not "none"
+    let boardCapability = BoardCapability()
+    let agenda = AgendaCapability()
     var boardMemory = BoardMemory()
     var boardMemoryFile: URL? { didSet { if let f = boardMemoryFile, let c = Store.load(BoardMemory.self, from: f, template: BoardMemory()) { boardMemory = c } } }
     var userPresent: () -> Bool = { true }        // someone used the keyboard or pointer in the last two minutes
@@ -146,7 +144,8 @@ import ServiceManagement
     var morningRunDay: String?
     var morningPaused = false
     var morningActive: (turn: Int, part: MorningPart, audio: AudioProgress)?
-    var recentTopic: (at: Date, hint: String)?
+    var briefingProviders = Dictionary(uniqueKeysWithValues: BriefingProvider.builtIns.map { ($0.id, $0) })
+    var recentTopic: (at: Date, reference: TopicReference)?
     var briefingTurn: Int?                         // the request that carries the morning briefing, until it is answered
     var sinceInput: () -> TimeInterval = { 0 }     // seconds since the keyboard or pointer was last used (a number only)
     var inCall: () -> Bool = { false }
@@ -375,8 +374,6 @@ import ServiceManagement
     // Today's holidays from the calendars the user ticked: read once a day and when the ticks change;
     // the day and names last told to its looks.
     var holidaysOn: ((Date, Set<String>) -> [String]?)?
-    var birthdaysToday: ((Date) -> Int?)?
-    var remindersDue: ((Date) async -> Int?)?                   // the morning briefing's facts (Model+Briefing): a count only
     var forecastNow: ((String) async -> String?)? {
         get { weatherCapability.daily }
         set { weatherCapability.daily = newValue }
@@ -385,7 +382,8 @@ import ServiceManagement
     var briefingGathering = false
     // The briefing's slow parts (Wikipedia, the forecast, counts through connectors), fetched once the user's day starts at
     // the Mac, so the briefing built at their first words is quick. The rest is read when it is built.
-    var briefingEarly: (day: String, thisDay: (days: [String], events: [String])?, weather: String?, scope: WeatherCapability.Scope?, counted: [String: Int?])?
+    var briefingEarly: EarlyBriefing?
+    var connectorRevisions = [String:Int]()
     var holidays: (key: String, names: [String]) = ("", []), holidaysTold = ""
     var wornSince: [String: Date] = [:]                 // since when it has worn each thing it wears now
     var tookOff: (things: [String], at: Date, afterShake: Bool)?      // what it last took off, for today's looks
@@ -527,7 +525,6 @@ import ServiceManagement
     let whiteboard = Whiteboard()   // what it has drawn over the screen (Whiteboard.swift)
     var drawMarks: ((_ new: [Int], _ replacing: Set<Int>, _ scene: String, _ seconds: Double?, _ arrived: @escaping () -> Void) -> String)?      // the window walks it to the new marks, which begin once it is there
     var wipeMarks: ((_ at: CGPoint, _ scene: String, _ seconds: Double?, _ arrived: @escaping () -> Void) -> String?)?      // the same, to wipe its drawing off
-    var actAtSticker: ((String, String, Double?, @escaping (String) -> Void) -> Void)?  // the window walks it to a board tool's sticker
     var drawingScreen: () -> NSRect? = { NSScreen.main?.frame }   // the display it stands on
     var findOnScreen: ((String) async -> [FoundElement])?      // tests stand in for the accessibility search
     var takeLook: (() async -> Look?)?          // tests stand in for the screen capture
@@ -546,7 +543,6 @@ import ServiceManagement
     var pendingSound: (wav: Data, seconds: Double, at: Date)?      // taken when allowed; written down once, then dropped
     var findScreens: () -> [NSRect] = { NSScreen.screens.map(\.frame) }
     var dragging = false                        // the user is dragging the mascot
-    var onBoardTool: (() -> Void)?             // Claude used a board tool: the board is read again soon
     @Published var screensAsleep = false
     var desktopUnavailable: Bool { screensAsleep || (slept && wokeAt == nil) }
     var topicPausedAt: Date?
@@ -729,15 +725,15 @@ import ServiceManagement
         companionEvents = { events.changed() ? CompanionEvent.collect(from: CompanionSetup.eventsFolder) : [] }
         weatherCapability.lookup = { [unowned self] in try await weather(in: $0, days: $1) }
         weatherNow = { [unowned self] in await weatherFacts($0) }
-        comingUp = { [unowned self] in await macTools.comingUp(from: $0, to: $1) }
+        agenda.comingUp = { [unowned self] in await macTools.comingUp(from: $0, to: $1) }
         inboxPausedUntil = UserDefaults.standard.object(forKey: "inboxPausedUntil") as? Date ?? .distantPast
         shakeUntil = UserDefaults.standard.object(forKey: "shakeUntil") as? Date ?? .distantPast
         activeMeetingEnd = { [unowned self] in macTools.activeMeetingEnd(at: $0) }
         calendarAhead = { [unowned self] in await macTools.calendarAhead(from: $0, to: $1) }
         holidaysOn = { [unowned self] in macTools.holidays(on: $0, calendars: $1) }
         restoreWear()
-        birthdaysToday = { [unowned self] in macTools.birthdays(on: $0) }
-        remindersDue = { [unowned self] in await macTools.remindersDue(before: $0) }
+        agenda.birthdaysToday = { [unowned self] in macTools.birthdays(on: $0) }
+        agenda.remindersDue = { [unowned self] in await macTools.remindersDue(before: $0) }
         forecastNow = { [unowned self] in await forecastToday($0) }
         onThisDay = { [unowned self] in await onThisDayList($0) }
         // Reliability: notice the network, and reopen the microphone after the Mac sleeps.

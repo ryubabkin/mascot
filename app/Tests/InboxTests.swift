@@ -41,6 +41,7 @@ extension SelfTests {
         }
         connectorInboxChecks(dir, check)
         durableInboxChecks(dir, check)
+        discretionaryNews(check)
         let first = Follow(name: "Science", kind: .feed, source: "https://example.org/a")
         let other = Follow(name: "Other", kind: .feed, source: "https://example.org/b")
         let now = Date(), file = dir.appending(path: "facts.json")
@@ -224,5 +225,21 @@ extension SelfTests {
         }
         check("inbox: repeated silent looks eventually expose every item despite eight priority-one reminders",
               crowd.newsPreviews[1] == [1,2,3,4,5] && crowd.newsLastPreview.count == waiting.count)
+    }
+}
+
+extension SelfTests {
+    @MainActor static func discretionaryNews(_ check: (String,Bool) -> Void) {
+        let host = Model(), now = Date()
+        host.facts = (1...24).map { Fact(n:$0,category:"feed",source:"Trial",text:"Headline \($0)",added:now) }
+        host.newsPreviews[1] = [1,2,3,4,5]
+        let silence = host.lookItems(nil,id:1,now:now)
+        let alternate = host.lookItems([4,2],id:1,now:now)
+        let single = host.lookItems(5,id:1,now:now)
+        let digest = host.feedDigest(now:now,page:3)
+        check("choice: silence, a single update and a different grouping are valid without consuming items",
+              silence.isEmpty && alternate.map(\.n) == [4,2] && single.map(\.n) == [5] &&
+              host.lookItems([2,24],id:1,now:now).isEmpty && digest.contains("#24") &&
+              !digest.contains("Headline") && !digest.contains("#20") && host.facts.allSatisfy { $0.told == nil })
     }
 }

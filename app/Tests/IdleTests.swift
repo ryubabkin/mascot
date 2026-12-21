@@ -11,7 +11,7 @@ import Darwin
         var ticks = 0, requests = 0
         model.screenShared = { ticks += 1; return false }
         model.userPresent = { false }
-        model.boardRead = { false }
+        model.boardCapability.ready = { false }
         model.testDeliver = { _ in requests += 1 }
         model.testSend = { message in
             if let kind = message["type"] as? String, ["user", "around", "write_scene", "look", "event"].contains(kind) { requests += 1 }

@@ -129,6 +129,8 @@ Buddy skips empty or unavailable topics. Switching off **Followed news** here le
 
 ### Try a follow-up
 
+For up to ten minutes after a topic reaches you, Buddy has a short reference to help interpret questions like “Which ones?” A sticker count points back to the board, meetings to the calendar and reminders to the reminder list. For news, the reference identifies the updates the summary covered. Interrupting the next topic leaves the previous reference in place.
+
 > **Buddy** — Three stickers are open. One is due today.
 >
 > **You** — Which one?

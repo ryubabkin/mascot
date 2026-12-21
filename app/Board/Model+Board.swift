@@ -20,9 +20,9 @@ import ServiceManagement
         // A board not read yet (the vault not there yet at login) is not an empty one: its stickers' memory stays,
         // and the briefing waits for it (unless sticker reminders are off).
         if userPresent() { noteDayStart(now: now) }
-        let read = boardRead()
+        let read = boardCapability.ready()
         if read {
-            let cards = boardCards()
+            let cards = boardCapability.cards()
             boardMemory.observe(cards, now: now)
             queueBoard(cards, now: now)
         }
@@ -48,7 +48,7 @@ import ServiceManagement
             paceWish(wish, now: now)
             return (true, "Your looks will be told: \(wish).")
         case "snooze":
-            let which = (args["which"] as? String ?? "").lowercased(), cards = boardCards()
+            let which = (args["which"] as? String ?? "").lowercased(), cards = boardCapability.cards()
             let found = cards.filter { $0.id == which } + (cards.contains { $0.id == which } ? [] : cards.filter { c in
                 let words = which.split { !$0.isLetter && !$0.isNumber }.filter { $0.count >= 2 }
                 return !words.isEmpty && words.allSatisfy { c.title.lowercased().contains($0) } })
