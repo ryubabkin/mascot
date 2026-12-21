@@ -244,7 +244,7 @@ struct PlaybackPosition {
     }
     // Pieces to speak, in order. The sound of each comes from the speech helper through its pipe and is
     // held here until played: it is never a file.
-    private var queue: [(id: Int, text: String, audio: Data?, failed: Bool, engine: String, apple: AVSpeechSynthesisVoice?, prepared: String?, timed: Bool, cue: (() -> Void)?, request: [String: Any]?)] = []
+    private var queue: [(id: Int, text: String, audio: Data?, failed: Bool, engine: String, expectedVoice: String, apple: AVSpeechSynthesisVoice?, prepared: String?, timed: Bool, cue: (() -> Void)?, request: [String: Any]?)] = []
     private var nextCue: (() -> Void)?
     private var appleCues: [ObjectIdentifier: () -> Void] = [:]
     private var player: AVAudioPlayer?
@@ -376,13 +376,13 @@ struct PlaybackPosition {
         if model.engine == "apple" {
             guard let voice = uk ? Self.ukrainianVoice : AVSpeechSynthesisVoice(identifier: model.voice)
             else { audioProgress.failed += 1; return }
-            let prepared = pronounce(text, uk)
-            let spell = uk && Self.hasLatin(prepared)
+            let prepared = SpeechPreparation.prepare(text, uk: uk, pronounce: pronounce)
+            let spell = uk && (Self.hasLatin(prepared) || prepared.contains(where: \.isNumber))
             if spell && (try? kokoro.start()) == nil { audioProgress.failed += 1; return }
             nextId += 1
             routeChecks[nextId] = check
             let request: [String: Any]? = spell ? ["id": nextId, "text": prepared, "engine": "spell-uk"] : nil
-            queue.append((nextId, text, nil, false, "apple", voice, spell ? nil : prepared, !always,
+            queue.append((nextId, text, nil, false, "apple", model.voice, voice, spell ? nil : prepared, !always,
                           playbackCue(text, reply: reply, timed: !always, cue: cue), request))
             advance()
             return
@@ -396,8 +396,8 @@ struct PlaybackPosition {
             nextId += 1
             let id = nextId
             if index == 0 { routeChecks[id] = check }
-            let request = Self.request(id: id, text: pronounce(piece, uk), engine: model.engine, voice: model.voice)
-            queue.append((id, piece, nil, false, model.engine, nil, nil, !always,
+            let request = Self.request(id: id, text: SpeechPreparation.prepare(piece, uk: uk, pronounce: pronounce), engine: model.engine, voice: model.voice)
+            queue.append((id, piece, nil, false, model.engine, model.voice, nil, nil, !always,
                           playbackCue(piece, reply: reply, timed: !always, cue: index == 0 ? cue : nil), request))
         }
         fillWindow()
@@ -495,8 +495,8 @@ struct PlaybackPosition {
     #if SELFTEST
     func simulateSpeechFailure(_ audio: Data?) {
         nextId += 1
-        queue.append((nextId, "Test", nil, false, "supertonic", nil, nil, false, nil, nil))
-        var result: [String: Any] = ["id": nextId]
+        queue.append((nextId, "Test", nil, false, "supertonic", "F2", nil, nil, false, nil, nil))
+        var result: [String: Any] = ["id": nextId, "engine":"supertonic", "voice":"F2"]
         if let audio { result["audio"] = audio.base64EncodedString() }
         receive(result)
     }
@@ -509,7 +509,8 @@ struct PlaybackPosition {
             if let words = m["prepared"] as? String, !words.isEmpty, !Self.hasLatin(words) {
                 queue[i].prepared = words
             } else { queue[i].failed = true }
-        } else if let audio = (m["audio"] as? String).flatMap({ Data(base64Encoded: $0) }), !audio.isEmpty {
+        } else if m["engine"] as? String == queue[i].engine, m["voice"] as? String == queue[i].expectedVoice,
+                  let audio = (m["audio"] as? String).flatMap({ Data(base64Encoded: $0) }), !audio.isEmpty {
             queue[i].audio = audio
             let cue = checkedCue(id, engine: m["engine"] as? String, voice: m["voice"] as? String, cue: queue[i].cue)
             queue[i].cue = cue

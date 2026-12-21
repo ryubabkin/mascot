@@ -118,6 +118,15 @@ import EventKit
                     print(ok ? "PASS" : "FAIL", name)
                     if !ok { wrong += 1 }
                 }
+                func prepare(_ text:String, _ uk:Bool) -> String {
+                    SpeechPreparation.prepare(text,uk:uk) { value,_ in value.replacingOccurrences(of:"Claude",with:"Клод") }
+                }
+                let source = "Claude Opus 4.6?"
+                check("spoken version and question",prepare(source,true) == "Клод Opus чотири крапка шість?" && source == "Claude Opus 4.6?")
+                check("compact version",prepare("v1.2",false) == "version one dot two")
+                check("units and versions",prepare("Version 1.06.12, 1 kg, 5 km/h.",false) == "Version one dot zero six dot twelve, 1 kilogram, 5 kilometers per hour.")
+                let literal = "https://example.org/Claude/1.2.3 Claude.swift"
+                check("literal spans",prepare(literal,true) == literal && prepare("4.6 °C",false) == "4.6 degrees Celsius")
                 var log: [String] = [], states: [Bool] = [], started = Date()
                 s.onSpoken = { engine, text in
                     log.append(engine); spoken.append(text)
