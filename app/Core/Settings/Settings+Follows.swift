@@ -6,6 +6,9 @@ extension SettingsView {
     var followsTab: some View {
         SwiftUI.Form {
             category("News queue", "Черга новин", key: "newsQueue") {
+                if model.inboxStorageFailed {
+                    status(Language.pick("The inbox could not be saved. Check available disk space.", "Не вдалося зберегти чергу. Перевірте вільне місце на диску."))
+                }
                 if model.presenting || model.sharedHolds {
                     status(Language.pick("Hidden during screen sharing or recording.", "Приховано під час показу чи запису екрана."))
                 } else {
@@ -17,7 +20,7 @@ extension SettingsView {
             Section {
                 ForEach(model.follows) { f in
                     LabeledContent {
-                        Button(Language.pick("Stop following", "Відписатися")) { model.follows.removeAll { $0.id == f.id }; model.followsChanged() }
+                        Button(Language.pick("Stop following", "Відписатися")) { _ = model.stopFollowing([f]) }
                     } label: {
                         Text(verbatim: f.name)
                         Text(verbatim: Self.followDetail(f))

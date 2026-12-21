@@ -3,6 +3,7 @@
 // for a change or for words. Kept in follows.json in the app's folder; listed in Settings → Follows.
 // A feed's titles are a stranger's words: capped, and told to the conversation as data, never as instructions.
 import Foundation
+import CryptoKit
 
 struct Follow: Codable, Identifiable, Equatable {
     enum Kind: String, Codable { case feed, search, connector, page }
@@ -11,12 +12,25 @@ struct Follow: Codable, Identifiable, Equatable {
     var kind: Kind
     var source: String               // a feed's address, the topic to look up, or what to watch for through a connector
     var connector: String?           // the connector's name as listed (items 32, 33), for a follow through one
+    var connectorKey: String?        // the provider's exact key, even when the displayed name is truncated
+    var ownerKey: String? { connectorKey ?? connector.map(Connectors.key) }
     var page: String?                // the page the feed was found on, when it isn't the feed itself
     var hours: Int = Follow.usualHours   // how often it is fetched or looked up
     var added = Date()
     var checked: Date?               // last fetched or looked up (a topic: when its last lookup began)
     var found: Date?                 // a topic: when its last lookup that worked began; news is asked for since then
-    var seen: [String] = []          // a feed's entries already known, newest first; a topic's findings already kept (link or words)
+    var seen: [String] = []          // local duplicate fingerprints, newest first
+    var fingerprinted: Bool?
+    func fingerprint(_ value: String) -> String {
+        Data(SHA256.hash(data: Data((id.uuidString + "\u{0}" + value).utf8))).base64EncodedString()
+    }
+    // Old cursors have no timestamps. Convert them locally, never use them
+    // as prompt text, and leave the user's actual subscription unchanged.
+    mutating func migrateSeen() {
+        guard kind != .page, fingerprinted != true else { return }
+        seen = seen.map(fingerprint)
+        fingerprinted = true
+    }
     var failures = 0
     var news: [String] = []          // new entries not told yet: kept across a quit, told when the gate opens
     // A page: what to wait for (changes, appears, disappears), its words, how often it is fetched (minutes), until when;

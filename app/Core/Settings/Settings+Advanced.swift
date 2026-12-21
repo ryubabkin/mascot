@@ -32,8 +32,14 @@ extension SettingsView {
             }
             fold("Connectors", "Конектори", key: "connectors") {
                 ForEach(model.connectors) { c in
-                    Toggle(isOn: Binding(get: { !picks.off.contains(c.key) }, set: { picks.setOff(c.key, !$0) })) { Text(verbatim: c.name) }
+                    Toggle(isOn: Binding(get: { !picks.off.contains(c.key) }, set: { model.setConnector(c, disabled: !$0); picks.refresh() })) { Text(verbatim: c.name) }
                         .help(c.state)
+                }
+                status(Language.pick("Switching off a connector deletes its pending and delivered inbox items. Follow settings and local duplicate checks stay.",
+                                     "Вимкнення конектора видаляє його непрочитані й уже повідомлені новини. Налаштування стеження й локальна перевірка повторів залишаються."))
+                if model.inboxStorageFailed {
+                    status(Language.pick("Couldn’t save the inbox. Check disk space before switching a connector back on.",
+                                         "Не вдалося зберегти вхідні. Перевірте місце на диску перед повторним увімкненням конектора."), problem: true)
                 }
                 if !model.connectorNote.isEmpty { status(model.connectorNote) }
                 Button(Language.pick("Check now", "Перевірити")) { picks.refresh(); model.askForConnectors() }.disabled(model.busy)

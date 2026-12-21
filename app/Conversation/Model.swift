@@ -187,6 +187,8 @@ import ServiceManagement
     @Published var facts: [Fact] = []
     @Published var expiredNews: [ExpiredNews] = []
     @Published var lookHealth = LookHealth()
+    @Published var inboxStorageFailed = false
+    var historyCheck = Date.distantPast
     var factFile: URL?, factNumber = 0, factsNew: [String] = []
     var listedNews: (turn: Int, waiting: Set<Int>, audio: AudioProgress)?
     // Looks whose state showed others' words (what waits to be told), and whether what its looks did since the last
@@ -360,6 +362,8 @@ import ServiceManagement
     var inCallNow = false { didSet { traceAvailability() } }
     let weatherCapability = WeatherCapability()
     lazy var registeredTools: [String: (Int, [String: Any]) -> Void] = [
+        FollowOperation.follow.rawValue: { [unowned self] in handleFollow(.follow, id: $0, args: $1) },
+        FollowOperation.follows.rawValue: { [unowned self] in handleFollow(.follows, id: $0, args: $1) },
         WeatherCapability.operation: { [unowned self] in weatherCapability.handle(self, id: $0, args: $1) }
     ]
     var weatherNow: ((String) async -> Weather?)? {

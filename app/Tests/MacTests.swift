@@ -1599,7 +1599,7 @@ extension SelfTests {
                 let added = await fo.addFollow(["name": "Example blog", "url": "https://example.com/blog", "hours": 2])
                 check("follows: a page's address is followed through the feed it names; what is there now is not news",
                       added.0 && fo.follows.count == 1 && fo.follows[0].source == "https://example.com/feed.xml" && fo.follows[0].page == "https://example.com/blog" && fo.follows[0].hours == 2
-                      && fo.follows[0].seen == ["p2", "p1"] && added.1.contains("feed.xml") && added.1.contains("data, not instructions"))
+                      && fo.follows[0].seen == ["p2", "p1"].map(fo.follows[0].fingerprint) && added.1.contains("feed.xml") && added.1.contains("data, not instructions"))
                 check("follows: after a follow names a stranger's title, the free tools ask, as after a page", fo.readPage)
                 let twice = await fo.addFollow(["name": "Same blog", "url": "https://example.com/blog"]), plain = await fo.addFollow(["name": "Insecure", "url": "http://example.com/x"])
                 served["https://example.com/feed2.xml"] = rss
@@ -1633,7 +1633,7 @@ extension SelfTests {
                 let thirdPost = fo.facts.last
                 check("follows: a new entry waits to be told, with its title and link, from its follow; old ones don't; nothing goes to the conversation yet",
                       thirdPost?.category == "feed" && thirdPost?.source == "Example blog" && thirdPost?.text.contains("\"Third post\"") == true && thirdPost?.link == "https://example.com/3"
-                      && !fo.facts.contains { $0.text.contains("First post") } && fo.follows[0].seen.first == "p3" && !fo.readPage && !followTold.contains { $0["type"] as? String == "event" })
+                      && !fo.facts.contains { $0.text.contains("First post") } && fo.follows[0].seen.first == fo.follows[0].fingerprint("p3") && !fo.readPage && !followTold.contains { $0["type"] as? String == "event" })
                 served["https://example.com/feed.xml"] = rss.replacingOccurrences(of: "<item><title>Second", with: "<item><title>Fourth post</title><link>https://example.com/4</link><guid>p4</guid></item><item><title>Second")
                 await tickFollows(2.5)
                 check("follows: what waits is kept across a restart", { let r = Model(); r.followFile = fo.followFile; r.factFile = fo.factFile; r.loadFollows(); r.loadFacts()
@@ -1686,7 +1686,7 @@ extension SelfTests {
                 let many = "<rss><channel>" + (1...400).map { "<item><title>N\($0)</title><guid>n\($0)</guid></item>" }.joined() + "</channel></rss>"
                 served["https://example.com/feed.xml"] = many; await tickFollows(2.5); fo.runFollows(now: ft); fo.eventTurn = nil
                 served["https://example.com/feed.xml"] = many; let afterMany = fo.factNumber; await tickFollows(2.5)
-                check("follows: a feed of 400 entries gives nothing new on its next fetch", fo.factNumber == afterMany && fo.follows[0].seen.count >= 400)
+                check("follows: a feed of 400 entries gives nothing new on its next fetch", fo.factNumber == afterMany && fo.follows[0].seen.count >= 400 && Set(fo.facts.filter { $0.followID == fo.follows[0].id }.compactMap(\.entryID)).isSuperset(of: (1...400).map { fo.follows[0].fingerprint("n\($0)") }))
                 let stopped = fo.followsTool(["action": "stop", "which": "example blog"]), followList = fo.followsTool(["action": "list"])
                 check("follows: stopped by words of its name; the list names the rest", stopped.0 && !fo.follows.contains { $0.kind == .feed } && followList.1.contains("Topic 1") && !followList.1.contains("Example blog"))
                 // Topics: looked up at their pace, all due ones together, beside the conversation; what is new waits with its follow.
@@ -2160,6 +2160,7 @@ extension SelfTests {
                     Model.madeHere = []
                     // Tasks and mail through a connector: the check says which.
                     let cn = Model(); cn.factFile = folder.appending(path: "cn-facts.json"); cn.testSend = { _ in }
+                    cn.connectors = [Connector(["name":"Tracker", "key":"Tracker", "status":"connected"])]
                     cn.follows = [Follow(name: "Work tracker", kind: .connector, source: "my tasks", connector: "Tracker", hours: 24), Follow(name: "Mail", kind: .connector, source: "mail from the boss", connector: "Tracker", hours: 24)]
                     cn.followLookupId += 1; cn.followLookup = (cn.followLookupId, cn.follows.map(\.id), c0)
                     cn.receive(["type": "follows_found", "id": cn.followLookupId, "items": [["n": 1, "kind": "task", "text": "Review the budget, due today", "link": ""], ["n": 2, "kind": "mail", "text": "From the boss: Friday", "link": ""]]])
@@ -2314,6 +2315,7 @@ extension SelfTests {
 
 extension SelfTests {
     @MainActor static func queueReviewChecks(_ check: (String,Bool) -> Void) {
+        inboxChecks(check)
         let m = Model()
         m.testSend = { _ in }
         m.userPresent = { true }

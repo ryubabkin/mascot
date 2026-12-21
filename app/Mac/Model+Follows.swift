@@ -13,6 +13,11 @@ import Foundation
             guard follow.kind != .feed else { return true }
             others += 1; return others <= Follow.most + Watch.most
         }
+        var migrated = false
+        for i in follows.indices where follows[i].kind != .page && follows[i].fingerprinted != true {
+            follows[i].migrateSeen()
+            migrated = true
+        }
         let pages = Self.pageFolder(followFile)
         for i in follows.indices where follows[i].kind == .page {
             if let data = try? Data(contentsOf: pages.appending(path: "\(follows[i].id.uuidString).txt")) { follows[i].baseline = String(decoding: data, as: UTF8.self) }
@@ -24,6 +29,7 @@ import Foundation
             for i in old { follows[i].hours = Follow.usualSearchHours }
             if !old.isEmpty { followsChanged() }
         }
+        if migrated { followsChanged() }
         moveFollowLines()
         giveDefaultTopics()
         movePageWatches()
@@ -55,10 +61,10 @@ import Foundation
     }
     // The list is small and saved often; a page's words (up to 2 MB) are a file of their own beside it, written only when
     // they change, and gone with the follow.
-    func followsChanged() {
+    @discardableResult func followsChanged() -> Bool {
         let active = Set(follows.map(\.id))
         feedValidators = feedValidators.filter { active.contains($0.key) }
-        guard let followFile else { return }
+        guard let followFile else { return Self.underTest }
         let folder = Self.pageFolder(followFile)
         for f in follows where pageBaselineChanged.contains(f.id) {
             guard let text = f.baseline else { pageBaselineChanged.remove(f.id); continue }
@@ -68,11 +74,15 @@ import Foundation
             try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
             pageBaselineChanged.remove(f.id)
         }
-        Store.save(follows.map { var f = $0; if !pageBaselineChanged.contains(f.id) { f.baseline = nil }; return f }, to: followFile)
+        guard Store.saveChecked(follows.map { var f = $0; if !pageBaselineChanged.contains(f.id) { f.baseline = nil }; return f }, to: followFile) else {
+            inboxStorageFailed = true
+            return false
+        }
         let kept = Set(follows.filter { $0.kind == .page }.map { "\($0.id.uuidString).txt" })
         for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] where !kept.contains(name) {
             try? FileManager.default.removeItem(at: folder.appending(path: name))
         }
+        return true
     }
 
     // The old "Follows:" lines of its notes become topics here and leave the notes; a line that can't be taken (the list
@@ -125,7 +135,7 @@ import Foundation
             }
             guard follows.filter({ $0.kind == .connector && $0.connector == connector.name }).count < Follow.searchBatch else { return (false, "\(Follow.searchBatch) things are followed through \(connector.name) already: stop one first.") }
             let hours = max(Follow.fewestConnectorHours, min(168, (args["hours"] as? NSNumber)?.intValue ?? Follow.usualConnectorHours))
-            follows.append(Follow(name: name, kind: .connector, source: String(topic.prefix(160)), connector: connector.name, hours: hours)); followsChanged()
+            follows.append(Follow(name: name, kind: .connector, source: String(topic.prefix(160)), connector: connector.name, connectorKey: connector.key, hours: hours)); followsChanged()
             return (true, "Following \(name) through \(connector.name): checked every \(hours) h\(hours == Follow.usualConnectorHours ? " (daily)" : ""), the first time now, with only its tools that read; what is new waits to be told, at a moment its looks around choose.")
         }
         if address.isEmpty {
@@ -149,7 +159,8 @@ import Foundation
         guard !follows.contains(where: { $0.source == feed.absoluteString }) else { return (false, "That feed is followed already.") }
         let hours = max(1, min(168, (args["hours"] as? NSNumber)?.intValue ?? Follow.usualFeedHours))
         var made = Follow(name: name, kind: .feed, source: feed.absoluteString, page: page, hours: hours)
-        let ids = (entries ?? []).map(\.id)
+        made.fingerprinted = true
+        let ids = (entries ?? []).map { made.fingerprint($0.id) }
         made.checked = Date(); made.seen = Array(ids.prefix(max(Follow.seenKept, ids.count)))    // what is there now is not news
         follows.append(made); followsChanged()
         guard let latest = entries?.first else { return (true, "Following \(name) through its feed \(feed.absoluteString), every \(hours) h; new entries wait to be told, at a moment its looks around choose. It has no entries yet.") }
@@ -181,11 +192,12 @@ import Foundation
                         (action != "archive" || f.category == "feed" || f.category == "topic")
                 }
                 guard indices.count == ids.count else { return (false,"Refresh the inbox. Only feed and topic items can be archived.") }
+                var next = facts
                 for index in indices {
-                    if action == "archive" { facts[index].archivedAt = now }
-                    facts[index].postponedUntil = until
+                    if action == "archive" { next[index].archivedAt = now }
+                    next[index].postponedUntil = until
                 }
-                factsChanged()
+                guard commitInbox(next) else { return (false, "Could not save inbox changes. Check disk space and retry.") }
             } else {
                 guard action != "archive" else { return (false,"Specify the news IDs.") }
                 inboxPausedUntil = until ?? .distantPast
@@ -209,7 +221,7 @@ import Foundation
                       Set(numbers).count == numbers.count, numbers.allSatisfy({ $0 > 0 }) else { return (false, "Invalid item numbers.") }
                 let found = numbers.compactMap { number in facts.first {
                     $0.n == number && ($0.category == "feed" || $0.category == "topic")
-                    && ($0.available(now) || ($0.told.map { now.timeIntervalSince($0) <= Fact.toldDays * 86400 } ?? false))
+                    && ($0.available(now) || $0.inHistory(now))
                 } }
                 guard found.count == numbers.count else { return (false, "These items are unavailable. Refresh the digest.") }
                 return (true, factsList(now: now, selected: found))
@@ -218,7 +230,7 @@ import Foundation
         case "stop":
             let found = which.lowercased() == "all" ? follows : follows.filter { Self.followMatches($0, which) }
             guard !found.isEmpty else { return (false, which.isEmpty ? "Say which one, or \"all\"." : "Nothing followed matches that.") }
-            follows.removeAll { f in found.contains { $0.id == f.id } }; followsChanged()
+            guard stopFollowing(found) else { return (false, "Could not save the inbox. Check storage and retry.") }
             return (true, "Stopped following " + found.map(\.name).joined(separator: "; ") + ".")
         default: return (false, "That isn't a follows action.")
         }
@@ -238,21 +250,6 @@ import Foundation
         return !wanted.isEmpty && wanted.allSatisfy { hay.contains($0) }
     }
 
-    // Called a few times a second: what is new is told when it can be; feeds and topics due are fetched or looked up.
-    func runFollows(now: Date) {
-        for f in follows where f.kind == .page && now >= (f.ends ?? .distantFuture) {
-            pageOver(f, f.condition == "changes" ? Language.pick("I've stopped following \(f.pageTitle): its time is up.", "Більше не стежу: \(f.pageTitle), час вийшов.")
-                                                 : Language.pick("Nothing came of following \(f.pageTitle). I've stopped.", "Так і не дочекався: \(f.pageTitle). Більше не стежу."))
-        }
-        guard online else { return }
-        for f in follows where f.kind == .page && !pagesLooking.contains(f.id) && Self.followDue(f, now: now) {
-            lookAtPage(f, now: now)
-        }
-        for f in follows where f.kind == .feed && !followsLooking.contains(f.id) && Self.followDue(f, now: now) {
-            lookAtFeed(f, now: now)
-        }
-        lookUpTopics(now: now)
-    }
     static func paceHours(_ f: Follow) -> Int { f.kind == .search ? max(Follow.fewestSearchHours, f.hours) : f.kind == .connector ? max(Follow.fewestConnectorHours, f.hours) : f.hours }
     static func followDue(_ f: Follow, now: Date, part: Double = 1) -> Bool {
         let every = f.kind == .page ? Double(f.pageMinutes) * 60 : Double(paceHours(f)) * 3600
@@ -274,15 +271,15 @@ import Foundation
         // normal tick retries due topics after the conversation without a new timer.
         guard !busy, eventTurn == nil, !speaking, !listening, !ears.capturing, !transcribing else { return }
         // One lookup at a time: the web's topics, or those through one connector (each its own session, with its tools).
-        let groups: [[Follow]] = [follows.filter { $0.kind == .search }]
-            + Dictionary(grouping: follows.filter { $0.kind == .connector && Connectors.usable($0.connector ?? "", in: connectors) != nil }, by: { $0.connector ?? "" }).sorted { $0.key < $1.key }.map(\.value)
+        let groups = FollowProvider.lookupGroups(follows, connectors: connectors)
         guard let topics = groups.first(where: { $0.contains(where: { Self.followDue($0, now: now) }) }) else { return }
         // The most overdue first, so one past its time is never left for a later session by ones not yet due.
         let overdue = { (f: Follow) in f.checked.map { now.timeIntervalSince($0) / Double(max(1, f.hours) * 3600) } ?? .infinity }
         let chosen = topics.enumerated().filter { Self.followDue($0.element, now: now, part: 0.5) }
             .sorted { overdue($0.element) != overdue($1.element) ? overdue($0.element) > overdue($1.element) : $0.offset < $1.offset }.prefix(Follow.searchBatch)
         let batch = chosen.sorted { $0.offset < $1.offset }.map(\.element)      // in the list's order, as before
-        let through = batch.first?.connector.flatMap { Connectors.usable($0, in: connectors)?.key }
+        guard let first = batch.first, let provider = FollowProvider(first, connectors: connectors) else { return }
+        let through = provider.connectorKey
         followLookupId += 1
         topicPausedSeconds = 0; topicPausedAt = nil
         followLookup = (followLookupId, batch.map(\.id), now)
@@ -291,7 +288,7 @@ import Foundation
         let day = DateFormatter(); day.dateFormat = "yyyy-MM-dd"; day.locale = Locale(identifier: "en_US_POSIX")
         record(["event": "service", "service": through == nil ? "followed topics" : "followed through a connector", "times": batch.count])
         var ask: [String: Any] = ["type": "lookup_follows", "id": followLookupId, "topics": batch.map { f -> [String: Any] in
-            var t: [String: Any] = ["topic": f.source, "known": Array(f.seen.prefix(Follow.knownTold))]
+            var t: [String: Any] = ["topic": f.source, "known": recentSearchHints(for: f, now: now)]
             if let found = f.found { t["since"] = day.string(from: found) }
             return t }]
         if let through { ask["connector"] = through; ask["others"] = connectors.map(\.key).filter { $0 != through } }
@@ -311,6 +308,9 @@ import Foundation
         topicPausedAt = nil; topicPausedSeconds = 0
         for (n, id) in l.follows.enumerated() {
             guard let i = follows.firstIndex(where: { $0.id == id }) else { continue }     // stopped meanwhile
+            // The connector may have disconnected after dispatch. A result from
+            // that poll cannot advance the cursor or create inbox items.
+            guard let provider = FollowProvider(follows[i], connectors: connectors), provider.lookup else { continue }
             // The day's allowance spent: not a failure of the follow; it is tried again in an hour.
             if m["error"] as? String == "allowance" { follows[i].checked = l.at.addingTimeInterval(3600 - Double(Self.paceHours(follows[i])) * 3600); continue }
             if failed {
@@ -322,22 +322,11 @@ import Foundation
                 follows[i].failures += 1
                 continue
             }
-            follows[i].failures = 0; follows[i].found = l.at
-            // What was found before (by its link, else its words) is not news again, however it is put.
-            for item in (m["items"] as? [[String: Any]] ?? []) where item["n"] as? Int == n + 1 {
-                let text = Feed.plain(item["text"] as? String ?? "", longest: Follow.foundLongest), link = Feed.link(item["link"] as? String ?? "")
-                let key = link.isEmpty ? text.lowercased() : link
-                guard !text.isEmpty, !follows[i].seen.contains(key) else { continue }
-                follows[i].seen = Array(([key] + follows[i].seen).prefix(Follow.foundKept))
-                // Through a connector, the check said what kind it is: a task or mail goes where the user's table puts it.
-                let kind = item["kind"] as? String ?? "", category = follows[i].kind != .connector ? "topic" : kind == "task" || kind == "mail" ? kind : "connector"
-                addFact(category, from: follows[i].name, text, link: link, now: now)
-            }
+            let rows = (m["items"] as? [[String: Any]] ?? []).filter { $0["n"] as? Int == n + 1 }
+            ingestLookup(rows, at: i, since: l.at, now: now)
         }
         followsChanged()
     }
-    // A border against a flood (a feed rewritten at once): at most this many new entries of one fetch join the queue.
-    static let feedNewMost = 10
     func lookAtFeed(_ f: Follow, now: Date) {
         guard let url = Watch.allowedPage(f.source) else { return }
         followsLooking.insert(f.id)
@@ -364,15 +353,20 @@ import Foundation
                 follows[i].failures += 1
                 return
             }
+            follows[i].migrateSeen()
+            let batch = entries.map { item in
+                var localized = item
+                localized.id = follows[i].fingerprint(item.id)
+                return localized
+            }
+            guard ingest(batch, from: follows[i], now: now) else {
+                follows[i].failures += 1
+                return
+            }
             feedValidators[f.id] = FeedValidator(http, source: url)
             follows[i].failures = 0
-            // What the feed holds now is known, however long it is; older ids are kept after it, so an entry that
-            // drops out and comes back is not news.
-            let known = Set(follows[i].seen), ids = entries.map(\.id), now_ = Set(ids)
-            let new = entries.filter { !known.contains($0.id) }
-            follows[i].seen = Array((ids + follows[i].seen.filter { !now_.contains($0) }).prefix(max(Follow.seenKept, ids.count)))
-            let d = DateFormatter(); d.dateFormat = "d MMM"; d.locale = Locale(identifier: "en_US_POSIX")
-            for e in new.prefix(Self.feedNewMost) { addFact("feed", from: f.name, "\"\(e.title)\"\(e.date.map { ", " + d.string(from: $0) } ?? "")", link: e.link, now: now) }
+            let ids = batch.map(\.id), current = Set(ids)
+            follows[i].seen = Array((ids + follows[i].seen.filter { !current.contains($0) }).prefix(max(Follow.seenKept, ids.count)))
         }
     }
 

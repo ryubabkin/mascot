@@ -186,3 +186,7 @@ The log keeps 90 days of these lines. Each older day becomes one line of numbers
 ### Weather city
 
 A forecast does not replace your saved location. To save or change the default city, ask Buddy and confirm the city on its card. This does not enable automatic checks. Settings → Briefing shows the saved city and the shared Weather switch. An existing city is kept on upgrade. Older versions saved the last city you looked up, so check it after upgrading. Switching Weather off stops future automatic checks and discards late results. It cannot withdraw requests already sent. Apple Maps may resolve a place name first. Open-Meteo receives coordinates for the forecast and can receive the city name if Apple Maps cannot resolve it.
+
+### Local news history
+
+The inbox keeps unheard updates until delivery, dismissal or removal of their source. A delivered update leaves this history after 48 hours. If Buddy was closed at expiry, it clears expired entries when it next starts. Buddy keeps local, source-specific fingerprints for duplicate checks. Search and connector lookups can receive up to five hints from the same source, all less than 48 hours old. Older inbox items stay available for delivery without being sent back as search hints. Upgrading converts old duplicate lists locally. A fingerprint can still reveal whether a guessed item appeared, so treat the profile as private. This retention window applies to the inbox. It does not delete prior conversations, source content or external backups.

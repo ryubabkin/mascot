@@ -108,8 +108,10 @@ struct Fact: Codable, Equatable, Identifiable {
     var until: Date?                 // worth telling until then, when sooner than its kind's while (an event that starts)
 
     static let textLongest = 240, toldListed = 10, shown = 5
-    // Told ones are kept a week (at most 100), so the same news from another follow is not told again.
-    static let toldKept = 100, toldDays = 7.0
+    var followID: UUID?
+    var entryID: String?
+    var connectorKey: String?   // survives removal of a follow while its history remains
+    static let historyWindow: TimeInterval = 48 * 3600
     // The user's table: what goes first, and how long a fact is worth telling. Data, not behaviour: the look
     // may still take any of the five shown, or none.
     static let categories: [String: (priority: Int, shelf: TimeInterval)] = [
@@ -310,18 +312,26 @@ struct Remark: Codable, Equatable {
     func loadFacts() {
         guard let factFile else { return }
         facts = Store.load([Fact].self, from: factFile) ?? []
+        reconcileConnectorInbox(disabled: Set(Connectors.off))
+        if let followFile, FileManager.default.fileExists(atPath: followFile.path) {
+            let active = Set(follows.map(\.id))
+            let before = facts.count
+            facts.removeAll { item in
+                guard let owner = item.followID else { return false }
+                return (item.told == nil || item.recurs) && !active.contains(owner)
+            }
+            if facts.count != before { factsChanged() }
+        }
+        expireHistory(now: Date())
         queueDeliveredAt = facts.compactMap(\.told).filter { $0 <= Date() }.max()
         // Numbers go on across restarts, also when the newest was pruned: "told #N" in a resumed conversation means one fact.
         factNumber = max(facts.map(\.n).max() ?? 0, UserDefaults.standard.integer(forKey: "factNumber"))
-        // News kept with a follow by earlier builds joins the queue once.
-        for i in follows.indices where !follows[i].news.isEmpty {
-            let category = follows[i].kind == .feed ? "feed" : follows[i].kind == .search ? "topic" : "connector"
-            for line in follows[i].news { addFact(category, from: follows[i].name, line, now: Date()) }
-            follows[i].news = []
-        }
-        followsChanged()
+        migratePendingLines()
     }
-    func factsChanged() { if let factFile { Store.save(facts, to: factFile) } }
+    func factsChanged() {
+        historyCheck = .distantPast
+        _ = persistInbox(facts)
+    }
 
     // Waiting facts that no longer hold go, and their keys with them, so they may come again when they hold again.
     func dropWaiting(_ gone: (Fact) -> Bool) {
@@ -333,11 +343,9 @@ struct Remark: Codable, Equatable {
         UserDefaults.standard.set(keys, forKey: "factKeys"); factsChanged()
     }
     // A new fact, unless it is known already (by its key, else its link, else its words). It is a change its looks are told of.
-    func addFact(_ category: String, from source: String, _ text: String, link: String = "", key: String? = nil, until: Date? = nil, now: Date) {
+    func addFact(_ category: String, from source: String, _ text: String, link: String = "", key: String? = nil, until: Date? = nil, owner: UUID? = nil, now: Date) {
         // A stranger's words can't pose as the look's state: its separators become plain punctuation.
-        let flat = text.split(whereSeparator: \.isNewline).joined(separator: " ").replacingOccurrences(of: "|", with: "/").replacingOccurrences(of: ";", with: ",")
-            .replacingOccurrences(of: "[", with: "(").replacingOccurrences(of: "]", with: ")")
-        let line = String(flat.prefix(Fact.textLongest)), url = Feed.link(link)
+        let line = Fact.cleanLine(text), url = Feed.link(link)
         if let key {
             var keys = (UserDefaults.standard.dictionary(forKey: "factKeys") as? [String: Double] ?? [:]).filter { now.timeIntervalSince1970 - $0.value < Fact.keyDays * 86_400 }
             guard !line.isEmpty, keys[key] == nil, !facts.contains(where: { $0.key == key }) else { return }
@@ -346,11 +354,12 @@ struct Remark: Codable, Equatable {
             guard !line.isEmpty, !facts.contains(where: { url.isEmpty ? $0.text == line : $0.link == url }) else { return }
         }
         factNumber += 1; UserDefaults.standard.set(factNumber, forKey: "factNumber")
-        facts.append(Fact(n: factNumber, category: category, source: source, text: line, link: url, added: now, key: key, until: until))
+        let connector = owner.flatMap { id in follows.first { $0.id == id }?.ownerKey }
+        facts.append(Fact(n: factNumber, category: category, source: source, text: line, link: url, added: now, key: key, until: until, followID: owner, connectorKey: connector))
         factsNew.append(category)
         pruneFacts(now: now)
     }
-    // Explicit deadlines still apply. Only delivery history has a count limit.
+    // Explicit deadlines still apply. The 48-hour history window starts at delivery.
     func expiredItems(now: Date) -> [ExpiredNews] {
         let live = facts.filter { $0.told == nil && $0.ends < now }.map(ExpiredNews.init)
         return Array((expiredNews + live).sorted { $0.at > $1.at }.prefix(20))
@@ -361,7 +370,7 @@ struct Remark: Codable, Equatable {
         let stickers = Self.stickersToClaude
         var result = NewsSnapshot(waiting: waitingFacts(now: now))
         result.postponed = facts.filter { $0.told == nil && $0.archivedAt == nil && !$0.expired(now) && ($0.postponedUntil ?? .distantPast) > now && (stickers || $0.stickerId == nil) }
-        for f in facts where f.told != nil && !f.available(now) && (stickers || f.stickerId == nil) {
+        for f in facts where f.inHistory(now) && !f.available(now) && (stickers || f.stickerId == nil) {
             if let next = f.returnsAt, next > now { result.postponed.append(f) }
             else { result.delivered.append(f) }
         }
@@ -379,10 +388,7 @@ struct Remark: Codable, Equatable {
                 record(["event":"queue", "kind":"expired", "detail":kind, "pending":group.count])
             }
         }
-        facts.removeAll { $0.archivedAt.map { now.timeIntervalSince($0) > Fact.toldDays * 86400 } ?? false }
-        facts.removeAll { $0.told == nil ? $0.expired(now) : now.timeIntervalSince($0.told!) > Fact.toldDays * 86_400 }
-        let told = Set(facts.filter { $0.told != nil }.sorted { $0.told! > $1.told! }.prefix(Fact.toldKept).map(\.id))
-        facts.removeAll { $0.told != nil && !told.contains($0.id) }
+        facts.removeAll { ($0.historyDeadline ?? .distantFuture) <= now || ($0.told == nil && $0.expired(now)) }
         factsChanged()
     }
     // Unheard items first in priority order. Returning reminders rotate oldest mention first.
@@ -411,6 +417,15 @@ struct Remark: Codable, Equatable {
             if a.ends != b.ends { return a.ends < b.ends }
             if a.priority != b.priority { return a.priority < b.priority }
             return a.added < b.added
+        }
+        // New urgent items can fill the first look. Once a full preview
+        // has been considered, reserve one slot for the least recently seen.
+        if !previous.isEmpty, let turn = all.min(by: earlier) {
+            if visible.count == Fact.shown, !visible.contains(where: { $0.n == turn.n }),
+               let i = visible.lastIndex(where: { newsLastPreview[$0.n] != nil }) {
+                visible.remove(at: i)
+            }
+            add(turn)
         }
         let oldest = all.first { $0.category == "feed" }
         let due = all.filter { $0.category == "sticker due" }
@@ -520,26 +535,34 @@ struct Remark: Codable, Equatable {
     }
     // Commit a whole utterance together. Interrupted playback never starts a cooldown.
     @discardableResult func recordDelivery(_ batch: NewsDelivery, _ outcome: NewsOutcome, now: Date) -> [Fact] {
-        var completed: [Fact] = [], markedBoard = false
-        for n in batch.numbers {
-            guard let i = facts.firstIndex(where: { $0.n == n && $0.available(now) }) else { continue }
-            facts[i].delivery = outcome
-            if outcome != .interrupted {
-                facts[i].told = now
-                facts[i].revisitMinutes = nil
-                if facts[i].recurs, let delay = batch.revisit, delay.isFinite, delay > 0 {
-                    facts[i].revisitMinutes = min(60, max(5, delay))
-                }
-                if let id = facts[i].stickerId { boardMemory.memory[id]?.mentioned = now; markedBoard = true }
-            }
-            completed.append(facts[i])
+        let requested = Set(batch.numbers)
+        guard !requested.isEmpty, requested.count == batch.numbers.count else { return [] }
+        var indices = [Int:Int]()
+        for i in facts.indices where requested.contains(facts[i].n) && facts[i].available(now) {
+            indices[facts[i].n] = i
         }
-        if !completed.isEmpty && outcome != .interrupted {
+        var next = facts
+        var completed = [Fact]()
+        for number in batch.numbers {
+            guard let i = indices[number] else { continue }
+            next[i].delivery = outcome
+            if outcome != .interrupted {
+                next[i].told = now
+                next[i].revisitMinutes = nil
+                if next[i].recurs, let delay = batch.revisit, delay.isFinite, delay > 0 {
+                    next[i].revisitMinutes = min(60, max(5, delay))
+                }
+            }
+            completed.append(next[i])
+        }
+        guard !completed.isEmpty, commitInbox(next) else { return [] }
+        if outcome != .interrupted {
             queueDeliveredAt = now
             queueReviewAt = nil
+            let stickers = completed.compactMap(\.stickerId)
+            for id in stickers { boardMemory.memory[id]?.mentioned = now }
+            if !stickers.isEmpty { saveBoardMemory() }
         }
-        if markedBoard { saveBoardMemory() }
-        if !completed.isEmpty { pruneFacts(now: now) }
         return completed
     }
 
@@ -569,7 +592,7 @@ struct Remark: Codable, Equatable {
             let ids = items.map { String($0.n) }.joined(separator: ", ")
             recentTopic = (now, first.stickerId != nil ? "stickers. For details call board_list." : ["feed", "topic"].contains(first.category) ? "Followed updates, IDs \(ids). Use follows news with these IDs." : first.category)
         }
-        guard batch.fromLook, outcome != .interrupted else { return }
+        guard batch.fromLook, outcome != .interrupted, !items.isEmpty else { return }
         let ids = items.map { "#\($0.n)" }.joined(separator: ", ")
         let seen = outcome == .acknowledged ? ", shown and seen" : ""
         let message = items.first.map { "you told \(ids) (\($0.category))" } ?? "you showed words"
@@ -661,7 +684,7 @@ struct Remark: Codable, Equatable {
     func factsList(now: Date, selected: [Fact]? = nil, page: Int = 1) -> String {
         let available = selected?.filter { $0.available(now) } ?? waitingFacts(now: now)
         let waiting = Array(available.dropFirst((page - 1)*10).prefix(10))
-        let told = (selected ?? (page == 1 ? facts : [])).filter { $0.told != nil && !$0.available(now) && (Self.stickersToClaude || $0.stickerId == nil) }.sorted { ($0.told!, $0.n) > ($1.told!, $1.n) }.prefix(Fact.toldListed)
+        let told = (selected ?? (page == 1 ? facts : [])).filter { $0.inHistory(now) && !$0.available(now) && (Self.stickersToClaude || $0.stickerId == nil) }.sorted { ($0.told!, $0.n) > ($1.told!, $1.n) }.prefix(Fact.toldListed)
         let prior = listedNews.flatMap { $0.turn == turn ? $0.waiting : nil } ?? []
         listedNews = (turn, prior.union(waiting.map(\.n)), speaker.audioProgress)
         guard !waiting.isEmpty || !told.isEmpty else { return "Nothing waits to be told, and nothing was told lately." }

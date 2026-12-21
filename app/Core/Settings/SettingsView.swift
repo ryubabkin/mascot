@@ -50,7 +50,6 @@ struct SettingsView: View {
     @MainActor final class Picks: ObservableObject {
         @Published var off = Connectors.off
         @Published var freed = Connectors.freed
-        func setOff(_ key: String, _ isOff: Bool) { Connectors.set(off: key, isOff); off = Connectors.off }
         func askAgain(_ tool: String) { Connectors.askAgain(tool); freed = Connectors.freed }
         func refresh() { off = Connectors.off; freed = Connectors.freed }
     }

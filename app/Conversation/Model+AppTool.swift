@@ -186,20 +186,6 @@ extension Model {
             send(["type": "app_result", "id": id, "ok": done.0, "text": done.1])
             return
         }
-        if name == "follow" {        // asked for with a card first, which shows the address
-            guard busy else { send(["type": "app_result", "id": id, "ok": false, "text": "That isn't possible now."]); return }
-            let mine = turn
-            Task { [self] in
-                let done = await addFollow(args, still: { [unowned self] in busy && turn == mine })
-                send(["type": "app_result", "id": id, "ok": done.0, "text": done.1])
-            }
-            return
-        }
-        if name == "follows" {
-            let done = busy ? followsTool(args) : (false, "That isn't possible now.")
-            send(["type": "app_result", "id": id, "ok": done.0, "text": done.1])
-            return
-        }
         if name == "watch" {
             let done = busy ? watchTool(args) : (false, "That isn't possible now.")
             send(["type": "app_result", "id": id, "ok": done.0, "text": done.1])

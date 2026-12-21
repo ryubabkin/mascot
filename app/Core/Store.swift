@@ -38,9 +38,14 @@ enum Store {
     }
 
     static func save<T: Encodable>(_ value: T, to file: URL) {
-        guard let data = try? JSONEncoder().encode(value) else { return }
+        _ = saveChecked(value, to: file)
+    }
+
+    static func saveChecked<T: Encodable>(_ value: T, to file: URL) -> Bool {
+        guard let data = try? JSONEncoder().encode(value) else { return false }
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? data.write(to: file, options: [.atomic])
+        guard (try? data.write(to: file, options: [.atomic])) != nil else { return false }
         try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        return true
     }
 }
