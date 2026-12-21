@@ -7,6 +7,13 @@ tagged `v<version>`.
 
 ## Unreleased
 
+## 1.6.17 — 2026-12-21
+
+- Teach Buddy how to spell and pronounce names in Settings → Memory → Personal vocabulary. Keep terms specific to a project or use them everywhere. Automatic learning is off by default.
+- Buddy checks uncertain speech before acting and can ask you to review what it heard.
+- Spoken versions and units are easier to follow. Buddy keeps the voice you chose for each language.
+- After a change of microphone or audio output, Buddy checks whether it should still listen. Interrupted playback no longer counts as a completed announcement.
+
 ## 1.6.16 — 2026-12-21
 
 - Buddy now tells the morning briefing in its own words. It can connect stories across channels and suggest where to start. A busy channel no longer gets a separate announcement for every ten videos.
