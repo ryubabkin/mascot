@@ -66,7 +66,12 @@ extension SelfTests {
             let cited = try scope.passage(pdf, query: "citation", page: 1)
             check("unindexed PDF is cited", cited.contains(pdf) && cited.contains("page 1"))
             let ticket = access.revision
-            access.replace(root)
+            let running = ArchiveScope(access.roots, denied: [], cancellation: access.cancellation)
+            let late = try? running.search("secret", folder: root, names: true, scan: false, limit: 5) { _, _, _ in
+                access.replace(root)
+                return [target]
+            }
+            check("mid-search revoke cancels subsequent reads and output", late == nil && (try? running.bytes(target)) == nil)
             check("revoke invalidates pending request and storage", ticket != access.revision && ArchiveAccess(suite).roots.isEmpty)
             try fm.moveItem(atPath: root, toPath: root + "-moved")
             check("disconnected folder", !grant.available)

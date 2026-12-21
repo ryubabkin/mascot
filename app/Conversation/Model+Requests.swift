@@ -523,6 +523,7 @@ extension Model {
 
     // now: the request ends here at once (Fn: the user wants to speak), not when the helper says it has stopped.
     func stop(now: Bool = false) {
+        ArchiveAccess.shared.interrupt()
         cancelDaytime()
         pauseMorning()
         endNonverbal()

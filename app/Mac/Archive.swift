@@ -37,9 +37,11 @@ func realpathMatches(_ path: String) -> Bool {
 }
 
 struct ArchiveScope {
+    let cancellation: Progress
     let roots: [ArchiveGrant]
     let excluded: [String]
-    init(_ grants: [ArchiveGrant], denied: [String]) {
+    init(_ grants: [ArchiveGrant], denied: [String], cancellation: Progress = Progress(totalUnitCount: 1)) {
+        self.cancellation = cancellation
         roots = grants
         excluded = denied.flatMap { raw -> [String] in
             let url = URL(fileURLWithPath: (raw as NSString).expandingTildeInPath)
@@ -48,7 +50,7 @@ struct ArchiveScope {
     }
 
     func permits(_ path: String, root: ArchiveGrant) -> Bool {
-        guard path == root.path || path.hasPrefix(root.path + "/"),
+        guard !cancellation.isCancelled, path == root.path || path.hasPrefix(root.path + "/"),
               !path.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains),
               !path.split(separator: "/").contains(where: { $0.hasPrefix(".") || $0.lowercased().hasSuffix(".app") })
         else { return false }
@@ -99,7 +101,15 @@ struct ArchiveScope {
         try process.run()
         DispatchQueue.global().asyncAfter(deadline: .now() + 6) { if process.isRunning { process.terminate() } }
         defer { if process.isRunning { process.terminate() } }
-        let data = try pipe.fileHandleForReading.read(upToCount: 256 * 1024) ?? Data()
+        var data = Data()
+        let stream = pipe.fileHandleForReading
+        while data.count < 256 * 1024, let chunk = try stream.read(upToCount: 16384), !chunk.isEmpty {
+            data.append(chunk)
+        }
+        if data.isEmpty {
+            process.waitUntilExit()
+            guard process.terminationStatus == 0 else { throw ArchiveError("Spotlight unavailable.") }
+        }
         return data.split(separator: 0, omittingEmptySubsequences: false).dropLast().compactMap { String(data: $0, encoding: .utf8) }
     }
 
@@ -111,6 +121,7 @@ struct ArchiveScope {
         let words = query.lowercased().split(separator: " ").map(String.init)
         var hits = [String: (Int, Int)](), searched = 0, skipped = 0
         for root in roots {
+            guard !cancellation.isCancelled else { throw ArchiveError("Permission changed.") }
             let dir = folder ?? root.path
             guard permits(dir, root: root) else { continue }
             guard root.available, realpathMatches(dir), access(dir, R_OK | X_OK) == 0 else { skipped += 1; continue }
@@ -132,6 +143,7 @@ struct ArchiveScope {
                 hits[path] = (score + (name == query.lowercased() ? 10 : 0), info.st_mtimespec.tv_sec)
             }
         }
+        guard !cancellation.isCancelled else { throw ArchiveError("Permission changed.") }
         guard searched > 0 else { throw ArchiveError("No accessible approved archive folder. Check permissions, volume and index in Settings → Setup → Archive.") }
         let paths = hits.keys.sorted { hits[$0]! > hits[$1]! }.prefix(max(1, min(5, limit)))
         let sources = paths.filter { (try? file($0, content: false)) != nil }
@@ -167,6 +179,7 @@ struct ArchiveScope {
 
     func passage(_ path: String, query: String, page: Int) throws -> String {
         let text = try Self.extract(bytes(path), path: path, page: page)
+        guard !cancellation.isCancelled else { throw ArchiveError("Permission changed.") }
         let start = query.isEmpty ? text.startIndex : text.localizedStandardRange(of: query)?.lowerBound
         guard let start else { throw ArchiveError("No matching passage on this page.") }
         let heading = text[..<start].split(separator: "\n").last { $0.hasPrefix("#") }?.prefix(100) ?? ""
