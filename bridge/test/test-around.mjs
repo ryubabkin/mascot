@@ -17,7 +17,9 @@ process.on("exit", () => rmSync(folder, { recursive: true, force: true }));
 const got = [], conversation = [];
 // The conversation's query only counts: a look must never start the conversation.
 const recording = () => { conversation.push(1); throw new Error("a look reached the conversation"); };
-const b = createBridge(m => got.push(m), { query: recording, aroundQuery: query, userFolder: folder, connectorChecks: [] });
+// Release the test allowance on the simulated Tuesday, even when CI runs after midnight.
+const clock = new Date(2026, 11, 22, 14);
+const b = createBridge(m => got.push(m), { query: recording, aroundQuery: query, userFolder: folder, allowanceNow: () => clock, connectorChecks: [] });
 const state = (time, sound, more = "") => `time: Tuesday ${time}; battery: 64%, on the charger; sound: ${sound}; Mac: memory 16 GB, pressure normal, heat nominal; last request: 40 min ago; keyboard and mouse: last used ${more || "1 min ago"}; your body: passing the time: idle`;
 // Same-source stories may fit together. The sticker never belongs to that group.
 // No particular story, phrasing or decision to speak is required.
@@ -37,6 +39,7 @@ const day = [
 ];
 let id = 0;
 for (const [kind, change, now] of day) {
+  clock.setHours(...change.slice(0, 5).split(":").map(Number));
   id++;
   const before = got.length;
   await b({ type: "around", id, kinds: [kind], change, state: now, language: "en" });
