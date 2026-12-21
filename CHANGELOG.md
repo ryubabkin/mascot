@@ -7,6 +7,12 @@ tagged `v<version>`.
 
 ## Unreleased
 
+## 1.6.16 — 2026-12-21
+
+- Buddy now tells the morning briefing in its own words. It can connect stories across channels and suggest where to start. A busy channel no longer gets a separate announcement for every ten videos.
+- Sources left out of the overview stay in the daytime queue. Private tasks, mail and stickers still get counts only in the briefing.
+- Daytime checks get a compact overview of the backlog. If you enable headline matching, Buddy remembers Jev’s comparisons locally across restarts.
+
 ## 1.6.15 — 2026-12-20
 
 - Shake Buddy to pause interruptions for 15 minutes or through a longer meeting in an authorised calendar.
