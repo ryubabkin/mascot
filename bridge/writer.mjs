@@ -3,14 +3,13 @@
 // sees only what the app hands it. A script it writes is run by the player, shut away from everything,
 // and only the film that comes out goes to the app. It also writes the mascot's own lessons from what
 // the user took out, with their reasons. Before a new scene goes to the app, a critic looks once at a few of its
-// frames (assistant/scripts/CRITIC.md) and checks the visible action. The writer gets one
-// chance to mend it.
+// frames (assistant/scripts/CRITIC.md) and checks the visible action. A script repair can precede one visual repair.
 import { quietOptions } from "./quiet.mjs";
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { limits as playerLimits } from "./player.mjs";
-import { sheet, reviewPlan } from "./frames.mjs";
+import { reviewSheet, reviewPlan } from "./frames.mjs";
 
 const wornFile = fileURLToPath(new URL("../assistant/scripts/WORN.md", import.meta.url));
 const guideFile = fileURLToPath(new URL("../assistant/scripts/GUIDE.md", import.meta.url)), criticFile = fileURLToPath(new URL("../assistant/scripts/CRITIC.md", import.meta.url));
@@ -202,7 +201,7 @@ export function createWriter({ query, claude, cleanEnv = () => ({ ...process.env
   function fingerprint(m, film, plan) {
     const source = player.sourceOf?.(film);
     if (!source || !critic) return null;
-    return createHash("sha256").update(JSON.stringify(["scene-review-v2", m.character, source, m.worn ?? [], film,
+    return createHash("sha256").update(JSON.stringify(["scene-review-v3", m.character, source, m.worn ?? [], film,
       style(), models.opus ?? models[m.model] ?? models.sonnet, readFileSync(criticFile, "utf8"), plan.policy, String(readVerdict), String(criticFor)])).digest("hex");
   }
   function approve(hash) {
@@ -248,7 +247,7 @@ export function createWriter({ query, claude, cleanEnv = () => ({ ...process.env
       if (cost.expired) return { unseen: true };
       one = cost.review = open(criticFor({ manual, style: rules }), models.opus ?? models[m.model] ?? models.sonnet);
       const mixedPoses = Boolean(film.poses?.length);
-      const { png, marks } = sheet({ frames: plan.samples }, { measure: !mixedPoses });
+      const { png, marks } = reviewSheet(plan.samples, !mixedPoses);
       const content = [{ type: "image", source: { type: "base64", media_type: "image/png", data: png.toString("base64") } },
         { type: "text", text: JSON.stringify({ wanted: text(m.wanted, limits.wanted), shows: text(film.about, 200), wearing, mixedPoses, marks }) }];
       const said = await Promise.race([answer(one, content), new Promise((_, no) => { t = setTimeout(() => no(new Error("the critic took too long")), limits.look); })]);
@@ -280,7 +279,7 @@ export function createWriter({ query, claude, cleanEnv = () => ({ ...process.env
       const reply = await answer(cost.writer, evidence ? [evidence, { type: "text", text: message }] : message, cost.timing);
       return original ? readRepair(reply, original) : readReply(reply);
     });
-    const mends = 1;
+    let repairedScript = false, repairedPicture = false;
     clearTimeout(idle);
     try {
       const wearing = (Array.isArray(m.worn) ? m.worn : []).filter(w => typeof w === "string" && /^[a-z][a-z0-9-]{0,39}$/.test(w)).slice(0, 4);
@@ -304,7 +303,7 @@ export function createWriter({ query, claude, cleanEnv = () => ({ ...process.env
       let got = draft ?? await generate("write_ms", request, source);
       if (!got.script) return got;
       let looked = 0;
-      for (let tries = 0; ; tries++) {
+      for (;;) {
         let why, evidence, blocked = false;
         try {
           const film = await measure(cost, "render_ms", () => player.filmOf(m.character, got.script, m.given, m.worn));
@@ -339,8 +338,11 @@ export function createWriter({ query, claude, cleanEnv = () => ({ ...process.env
           if (!m.unasked && blocked) lastRejection = { key, reason: text(why, 260) };
           return { none: true, why, blocked, looked };
         };
-        if (tries >= mends) return failed();
-        // One chance to mend it: a script that doesn't run, shows nothing, or was stopped by the critic is told why.
+        // A script that failed to render has not had its first visual review.
+        // The visual repair is always the last attempt, even if it cannot render.
+        if (repairedPicture || (repairedScript && !blocked)) return failed();
+        if (blocked) repairedPicture = true;
+        else repairedScript = true;
         if (cost.expired) return { none: true };
         cost.timing.repairs++;
         got = await generate("repair_ms", {

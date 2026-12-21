@@ -30,7 +30,9 @@ for (const id of ["octopus", "alpaca"]) {
   const hold = await render("const x=4+k; d.px(x,2,1,1,'#222222'); if (k < .8) d.contact([x,2],[x+.2,2])");
   const slip = await fails(render("d.contact([4,2],[k>.45 && k<.51 ? 5 : 4,2])"));
   const invalid = await fails(render("d.contact([4,2],[NaN,2])"));
-  check(id + " contact checks catch a transient slip even between critic samples", hold.frames.length === 30 && !!slip && !!invalid);
+  check(id + " contact checks catch a transient slip even between critic samples", hold.frames.length === 30 &&
+    slip.includes("contact missed: target minus tip (1.00,0.00)") && !slip.includes("throw Error") &&
+    invalid.includes("contact needs two finite [x,y] points") && !invalid.includes("throw Error"));
 }
 {
   const script = scene("creature({});");
@@ -42,6 +44,22 @@ for (const id of ["octopus", "alpaca"]) {
   const bad = () => player.filmOf("octopus", "noSuchThing()").catch(e => e);
   const [first, second] = await Promise.all([bad(), bad()]);
   check("an in-flight render failure is shared but never cached", first instanceof Error && first === second && await bad() !== first);
+}
+{
+  const probe = scene(`
+    const p=creature({holdLeft:2+k,holdRight:3.7-k,leftArm:3+k,rightArm:4-k,
+      hop:k,sway:k/2,reach:0.2});
+    for (const hand of [p.left,p.right]) d.px(hand.x,hand.y,0.1,0.1,"#123456");
+  `);
+  const aligned = async character => (await bake({character,scene:probe})).frames.every(frame => {
+    const markers=frame.filter(r=>r[5]==="#123456");
+    const tips=frame.filter(r=>r[3]===0.3 && r[4]===0.4);
+    return markers.length===2 && markers[0][1]<markers[1][1] &&
+      markers.every(m=>tips.some(t=>Math.abs(t[1]+t[3]/2-m[1])<0.01 && Math.abs(t[2]-m[2])<0.01));
+  });
+  check("moving grip points track both visible curled tips", await aligned(octopus));
+  const stale=octopus.replace("x + width / 2 + sway", "xe + side * 0.45 + sway + thick / 2");
+  check("a grip left behind on the outer arm is caught", stale!==octopus && !await aligned(stale));
 }
 const all = player.scenes("octopus");
 check("player: the octopus has a scene for every mood the app draws", all.length >= 46, { scenes: all.length });

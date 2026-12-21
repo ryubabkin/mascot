@@ -39,7 +39,10 @@ const points = creature({ ... }) draws it, crisp on the grid, and returns named 
 {controls}
 
 ## Contact through motion
-For a grip, strike or stroke, use the actual endpoint returned by the pose and the working point on the object. During contact call `d.contact([tipX,tipY],[targetX,targetY])` with those two independently computed points. A gap over half a grid unit fails that frame. Skip this check in free flight or after release. For a fixed prop, plan the character's reach first. Move the prop or change its angle until the active limb crosses the working surface. A holding limb and a working limb have different jobs. Keep both visible.
+For a grip, strike or stroke, use the actual endpoint returned by the pose and the working point on the object. During contact call `d.contact([tipX,tipY],[targetX,targetY])` with those two independently computed points. A gap over half a grid unit fails that frame. Skip this check in free flight or after release. For a fixed prop, plan the character's reach first. Move the prop or change its angle until the active limb crosses the working surface. A holding limb and a working limb have different jobs. Keep both visible. Check the reachable coordinates at both ends of the motion before placing the object. For two points of contact, place the working surface on the moving tip’s path and extend the grip towards the supporting tip. Use one coordinate system for the object and its details.
+
+Build connected parts from shared joints. Use the same transform for the solid parts and their details. Overlap solid joins enough to survive pixel rounding at every angle. Trace the silhouette through the full motion.
+Check the final drawing order. When a solid object hides the moving tip, show the part doing the work in front of the surface, attached to the tip. Make the sweep visible at mascot size. Define the working surface from the object's geometry before drawing. Use those same coordinates to draw it and check contact. Copying or clamping the tip position to manufacture a target can hide a miss.
 
 ## How the good ones are made
 - The creature stays in its place and stays simple: one or two of its controls switching between two values in a steady rhythm, its eyes on what it is doing. The things around it tell the story.

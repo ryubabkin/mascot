@@ -185,6 +185,11 @@ export function sheet(film, { count = 6, across = 3, scale = 8, measure = false 
     ...(measure ? { marks: visibleMarks(rgb, width, cw, ch, n, across) } : {}) };
 }
 
+// Keep benchmark evidence and the live review at the same resolution.
+export function reviewSheet(samples, measure = false) {
+  return sheet({frames:samples}, {scale:16, measure});
+}
+
 // One frame alone as a PNG of the whole room, a unit "scale" pixels, on a light background (tools/demo-gifs.py).
 export function framePng(frame, { scale = 6, background = 0xee } = {}) {
   const width = (room.x1 - room.x0) * scale, height = (room.y1 - room.y0) * scale, rgb = Buffer.alloc(width * height * 3, background);

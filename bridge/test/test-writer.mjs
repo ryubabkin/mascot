@@ -293,7 +293,7 @@ d.px(h.x,h.y-7,5,3,'#cc0000');
     sheet({frames:reviewFrames({frames})}).png.equals(original) &&
     !sheet({frames:plan.samples}).png.equals(original) && plan.samples.length === 6 &&
     plan.samples.includes(frames[40]) && !verdict.film && verdict.blocked &&
-    agent.shown[0][0].source.data === sheet({frames:plan.samples}).png.toString("base64"));
+    agent.shown[0][0].source.data === sheet({frames:plan.samples},{scale:16}).png.toString("base64"));
 }
 for (const repeat of [false, true]) for (const duration of [1, 2, 4, 8]) {
   const frames = Array.from({ length: 60 }, (_, i) => [
@@ -344,6 +344,14 @@ check("scenes and outfits need visible action and working contact", criticFor({m
 check("scene instructions and review cover real contact and release", ["across the face", "release"].every(term =>
   [criticFor({ manual: {} }), guideFor({ manual: {} })].every(prompt => prompt.includes(term))) &&
   criticFor({ manual: {} }).includes("unsupported prop"));
+check("writer plans two simultaneous contacts in the same coordinates",
+  ["reachable coordinates", "moving tip’s path", "supporting tip"].every(term=>guideFor({manual:{}}).includes(term)));
+check("writer checks visible contact against the drawn object",
+  ["final drawing order", "in front of the surface", "object's geometry", "manufacture a target"].every(term=>guideFor({manual:{}}).includes(term)));
+check("check structural continuity separately from the action, allowing intended gaps",
+  guideFor({manual:{}}).includes("shared joints") && guideFor({manual:{}}).includes("pixel rounding") &&
+  ["Trace the solid silhouette", "missing solid joint", "intended gaps", "alongside missed contact"].every(term=>criticFor({manual:{}}).includes(term)));
+check("critic refers to the enlarged panels when comparing measured marks", criticFor({manual:{}}).includes("512 by 352"));
 check("critic requires explicit approval", readVerdict("ok").ok && readVerdict("OK, looks fine").unseen && readVerdict("").unseen
   && readVerdict("broken: the creature is cut off <at> the left\nmore").broken === "the creature is cut off at the left" && readVerdict("```\nBroken: x\n```").broken === "x");
 check("critic: its task holds the character and the user's limits", criticFor({ manual: { name: "Octo", about: "An octopus." }, style: "No food." }).includes("animation of Octo") && criticFor({ manual: { name: "Octo", about: "" }, style: "No food." }).includes("No food.") && !criticFor({ manual: { name: "", about: "" } }).includes("{"));
@@ -363,6 +371,19 @@ check("critic: its task holds the character and the user's limits", criticFor({ 
   check("cost: a scene whose writer failed still tells what it spent", r.none === true && r.tokens === 4100 && r.criticTokens === 0, r); writer.close(); }
 { const { writer, told, shown } = writerWith([good, good], "", ["broken: a second hat on top of the first", "ok"]); const r = await writer.write(ask);
   check("critic: a scene it stops is sent back once to be mended, with what is wrong", r.script === good && r.film && told.length === 2 && /a second hat/.test(told[1]) && shown.length === 2); writer.close(); }
+for (const verdict of ["ok", "broken: still disconnected", "fail"]) {
+  const fixed = good.replace("tail wave", "fixed wave");
+  const {writer, told, shown} = writerWith([broken, good, fixed], "", ["broken: missed contact", verdict]);
+  const r = await writer.write(ask);
+  check("script repair then one visual repair requires fresh approval " + verdict,
+    told.length === 3 && /missed contact/.test(told[2]) && shown.length === 2 && r.timing.repairs === 2 &&
+    (verdict === "ok" ? r.script === fixed && r.film && r.timing.review_pass === 1 : !r.film && !r.script));
+  writer.close();
+}
+{ const {writer, told} = writerWith([good, broken, good], "", ["broken: missed contact", "ok"]);
+  const r = await writer.write(ask);
+  check("a visual repair that fails to render ends the attempt", !r.film && told.length === 2);
+  writer.close(); }
 for (const same of [true, false]) {
   const { writer, told, shown } = writerWith([good, good, good], "", ["broken: frozen", "broken: grip slips", "ok"]);
   const blocked = await writer.write(ask);

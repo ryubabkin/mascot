@@ -57,7 +57,7 @@ LEGS
 - kick (rest: by itself, changing 2.5 times a second), for "sit": 0 lifts legs 1, 3, 5; 1 lifts legs 2, 4, 6; "none" keeps all down.
 
 ARMS
-- leftArm, rightArm (rest 3): the height of the hand: 0 raised highest, 4.5 hanging low (2.5..3 all hang as 3). The left tip is at about x -0.5, the right at about x 16.1. The arms cannot reach in front of the face or across the body, except with hold.
+- leftArm, rightArm (rest 3): the height of the hand: 0 raised highest, 4.5 hanging low (2.5..3 all hang as 3). With no hold or reach, the left tip is at x -0.1 and the right at x 16.1. With inward hold h and no reach, their centres are x 0.65+h and 15.35-h before sway. Use the returned points for contact. The arms cannot reach in front of the face or across the body, except with hold.
 - hold 0, or 2 to 3.7 (rest 0): both arm tips curl inward under the body's front by that many units, to carry a thing held against the belly, drawn by the scene at about x 5 to 11, y 4.5 to 7 (3.3 a book, 3 a laptop, 3.2 knitting).
 - holdLeft, holdRight (rest: hold): the same for one arm only (the coffee sip: rightArm 3.7, holdRight 3.7).
 - reach 0..1 (rest 0): both arms stretch that far outward from the body (running: 0.9 and 0.2 in turn).
@@ -185,11 +185,13 @@ an expression (in idle, talking, thinking): its eyes by name ("open" with blinkS
       const upper = Math.min(sh - thick / 2, a), lower = Math.max(sh + thick / 2, a + 2), bend = inward > 0 && a + 1 > sh ? 0.3 : 0;
       px(xe, upper, thick, lower - upper - bend, LIMB);
       const tip = a + 1 > sh ? lower - thick : upper;
-      if (inward > 0) {
-        if (side < 0) { px(xe + 0.3, tip, thick + inward - 0.6, thick, LIMB); px(xe + thick + inward - 0.3, tip + 0.25, 0.3, thick - 0.5, LIMB); }
-        else { px(xe - inward + 0.3, tip, thick + inward - 0.6, thick, LIMB); px(xe - inward, tip + 0.25, 0.3, thick - 0.5, LIMB); }
-      } else px(xe + side * 0.45, tip, thick, thick, LIMB);
-      hands[side < 0 ? "left" : "right"] = { x: xe + side * 0.45 + sway + thick / 2, y: tip - lift + shift };   // the middle of the top of the tip
+      // Draw and report the same fingertip, including the inward curl.
+      const curled = inward > 0;
+      if (curled) px(side < 0 ? xe + 0.3 : xe - inward + 0.3, tip, thick + inward - 0.6, thick, LIMB);
+      const x = curled ? (side < 0 ? xe + thick + inward - 0.3 : xe - inward) : xe + side * 0.45;
+      const y = curled ? tip + 0.25 : tip, width = curled ? 0.3 : thick;
+      px(x, y, width, curled ? thick - 0.5 : thick, LIMB);
+      hands[side < 0 ? "left" : "right"] = { x: x + width / 2 + sway, y: y - lift + shift };
     });
     // seated: all six legs lie out in front, the outer ones farthest, kicking in turn: 1-3-5, then 2-4-6
     if (legs === "sit") {
