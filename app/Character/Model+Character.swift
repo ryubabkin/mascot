@@ -123,6 +123,7 @@ import ServiceManagement
             if calling != inCallNow { inCallNow = calling; ears.refresh() }
             let wasConstrained = builderConstrained
             macState = readMac?() ?? MacState()
+            macTrends.sample(macState, now: now)
             let active = busy || speaking || listening || transcribing || performance != nil
             if resourceBudget.update(macState, active: active, now: now) {
                 trimFilms(count: 20, bytes: 32 * 1024 * 1024)

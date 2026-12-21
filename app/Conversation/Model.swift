@@ -334,6 +334,7 @@ import ServiceManagement
     var sense: (() -> [Sound.App])?             // which apps make or take sound; set once the app is up
     var readMac: (() -> MacState)?              // the Mac's state
     var resourceBudget = ResourceBudget()
+    var macTrends = MacTrends()
     var signals = MacSignals()
     var macState = MacState()
     // Sound output from other apps: since when, which apps, and the last time it stopped. Time each source separately.

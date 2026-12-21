@@ -608,6 +608,7 @@ import Foundation
         let waiting = now < inboxPausedUntil ? [] : waitingFacts(now:now)
         let preview = previewNews(waiting)
         var fields = aroundState(now: now, selection:(waiting,preview))
+        if let observed = macTrends.take() { fields.append(("mac trends", observed)) }
         if aroundId == 1, let releaseContext { fields.append(("buddy update", String(releaseContext.prefix(1000)))) }
         if !often.isEmpty { fields.append(("how often these come", often)) }
         let lines = Self.packedLines(fields), state = lines.joined(separator: "; ")

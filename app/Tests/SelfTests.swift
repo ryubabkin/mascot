@@ -87,6 +87,7 @@ import EventKit
         whisper(args)
         signals(args)
         resources(args)
+        trends(args)
         archive(args)
         responses(args)
         controls(args)

@@ -424,6 +424,7 @@ extension Model {
     func status(now: Date) -> [String: String] {
         var s: [String: String] = [:]
         s["network change"] = signals.evidence(at: now)
+        s["mac trends"] = macTrends.evidence
         // The stickers on the board, for a "by the way" when a request touches one and for questions about the board (the
         // remind-well skill): with how long each has been as it is, what was put off, and what was mentioned today.
         let cards = boardCapability.cards().filter { $0.state != "resolved" || boardMemory.memory[$0.id] != nil }
