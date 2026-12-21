@@ -528,7 +528,8 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
             }
         }
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.model.whiteboard.checkWindow(); self?.orderPeek() }
+            MainActor.assumeIsolated { self?.model.whiteboard.checkWindow(); self?.orderPeek()
+                if !Model.underTest, TimeBook.shared.enabled { TimeBook.shared.ledgerBoundary() } }
         }
         _ = KeyPoll.shared.add { [weak self] in
             guard let self else { return }
@@ -737,6 +738,7 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
 
     private func rest() {
         model.screensAsleep = asleep || locked
+        if !Model.underTest, TimeBook.shared.enabled { TimeBook.shared.boundary() }
         model.desktopAvailabilityChanged(now: Date())
         KeyPoll.shared.paused = asleep || locked
     }

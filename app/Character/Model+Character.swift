@@ -116,6 +116,13 @@ import ServiceManagement
         guard refresh || elapsed >= Self.senseEvery || (elapsed >= 0.35 && !Self.underTest && SoundWatch.shared.changed) else { return }      // the clock may be set back
         sensed = now
         signals.settle(at: now)
+        if !Self.underTest {
+            TimeBook.shared.tick(now: now, available: {
+                guard !desktopUnavailable, !presenting, !sharedHolds, sinceInput() < 120,
+                      let id = NSWorkspace.shared.frontmostApplication?.bundleIdentifier else { return false }
+                return !PrivateApps.covers(id)
+            }, focus: focusing, busy: { activeMeetingEnd?(now) })
+        }
         weatherCapability.poll(self, now: now)
         if let sense {
             let apps = sense()

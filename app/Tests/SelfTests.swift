@@ -88,6 +88,7 @@ import EventKit
         signals(args)
         resources(args)
         trends(args)
+        timeledger(args)
         archive(args)
         responses(args)
         controls(args)
