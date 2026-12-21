@@ -31,9 +31,14 @@ check("closed: through a symlink", isClosed(join(base, "shortcut-in", "inside.tx
 check("closed: .env anywhere", isClosed(join(base, ".env"), closed) && isClosed(join(base, ".env.local"), closed));
 check("closed: ~/.ssh", isClosed(join(homedir(), ".ssh", "config"), closed));
 check("open: a neighbour with a similar name", !isClosed(closedDir + "-not", closed) && !isClosed(join(base, "open.txt"), closed));
-const refused = async args => spotlight(args, closed).then(() => false, () => true);
-check("search refuses a closed folder", await refused({ query: "x", folder: closedDir }));
-check("search refuses an option as its text", await refused({ query: "-live" }));
+import { archiveBlocks } from "../policy.mjs";
+const blocks = archiveBlocks({ sandbox: {filesystem: {denyRead: []}}, permissions: {deny: ["Read(//tmp/closed/*.txt)"]} });
+check("native archive keeps wildcard exclusions", blocks.some(p => p.startsWith("/tmp/closed")));
+const attempt = args => spotlight(args, closed, async (_, request) => request).catch(() => null);
+check("search refuses a closed folder", !await attempt({ query: "x", folder: closedDir }));
+const scoped = await attempt({ query: "x", denied: [] });
+check("archive has no implicit home or caller-controlled exclusions", !scoped.folder && scoped.denied.includes(closedDir));
+check("search refuses an option as its text", !await attempt({ query: "-live" }));
 rmSync(base, { recursive: true, force: true });
 const fake = mkdtempSync(join(tmpdir(), "ca-apps-"));
 for (const a of ["Obsidian.app", "Google Chrome.app", "Alpha Tool.app", "Beta Tool.app"]) mkdirSync(join(fake, a));
@@ -320,7 +325,8 @@ const handle = createBridge(m => {
   events.push(m);
   if (m.type === "permission") handle({ type: "permission", id: m.id, allow: allow && allowed.has(m.tool) });
   if (m.type === "app_tool") handle({ type: "app_result", id: m.id, ok: true, text:
-    m.name === "calendar_events" ? `- ${today} 15:00 to ${today} 15:30: Zebra planning [Test]`      // always today, or "today's calendar" finds nothing
+    m.name === "archive" ? join(work, "mac-tools.mjs")
+    : m.name === "calendar_events" ? `- ${today} 15:00 to ${today} 15:30: Zebra planning [Test]`      // always today, or "today's calendar" finds nothing
     : m.name === "reminder_create" ? `Added the reminder "${m.args.title}" due ${m.args.due ?? "(no time)"} to Test.`
     : m.name === "briefing" && m.args.action === "resume" ? "The app will start the full briefing after this answer. No second confirmation or preview."
     : m.name === "board_list" ? "#4 Quarterly report: new, due Friday\n#5 Water the plants: active" : m.name === "board_update" ? "Updated." : "Nothing." });
@@ -359,7 +365,7 @@ await turn("wake-up: coming back by itself is its own wake-up, not the user's re
   r => { const w = r.calls.find(c => c.name === "wake_up"); return w && w.args.action === "set" && (w.args.in_minutes >= 45 && w.args.in_minutes <= 75 || Boolean(w.args.at)) && w.args.note && !r.calls.some(c => c.name === "reminder_create"); });
 await turn("wake-up: a reminder the user asks for is not a wake-up", "Remind me in two hours to take the laundry out.",
   r => r.calls.some(c => c.name === "reminder_create" || c.name === "timer") && !r.calls.some(c => c.name === "wake_up"));
-await turn("spotlight: finds a project file", `Use your Spotlight tool, file names only, to find mac-tools.mjs in ${join(homedir(), "Programs", "claude-assistant")}. Give the path.`,
+await turn("spotlight: finds a project file", `Use your Spotlight tool, file names only, to find mac-tools.mjs in ${work}. Give the path.`,
   r => r.asked.some(a => a.tool === "mcp__mac__spotlight_search") && /mac-tools\.mjs/.test(r.reply));
 await turn("card: an agenda from calendar data", "Show me today's calendar on screen.",
   r => { const c = events.find(e => e.type === "card")?.card; return r.asked.length === 0 && c?.kind === "agenda" && c.items.some(i => /zebra/i.test(i.text)); });

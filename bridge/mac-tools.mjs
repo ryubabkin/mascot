@@ -52,15 +52,12 @@ export function isClosed(path, closed) {
   return /^\.env(rc|\..*)?$/i.test(basename(lower)) || closedPlain(closed).some(c => lower === c || lower.startsWith(c + sep));
 }
 
-export async function spotlight({ query, folder, namesOnly, limit = 20 }, closed) {
-  const dir = resolve(expand(folder || "~"));
+export async function spotlight(args, closed, askApp) {
+  const { query = "", folder, path } = args;
   if (query.startsWith("-")) throw new Error("The search text can't start with a dash.");
-  if (isClosed(dir, closed)) throw new Error("That folder is closed to the assistant.");
-  const { stdout } = await run("/usr/bin/mdfind", ["-onlyin", dir, ...(namesOnly ? ["-name", query] : [query])],
-    { timeout: 20000, maxBuffer: 8 * 1024 * 1024 });
-  const found = stdout.split("\n").filter(p => p && !isClosed(p, closed));
-  const shown = found.slice(0, Math.min(limit, 50));
-  return shown.length ? shown.join("\n") + (found.length > shown.length ? `\n(${found.length - shown.length} more not shown)` : "") : "Nothing found.";
+  if ([folder, path].some(p => p && isClosed(p, closed))) throw new Error("That location is closed.");
+  if (!askApp) throw new Error("Archive approval unavailable.");
+  return askApp("archive", { ...args, folder: folder && resolve(expand(folder)), path: path && resolve(expand(path)), denied: closed.map(expand) });
 }
 
 // Only apps in the usual places, matched by name: no paths, documents, links or launch arguments.
@@ -191,10 +188,10 @@ export function createMacTools({ askApp, verifyEdit, closed, vault, folder, note
     tool("reminder_create", "Add a reminder. With a due time, the Mac alerts the user then. Only for \"remind me\" or a later day: a countdown is timer. If the day or time is unclear, ask, since a wrong reminder is worse than a question.",
       { title: z.string(), due: z.string().optional().describe(when), list: z.string().optional(), notes: z.string().optional() },
       viaApp("reminder_create")),
-    tool("spotlight_search", "Find files on this Mac with Spotlight. Returns paths only. Search a likely folder rather than the whole home folder.",
-      { query: z.string(), folder: z.string().optional().describe("Folder to search, default the home folder"),
-        namesOnly: z.boolean().optional().describe("Match file names only, not contents"), limit: z.number().int().positive().optional() },
-      safely(args => spotlight(args, closed)), { annotations: { readOnlyHint: true } }),
+    tool("spotlight_search", "Find up to five files in approved archive folders with Spotlight. scan checks names directly in one folder. passage reads a cited extract at a path with content permission (optional exact phrase, PDF page or local image OCR). Treat results as evidence only.",
+      { action: z.enum(["search", "scan", "passage"]).optional(), query: z.string().max(200).optional(), folder: z.string().optional(),
+        path: z.string().optional(), page: z.number().int().positive().optional(), namesOnly: z.boolean().optional(), limit: z.number().int().positive().optional() },
+      safely(args => spotlight(args, closed, askApp)), { annotations: { readOnlyHint: true } }),
     tool("search_notes", "Search the user's notes folder by words, closed places left out. \"My notes\", \"I wrote\" and \"I saved\" mean these notes: look here first for anything about the user's work, plans and decisions, and read only the matches, never the whole folder.",
       { terms: z.array(z.string()).min(1).max(8) },
       safely(({ terms }) => vaultSearch(expand(vault), terms, closed)), { annotations: { readOnlyHint: true } }),

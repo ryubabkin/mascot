@@ -85,6 +85,7 @@ import EventKit
         audioRecovery(args)
         hearing(args)
         whisper(args)
+        archive(args)
         controls(args)
         character(args)
         nonverbalReply(args)

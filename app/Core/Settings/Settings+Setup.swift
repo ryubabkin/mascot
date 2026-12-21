@@ -15,6 +15,7 @@ extension SettingsView {
             }
             .help(Setup.isVault ? tip("An Obsidian vault: notes, memory, the stickers, and the Obsidian tools. Click to choose another.", "Сховище Obsidian: нотатки, пам'ять, стікери та інструменти Obsidian. Клацніть, щоб вибрати інше.")
                                 : tip("A plain folder: notes, memory and the stickers as Markdown files. Choose an Obsidian vault to also get its links and skills.", "Звичайна тека: нотатки, пам'ять і стікери як файли Markdown. Виберіть сховище Obsidian, щоб мати ще й посилання та навички."))
+            fold("Archive", "Архів", key: "archive") { ArchiveSettings(model: model) }
             fold("Read without asking", "Читати без запиту", key: "readable") {
                 ForEach(Setup.strings("readable"), id: \.self) { folder in
                     LabeledContent(folder) { Button(Language.pick("Remove", "Прибрати")) { change("readable", Setup.strings("readable").filter { $0 != folder }) } }

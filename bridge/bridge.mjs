@@ -31,7 +31,7 @@ import { createTidier } from "./tidy.mjs";
 import { createLineWriter, occasions, fingerprint as linesFor, readLines, saveLines } from "./lines.mjs";
 import { connectorList, offRules } from "./connectors.mjs";
 import { stampLog } from "./log.mjs";
-import { closedFolders, privateHistoryPaths, userClosed, builderPolicy, settingsTrouble, policy, lean } from "./policy.mjs";
+import { archiveBlocks, closedFolders, privateHistoryPaths, userClosed, builderPolicy, settingsTrouble, policy, lean } from "./policy.mjs";
 import { quickLine, timeLine } from "./quick.mjs";
 import { contextNotes, deleteNote, memoryGeneration, preserveRequests, memoryPaths, notesFor, saveNotes, notesFrom, compactHook } from "./notes.mjs";
 // The policy and the quick lane's lines live in modules of their own; they are still taken from here.
@@ -527,6 +527,12 @@ export function createBridge(deliver, overrides = {}) {
   // Only these two app results confirm a committed save. A queued animation or
   // a builder launch says nothing about completion. Keep counts, never payloads.
   const askApp = (name, args, owner) => new Promise((resolve, reject) => {
+    if (name === "archive") {
+      if (!owner || owner !== session || owner.event || owner.userStopped || owner.overheard)
+        return reject(new Error("Archive requires a foreground request."));
+      owner.private = true; privateRead(); save();
+      args = { ...args, denied: archiveBlocks(policy(closedList())) };
+    }
     const kind = name === "calendar_create_event" ? "events" : name === "reminder_create" ? "reminders" : null;
     const receipt = kind && owner?.saves && !owner.event && !owner.private && !owner.askedPrivate
       ? (owner.saves[kind] ??= { confirmed: 0, unknown: 0 }) : null;
@@ -884,6 +890,7 @@ export function createBridge(deliver, overrides = {}) {
     const s = me = { q, busy: false, judged, advisor, policy, given: new Set(), groupText: macServer.groupText, reply: "", model, engine, notes: JSON.stringify(initialNotes), self: initialParts ? selfNow(initialParts) : null, scenes: initialScenes, off: JSON.stringify(off),     // its model, and the connectors switched off, now
       // The local time goes along, so "tomorrow at five" and "in twenty minutes" can be worked out.
       push(text, language, files, body, status, overheard) {
+        this.overheard = overheard === true;
         stage.reset(); this.event = false; this.reply = ""; this.spoke = false; this.staged = false; this.userStopped = false; this.quickUsage = null; this.toolUsed = false; this.quick = false; this.begun = false;
         const now = new Date().toLocaleString("sv-SE", { weekday: "long", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
         // Inline only for the cloud model: the local one may not see pictures.

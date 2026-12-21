@@ -118,6 +118,25 @@ export function builderPolicy(copies, extraBlocked = [], settingsFile = claudeSe
 // What was wrong with the user's Claude Code settings file at the last policy(), or null: the conversation is told
 // once, so the user hears it (troubleNote).
 export let settingsTrouble = null;
+// A native file operation cannot delegate glob matching to the SDK. Close the
+// whole enclosing directory for patterns, and fail closed for unknown scopes.
+export function archiveBlocks(settings, editing = false) {
+  const box = settings.sandbox.filesystem;
+  const paths = [...box.denyRead, ...(editing ? box.denyWrite : [])];
+  for (const rule of settings.permissions.deny) {
+    const m = /^(Read|Edit|Write)(?:\((.*)\))?$/.exec(rule);
+    if (!m || (m[1] !== "Read" && !editing)) continue;
+    const pattern = m[2] || "";
+    if (config.secretPatterns.includes(pattern)) continue; // all dotfiles excluded by the app
+    paths.push(pattern.startsWith("//") ? pattern.slice(1) : pattern.startsWith("~/") ? pattern : "/");
+  }
+  return [...new Set(paths.map(p => {
+    if (typeof p !== "string" || !/^(?:~)?\//.test(p)) return "/";
+    const part = p.split(/[*?[{]/)[0];
+    return expand(part === p ? p : part.slice(0, part.lastIndexOf("/") + 1) || "/");
+  }))];
+}
+
 export function policy(extraBlocked = [], unwritable = ownRules, settingsFile = claudeSettings) {
   let mine = {};
   settingsTrouble = null;

@@ -38,6 +38,7 @@ extension Model {
         let string = { (key: String) in m[key] as? String ?? "" }
         let id = m["id"] as? Int ?? 0
         let name = string("name"), args = m["args"] as? [String: Any] ?? [:]
+        if name == "archive" { archiveRequest(id, args); return }
         if name == "mac_control" {
             let wanted = busy ? MacControl(action: args["action"] as? String ?? "", value: args["value"] as? Int) : nil
             Task {
