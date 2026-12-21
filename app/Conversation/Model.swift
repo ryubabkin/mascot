@@ -584,6 +584,7 @@ import ServiceManagement
     var holding = false, heldTurn = false
     @Published var needsSpeechModel = false { didSet { if needsSpeechModel != oldValue { ears.refresh() } } }
     @Published var downloading = false
+    let wordBook = WordBook()
     let speaker = Speaker()
     let macTools = MacTools()
     // The microphone and what comes out of it: Ears.swift.
@@ -665,6 +666,15 @@ import ServiceManagement
             }
         }
         guard !Self.underTest else { return }
+        wordBook.open(Setup.profile.personal.appendingPathComponent("vocabulary.json"))
+        ears.personalHints = { [weak self] in
+            guard let self, !privateTalk, !presenting, !sharedHolds, !requestPrivate else { return Whisper.names }
+            return wordBook.data.prompt(Language.code, scope:wordBook.scope, defaults:Whisper.baseNames, now:Date())
+        }
+        speaker.pronounce = { [weak self] text, uk in
+            guard let self, !privateTalk, !presenting, !sharedHolds, !requestPrivate else { return text }
+            return wordBook.data.spoken(text, language:uk ? "uk":"en", scope:wordBook.scope, now:Date())
+        }
         // Settings merged the three character switches into one: the others follow it once.
         let d = UserDefaults.standard
         if !d.bool(forKey: "characterMerged") {

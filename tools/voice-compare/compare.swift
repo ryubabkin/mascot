@@ -205,7 +205,7 @@ func score() async throws {
         whisper = w
 
         setups.append(("B: Whisper", true, { try await w.transcribe($0, prompt: "") }))
-        setups.append(("B: Whisper, told the names", true, { try await w.transcribe($0, prompt: "Claude, Клод, " + names.dropFirst().joined(separator: ", ") + ".") }))
+        setups.append(("B: Whisper, told the names", true, { try await w.transcribe($0, prompt: Vocabulary.hints(["Claude","Клод"] + names)) }))
     } else { print("Whisper isn't installed: comparing Apple's recognisers only.") }
     defer { whisper?.stop() }
 

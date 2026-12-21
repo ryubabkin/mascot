@@ -205,3 +205,13 @@ Profiles include installed packs, character customizations, generated scenes and
 | The conversation | Claude Code's session file under `~/.claude/projects/`, kept as Claude Code keeps it (its own clean-up removes it after `cleanupPeriodDays`, 30 days by default) |
 
 [All guides](README.md) · [Back to Buddy](../README.md)
+
+### Personal vocabulary
+
+Open **Settings → Memory → Personal vocabulary**. Enter a spelling and optionally how Buddy should say it, select English or Ukrainian and save. Select an existing word to correct it. A project name activates just that project's terms plus general terms. Clear the project name to return to general vocabulary. The active project resets on quit. Choose the project explicitly when switching work.
+
+The editor records the source, last entry or observation time and the number of recent corrections. Pin a short or ambiguous term to include it among general recognition hints. Disable a misleading hint or forget it. Reset asks before clearing every project. Pronunciations are for speech only. The written answer stays intact.
+
+Optional learning starts off. When enabled in a named project, mixed-case identifiers such as MyLibrary from two separate short typed requests can become local hints. Voice transcripts, assistant responses, files and attached selections never train this list. Disable learning to suppress inferred entries. Unconfirmed candidates are limited to 200 and expire after 30 days. Confirmed words remain until removed. The dictionary is stored under Personal/vocabulary.json outside shareable characters. Private conversations and screen sharing suppress personal hints and pronunciation substitutions.
+
+Whisper gets up to 12 names, with a conservative 64 UTF-8 byte ceiling including punctuation. Cyrillic uses more bytes per letter. Apple wake detection retains its own small context so an open microphone session cannot retain a forgotten project hint.

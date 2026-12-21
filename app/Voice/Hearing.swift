@@ -117,7 +117,8 @@ final class AudioMemory: Sendable {
     static var installed: Bool { FileManager.default.isExecutableFile(atPath: program) && FileManager.default.fileExists(atPath: model) }
     static var enabled: Bool { (UserDefaults.standard.object(forKey: "whisper") as? Bool ?? true) && installed }
     // How the names are spelled; Whisper takes it as what came before.
-    nonisolated static var names: String { "\(Persona.name), \(Persona.nameUk), Claude, Obsidian, GitHub." }
+    nonisolated static var baseNames: [String] { [Persona.name, Persona.nameUk, "Claude", "Obsidian", "GitHub"] }
+    nonisolated static var names: String { Vocabulary.hints(baseNames) }
     static let idleStop = 600.0, patience = 8.0
 
     private var keeper: Process?, lifeline: Pipe?, port = 0
@@ -172,16 +173,16 @@ final class AudioMemory: Sendable {
     func stopIfIdle(now: Date = Date()) { if running && starting == nil && now.timeIntervalSince(used) > Self.idleStop { stop() } }
 
     // The words, or nil if Whisper can't help: then Apple's text is used.
-    func transcribe(_ wav: Data) async -> String? {
+    func transcribe(_ wav: Data, prompt: String = names) async -> String? {
         let began = Date()
         guard !Task.isCancelled, await ready(), !Task.isCancelled else { return nil }
         do {
-            var json = try await ask(wav, language: "auto")
+            var json = try await ask(wav, language: "auto", prompt:prompt)
             try Task.checkCancellation()
             let language = Self.language(of: json)
-            if language.askAgain { json = try await ask(wav, language: language.code) }
+            if language.askAgain { json = try await ask(wav, language: language.code, prompt:"") }
             used = Date()
-            let words = Self.words(in: json)
+            let words = Self.words(in: json).flatMap { $0 == prompt ? nil : $0 }
             EarsLog.note(String(format: "whisper: %@ in %.1f s%@", language.code, Date().timeIntervalSince(began), words == nil ? ", nothing" : ""))
             return words
         } catch {

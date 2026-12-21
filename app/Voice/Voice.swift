@@ -357,6 +357,7 @@ struct PlaybackPosition {
     func shutDown() { stop(); kokoro.stop() }
 
     // "always" is for alerts, which are heard even during a typed conversation.
+    var pronounce: (String,Bool) -> String = { text,_ in text }
     func say(_ text: String, always: Bool = false, reply: Bool = false, ukrainian: Bool? = nil, cue: (() -> Void)? = nil) {
         guard enabled, always || !muted, !text.isEmpty else { return }
         // Each language in a voice of its own: a reply that changes language is said in parts, in order.
@@ -375,12 +376,13 @@ struct PlaybackPosition {
         if model.engine == "apple" {
             guard let voice = uk ? Self.ukrainianVoice : AVSpeechSynthesisVoice(identifier: model.voice)
             else { audioProgress.failed += 1; return }
-            let spell = uk && Self.hasLatin(text)
+            let prepared = pronounce(text, uk)
+            let spell = uk && Self.hasLatin(prepared)
             if spell && (try? kokoro.start()) == nil { audioProgress.failed += 1; return }
             nextId += 1
             routeChecks[nextId] = check
-            let request: [String: Any]? = spell ? ["id": nextId, "text": text, "engine": "spell-uk"] : nil
-            queue.append((nextId, text, nil, false, "apple", voice, spell ? nil : text, !always,
+            let request: [String: Any]? = spell ? ["id": nextId, "text": prepared, "engine": "spell-uk"] : nil
+            queue.append((nextId, text, nil, false, "apple", voice, spell ? nil : prepared, !always,
                           playbackCue(text, reply: reply, timed: !always, cue: cue), request))
             advance()
             return
@@ -394,7 +396,7 @@ struct PlaybackPosition {
             nextId += 1
             let id = nextId
             if index == 0 { routeChecks[id] = check }
-            let request = Self.request(id: id, text: piece, engine: model.engine, voice: model.voice)
+            let request = Self.request(id: id, text: pronounce(piece, uk), engine: model.engine, voice: model.voice)
             queue.append((id, piece, nil, false, model.engine, nil, nil, !always,
                           playbackCue(piece, reply: reply, timed: !always, cue: index == 0 ? cue : nil), request))
         }

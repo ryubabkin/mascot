@@ -80,6 +80,7 @@ import EventKit
         typingWindow(args)
         settingsWindow(args)
         incrementalHearing(args)
+        vocabulary(args)
         hearing(args)
         whisper(args)
         controls(args)

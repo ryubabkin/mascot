@@ -15,6 +15,7 @@ extension SettingsView {
 
     private var memoryDetails: some View {
         SwiftUI.Form {
+            VocabularyEditor(book:model.wordBook, model:model)
             if model.memoryDeleteFailed {
                 Text(Language.pick("Could not delete the note. Please try again.", "Не вдалося видалити нотатку. Спробуйте ще раз."))
             }

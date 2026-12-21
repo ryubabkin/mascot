@@ -38,6 +38,7 @@ import AVFoundation
     static let textPause = 1.2, longPause = 4.0, nothingSaid = 8.0, freshAfter = 300.0
 
     // Whisper writes down what was said, in either language. Apple's text stands in if it can't.
+    var personalHints: () -> String = { Whisper.names }
     private let whisper = Whisper()
     var earlyEnabled: () -> Bool = { UserDefaults.standard.bool(forKey: "earlyWhisper") }
     private struct Early {
@@ -77,7 +78,7 @@ import AVFoundation
     func goLive() {
         allowed = true
         secondOpinion = { Whisper.enabled }
-        understand = { [unowned self] in await whisper.transcribe($0) }
+        understand = { [unowned self] in await whisper.transcribe($0, prompt:personalHints()) }
         takeAudio = { [unowned self] in listener.memory.wav(from: $0) }
         voiceSince = { [unowned self] in isOpen ? listener.memory.voice(since: $0) : nil }
         audioMark = { [unowned self] in listener.memory.mark(back: $0) }
