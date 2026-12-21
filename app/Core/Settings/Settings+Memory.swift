@@ -181,12 +181,10 @@ private struct TidyReview: View {
 struct ResponseEditor: View {
     final class Draft: ObservableObject {
         @Published var text = ""
-        @Published var folder: ArchiveGrant?
         @Published var temporary = false
         @Published var id: UUID?
         func load(_ item: ResponsePreference? = nil) {
             text = item?.text ?? ""
-            folder = item?.folder
             temporary = item?.expires != nil
             id = item?.id
         }
@@ -196,35 +194,34 @@ struct ResponseEditor: View {
     @StateObject private var draft = Draft()
     var body: some View {
         Section(Language.pick("Response preferences", "Побажання до відповідей")) {
-            Text("Your request comes first. Project preferences apply when all attached files belong to that folder. Choosing a project grants no file access.")
-            ForEach(book.entries) { item in
+            Text("Your request comes first. Saved preferences apply generally. Suggestions stay temporary unless you review and save them.")
+            ForEach(book.entries.filter { ($0.expires ?? .distantFuture) > Date() }) { item in
                 VStack(alignment: .leading) {
                     Text(verbatim: item.text)
-                    Text("Saved by you · \(item.folder?.path ?? "General") · \(item.expires.map { "until " + $0.formatted() + " or quit" } ?? "until forgotten")").font(.caption)
+                    Text("Saved by you · \(item.expires.map { "until " + $0.formatted() + " or quit" } ?? "until forgotten")").font(.caption)
                     HStack {
                         Button("Edit") { draft.load(item) }
                         Button("Forget") { book.save(nil, replacing: item.id); draft.load(); model.newChat() }
                     }
                 }
             }
+            if let suggestion = model.attention.draft(now: Date()), draft.text.isEmpty, draft.id == nil {
+                Button("Review suggestion from repeated feedback") {
+                    draft.text = suggestion == .less
+                        ? Language.pick("I prefer fewer interruptions.", "Волію, щоб мене рідше відволікали.")
+                        : Language.pick("I welcome more frequent updates.", "Хочу отримувати оновлення частіше.")
+                }
+            }
             TextField("For diagnostics, give the conclusion first", text: $draft.text)
             Toggle("Only for the next hour", isOn: $draft.temporary)
             HStack {
-                Button(draft.folder?.path ?? "Choose project…") {
-                    let panel = NSOpenPanel()
-                    panel.canChooseDirectories = true
-                    panel.canChooseFiles = false
-                    if panel.runModal() == .OK, let path = panel.url?.path,
-                       let folder = ArchiveGrant(folder: path, content: false, session: false) { draft.folder = folder }
-                }
-                if draft.folder != nil { Button("General") { draft.folder = nil } }
                 Button("Save") {
                     let item = ResponsePreference(id: draft.id ?? UUID(), text: draft.text.trimmingCharacters(in: .whitespacesAndNewlines),
-                        folder: draft.folder, expires: draft.temporary ? Date().addingTimeInterval(3600) : nil)
+                        expires: draft.temporary ? Date().addingTimeInterval(3600) : nil)
                     book.save(item, replacing: draft.id)
                     if draft.id != nil { model.newChat() }
                     draft.load()
-                }.disabled(draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || draft.text.count > 160 || (draft.id == nil && book.entries.count >= 8))
+                }.disabled(draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || draft.text.count > 160 || (draft.id == nil && book.context(now: Date()).count >= 8))
                 Button("Cancel") { draft.load() }
             }
             Text("Up to 8 preferences, 160 characters each. Editing or forgetting starts a fresh chat. Reactions fade after six hours and never become saved preferences.")

@@ -56,6 +56,16 @@ struct AttentionHistory {
         followUp = nil
     }
 
+    // Only repeated, consistent feedback can seed an editable draft. A
+    // stopped speech, opened link or acknowledgement carries no direction.
+    func draft(now: Date) -> Reaction? {
+        let evidence = samples.filter { (0...21600).contains(now.timeIntervalSince($0.at)) }
+            .compactMap(\.reaction).filter { $0 == .less || $0 == .more }
+        guard evidence.count >= 2, let first = evidence.first,
+              evidence.allSatisfy({ $0 == first }) else { return nil }
+        return first
+    }
+
     func summary(sound: Bool, now: Date) -> String? {
         let matching = samples.filter { $0.sound == sound && (0...21600).contains(now.timeIntervalSince($0.at)) }
         let counts = Reaction.allCases.compactMap { kind -> String? in

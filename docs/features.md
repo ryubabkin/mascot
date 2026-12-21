@@ -136,7 +136,7 @@ The archive tool supports up to eight folders and up to eight moves per batch in
 
 ## Response preferences
 
-In **Settings → Memory → Response preferences**, save a short preference such as “For diagnostics, give me the conclusion first.” You can make it general or choose a project folder. A project preference applies only on requests where all attached files belong to that folder. Choosing the project grants no document access.
+In **Settings → Memory → Response preferences**, save a short preference such as “For diagnostics, give me the conclusion first.” Saved preferences apply generally. Repeated, consistent feedback about interruptions can suggest a draft here. Review and edit it, then use **Save** if you want to keep it. The draft alone changes no saved settings.
 
 A new request can override saved preferences. Temporary preferences last up to an hour or until quit. Edit or forget an entry to start a fresh chat. Recent notification reactions have their own six-hour window. A single interruption never saves a preference. No extra model call is needed.
 

@@ -5,16 +5,7 @@ import Combine
 struct ResponsePreference: Codable, Identifiable, Equatable {
     let id: UUID
     let text: String
-    let folder: ArchiveGrant?
     let expires: Date?
-
-    func applies(files: [String], now: Date) -> Bool {
-        if let expires, expires <= now { return false }
-        guard let folder else { return true }
-        return !files.isEmpty && folder.available && files.allSatisfy {
-            $0.hasPrefix(folder.path + "/") && realpathMatches($0)
-        }
-    }
 }
 
 final class ResponsePreferences: ObservableObject {
@@ -33,12 +24,8 @@ final class ResponsePreferences: ObservableObject {
         defaults.set(try? JSONEncoder().encode(entries.filter { $0.expires == nil }), forKey: "responsePreferences")
     }
 
-    func context(_ files: [String], now: Date) -> [String] {
-        let eligible = entries.filter { $0.applies(files: files, now: now) }
-        return eligible.sorted { rank($0) > rank($1) }.map { $0.text }
-    }
-
-    private func rank(_ item: ResponsePreference) -> Int {
-        (item.expires == nil ? 0 : 10000) + (item.folder?.path.count ?? 0)
+    func context(now: Date) -> [String] {
+        let eligible = entries.reversed().filter { ($0.expires ?? .distantFuture) > now }
+        return eligible.sorted { $0.expires != nil && $1.expires == nil }.map { $0.text }
     }
 }

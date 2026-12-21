@@ -84,7 +84,7 @@ Use a plain Markdown folder or an Obsidian vault. Add stickers, set importance a
 |---|---|
 | ![Buddy recalls a preference for short hikes.](docs/demo-memory.gif) | ![Buddy starts a focus session and suggests a break when it ends.](docs/demo-focus.gif) |
 
-Ask Buddy to remember a preference or shared joke. Review personal notes or set [project-specific response preferences](docs/features.md#response-preferences) in **Settings → Memory**. Deleting one starts a fresh chat. For quiet time, set a timer, start a focus session with a break or choose quiet hours.
+Ask Buddy to remember a preference or shared joke. Review personal notes or set [general response preferences](docs/features.md#response-preferences) in **Settings → Memory**. Deleting one starts a fresh chat. For quiet time, set a timer, start a focus session with a break or choose quiet hours.
 
 [Sticker board and notes](docs/board-and-notes.md) · [Personal memory](docs/privacy.md#notes-about-you) · [Timers and focus](docs/features.md#requests-and-tools)
 

@@ -8,7 +8,7 @@ tagged `v<version>`.
 ## Unreleased
 
 - Choose which folders Buddy may search by name or read for cited passages. Revoke access from Settings.
-- Save temporary, general or project-specific response preferences separately from character and personal notes.
+- Review suggestions and save general or temporary response preferences separately from character and personal notes.
 - Compare documents, review a batch of moves and ask Buddy to undo unchanged items.
 
 ## 1.6.18 — 2026-12-21
