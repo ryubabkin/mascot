@@ -172,6 +172,10 @@ final class SoundWatch: @unchecked Sendable {
 
     private func start() {
         let system = AudioObjectID(kAudioObjectSystemObject)
+        listen(system, kAudioHardwarePropertyServiceRestarted) { [weak self] in
+            self?.listenToDevice(kAudioHardwarePropertyDefaultInputDevice)
+            self?.listenToDevice(kAudioHardwarePropertyDefaultOutputDevice)
+        }
         listen(system, kAudioHardwarePropertyProcessObjectList)
         for which in [kAudioHardwarePropertyDefaultOutputDevice, kAudioHardwarePropertyDefaultInputDevice] {
             listenToDevice(which)

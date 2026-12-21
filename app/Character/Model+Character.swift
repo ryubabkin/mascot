@@ -110,8 +110,12 @@ import ServiceManagement
     // Called a few times a second: now and then looks at the Mac, and asks the weather.
     func notice(now: Date) {
         // Every few seconds, and at once when macOS says the sound changed (a call beginning, music starting).
-        guard abs(now.timeIntervalSince(sensed)) >= Self.senseEvery || (!Self.underTest && SoundWatch.shared.changed) else { return }      // the clock may be set back
+        let refresh = signals.takeRefresh(at: now)
+        if refresh { powerLooked = .distantPast }
+        let elapsed = abs(now.timeIntervalSince(sensed))
+        guard refresh || elapsed >= Self.senseEvery || (elapsed >= 0.35 && !Self.underTest && SoundWatch.shared.changed) else { return }      // the clock may be set back
         sensed = now
+        signals.settle(at: now)
         weatherCapability.poll(self, now: now)
         if let sense {
             let apps = sense()

@@ -644,6 +644,7 @@ import Foundation
         let q = Self.quietHours
         s.append(("time", f.string(from: now) + (Self.inQuietHours(now, from: q.from, to: q.to) ? " (quiet hours)" : "")))
         s.append(("battery", macState.batteryText + macState.warningText))
+        if let route = signals.evidence(at: now) { s.append(("network", route)) }
         if inCallNow { s.append(("sound", "the user is in a call")) }
         else if let since = soundSince { s.append(("sound", "output from \(soundApps.joined(separator: " and ")) running for \(Self.minutes(now.timeIntervalSince(since)))"
                                                      + (soundLike.isEmpty ? ", content unknown (output alone does not establish music)" : ", sounds like \(SoundKind.words(soundLike))"))) }

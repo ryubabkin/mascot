@@ -333,6 +333,7 @@ import ServiceManagement
     @Published var outfit = Outfit()
     var sense: (() -> [Sound.App])?             // which apps make or take sound; set once the app is up
     var readMac: (() -> MacState)?              // the Mac's state
+    var signals = MacSignals()
     var macState = MacState()
     // Sound output from other apps: since when, which apps, and the last time it stopped. Time each source separately.
     // A pause shorter than soundQuietAfter, between two songs say, is not a stop.
@@ -743,7 +744,17 @@ import ServiceManagement
         // Reliability: notice the network, and reopen the microphone after the Mac sleeps.
         network.pathUpdateHandler = { [weak self] path in
             let up = path.status == .satisfied
-            DispatchQueue.main.async { MainActor.assumeIsolated { self?.online = up } }
+            let route: MacSignals.Route = !up ? .offline : path.usesInterfaceType(.wifi) ? .wifi : path.usesInterfaceType(.wiredEthernet) ? .ethernet : .other
+            DispatchQueue.main.async { MainActor.assumeIsolated {
+                self?.online = up
+                self?.signals.route(route, at: Date())
+            } }
+        }
+        for name in [ProcessInfo.thermalStateDidChangeNotification, Notification.Name.NSProcessInfoPowerStateDidChange,
+                     NSApplication.didChangeScreenParametersNotification] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.signals.invalidate(at: Date()) }
+            }
         }
         network.start(queue: DispatchQueue(label: "network"))
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
