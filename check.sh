@@ -54,6 +54,7 @@ suites() {
   run 60 helper-writer node test/test-writer.mjs
   run 60 helper-features node test/test-features.mjs
   run 30 helper-research node test/test-research.mjs
+  run 30 helper-tool-repair node test/test-tool-repair.mjs
   run 120 helper-tools-offline node test/test-tools.mjs offline
   run 120 helper-system node test/test-system.mjs
   run 120 helper-reliability-offline node test/test-reliability.mjs offline

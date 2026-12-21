@@ -130,11 +130,12 @@ export function splitLook(text) {
 
 export function createStageFilter() {
   const told = new Set();
+  let malformed = false, dropping = false;
   let held = "", taken = false, said = false, silent = false, nonverbal = false, blockStart = true;
 
   function drain(out, last) {
     while (held) {
-      if (silent || nonverbal) { held = ""; return; }
+      if (silent || nonverbal || dropping) { held = ""; return; }
       if (blockStart) {
         const lead = /^\s*/.exec(held)[0], rest = held.slice(lead.length);
         if (!rest && !last) return;                                  // only white space so far
@@ -149,6 +150,17 @@ export function createStageFilter() {
           held = ""; return;                                       // a broken line is dropped, not read aloud
         }
         blockStart = false;
+      }
+      // SDK tool calls arrive as structured events. A leading imitation in
+      // the speech channel must never be spoken or interpreted as a call.
+      if (!said) {
+        const start = held.trimStart().toLowerCase();
+        if (start && !last && ["<invoke ", "<function_calls>"].some(tag => tag.startsWith(start))) return;
+        if (/^<(?:invoke\s|function_calls>)/.test(start)) {
+          malformed = dropping = true;
+          held = "";
+          return;
+        }
       }
       // A later line is never read aloud either: taken out wherever it is, and a piece of one waits for the rest.
       let text = held.replace(anywhere, ""); held = "";
@@ -191,9 +203,10 @@ export function createStageFilter() {
   return {
     push(text) { held += text; const out = []; drain(out, false); return out; },
     // At the end of a block of text: the next block may start with the line.
-    flush() { const out = []; drain(out, true); blockStart = true; return out; },
+    flush() { const out = []; drain(out, true); dropping = false; blockStart = true; return out; },
+    get malformed() { return malformed; },
     get told() { return [...told]; },
-    reset() { told.clear(); held = ""; taken = false; said = false; silent = false; nonverbal = false; blockStart = true; },
+    reset() { malformed = dropping = false; told.clear(); held = ""; taken = false; said = false; silent = false; nonverbal = false; blockStart = true; },
     // A later tool must still be able to report results and errors.
     toolStarted() { told.clear(); nonverbal = false; },
     get nonverbal() { return nonverbal; },

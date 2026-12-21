@@ -911,7 +911,7 @@ export function createBridge(deliver, overrides = {}) {
       // The local time goes along, so "tomorrow at five" and "in twenty minutes" can be worked out.
       push(text, language, files, body, status, overheard) {
         this.overheard = overheard === true;
-        stage.reset(); this.event = false; this.reply = ""; this.spoke = false; this.staged = false; this.userStopped = false; this.quickUsage = null; this.toolUsed = false; this.quick = false; this.begun = false;
+        stage.reset(); this.repairUsage = null; this.event = false; this.reply = ""; this.spoke = false; this.staged = false; this.userStopped = false; this.quickUsage = null; this.toolUsed = false; this.quick = false; this.begun = false;
         const now = new Date().toLocaleString("sv-SE", { weekday: "long", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
         // Inline only for the cloud model: the local one may not see pictures.
         const { note, images } = attached(files, closedList(), engine === "cloud");
@@ -972,7 +972,7 @@ export function createBridge(deliver, overrides = {}) {
       // Something happened that nobody asked about: one line of plain facts, a turn of its own, which the session may answer or leave silent.
       // An event's facts are in English; what it says is in the language the user chose.
       happened(facts, language) {
-        stage.reset(); this.event = true; this.judging = null;
+        stage.reset(); this.repairUsage = null; this.event = true; this.judging = null;
         const now = new Date().toLocaleString("sv-SE", { weekday: "long", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
         this.send(`(Event: ${facts} Local time: ${now}. If you speak, speak ${language === "uk" ? "Ukrainian" : "English"}.)`);
       },
@@ -999,7 +999,7 @@ export function createBridge(deliver, overrides = {}) {
     const send = m => deliver(ofARequest.has(m.type) && !m.aside && (s.turn ?? turn) !== null ? { ...m, turn: s.turn ?? turn } : m);
     (async () => {
       try {
-        for await (const m of q) {
+        for await (let m of q) {
           if (session !== s) return;
           if (m.type === "result" && m.is_error && gone(m.result ?? m.errors?.join("; "))) return startOver();
           // An id is kept only once its conversation has really run: a session opened just to look at
@@ -1055,6 +1055,17 @@ export function createBridge(deliver, overrides = {}) {
           }
           if (m.type === "result") {
             say(stage.flush());
+            // One correction in the same conversation, only before any real
+            // action or speech. Never parse arguments or replay the request.
+            if (stage.malformed && !s.spoke && !s.toolUsed && !s.stopped && !s.quick && !s.event &&
+                s.busy && !s.userStopped && s.turn === turn && !s.repairUsage && m.subtype === "success" && !m.is_error) {
+              s.repairUsage = turnUsage(m.usage);
+              stage.reset();
+              s.send("(Your response contained tool syntax as text. No action ran. Answer the original request using the actual SDK tools if appropriate. Do not output tool markup or claim an unverified result.)");
+              continue;
+            }
+            if (stage.malformed && !s.spoke && !s.toolUsed && !s.stopped && !s.quick && !s.event && !m.is_error)
+              m = { ...m, is_error: true, result: "No tool ran. The assistant returned an invalid response." };
             reportConnectors(s);
             if (!s.quick && !s.event && !s.stopped && m.subtype === "success" && !m.is_error) turnsDone++;
             s.busy = false; save(); idle();
@@ -1069,6 +1080,7 @@ export function createBridge(deliver, overrides = {}) {
             const cost = total !== null && spent !== null && total >= spent ? total - spent : undefined;
             spent = total;
             const accounted = { ...turnUsage(m.usage, cost), ...(total === null ? {} : { sdk_total: total }) };
+            if (s.repairUsage) for (const key of ["input", "created", "cached", "output"]) accounted[key] += s.repairUsage[key];
             if (s.quick) {     // the quick lane answered this turn: its cost goes with the quick lane's done
               if (!s.event && !s.private && !talkPrivate && !s.askedPrivate && engine === "cloud") around.heard(s.asked, "");      // the quick lane answered it
               s.quickUsage = accounted;
