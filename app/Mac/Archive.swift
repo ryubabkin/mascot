@@ -30,7 +30,7 @@ struct ArchiveGrant: Codable, Equatable, Identifiable {
     var available: Bool { Self(folder: path, content: content, session: session) == self }
 }
 
-private func realpathMatches(_ path: String) -> Bool {
+func realpathMatches(_ path: String) -> Bool {
     guard !path.utf8.contains(0), let bytes = realpath(path, nil) else { return false }
     defer { free(bytes) }
     return String(cString: bytes).utf8.elementsEqual(path.utf8)

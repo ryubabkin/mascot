@@ -336,6 +336,7 @@ extension Model {
                   "offline": !online, "files": lastFiles, "body": preference("performances", true), "status": status(now: Date()),
                   "projects": BuilderFolders.all, "builderConstrained": builderConstrained, "builderModel": BuilderFolders.model, "builderAdvisor": BuilderFolders.advisor, "held": heldUnasked, "looks": lookDone,
                   "connectorsOff": Connectors.off, "overheard": overheardNext, "private": requestPrivate]
+            if !overheardNext, !presenting { request["responsePreferences"] = ResponsePreferences.shared.context(lastFiles, now: Date()) }
             let eligible = canHold && !privateTalk && !requestPrivate && !overheardNext && !resent && lastFiles.isEmpty && online && engine == "cloud"
             if attention.request(turn: turn, eligible: eligible, now: Date()) { request["attention"] = true }
             if sceneLearning.request(turn: turn, eligible: eligible, now: Date()) { request["sceneFeedback"] = true }

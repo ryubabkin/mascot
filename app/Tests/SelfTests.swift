@@ -86,6 +86,7 @@ import EventKit
         hearing(args)
         whisper(args)
         archive(args)
+        responses(args)
         controls(args)
         character(args)
         nonverbalReply(args)
