@@ -1372,8 +1372,8 @@ import EventKit
             UserDefaults.standard.setVolatileDomain(prefs, forName: UserDefaults.argumentDomain)
             var wrong = 0
             func check(_ what: String, _ ok: Bool) { print(ok ? "  ok   " : "  FAIL ", what); if !ok { wrong += 1 } }
-            let folder = URL(fileURLWithPath: ProcessInfo.processInfo.environment["TMPDIR"] ?? NSTemporaryDirectory()).appending(path: "ca-sketchbook-\(ProcessInfo.processInfo.processIdentifier)")
-            defer { try? FileManager.default.removeItem(at: folder) }
+            let folder = URL(fileURLWithPath: ProcessInfo.processInfo.environment["TMPDIR"] ?? NSTemporaryDirectory()).appending(path: "ca-sketchbook-\(UUID().uuidString)")
+            check("new independent sketchbook", !FileManager.default.fileExists(atPath: folder.path))
             let b = Sketchbook(folder: folder); b.open("octopus")
             do {
                 let refs = Sketchbook(folder: folder); refs.open("source-test")
@@ -1602,6 +1602,8 @@ import EventKit
             check("a carry can look left then right while the sticker stays on one side", directions == [-1, 1] && traveler.walkDir == 1)
             check("a walk runs the way it goes too, never with no way to look", of("film").contains { ($0["given"] as? [String: Any])?["dir"] as? Int == 1 })
             UserDefaults.standard.setVolatileDomain(prefs, forName: UserDefaults.argumentDomain)
+            // exit() skips defer. Only this test's UUID folder belongs to the run.
+            try? FileManager.default.removeItem(at: folder)
             print("failures:", wrong); exit(wrong == 0 ? 0 : 1)
         }
         RunLoop.main.run()
