@@ -49,6 +49,10 @@ While it is private, maps, searches and look-ups still run without a click (see 
 - **Scripts a model wrote** (scenes, characters, worn things) run only in the player's own process: no files but its own script, no network, no environment, a time limit, and no making code from text. Before the first script runs, the helper checks that this Node really refuses all of that, and runs no script if it doesn't. Only text comes back. The app never runs one; it plays the frames after checking them. The scene writer, the critic and the look-around session have no tools.
 - **Self-contained:** the conversation doesn't load your global instructions for coding agents, Claude Code's memory, your plugins or Claude Code's coding skills; only its own skills are listed to it. Coding goes to the builder, which has all of them.
 
+## Controls for time, language and presenting
+
+Personal time is opt-in. The local daily breakdown includes the identifiers of non-private applications. No window titles, browsing destinations or keystrokes are stored. Adding a private app removes its identifier from previous breakdowns. One-time analysis excludes app identities. Proofreading and selected-clip captioning run locally. Rehearsal shares the goal and current page text with Claude only on request. Parallel analysis requires a click on the visible pair and source excerpts. Review the [feature limits](features.md#mac-care-and-personal-time) before sharing.
+
 ## What leaves the Mac
 
 When you interrupt a spoken conversation, Buddy can keep two text excerpts in memory for up to 90 seconds. They cover the end of the last completed speech piece (120 characters) and the start of a piece cut short (180 characters). Playback is measured by piece, so some words may be repeated. The app keeps no audio in this reminder.

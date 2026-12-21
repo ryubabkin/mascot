@@ -101,6 +101,16 @@ Ask Buddy to remember a preference or shared joke. Review personal notes or set 
 
 [Text, screenshots and sound](docs/features.md#text-files-and-pictures) · [Drawing](docs/features.md#see-buddy-draw) · [Calls and sharing](docs/features.md#during-calls-and-screen-sharing)
 
+### Review, research and present
+
+- **Check a draft locally.** Choose **Fix grammar** on a text preview, review macOS suggestions and select the changes to apply.
+- **Follow a clip.** Under **Settings → General → Local captions**, play a local audio or video file with timed captions. Installed Apple translation pairs can translate them.
+- **Compare sources.** Ask “Compare these reports for licensing and performance.” Review both questions, source extracts and the cost warning before allowing two Claude workers.
+- **Rehearse a talk.** Open a public PDF in **Settings → General → Presentation**. Track time, revisit pages and choose when Buddy speaks a public cue.
+- **Review your time.** Enable **Personal time** to keep local totals per non-private app. Switch workspaces, pause or delete the history whenever you want.
+
+[Examples, limits and privacy controls](docs/features.md#mac-care-and-personal-time)
+
 ### Explore, explain and control your Mac
 
 | Look up a subject | Turn a file into a chart |

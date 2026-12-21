@@ -149,7 +149,7 @@ A new request can override saved preferences. Temporary preferences last up to a
   - When the selection is available but no preview was shown, the conversation can ask to read it with a tool. That requires a click.
   - A request typed or said while the selection or copied text is shown, or a button on that card, sends the text itself; above the answer it then says what it took ("Using the selected text (120 characters)").
   - With the quick judge on, a selection made while it isn't attending may wake it.
-- **Clipboard:** the clipboard card's buttons translate, make politer, fix the grammar, summarise or explain what was copied, and a rewrite replaces the clipboard. Asked in words ("translate what I copied"), Claude reads it after a click and gives the new text. Copies marked private by password managers are left alone; texts over 20,000 characters are refused.
+- **Clipboard:** the clipboard card can translate, make text more polite, summarise or explain it. Rewrites can replace the clipboard. **Fix grammar** opens a separate local review. Asked in words ("translate what I copied"), Claude reads it after a click and gives the new text. Copies marked private by password managers are left alone; texts over 20,000 characters are refused.
 - **Dropped files** get buttons: summarise, translate, explain, save a note. The conversation is told that files were dropped (how many and of which kinds, never what is in them).
 - **Screenshots** (off by default): after ⌘⇧4 it shows the new picture and the conversation is told one was taken; it looks only when you ask or click.
 - **Looking at the screen:** "look at my diagram", "what's wrong here?", "what is this?". Needs Screen Recording.
@@ -162,6 +162,30 @@ A new request can override saved preferences. Temporary preferences last up to a
   - Lines, arrows, circles, boxes, crosses, underlines, short labels and free-hand paths, red unless it chooses a colour, dashed when it is unsure. The mascot runs there first and draws.
   - The marks stay until you ask it to clean up ("clear that", «прибери»), press Esc, or another app comes to the front; cleaning up, it goes there and wipes them off.
   - While marks show, "clean up" means them, not the stickers.
+
+## Mac care and personal time
+
+Ask “What changed just before my Mac slowed down?” Buddy can bring coarse network changes and sustained CPU, memory, heat or disk observations into a normal conversation. It checks for repeated readings over 90 seconds before calling a trend sustained. A route change alone cannot identify a VPN or DNS fault. Buddy runs no background network probes and makes no automatic repairs. Pressure can pause background drawing and trim older animation frames while idle.
+
+**Settings → General → Personal time** starts off. Pick Personal or Work. Every 15 seconds while tracking, Buddy estimates activity from the foreground app and recent input. Lock, sleep, private apps, gaps and app switches break the uninterrupted interval. Brief visits can be missed. Focus and calendar busy minutes fall within observed activity. Calendar use requires separate selection and existing permission. Overlapping events count once. No measurement establishes productivity.
+
+Daily totals and the longest interval stay local for seven days by default, configurable from one to fourteen. Expand a day to see app totals. Pausing lasts until resume or quit. Disabling collection retains unexpired history. Delete clears both workspaces. The one-time Claude analysis button sends the displayed daily summaries without the app breakdown.
+
+## Local text and clip review
+
+Choose **Fix grammar** on the selection or clipboard card to run macOS spelling and grammar checks. Tick each spelling change you want. Grammar hints are advisory and vary by language. The review skips capitalised tokens and common code patterns. Check technical terms manually. When the original selection and uniform formatting can be verified, Buddy offers replacement. Otherwise use the copy option. A spoken or typed request to rewrite text can still use Claude.
+
+**Settings → General → Local captions** plays up to five minutes of a local file you select. Buddy prepares short sections with installed Whisper before playback, so there may be gaps between sections. Choose original captions or an installed English–Ukrainian language direction. No language packs are downloaded. Stop clears the current line. Leaving the view, starting a conversation or sharing the screen ends captioning.
+
+## Two research questions
+
+Ask for independent analyses when different sources or questions warrant it. Buddy gathers references through the usual tools. The approval card shows the objective, both questions and each worker’s sources. Each gets one Claude turn, a 60-second timeout and a short answer budget. Workers cannot access files, search the web or launch other workers. They run sequentially under resource constraints. Use **Stop research 1** or **Stop research 2** for one lane. A cancelled worker may leave usage unknown. Ask Buddy to identify conflicts, missing evidence and the total reported worker tokens. The main conversation uses additional tokens.
+
+## Present a PDF
+
+Open **Settings → General → Presentation** before sharing. Enter a goal and time limit, then choose a public PDF. The separate window renders one page at a time. **Resume** starts the countdown. Rehearsal sends the goal and up to 4,000 characters of the current PDF page to Claude only after a click. PDF text can include hidden material, so check the document first. You can type a public cue and choose when to speak it using your selected voice.
+
+Page changes pause the timer and discard annotations made during the session. A return visit counts the page only once. Window moves and display changes require fresh positioning. During detected sharing the private bubble and rehearsal fields are suppressed. Keep **Hide when screen sharing** enabled to hide Buddy as well. Share only the slide window when possible. Closing the window discards the session.
 
 ## Battery saver
 
