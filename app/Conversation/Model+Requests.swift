@@ -908,7 +908,7 @@ extension Model {
         }
     }
 
-    // MARK: Weather quick lane. The city is the only thing sent to Open-Meteo, and only when you ask.
+    // MARK: Tool labels
 
     // "mcp__mac__reminder_create" reads as "reminder create".
     static let listenTool = "mcp__mac__listen"
@@ -1027,9 +1027,14 @@ extension Model {
     }
     // Returns whether the click was taken.
     @discardableResult func decide(_ a: Approval, allow: Bool, session: Bool = false, choice: String? = nil) -> Bool {
-        guard approvals.contains(where: { $0.id == a.id }) else { return false }
+        guard let pending = approvals.first(where: { $0.id == a.id }) else { return false }
         if allow && Date() < cardsWaitUntil { return false }          // just shown after a game: a stray click
         approvals.removeAll { $0.id == a.id }
+        if let local = pending.localDecision {
+            local(allow)
+            releaseKeyboard?()
+            return true
+        }
         if a.preview != nil && !allow { pendingLook = nil }            // a look refused: its picture goes at once
         if a.tool == Self.label(Self.listenTool) && !allow { pendingSound = nil }      // and a listen's sound
         if allow && (a.preview != nil || a.tool == Self.label(Self.listenTool)) { lookCalledOff = false }      // an Esc for an earlier one doesn't stop this

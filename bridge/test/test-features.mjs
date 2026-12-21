@@ -445,7 +445,15 @@ try {
   const gone = ["Speak replies", "Act things out with its body", "Style and limits of new scenes", "Meetings and reminders when due", "Say a meeting is coming", "Say their titles aloud",
     "Keep slow answers until", "Remind me when it waits", "Selected text, when I say", "Look at the screen when I ask", "\"On the desktop\"", "City for weather", "Also apply my Claude Code rules",
     "Call key: hold to talk"];
-  const keys = ["speak", "performances", "dueAlerts", "meetingLead", "sayTitles", "taskAlerts", "nudges", "selectedText", "lookAtScreen", "boardShown", "fnKey", "city"];
+  const keys = ["speak", "performances", "dueAlerts", "meetingLead", "sayTitles", "taskAlerts", "nudges", "selectedText", "lookAtScreen", "boardShown", "fnKey"];
+  function readOnlyLocation(source) {
+    return source.includes('@AppStorage("city") var weatherLocation') &&
+      source.includes('Text(verbatim: weatherLocation.isEmpty') &&
+      !source.includes('$weatherLocation') && !/\bweatherLocation\s*=(?!=)/.test(source.replace('var weatherLocation = ""',''));
+  }
+  check("settings: show the saved city without bypassing the approval card",
+    readOnlyLocation(settings) && !readOnlyLocation(settings + 'TextField("City", text: $weatherLocation)') &&
+    !readOnlyLocation(settings + 'weatherLocation = input'));
   const left = gone.filter(g => settings.includes(g)).concat(keys.filter(k => settings.includes(`@AppStorage("${k}")`)));
   check("settings: the switches made always-on, the style text and the city field are gone", left.length === 0 && settings.includes('"Call key"') && settings.includes("knowsTab") && settings.includes("scenesTab"), { left }); }
 console.log(JSON.stringify({ failures }));

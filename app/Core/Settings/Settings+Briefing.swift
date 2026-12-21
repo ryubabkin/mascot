@@ -20,6 +20,11 @@ extension SettingsView {
                         Toggle(isOn: Binding(get: { topic.on }, set: { on in var t = Model.briefingTopics; if let k = t.firstIndex(where: { $0.id == topic.id }) { t[k].on = on; Model.briefingTopics = t } })) {
                             Text(verbatim: topic.own ? topic.name : Self.topicName(topic.id))
                             Text(verbatim: topic.own ? topic.about : Self.topicNote(topic.id))
+                            if topic.id == "weather" {
+                                Text(verbatim: weatherLocation.isEmpty
+                                    ? Language.pick("Ask Buddy to save a city for weather.", "Попросіть зберегти місто для погоди.")
+                                    : Language.pick("Saved city: ", "Збережене місто: ") + weatherLocation)
+                            }
                         }
                         Spacer()
                         if topic.own {
@@ -59,7 +64,7 @@ extension SettingsView {
         case "reminders": Language.pick("Due today or overdue (a count)", "На сьогодні чи прострочені (кількість)")
         case "birthdays": Language.pick("From the Birthdays calendar (a count)", "З календаря «Дні народження» (кількість)")
         case "news": Language.pick("Waiting feed, topic and connector updates by source", "Оновлення підписок, тем і сервісів за джерелами")
-        case "weather": Language.pick("Today's forecast for the city it last looked up; the city goes to Open-Meteo. Also enables weather-aware scenes", "Прогноз на сьогодні для міста, яке він шукав останнім; місто йде до Open-Meteo. Також вмикає сценки за погодою")
+        case "weather": Language.pick("Shared by briefings and scenes. Uses Apple Maps and Open-Meteo.", "Спільна для оглядів і сценок. Використовує Apple Maps та Open-Meteo.")
         default: ""
         }
     }

@@ -23,6 +23,8 @@ struct MorningPart {
     var numbers: [Int] = []
     var hint: String = ""
     var slot = 0, slots = 0
+    // A provider can retire prepared information while another topic is playing.
+    var available: @MainActor () -> Bool = { true }
 }
 
 @MainActor extension Model {
@@ -35,11 +37,11 @@ struct MorningPart {
             var topics = (UserDefaults.standard.data(forKey: "briefingTopics")).flatMap { try? JSONDecoder().decode([BriefingTopic].self, from: $0) } ?? []
             // "This day" opens the morning, so it comes in first; another new one at the end.
             for b in builtInTopics where !topics.contains(where: { $0.id == b.id }) { b.id == "today" ? topics.insert(BriefingTopic(id: b.id, name: b.name), at: 0) : topics.append(BriefingTopic(id: b.id, name: b.name)) }
-            if let w = topics.firstIndex(where: { $0.id == "weather" }) { topics[w].on = UserDefaults.standard.bool(forKey: "weatherLooks") }
+            if let w = topics.firstIndex(where: { $0.id == "weather" }) { topics[w].on = WeatherCapability.enabled }
             return topics
         }
         set {
-            if let w = newValue.first(where: { $0.id == "weather" }) { UserDefaults.standard.set(w.on, forKey: "weatherLooks") }
+            if let w = newValue.first(where: { $0.id == "weather" }) { WeatherCapability.enabled = w.on }
             UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: "briefingTopics")
         }
     }
@@ -290,7 +292,7 @@ struct MorningPart {
                 part.numbers = updated.numbers
                 part.sources = updated.sources
             }
-            guard enabled.contains(part.topic), part.topic != "Stickers" || Self.stickersToClaude && !boardMemory.quiet(on: now),
+            guard part.available(), enabled.contains(part.topic), part.topic != "Stickers" || Self.stickersToClaude && !boardMemory.quiet(on: now),
                   part.numbers.allSatisfy(waiting.contains) else { tracePart(part, .skipped); morningQueue.removeFirst(); continue }
             let audio = speaker.audioProgress
             let context = "Morning briefing continuation. Tell this topic in your own voice. Choose what matters and how it connects. No greeting or other topics. For private counts use only the supplied numbers, never names or details. "
@@ -377,29 +379,25 @@ struct MorningPart {
     // The day's facts, a sentence each, in the user's order of topics; none for what is empty, switched off or not allowed.
     // The user's own topics are told as what to look at with its tools.
     // The parts that take long: what goes out (only the date to Wikipedia, the city to Open-Meteo) or through a connector.
-    func briefingSlowParts(now: Date) async -> (day: String, thisDay: (days: [String], events: [String])?, weather: String?, counted: [String: Int?]) {
+    func briefingSlowParts(now: Date) async -> (day: String, thisDay: (days: [String], events: [String])?, weather: String?, scope: WeatherCapability.Scope?, counted: [String: Int?]) {
         let on = Set(Self.briefingTopics.filter(\.on).map(\.id))
         // Start independent reads together. Assemble topics below in settings order.
-        let city = UserDefaults.standard.string(forKey: "city") ?? ""
+        let scope = WeatherCapability.background
         async let dayRead = dayFacts(now, enabled: on.contains("today"))
-        async let weatherRead = weatherFacts(city, enabled: on.contains("weather"))
+        async let weatherRead = weatherCapability.briefing(scope)
 
         var counted: [String: Int?] = [:]
         await withTaskGroup(of: (String, Int?).self) { group in
             for topic in Self.briefingTopics where topic.on { if let via = topic.connector { group.addTask { @MainActor in (topic.id, await self.countThrough(via, topic.about)) } } }
             for await (id, n) in group { counted[id] = n }
         }
-        return await (BoardMemory.dayKey(now), dayRead, weatherRead, counted)
+        return await (BoardMemory.dayKey(now), dayRead, weatherRead, scope, counted)
     }
     private func dayFacts(_ now: Date, enabled: Bool) async -> (days: [String], events: [String])? {
         guard enabled else { return nil }
         return await onThisDay?(now)
     }
-    private func weatherFacts(_ city: String, enabled: Bool) async -> String? {
-        guard enabled, !city.isEmpty else { return nil }
-        return await forecastNow?(city)
-    }
-    func briefingFacts(now: Date, early: (day: String, thisDay: (days: [String], events: [String])?, weather: String?, counted: [String: Int?])? = nil) async -> [MorningPart] {
+    func briefingFacts(now: Date, early: (day: String, thisDay: (days: [String], events: [String])?, weather: String?, scope: WeatherCapability.Scope?, counted: [String: Int?])? = nil) async -> [MorningPart] {
         var facts: [MorningPart] = []
         let waiting = waitingFacts(now: now)
         let today = BoardMemory.dayKey(now), cal = Calendar.current
@@ -437,7 +435,7 @@ struct MorningPart {
             case "birthdays":
                 if let n = birthdaysToday?(now), n > 0 { add("Birthdays today: \(n), in the calendar.") }
             case "weather":
-                if let words = slow.weather { add("Weather today: \(words).") }
+                if let part = weatherCapability.topic(topic.name, text: slow.weather, scope: slow.scope) { facts.append(part) }
             case "news":
                 let publicNews = waiting.filter { $0.category == "feed" || $0.category == "topic" }
                 if !publicNews.isEmpty { facts.append(newsPart(publicNews, topic: topic.name)) }

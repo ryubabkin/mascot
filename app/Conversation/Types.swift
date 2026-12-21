@@ -13,6 +13,7 @@ struct Approval: Identifiable {
     var taskId = "", project = ""
     var freeable = ""          // a connector tool that only reads: it may be allowed from now on
     var preview: NSImage? = nil // a look at the screen: the very picture that would be sent
+    var localDecision: ((Bool) -> Void)? = nil
     var choices: [String] = []  // the hand-over: where it opens, each place a button that allows
 }
 

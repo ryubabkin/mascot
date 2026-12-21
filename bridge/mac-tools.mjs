@@ -8,6 +8,7 @@ import { basename, dirname, join, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 import { createSdkMcpServer, tool } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
+import { weatherTool, weatherReads } from "./weather.mjs";
 import { takeNote, remember, saveDocument, searchVault, trashOwn } from "./vault-tools.mjs";
 import { lookUp, makeView } from "./web-tools.mjs";
 import { createObsidian, obsidianRunner, reading } from "./obsidian-tools.mjs";
@@ -243,9 +244,7 @@ export function createMacTools({ askApp, closed, vault, folder, notesFolder = us
       { action: z.enum(lists.controls),
         value: z.number().int().min(0).max(100).optional() }, viaApp("mac_control")),
     // What the app used to reach only by a fixed phrase; the app does each.
-    tool("local_weather", "Current weather and hourly chart, plus daily highs, lows, sky and precipitation chances for up to a week. Use a named or remembered city, asking if unknown. Omit to reuse the last city. Search the web beyond a week.",
-      { city: z.string().max(100).optional().describe("The place, as on a map, with its region if it is small; never guessed"),
-        days: z.number().int().min(1).max(7).optional().describe("how many days, today first: 2 covers tomorrow") }, viaApp("local_weather"), { annotations: { readOnlyHint: true } }),
+    weatherTool(tool, viaApp),
     tool("usage_summary", "The app's own usage summary for the last days (requests, tools, models, costs: names and numbers only), when the user asks how much they used it. Debug mode must be on in Settings.",
       { days: z.number().int().min(1).max(30).optional().describe("default 1") }, viaApp("usage_summary"), { annotations: { readOnlyHint: true } }),
     tool("plan_usage", "How much of the user's Claude plan is used now: the 5-hour and weekly limits (per model too, where the plan has them), with when each resets, and extra usage if it is on. Use it when the user asks about their usage, limits or how much is left (\"/usage\").",
@@ -581,7 +580,7 @@ export const readLane = {
     args: (v, now = new Date()) => ({ today: { from: day(now, 0), to: day(now, 0) }, tomorrow: { from: day(now, 1), to: day(now, 1) }, week: { from: day(now, 0), to: day(now, 6) } })[v] },
   reminders: { tool: "mcp__mac__reminders_list", about: "the user's open reminders: what they still have to do", args: () => ({}) },
   board: { tool: "mcp__mac__board_list", about: "the stickers on the desktop board: what is on it", args: () => ({}) },
-  weather: { tool: "mcp__mac__local_weather", about: "today's weather here, where the user is", args: () => ({}) },
+  ...weatherReads,
   whats_new: { tool: "mcp__mac__whats_new", about: "what is new or changed in the assistant itself, or its version", args: () => ({}) },
 };
 // Anything that changes something or runs an automation is confirmed every single time.

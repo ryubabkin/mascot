@@ -358,20 +358,30 @@ import ServiceManagement
     // listening for "Hey Buddy"; alerts show as silent cards. Calling it by hand still works.
     var diagnosticHolds = 0
     var inCallNow = false { didSet { traceAvailability() } }
-    var weatherNow: ((String) async -> Weather?)?
+    let weatherCapability = WeatherCapability()
+    lazy var registeredTools: [String: (Int, [String: Any]) -> Void] = [
+        WeatherCapability.operation: { [unowned self] in weatherCapability.handle(self, id: $0, args: $1) }
+    ]
+    var weatherNow: ((String) async -> Weather?)? {
+        get { weatherCapability.current }
+        set { weatherCapability.current = newValue }
+    }
     var pettedUntil = Date.distantPast, dizzyUntil = Date.distantPast
-    var sensed = Date.distantPast, weatherAsked = Date.distantPast, weatherCity = "", weather: Weather?, weatherTold: String?, weatherAheadTold: String?
+    var sensed = Date.distantPast, weather: Weather?, weatherTold: String?, weatherAheadTold: String?
     // Today's holidays from the calendars the user ticked: read once a day and when the ticks change;
     // the day and names last told to its looks.
     var holidaysOn: ((Date, Set<String>) -> [String]?)?
     var birthdaysToday: ((Date) -> Int?)?
     var remindersDue: ((Date) async -> Int?)?                   // the morning briefing's facts (Model+Briefing): a count only
-    var forecastNow: ((String) async -> String?)?
+    var forecastNow: ((String) async -> String?)? {
+        get { weatherCapability.daily }
+        set { weatherCapability.daily = newValue }
+    }
     var onThisDay: ((Date) async -> (days: [String], events: [String])?)?
     var briefingGathering = false
     // The briefing's slow parts (Wikipedia, the forecast, counts through connectors), fetched once the user's day starts at
     // the Mac, so the briefing built at their first words is quick. The rest is read when it is built.
-    var briefingEarly: (day: String, thisDay: (days: [String], events: [String])?, weather: String?, counted: [String: Int?])?
+    var briefingEarly: (day: String, thisDay: (days: [String], events: [String])?, weather: String?, scope: WeatherCapability.Scope?, counted: [String: Int?])?
     var holidays: (key: String, names: [String]) = ("", []), holidaysTold = ""
     var wornSince: [String: Date] = [:]                 // since when it has worn each thing it wears now
     var tookOff: (things: [String], at: Date, afterShake: Bool)?      // what it last took off, for today's looks
@@ -713,6 +723,7 @@ import ServiceManagement
         rhythmFile = Setup.profile.file("rhythm.json")
         let events = DirectoryChanges(CompanionSetup.eventsFolder)
         companionEvents = { events.changed() ? CompanionEvent.collect(from: CompanionSetup.eventsFolder) : [] }
+        weatherCapability.lookup = { [unowned self] in try await weather(in: $0, days: $1) }
         weatherNow = { [unowned self] in await weatherFacts($0) }
         comingUp = { [unowned self] in await macTools.comingUp(from: $0, to: $1) }
         inboxPausedUntil = UserDefaults.standard.object(forKey: "inboxPausedUntil") as? Date ?? .distantPast

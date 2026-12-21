@@ -86,7 +86,7 @@ The briefing and daytime updates share a list of waiting items. A newly discover
 
 **How much is kept.** New items join the back of their priority group. Waiting items survive restarts and a busy inbox. Real deadlines still apply. Buddy retains up to 100 recent deliveries for seven days. Ask “What else is waiting?” to catch up. Reading the list alone does not mark anything delivered.
 
-For weather updates, enable Weather in the briefing and give Buddy a city to check. Forecast changes can prompt a look during the day.
+For weather updates, ask Buddy to save your city, for example “Use Lviv as my default weather city.” Review the city on the card and click to confirm. Enable **Weather** under **Settings → Briefing**. The same switch controls weather-aware scenes. Asking “Will it rain in Paris tomorrow?” leaves your default alone. You can still ask for a forecast with automatic weather off. Forecast changes can prompt a look during the day.
 
 ### Adapting to interruptions
 
@@ -119,7 +119,7 @@ Buddy gathers the slower information while you are at the Mac. If you press Fn o
 | Meetings | The number remaining today and the first start time. |
 | Reminders | How many are overdue or due today. |
 | Birthdays | The count from the Birthdays calendar. |
-| Weather | The forecast for the last city you asked about. This switch also enables weather-aware activity. |
+| Weather | The forecast for your saved city. This switch also enables weather-aware activity. |
 | Followed news | One spoken overview across channels and topics. Buddy may connect related stories or suggest where to start. Tasks, mail and other connected services get counts only. |
 | Your topics | Up to eight additions, including counts from a connected service. Each keeps its position in the list. |
 

@@ -275,6 +275,9 @@ check("view: active tags are removed and size is limited", !/<(script|iframe|met
   const rules = readFileSync(new URL("../../assistant/prompts/CONVERSATION.md", import.meta.url), "utf8");
   check("constraints precede speech and repeats consider the earlier result",
     rules.includes("before your first spoken phrase") && rules.includes("previous result and current state"));
+  check("a named city stays on the forecast tool and saving requires a separate click",
+    !rules.includes("weather elsewhere") && /saved default.*one-off forecasts/.test(description("local_weather")) &&
+    compact.local_weather.inputSchema.shape.offerSaveCity.description.includes("separate click"));
   check("the current-news instruction puts feed news before web search", /`follows`.*action: "news".*first.*`WebSearch`/.test(rules));
   check("tools used now and then wait behind tool search in groups; every other tool is always loaded",
     grouped.length === new Set(grouped).size && grouped.every(n => n in made && !meta(n)["anthropic/alwaysLoad"] && meta(n)["anthropic/searchHint"]?.length > 0)

@@ -766,7 +766,16 @@ import EventKit
                     pass(date(3, 7).addingTimeInterval(86400 + 60).timeIntervalSince(at))
                     check("around: quiet hours ending is a look", told.last.map { ($0["change"] as? String ?? "").hasSuffix("quiet hours ended") } == true)
                     // The weather, for what it wears: first known, or a new sky outside, is a look; the same sky is not.
-                    // (Each sense reads it before the weather switch, off here, clears it.)
+                    // Revocation must clear old information before a look can use it.
+                    let prefsBeforeWeather = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
+                    let disabledCount = told.count
+                    r.weather = Weather(temperature: 3, sky: "overcast", daytime: true); tick()
+                    check("around: a disabled forecast cannot leak into one last look", told.count == disabledCount && r.weather == nil)
+                    var weatherPrefs = prefsBeforeWeather
+                    weatherPrefs["weatherLooks"] = true
+                    weatherPrefs["city"] = "Lviv"
+                    UserDefaults.standard.setVolatileDomain(weatherPrefs, forName: UserDefaults.argumentDomain)
+                    r.weatherCapability.poll(r, now: at)
                     let w0 = told.count
                     r.weather = Weather(temperature: 3, sky: "overcast", daytime: true); tick()
                     r.weather = Weather(temperature: 2, sky: "overcast", daytime: true); tick()
@@ -784,6 +793,8 @@ import EventKit
                     r.userPresent = present; r.weather = Weather(temperature: 1, sky: "fog", daytime: false); tick()
                     check("around: away at night a new sky is no look; at the Mac at night it is", nightSilent
                           && told.suffix(from: w1).contains { ($0["change"] as? String ?? "").hasSuffix("the weather outside is now fog") })
+                    UserDefaults.standard.setVolatileDomain(prefsBeforeWeather, forName: UserDefaults.argumentDomain)
+                    r.weatherCapability.poll(r, now: at)
                     // A holiday today: from the calendars the user ticked only, a look once a day, "today" in the state.
                     UserDefaults.standard.set("h1", forKey: "holidayCalendars")
                     var askedFor: Set<String> = ["none yet"]

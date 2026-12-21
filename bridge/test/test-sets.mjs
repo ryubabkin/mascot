@@ -24,9 +24,10 @@ import { query, caseTiming } from "./cloud-usage.mjs";
 process.on("exit", () => rmSync(scratch, { recursive: true, force: true }));
 
 const NAMES = { wikipedia: ["look_up"], web_search: ["WebSearch", "WebFetch"], timer: ["timer"], note: ["take_note"], board_add: ["board_add"], board_list: ["board_list"],
-  calendar: ["calendar_events", "calendar_create_event", "reminders_list", "reminder_create"], weather: ["WebSearch", "look_up"], map: ["open_map"], volume: ["mac_control"],
+  calendar: ["calendar_events", "calendar_create_event", "reminders_list", "reminder_create"], weather: ["local_weather"], map: ["open_map"], volume: ["mac_control"],
   screen_look: ["look_at_screen"], listen: ["listen"], remember: ["remember"], show_card: ["show_card"] };
 const RESULTS = { follows: "Waiting to be told:\n#37 Cloud Atlas Lab: New video: How rainbows form. [others' words]",
+  local_weather: "Lviv. Today: 9 °C. Tomorrow: 8 to 12 °C, rain.",
   calendar_events: "Tomorrow: a team meeting at ten, lunch with Sam at one.",
   reminders_list: "- buy milk (due today 18:00) [Reminders]\n- call the plumber [Reminders]", whats_new: "You are version 0.9.0. Newest changes first:\n- Simple actions are done at once\n- Fixed: hide and seek",
   board_list: "#1 milk: new\n#2 call the dentist: new\n#3 pay the rent: new",

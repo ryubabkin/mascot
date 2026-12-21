@@ -120,7 +120,7 @@ For the first eligible short follow-up within two minutes of a voluntary update,
 | A random spot | Google Maps | "Surprise me" |
 | A name or topic | Wikipedia | "Who is ...?" and photo look-ups |
 | Today's date | Wikipedia ("on this day") | The morning briefing, with "This day" on |
-| Your city | Apple's map search, then Open-Meteo | When weather is needed; every half hour when weather updates are enabled |
+| Your city | Apple's map search, then Open-Meteo | For a requested forecast. For the briefing and half-hourly scene checks only with Weather enabled and a saved city |
 | The feeds you follow (no cookies, nothing of yours) | Those feeds' sites | At each follow's pace |
 | The address of a page it follows (fetched without cookies) | That page's site | At the pace you asked for |
 | What a connector's tool is given | That connector's service | Each connector call, after its card or **Always (it says it only reads)** |
@@ -181,3 +181,8 @@ Never speech, answers, search words, commands or file names; its own words by le
 The log keeps 90 days of these lines. Each older day becomes one line of numbers in `~/Library/Logs/Buddy/usage-days.jsonl` (counts of each event, requests and failures, tokens, typical and slowest times, tools, services and approvals by name), and its lines are then removed. If the log passes 40 MB first, its oldest days are summarised the same way.
 
 [All guides](README.md) · [Back to Buddy](../README.md)
+
+
+### Weather city
+
+A forecast does not replace your saved location. To save or change the default city, ask Buddy and confirm the city on its card. This does not enable automatic checks. Settings → Briefing shows the saved city and the shared Weather switch. An existing city is kept on upgrade. Older versions saved the last city you looked up, so check it after upgrading. Switching Weather off stops future automatic checks and discards late results. It cannot withdraw requests already sent. Apple Maps may resolve a place name first. Open-Meteo receives coordinates for the forecast and can receive the city name if Apple Maps cannot resolve it.

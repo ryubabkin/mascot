@@ -49,20 +49,7 @@ extension Model {
             return
         }
         // What only a phrase reached before: the same runners, as tools.
-        if name == "local_weather" {
-            guard busy else { send(["type": "app_result", "id": id, "ok": false, "text": "That isn't possible now."]); return }
-            record(["event": "service", "service": "Open-Meteo"])
-            let mine = turn
-            Task {
-                do {
-                    let (said, chart) = try await weather(in: args["city"] as? String ?? "", days: (args["days"] as? NSNumber)?.intValue ?? 1)
-                    guard busy, turn == mine else { send(["type": "app_result", "id": id, "ok": false, "text": "That request is over."]); return }
-                    hours = chart
-                    send(["type": "app_result", "id": id, "ok": true, "text": said + (chart.isEmpty ? "" : " (An hourly chart is on screen now.)")])
-                } catch { send(["type": "app_result", "id": id, "ok": false, "text": "The weather couldn't be fetched: \(error.localizedDescription)"]) }
-            }
-            return
-        }
+        if let handler = registeredTools[name] { handler(id, args); return }
         if name == "usage_summary" {
             let days = min(max(args["days"] as? Int ?? 1, 1), 30)
             let line = !UsageLog.enabled ? "Debug mode is off in Settings, so nothing is logged." : UsageLog.summary(usageLog?.entries(days: days) ?? [], days: days)

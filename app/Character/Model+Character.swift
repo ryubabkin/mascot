@@ -112,6 +112,7 @@ import ServiceManagement
         // Every few seconds, and at once when macOS says the sound changed (a call beginning, music starting).
         guard abs(now.timeIntervalSince(sensed)) >= Self.senseEvery || (!Self.underTest && SoundWatch.shared.changed) else { return }      // the clock may be set back
         sensed = now
+        weatherCapability.poll(self, now: now)
         if let sense {
             let apps = sense()
             let calling = Sound.inCall(apps)
@@ -123,15 +124,6 @@ import ServiceManagement
             hearSound(calling ? [] : apps, now: now)      // a call is not sound playing
             watchAround(now: now)
         }
-
-        let city = UserDefaults.standard.string(forKey: "city") ?? ""
-        if preference("weatherLooks", false) && !city.isEmpty, let weatherNow {
-            if city != weatherCity { weatherCity = city; weatherAsked = .distantPast; weather = nil }
-            if now.timeIntervalSince(weatherAsked) >= Weather.every {
-                weatherAsked = now
-                Task { if let found = await weatherNow(city), city == weatherCity { weather = found; sensed = .distantPast } }
-            }
-        } else { weather = nil; weatherAsked = .distantPast }
     }
     // With nothing to do and no cloud open, the body carries on as its last look chose: one of the scenes
     // it named (`drift`), then the rest it chose (`driftRest` seconds; none: one after another), then another; one

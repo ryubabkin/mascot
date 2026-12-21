@@ -38,6 +38,7 @@ struct SettingsView: View {
     @AppStorage("boardReminders") var boardReminders = "normal"
     @AppStorage("boardMorning") var boardMorning = true
     @AppStorage("briefingTopics") var briefingTopicsKept = Data()      // read through Model.briefingTopics; here so the tab redraws
+    @AppStorage("city") var weatherLocation = ""
     @AppStorage("weatherLooks") var weatherLooks = false
     @AppStorage("settingsTab") private var tab = "settings"
     @AppStorage("maps") var maps = "google"

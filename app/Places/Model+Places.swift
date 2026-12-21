@@ -44,6 +44,7 @@ import ServiceManagement
         releaseKeyboard?()
     }
     func json(_ url: URL) async throws -> [String: Any] {
+        try Task.checkCancellation()
         let (data, response) = try await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 30))
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard code == 200, let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any]
@@ -54,9 +55,10 @@ import ServiceManagement
     // oblast"), where Open-Meteo's name search finds nothing or the wrong place;
     // Open-Meteo's search when Apple finds nothing. The city is all that is sent, to Apple and then Open-Meteo.
     // Found once a run for each name: its looks ask for the weather every half hour.
-    func findPlace(_ city: String) async throws -> (lat: Double, lon: Double, name: String?)? {
+    func findPlace(_ city: String, scope: WeatherCapability.Scope? = nil) async throws -> (lat: Double, lon: Double, name: String?)? {
         if let known = placesFound[city] { return known }
         var found = await applePlace(city)
+        guard !Task.isCancelled, scope == nil || scope == WeatherCapability.background else { return nil }
         if found == nil { found = try await place(of: city) }
         guard let found else { return nil }
         placesFound[city] = found
@@ -84,7 +86,8 @@ import ServiceManagement
     static let aheadHours = 6
     // The weather for its looks and scenes; only when switched on: the city goes to Open-Meteo, as for a forecast.
     func weatherFacts(_ city: String) async -> Weather? {
-        guard let place = try? await findPlace(city) else { return nil }
+        guard let scope = WeatherCapability.background, scope.city == city,
+              let place = try? await findPlace(city, scope: scope), scope == WeatherCapability.background else { return nil }
         var f = URLComponents(string: "https://api.open-meteo.com/v1/forecast")!
         f.queryItems = [.init(name: "latitude", value: "\(place.lat)"), .init(name: "longitude", value: "\(place.lon)"),
                         .init(name: "current", value: "temperature_2m,weather_code,is_day"), .init(name: "timezone", value: "auto"),
@@ -112,7 +115,8 @@ import ServiceManagement
         return Self.thisDay(from: await holidays.merging(await selected) { a, _ in a })
     }
     func forecastToday(_ city: String) async -> String? {
-        guard let place = try? await findPlace(city) else { return nil }
+        guard let scope = WeatherCapability.background, scope.city == city,
+              let place = try? await findPlace(city, scope: scope), scope == WeatherCapability.background else { return nil }
         var f = URLComponents(string: "https://api.open-meteo.com/v1/forecast")!
         f.queryItems = [.init(name: "latitude", value: "\(place.lat)"), .init(name: "longitude", value: "\(place.lon)"),
                         .init(name: "hourly", value: "temperature_2m,weather_code"), .init(name: "forecast_days", value: "1"), .init(name: "timezone", value: "auto"),
@@ -123,13 +127,9 @@ import ServiceManagement
         let hours = zip(times, zip(temps, codes)).compactMap { t, v in Int(t.dropFirst(11).prefix(2)).map { (hour: $0, temperature: v.0, code: v.1) } }
         return Self.forecastWords(hours: hours, from: hourNow)
     }
-    // The city comes from the conversation, which knows it from its notes or asks (no
-    // field in Settings). The last one found is kept for the weather its looks are given.
-    func weather(in asked: String, days: Int = 1) async throws -> (String, [Hour]) {
-        let city = asked.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? UserDefaults.standard.string(forKey: "city") ?? "" : asked.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !city.isEmpty else { throw Failure("No city is known yet: ask the user which city, then call it again with that city.") }
+    // Explicit forecasts never mutate the background location.
+    func weather(in city: String, days: Int = 1) async throws -> (String, [Hour]) {
         guard let place = try await findPlace(city) else { throw Failure("I can't find \(city): ask the user for the city's name as on a map.") }
-        UserDefaults.standard.set(city, forKey: "city")
         var f = URLComponents(string: "https://api.open-meteo.com/v1/forecast")!
         f.queryItems = [.init(name: "latitude", value: "\(place.lat)"), .init(name: "longitude", value: "\(place.lon)"),
                         .init(name: "current", value: "temperature_2m,wind_speed_10m"),

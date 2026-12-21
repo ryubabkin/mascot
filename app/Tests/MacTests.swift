@@ -1309,7 +1309,7 @@ extension SelfTests {
                         Fact(n: 3, category: "task", source: "Project", text: "Confidential task", added: now),
                         Fact(n: 4, category: "sticker due", source: "board", text: "Confidential sticker", added: now, key: "sticker due|example|today")
                     ]
-                    let plan = await demo.briefingFacts(now: now, early: (BoardMemory.dayKey(now), nil, nil, [:]))
+                    let plan = await demo.briefingFacts(now: now, early: (BoardMemory.dayKey(now), nil, nil, nil, [:]))
                     let news = plan.filter { $0.topic == "Followed news" }
                     let sample = (1...25).map { i in
                         Fact(n:i, category:"feed", source:i < 24 ? "Studio A" : "Studio \(i)", text:"Title \(i)", link:"https://www.youtube.com/watch?v=\(i)", added:now)
@@ -2214,6 +2214,70 @@ extension SelfTests {
                 try? "Likes tea.\nFollows: Artemis launch date\n".write(to: notesFile, atomically: true, encoding: .utf8)
                 let mv = Model(); mv.followFile = folder.appending(path: "moved-follows.json"); mv.moveFollowLines(notes: notesFile)
                 check("follows: a Follows: line of the notes moves into the list", mv.follows.map(\.source) == ["Artemis launch date"] && mv.follows[0].kind == .search && Notes.lines(in: notesFile) == ["Likes tea."])
+                do {
+                    let host = Model(), prefs = UserDefaults.standard
+                    let previous = prefs.object(forKey: "city"), oldSwitch = prefs.object(forKey: "weatherLooks")
+                    defer { prefs.set(previous, forKey: "city"); prefs.set(oldSwitch, forKey: "weatherLooks") }
+                    prefs.removeObject(forKey: "city")
+                    WeatherCapability.enabled = false
+                    host.busy = true
+                    var reads: [String] = [], replies: [[String: Any]] = []
+                    host.testSend = { replies.append($0) }
+                    host.weatherCapability.lookup = { city, days in
+                        reads.append(city)
+                        if city == "Unavailable" { throw Failure("offline") }
+                        return ("forecast", [])
+                    }
+                    @MainActor func fetchCity(_ name: String, save: Bool = false) async {
+                        host.appTool(["name": "local_weather", "id": 17, "args": ["city": name, "offerSaveCity": save] as [String: Any]])
+                        try? await Task.sleep(for: .milliseconds(30))
+                    }
+                    await fetchCity("")
+                    check("weather: no saved city performs no implicit lookup", reads.isEmpty && replies.last?["ok"] as? Bool == false)
+                    await fetchCity("Paris")
+                    check("weather: a one-off forecast saves nothing", WeatherCapability.saved.isEmpty && reads == ["Paris"] && host.approvals.isEmpty)
+                    await fetchCity("Lviv", save: true)
+                    check("weather: the first save waits for a click", WeatherCapability.saved.isEmpty && host.approvals.first?.detail.contains("Lviv") == true)
+                    if let a = host.approvals.first { host.decide(a, allow: false) }
+                    check("weather: denial leaves the forecast available without saving", WeatherCapability.saved.isEmpty && replies.last?["ok"] as? Bool == true)
+                    await fetchCity("Lviv", save: true)
+                    if let a = host.approvals.first { host.decide(a, allow: true) }
+                    check("weather: approved city does not enable background checks", WeatherCapability.saved == "Lviv" && !WeatherCapability.enabled)
+                    await fetchCity("Paris")
+                    await fetchCity("")
+                    check("weather: a trip leaves the default intact for unnamed requests", reads.suffix(2) == ["Paris","Lviv"] && WeatherCapability.saved == "Lviv")
+                    await fetchCity("Unavailable", save: true)
+                    check("weather: no approval on service failure", host.approvals.isEmpty && replies.last?["ok"] as? Bool == false)
+                    await fetchCity("Rome", save: true)
+                    host.turn += 1
+                    if let a = host.approvals.first { host.decide(a, allow: true) }
+                    check("weather: approval from a retired turn cannot change the city", WeatherCapability.saved == "Lviv")
+                    WeatherCapability.enabled = true
+                    host.forecastNow = { "forecast for " + $0 }
+                    let scope = WeatherCapability.background
+                    let before = await host.weatherCapability.briefing(scope)
+                    let queued = host.weatherCapability.topic("Weather", text: before, scope: scope)
+                    check("weather: an approved forecast can enter the queue", queued?.available() == true)
+                    await fetchCity("Kyiv", save: true)
+                    if let a = host.approvals.first { host.decide(a, allow: true) }
+                    let stale = await host.weatherCapability.briefing(scope)
+                    check("weather: changing cities invalidates old briefing scope", before == "forecast for Lviv" && stale == nil && queued?.available() == false && WeatherCapability.saved == "Kyiv")
+                    host.applePlaceOverride = { _ in WeatherCapability.enabled = false; return (1,2,"Kyiv") }
+                    let late = try? await host.findPlace("Kyiv", scope: WeatherCapability.background)
+                    check("weather: revocation during geocoding stops the forecast", late == nil && !WeatherCapability.enabled)
+                    WeatherCapability.enabled = true
+                    host.eventTurn = host.turn
+                    await fetchCity("Warsaw", save: true)
+                    check("weather: a background event cannot propose a saved location", host.approvals.isEmpty && WeatherCapability.saved == "Kyiv")
+                    host.eventTurn = nil
+                    host.forecastNow = { _ in WeatherCapability.enabled = false; WeatherCapability.enabled = true; return "stale" }
+                    let disabled = await host.weatherCapability.briefing(WeatherCapability.background)
+                    check("weather: off and on during a briefing fetch invalidates the old answer", disabled == nil)
+                    host.weatherNow = { _ in WeatherCapability.enabled = false; return Weather(temperature: 8, sky: "rain", daytime: true) }
+                    host.weatherCapability.poll(host, now: Date().addingTimeInterval(3600))
+                    try? await Task.sleep(for: .milliseconds(40))
+                    check("weather: no late scene result after disabling", !WeatherCapability.enabled && host.weather == nil)
+                }
                 // The weather: Apple's map search finds the place first; the days in words.
                 let wx = Model(); wx.applePlaceOverride = { _ in (50.3, 30.3, "Obukhiv") }
                 let found = try? await wx.findPlace("Obukhiv, Kyiv oblast")

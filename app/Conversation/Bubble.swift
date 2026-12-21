@@ -312,7 +312,7 @@ struct ApprovalCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if approval.builder && !approval.taskId.isEmpty { Text(verbatim: "\(approval.project) · #\(approval.taskId)").font(.caption.bold()) }
-            Text((approval.builder ? Language.pick("The builder wants to use ", "Будівельник хоче скористатися: ") : approval.subagent ? Language.pick("A subagent wants to use ", "Субагент хоче скористатися: ") : Language.pick("May I use ", "Можна скористатися: ")) + approval.tool + "?")
+            Text(approval.localDecision != nil ? approval.tool : (approval.builder ? Language.pick("The builder wants to use ", "Будівельник хоче скористатися: ") : approval.subagent ? Language.pick("A subagent wants to use ", "Субагент хоче скористатися: ") : Language.pick("May I use ", "Можна скористатися: ")) + approval.tool + "?")
                 .font(.system(size: 13, weight: .semibold, design: .rounded))
             if let preview = approval.preview {      // a look: exactly the picture that would be sent
                 Image(nsImage: preview).resizable().aspectRatio(contentMode: .fit).frame(maxHeight: 130).clipShape(.rect(cornerRadius: 6))
