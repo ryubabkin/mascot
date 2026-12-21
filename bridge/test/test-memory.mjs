@@ -206,6 +206,22 @@ writeFileSync(path, legacy + "\n");
 check("Reading old notes twice is non-destructive, and notes from before the index count as cloud, as they went there before", [1, 2].every(() =>
   notesFor(storage, "local")[0] === legacy && notesFor(storage, "cloud")[0] === legacy) && readFileSync(path, "utf8") === legacy + "\n");
 remember(storage, { fact }, "local");
+{
+  const indexed = () => JSON.parse(readFileSync(index,"utf8"));
+  const old = indexed().legacy;
+  check("only pre-migration lines carry a legacy flag without text", old.length===1 && indexed().lines[old[0]]==="cloud" && !JSON.stringify(indexed()).includes(legacy));
+  const demo = removeOnExit(mkdtempSync(join(tmpdir(), "buddy-old-index-")));
+  saveNotes(demo,"cloud",[legacy]);
+  const file = join(demo,"note-origins.json");
+  const prior = JSON.parse(readFileSync(file,"utf8"));
+  delete prior.legacy;
+  writeFileSync(file,JSON.stringify(prior));
+  saveNotes(demo,"cloud",[legacy,cloudFacts[0]]);
+  const flags = () => JSON.parse(readFileSync(file,"utf8")).legacy;
+  check("older indexed notes retain visibility and review markers", flags().join()===old.join() && notesFor(demo,"cloud").includes(legacy));
+  deleteNote(demo,legacy);
+  check("deletion removes even the review fingerprint", !flags().length && !readFileSync(file,"utf8").includes(old[0]));
+}
 remember(storage, { fact: cloudFacts[0] }, "cloud");
 saveNotes(storage, "cloud", [cloudFacts[1], fact]);
 check("Remember and cleanup preserve origin, including a repeated local line; a cloud compaction rewrites the old cloud notes",

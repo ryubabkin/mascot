@@ -11,7 +11,7 @@ import ServiceManagement
     func warmSession() {
         guard engine == "cloud", online, !busy else { return }
         warmed += 1
-        if testSend == nil { try? connect(); send(["type": "warm"]) }
+        if testSend == nil { try? connect(); send(["type": "warm", "projects": BuilderFolders.all]) }
     }
     func setWake(_ on: Bool) {
         wakeEnabled = on

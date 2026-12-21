@@ -37,6 +37,7 @@ function metadata(home) {
   try {
     const data = JSON.parse(readFileSync(indexFile(home), "utf8"));
     if (data?.version === 1 && data.lines && typeof data.lines === "object") return {
+      legacy: Array.isArray(data.legacy) ? data.legacy : undefined,
       lines: data.lines, generation: typeof data.generation === "string" ? data.generation : "",
       pinned: Array.isArray(data.pinned) ? data.pinned : []
     };
@@ -107,7 +108,7 @@ export function saveNotes(home, engine, lines, append = false) {
   let raw = "";
   try { raw = readFileSync(notesFile(home), "utf8"); }
   catch (error) { if (error.code !== "ENOENT") throw error; }
-  const before = cleanNotes(raw), { lines: source, pinned, generation } = metadata(home);
+  const before = cleanNotes(raw), { lines: source, pinned, generation, legacy = before.map(id) } = metadata(home);
   const original = raw.split(/\r?\n/).filter(line => line.trim());
   if (original.length !== before.length || original.some((line, i) => line !== before[i])) {
     throw new Error("Cannot rewrite notes without losing text.");
@@ -124,7 +125,10 @@ export function saveNotes(home, engine, lines, append = false) {
   const retained = Object.fromEntries(kept.map(line => [id(line), entries[id(line)]]));
   const pins = next.filter(l => pinned.includes(id(l)) ||
     (append && entries[id(l)] === engine && lines.includes(l))).map(id);
-  const index = lines => JSON.stringify({ version: 1, lines, pinned: pins, generation: generation ?? randomUUID() });
+  // Old indexes have no source-folder history. Preserve only surviving
+  // fingerprints, including after a cleanup or a staged write.
+  const index = lines => JSON.stringify({ version: 1, lines, pinned: pins,
+    legacy: legacy.filter(key=>Object.hasOwn(lines,key)), generation: generation ?? randomUUID() });
   atomic(indexFile(home), index(retained));
   atomic(notesFile(home), next.join("\n") + "\n");
   atomic(indexFile(home), index(entries));
@@ -139,9 +143,11 @@ export function deleteNote(home, line) {
   const lines = raw.split("\n");
   const remaining = lines.filter(value => value.trim() !== String(line).trim());      // Settings shows lines trimmed
   if (remaining.length === lines.length) return false;
-  const { lines: source, pinned } = metadata(home);
+  const { lines: source, pinned, legacy = cleanNotes(raw).map(id) } = metadata(home);
   delete source[id(line)];
-  atomic(indexFile(home), JSON.stringify({ version: 1, lines: source, pinned: pinned.filter(key => key !== id(line)), generation: randomUUID() }));
+  const existing = new Set(cleanNotes(remaining.join("\n")).map(id));
+  atomic(indexFile(home), JSON.stringify({ version: 1, lines: source,
+    legacy: legacy.filter(key=>existing.has(key)), pinned: pinned.filter(key => key !== id(line)), generation: randomUUID() }));
   atomic(file, remaining.join("\n"));
   return true;
 }

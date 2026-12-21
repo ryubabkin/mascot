@@ -51,6 +51,12 @@ extension SettingsView {
                 }
                 // Its notes about you, written when a conversation goes quiet; nothing is taken from one in which something private was read.
                 let notes = Notes.all
+                let legacy = Notes.legacyLines(notes)
+                if !legacy.isEmpty {
+                    Text(Language.pick("Legacy notes have no source folder on record. Review them here after revoking folder access.",
+                                       "Для давніх нотаток не записано папку-джерело. Перегляньте їх після відкликання доступу до папки."))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 if !notes.isEmpty {
                     Text(Language.pick("Deleting a personal note starts a new chat and cancels any offline retry. Other notes stay saved.",
                                        "Видалення особистої нотатки починає нову розмову та скасовує запит, що очікує на з’єднання. Інші нотатки залишаться."))
@@ -58,7 +64,7 @@ extension SettingsView {
                 }
                 ForEach(notes, id: \.self) { line in
                     LabeledContent { Button(Language.pick("Delete", "Видалити")) { model.deleteMemory(line) }.disabled(model.busy) }
-                        label: { Text(verbatim: line); Text(Language.pick("its notes about you", "його нотатки про вас")) }
+                        label: { Text(verbatim: line); Text(legacy.contains(line) ? Language.pick("Legacy · review", "Давня · перевірити") : Language.pick("its notes about you", "його нотатки про вас")) }
                 }
                 // What its looks learned about how you take it: its own sentences, given back to it after a restart.
                 let taken = Notes.lines(in: Notes.looks)

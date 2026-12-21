@@ -2,6 +2,7 @@
 // at each compaction from the summary's NOTES: block (bridge/bridge.mjs, takeNotes). Shown in Settings, where any line
 // can be deleted; the helper reads the file again before the next request.
 import Foundation
+import CryptoKit
 
 // Words written by a model, kept as plain words on one line: nothing that could pass for markup, a link or an
 // instruction block. Used for the rules the user gives for its scenes.
@@ -24,6 +25,18 @@ enum Notes {
         ((try? String(contentsOf: file, encoding: .utf8)) ?? "").split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     }
     static var all: [String] { lines(in: file) }
+    // Read once per Settings refresh. Old profiles stay readable without
+    // rewriting any notes or granting an engine new access.
+    static func legacyLines(_ lines: [String], index: URL = Setup.profile.file("note-origins.json")) -> Set<String> {
+        guard !lines.isEmpty else { return [] }
+        guard let data = try? Data(contentsOf: index),
+              let fields = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              fields["version"] as? Int == 1, let hashes = fields["legacy"] as? [String] else { return Set(lines) }
+        let older = Set(hashes)
+        return Set(lines.filter { line in
+            older.contains(SHA256.hash(data: Data(line.utf8)).map { String(format: "%02x", $0) }.joined())
+        })
+    }
     @discardableResult static func delete(_ line: String, in file: URL = file) -> Bool {
         let now = lines(in: file)
         guard now.contains(line) else { return false }

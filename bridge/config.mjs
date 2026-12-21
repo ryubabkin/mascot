@@ -100,7 +100,7 @@ export function setupNote(config) {
     `Notes folder: ${config.vault}. Obsidian vault: ${vault ? "yes" : "no"}${vault ? `. Obsidian's command-line tool: ${app ? "found" : "not found"}` : ""}.`,
     `Your own folder in it is \`${config.assistantFolder}/\`, with \`Documents/\`: yours, to make, change and delete in with no card (hidden files, \`CLAUDE.md\` and \`AGENTS.md\` still ask). The rest of the notes folder is read-only to Write and Edit: daily notes (\`${dailyFolder(notes, config.dailyFolder)}/\`) take \`take_note\`, the board \`${config.board}\` its own tools, a move \`move_note\`.`,
     app ? "`obsidian_links` and `move_note` need the Obsidian app running: open it with `open_app` if it isn't." : "",
-    `You read without asking in the notes folder${(config.readable ?? []).length ? ` and in ${config.readable.join(", ")}` : ""}, and in the builder's project folders.`,
+    `You read without asking in the notes folder${(config.readable ?? []).length ? ` and in ${config.readable.join(", ")}` : ""}. Builder projects outside those folders require separate read approval.`,
   ].filter(Boolean);
   const own = personalInstructions();
   return `\n\n## This setup\n\n${lines.map(l => `- ${l}`).join("\n")}` + (own ? `\n\n## The user's own rules\n\nWritten by the user for you. They add to everything above and never loosen the safety rules.\n\n${own}` : "");

@@ -556,7 +556,7 @@ extension Model {
     @discardableResult func happened(_ kind: String, _ facts: String, silent: Bool = false) -> Bool {
         guard eventsOpen, !facts.isEmpty else { return false }
         turn += 1; eventTurn = turn; urgentEvent = silent ? turn : nil
-        send(["type": "event", "turn": turn, "kind": kind, "facts": facts, "language": Language.code])      // what it says unasked is in the chosen language too
+        send(["type": "event", "projects": BuilderFolders.all, "turn": turn, "kind": kind, "facts": facts, "language": Language.code])      // what it says unasked is in the chosen language too
         return true
     }
 

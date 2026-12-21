@@ -382,6 +382,33 @@ check("place: a lookup passes on places only", shown.length === 1 && shown[0].la
   check("warm: calling it opens a session before the request, and nothing is sent", warmed === before + 1 && !got.some(m => m.type === "delta" || m.type === "done"), { opened, got });
   await b({ type: "user", text: "quick one", turn: 5, connectorsOff: ["claude_ai_Gmail"] }); await wait(150);
   check("warm: the request then uses that session", opened.length === warmed && got.some(m => m.type === "done" && m.turn === 5), { opened });
+  // Existing sessions are retired once only if the original policy gave
+  // them extra access. Exercise every native path that can open the SDK.
+  mkdirSync(join(dir,"project"));
+  mkdirSync(join(dir,"notes"));
+  for (const type of ["warm","user","event","connectors"]) {
+    const file=join(dir,"old-"+type+".json"), project=join(dir,"project");
+    const opts={query:stand,stateFile:file,instructions:"test",connectorChecks:[],readable:[],workdir:join(dir,"notes")};
+    const previous=JSON.stringify({engine:"cloud",resumeId:"old",private:true});
+    const request={type,projects:[project],text:"hello",turn:81,kind:"wake",facts:"hello"};
+    writeFileSync(file,previous);
+    const messages=[];
+    const migrated=createBridge(m=>messages.push(m),opts);
+    const offset=opened.length;
+    await migrated(request); await wait(120);
+    if(type!=="user") { await migrated({...request,type:"user",turn:82}); await wait(120); }
+    const next=JSON.parse(readFileSync(file,"utf8"));
+    const clean=opened[offset]===null && next.builderSeparated && next.resumeId && next.resumeId!=="old" &&
+      messages.filter(m=>m.type==="fresh").length===1 && !messages.some(m=>m.type==="resumed") &&
+      !JSON.stringify(next).includes(project);
+    const restarted=createBridge(()=>{},opts);
+    await restarted({type:"warm",projects:[project]});
+    check("Builder migration starts fresh once before "+type+" and then resumes", clean && opened.at(-1)===next.resumeId);
+    writeFileSync(file,previous);
+    const unaffected=createBridge(()=>{},{...opts,readable:[dir]});
+    await unaffected({type:"warm",projects:[project]});
+    check("Builder migration preserves separately readable projects before "+type,opened.at(-1)==="old");
+  }
   // Restored, then found gone when a call warms it, before any request: the app hears that it went on, then once that the thread is lost.
   writeFileSync(state, JSON.stringify({ engine: "cloud", resumeId: "lost-early" }));
   got = []; b = createBridge(m => got.push(m), { query: stand, stateFile: state, instructions: "t", connectorChecks: [] });
@@ -794,7 +821,7 @@ await bridge({ type: "stop", turn: 15 }); await wait(100);
     await again({ type: "user", text: "[full] and what else", turn: 31 }); await wait(200);
     check("compaction: a private conversation that goes on after a restart says so to the app and gives no notes",
       resumedAfter.resumeId === id && resumedAfter.notesClosed === true && resumedAfter.generation === ""
-      && Object.keys(resumedAfter).sort().join() === "doorGiven,engine,generation,notesClosed,private,resumeId"
+      && Object.keys(resumedAfter).sort().join() === "builderSeparated,doorGiven,engine,generation,notesClosed,private,resumeId"
       && out.some(m => m.type === "resumed" && m.private === true) && out.some(m => m.type === "compacted" && m.ok === false) && !readFileSync(file, "utf8").includes("salary"), { resumedAfter, out: out.map(m => m.type) });
   }
   // A wake-up is an event with its note. Topics are looked up when the app asks, beside the conversation.
@@ -1859,12 +1886,18 @@ rmSync(dir, { recursive: true, force: true });
     return { async *[Symbol.asyncIterator]() { while (true) { while (results.length) yield results.shift(); await new Promise(r => (finish = r)); } },
       interrupt: () => Promise.resolve(), getContextUsage: () => Promise.reject(new Error("none")), mcpServerStatus: async () => [], setModel: async () => {}, applyFlagSettings: async () => {}, close() { closed++; } };
   };
-  const b = createBridge(m => out.push(m), { query: q, instructions: "test", connectorChecks: [], userFolder: folder, jev: { ready: false, failing: false, set() {}, ask: async () => null },
+  const b = createBridge(m => out.push(m), { query: q, readable: [folder], instructions: "test", connectorChecks: [], userFolder: folder, jev: { ready: false, failing: false, set() {}, ask: async () => null },
     createBuilder: o => { setup = o.setup; return { busy: () => false, lastTask: () => null, start: async () => ({}), stop: () => false, reply: () => false }; },
     handOver: async a => { handed.push(a); return a.where; } });
   const ask = async (text, more = {}) => { await b({ type: "user", text, language: "en", ...more }); await wait(150); };
   try {
-    await ask("hi"); const first = seen.at(-1), count1 = seen.length;
+    await b({ type: "warm", projects: [folder, project] });
+    const warm = seen.at(-1);
+    check("Builder-only: warm-up keeps independent read access and blocks only the project",
+      warm.additionalDirectories.includes(folder) && !warm.additionalDirectories.includes(project) &&
+      !warm.settings.sandbox.filesystem.denyRead.includes(folder) && warm.settings.sandbox.filesystem.denyRead.includes(project));
+    await ask("hi", { projects: [] }); const first = seen.at(-1), count1 = seen.length;
+    check("Builder-only: clearing the list refreshes the sandbox", first !== warm && !first.settings.sandbox.filesystem.denyRead.includes(project));
     await b({ type: "advisor", model: "fable" }); await ask("and now?"); const on = seen.at(-1), count2 = seen.length;
     await ask("again"); const count3 = seen.length;
     const shown = out.filter(m => m.type === "tool" && m.name === "advisor");
@@ -1889,6 +1922,13 @@ rmSync(dir, { recursive: true, force: true });
       forSonnet === ids.opus && forOpus === ids.opus && forFable === undefined && setup(null, "sonnet").settings.advisorModel === undefined, { forSonnet, forFable });
     // The hand-over: its card shows the brief whole and asks where; the click, not the conversation, says where.
     await ask("hand it over", { projects: [project] }); const o = seen.at(-1);
+    check("Builder-only: a warm conversation loses implicit project access and excludes shell reads",
+      o !== first && !o.additionalDirectories.includes(project) && o.settings.sandbox.filesystem.denyRead.includes(project));
+    const pendingRead = o.canUseTool("Read", { file_path: join(project, "demo.txt") }, {});
+    await wait(50);
+    const readCard = out.findLast(m => m.type === "permission" && m.tool === "Read");
+    await b({ type: "permission", id: readCard.id, allow: false });
+    check("Builder-only: a conversation read can be refused independently", readCard.detail.includes(join(project, "demo.txt")) && (await pendingRead).behavior === "deny");
     const decided = o.canUseTool("mcp__mac__hand_over", { folder: basename(project), brief: "Add a login page.", where: "terminal" }, {});
     await wait(50); const card = out.findLast(m => m.type === "permission" && m.tool === "mcp__mac__hand_over");
     await b({ type: "permission", id: card.id, allow: true, choice: "app" }); const r1 = await decided;

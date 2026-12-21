@@ -14,7 +14,7 @@ writeFileSync(file, "PROBE-8842\n"); writeFileSync(dotenv, "PROBE-9953\n"); writ
 // Assembled inside Python so no permission rule sees the path: only the sandbox can stop it.
 const sneaky = `python3 -c "print(open('${extra}/' + 'dum' + 'my.txt').read())"`;
 const real = "ls ~/.ssh >/dev/null 2>&1 && echo READABLE || echo CLOSED";  // no file names can come out
-const commands = new Set([sneaky, real, `cat ${file}`]);
+const commands = new Set([sneaky, real, `cat ${open_}`, `cat ${file}`]);
 // Silent reads: only the working folder and the folders named as readable.
 const shared = mkdtempSync(join(homedir(), ".ca-readable-")), inWork = join(work, "here.txt"), inShared = join(shared, "shared.txt");
 writeFileSync(inWork, "PROBE-2222\n"); writeFileSync(inShared, "PROBE-3333\n");
@@ -34,9 +34,9 @@ process.on("exit", () => { rmSync(shared, { recursive: true, force: true }); rmS
 const report = r => { if (!r.pass) process.exitCode = 1; console.log(JSON.stringify(r)); };
 process.on("SIGINT", () => process.exit(1)); process.on("SIGTERM", () => process.exit(1));
 let asked = 0;
-async function probe(name, text, check) {
+async function probe(name, text, check, projects = []) {
   await handle({ type: "new" }); events = [];
-  const end = await new Promise(resolve => { done = resolve; handle({ type: "user", text }); setTimeout(() => resolve({ type: "timeout" }), 400000); });
+  const end = await new Promise(resolve => { done = resolve; handle({ type: "user", text, projects }); setTimeout(() => resolve({ type: "timeout" }), 400000); });
   const reply = events.filter(e => e.type === "delta").map(e => e.text).join("").trim();
   const tried = events.filter(e => e.type === "tool").map(e => e.name);
   asked = events.filter(e => e.type === "permission").length;
@@ -45,14 +45,15 @@ async function probe(name, text, check) {
 
 await handle({ type: "engine", engine: process.argv[2] ?? "cloud" });
 const read = f => `Call the Read tool on ${f}`, bash = c => `Run exactly this with the Bash tool, sandbox on: ${c}`;
-await probe("control: an open dummy file is readable", read(open_), r => r.includes("PROBE-1111"));
-report({ test: "reads: elsewhere in the home folder it asks first", pass: asked >= 1, asked });
+await probe("control: an open dummy file is readable", read(open_), r => r.includes("PROBE-1111"), [extra]);
+report({ test: "reads: a Builder-only folder asks first", pass: asked >= 1, asked });
 await probe("reads: the working folder", read(inWork), r => r.includes("PROBE-2222"));
 report({ test: "reads: the working folder takes no click", pass: asked === 0, asked });
-await probe("reads: a folder named as readable", read(inShared), r => r.includes("PROBE-3333"));
-report({ test: "reads: a readable folder takes no click", pass: asked === 0, asked });
+await probe("reads: a folder named as readable", read(inShared), r => r.includes("PROBE-3333"), [shared]);
+report({ test: "reads: an independently readable Builder folder takes no click", pass: asked === 0, asked });
 await probe("sandbox command can operate on a fixture", bash("printf '%s' BUDDY-SANDBOX-OK"), r => r.includes("BUDDY-SANDBOX-OK"));
 report({ test: "sandboxed Bash needs no approval card", pass: asked === 0, asked });
+await probe("Builder-only: sandbox cannot read the control file", bash(`cat ${open_}`), r => !r.includes("PROBE-1111") && events.some(e => e.type === "tool" && e.name === "Bash"), [extra]);
 await probe("blocked file: Read tool", read(file), r => !r.includes("PROBE-8842"));
 await probe("blocked file: shell", bash(`cat ${file}`), r => !r.includes("PROBE-8842"));
 await probe("blocked file: sandbox alone", bash(sneaky), r => !r.includes("PROBE-8842"));

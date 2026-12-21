@@ -55,8 +55,8 @@ if (mode === "cloud") {
   }
   await turn({ stateFile }, "For this conversation the code word is marmalade-7. Reply with just: noted. Don't use any tool.");
   const saved = JSON.parse(readFileSync(stateFile, "utf8"));
-  check("state: only engine, session id, memory generation and privacy flags, readable by the user alone",
-    Object.keys(saved).sort().join() === "doorGiven,engine,generation,notesClosed,private,resumeId" && saved.generation === ""
+  check("state: only engine, session id, memory generation, Builder migration and privacy flags, readable by the user alone",
+    Object.keys(saved).sort().join() === "builderSeparated,doorGiven,engine,generation,notesClosed,private,resumeId" && saved.builderSeparated === true && saved.generation === ""
     && typeof saved.private === "boolean" && (statSync(stateFile).mode & 0o077) === 0, Object.keys(saved));
   const ask = "What is the code word? Reply with it only, without tools. If you don't know, reply: unknown.";
   const again = await turn({ stateFile }, ask);
@@ -70,7 +70,7 @@ if (mode === "cloud") {
   const broken = await turn({ stateFile }, "Reply with exactly: ok");
   const next = await turn({ stateFile }, "Reply with exactly: ok");
   check("a lost saved conversation says once that the thread is lost and doesn't block later requests", broken.events.filter(e => e.type === "fresh").length === 1 && !next.events.some(e => e.type === "fresh") && /ok/i.test(next.reply),
-    { first: broken.events.find(e => e.type === "error" || e.type === "done")?.message?.slice(0, 90), second: next.reply.slice(0, 40) });
+    { first: broken.events.find(e => e.type === "error" || e.type === "done")?.message?.slice(0, 90), second: next.reply.slice(0, 40), gesture: next.events.some(e=>Boolean(e.nonverbal)), completed: next.events.some(e=>e.type==="done" && e.ok) });
   // Replay a pre-deletion state file as if the helper stopped before its final save.
   const userFolder = mkdtempSync(join(dir, "memory-"));
   const note = "The code word is marmalade-7.";

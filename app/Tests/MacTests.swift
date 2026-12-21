@@ -369,6 +369,11 @@ extension SelfTests {
                 }
                 try? FileManager.default.removeItem(at: Notes.file)
                 try? Data("Plans a trip to Lisbon in March.\nLikes tea.\n".utf8).write(to: Notes.file)
+                let oldIndex = Notes.file.deletingLastPathComponent().appendingPathComponent("legacy-test-\(UUID().uuidString).json")
+                check("notes without a provenance index are shown for review", Notes.legacyLines(Notes.all, index: oldIndex).count == 2)
+                try? Data(#"{"version":1,"legacy":["696de719b1babf033f81592f4905fdf0d730ff7c103e6eb2f75cb4d46dfc090b"]}"#.utf8).write(to: oldIndex)
+                check("only older notes are flagged with the bridge's UTF-8 fingerprint", Notes.legacyLines(Notes.all, index: oldIndex) == ["Likes tea."])
+                try? FileManager.default.removeItem(at: oldIndex)
                 check("a note can be deleted in Settings; the others stay", Notes.delete("Likes tea.") && Notes.all == ["Plans a trip to Lisbon in March."] && !Notes.delete("Likes tea."))
                 try? Data("Likes it quiet in the morning.\nA shake means less, for now.\n".utf8).write(to: Notes.looks)
                 check("what its looks learned can be deleted too, a sentence at a time", Notes.delete("Likes it quiet in the morning.", in: Notes.looks) && Notes.lines(in: Notes.looks) == ["A shake means less, for now."] && Notes.all == ["Plans a trip to Lisbon in March."])

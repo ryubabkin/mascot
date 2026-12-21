@@ -88,7 +88,7 @@ import ServiceManagement
     }
     func askForConnectors() {
         connectorNote = Language.pick("Checking...", "Перевіряю...")
-        do { try connect(); send(["type": "connectors", "off": Connectors.off]) } catch { connectorNote = error.localizedDescription }
+        do { try connect(); send(["type": "connectors", "projects": BuilderFolders.all, "off": Connectors.off]) } catch { connectorNote = error.localizedDescription }
     }
     // "Always allow": only for a tool the card offered it for.
     func alwaysAllow(_ a: Approval) {
