@@ -140,6 +140,23 @@ import Foundation
                 let packed = Model.packedState([("today", String(repeating: "🐙", count: 1999)), ("focus", "робота"), ("recent activity", recent), ("recovery", "kite")])
                 check("long state keeps whole feedback fields and constraints under the helper cap",
                       packed.utf16.count <= 4000 && packed.contains(recent) && packed.contains("робота") && packed.contains("omitted fields: 1"))
+                // What it has not played today: from when the record began, by whole days, and older saved characters still open.
+                do {
+                    var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "UTC")!
+                    let day = 86400.0, coffeeAt = t0 + 3 * day
+                    var b = Boredom()
+                    let empty = b.unplayed(["kite"], now: t0, calendar: c)
+                    b.pass("yoyo", seconds: 0, tied: false, now: t0); b.pass("tower", seconds: 0, tied: false, now: t0 + day); b.pass("coffee", seconds: 0, tied: false, now: coffeeAt)
+                    let said = b.unplayed(["coffee", "kite", "juggling", "tower", "yoyo"], now: coffeeAt, calendar: c)
+                    check("pastimes not played lately are told, never played first, then longest ago",
+                          empty == nil && said == "not once since this record began (3 days ago): juggling, kite; last played: yoyo 3 days ago, tower 2 days ago")
+                    check("with all played today, nothing is told", b.unplayed(["coffee"], now: coffeeAt, calendar: c) == nil)
+                    var old = Boredom(); old.scenes = ["kite": .init(level: 0.5, stopped: t0)]
+                    var json = (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(old))) as? [String: Any] ?? [:]; json["lastPlayed"] = nil; json["playedSince"] = nil
+                    var read = (try? JSONSerialization.data(withJSONObject: json)).flatMap { try? JSONDecoder().decode(Boredom.self, from: $0) }
+                    read?.pass("coffee", seconds: 0, tied: false, now: t0 + day)
+                    check("a character saved before this record opens, and keeps what it knew", read?.unplayed(["kite", "coffee"], now: t0 + day, calendar: c) == "last played: kite yesterday")
+                }
                 // The formula.
                 var b = Boredom()
                 b.pass("kite", seconds: 0, tied: false, now: t0); b.pass("kite", seconds: 600, tied: false, now: t0 + 600)

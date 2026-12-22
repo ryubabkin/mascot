@@ -7,6 +7,10 @@ tagged `v<version>`.
 
 ## Unreleased
 
+- Buddy knows which of its pastimes it has not played for a while, and more of them suit an ordinary day. It still chooses for itself.
+- **How often it speaks up** shows the current pace without a Reset button: ask Buddy to speak up more or less often.
+- Adding or removing a holiday calendar in **Settings → Connections** shows at once. The page also lists the calendars Buddy reads for events.
+
 ## 1.7.3 — 2026-12-22
 
 - Buddy can follow your YouTube subscriptions by itself: once a day it adds the channels you subscribed to and removes the ones you left. Set it up in **Settings → Connections → YouTube**, with public subscriptions and a free Google API key.

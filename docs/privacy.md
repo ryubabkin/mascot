@@ -92,9 +92,9 @@ A saved custom scene without a matching approval can send sample frames of the r
 
 For an automatic calendar change Buddy can supply the timing to the model and insert the event title locally when presenting the update. Asking Buddy to read your calendar directly can send event details to Claude.
 
-For adaptive attention, ordinary Claude looks may include aggregate counts of recent voluntary updates and reactions under similar sound conditions. The app keeps the underlying temporary history in memory. Reset beside the speaking pace clears it. Existing saved wishes and learned notes are separate.
+For adaptive attention, ordinary Claude looks may include aggregate counts of recent voluntary updates and reactions under similar sound conditions. The app keeps the underlying temporary history in memory. **Clear recent reactions** in Settings → Memory clears it. Existing saved wishes and learned notes are separate.
 
-For scene feedback, ordinary Claude looks may receive up to four recent sketchbook scene names with estimated reactions. Hints are held in memory for this session and used for up to six hours. Reset beside the speaking pace clears them. Saved learned notes remain separately editable. Per-character drawing limits store attempt dates and the last result category alongside the existing activity data.
+For scene feedback, ordinary Claude looks may receive up to four recent sketchbook scene names with estimated reactions. Hints are held in memory for this session and used for up to six hours. **Clear recent reactions** clears them too. Saved learned notes remain separately editable. Per-character drawing limits store attempt dates and the last result category alongside the existing activity data.
 
 Pointing repeats the requested Accessibility lookup once at arrival to check that the same control is still there. This uses no screenshots. Only the pencil remembers its pocket side per character. Pointing saves no window, control name or screen coordinates.
 

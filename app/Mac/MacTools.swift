@@ -211,7 +211,13 @@ struct OpenReminder: Sendable { let title: String; let due: Date?; let wholeDay:
         if granted != access { access = granted; store.reset() }
     }
     // Every calendar of events macOS has, for the holiday picker in Settings: its id, name and account.
+    #if SELFTEST
+    nonisolated(unsafe) static var testCalendars: [(id: String, title: String, account: String)]?
+    #endif
     func eventCalendars() -> [(id: String, title: String, account: String)] {
+        #if SELFTEST
+        if let test = Self.testCalendars { return test }
+        #endif
         freshen()
         guard Self.hasAccess(.event) else { return [] }
         return store.calendars(for: .event).map { ($0.calendarIdentifier, $0.title, $0.source?.title ?? "") }

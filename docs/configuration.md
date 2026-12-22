@@ -58,7 +58,7 @@ Whisper, when installed, is always used: it understands both languages on this M
 |---|---|
 | Quiet hours (none) | From and to, by the hour. Nothing unasked: no reminders of its own, no scenes, no remarks. What it held is mentioned when you next speak to it. The same hour twice means none. Timers and alarms you set still ring |
 | Show urgent messages anyway (on) | In quiet hours, a call or focus, what you asked to be told (a reminder, a meeting, a wake-up, a page it watches) and a macOS warning it finds urgent still appear, under a big "!", not spoken; one click closes it. Off: wake-ups, pages and its warnings wait until you next speak to it; reminders and meetings come in the usual way |
-| How often it speaks up (about every 15 min) | Learned from your reactions. A conversation leaves this clock alone. **Reset** starts again from 15 minutes |
+| How often it speaks up (about every 15 min) | Shown, not set here: Buddy chooses it from your reactions. Ask it to speak up more or less often. A conversation leaves this clock alone |
 | Morning briefing (on) | [After your first words](on-its-own.md#morning-briefing) each day. Open **Topics** to drag topics by their handles, switch each on or off, and ask Buddy to add up to eight of your own. **Remove** deletes one of those |
 | Following | Each [follow](on-its-own.md#follows) and each folder watched: what it is, how often, when last checked, and "unreachable lately" or "failed lately" if so; **Remove** ends it. **Add…** takes a channel or site (YouTube, Telegram, a blog), your YouTube subscriptions, a topic, something in a connector, or a folder. Channels, sites and folders use no tokens; topics and connectors do |
 | Waiting to be told | Why things wait and when the next chance comes. After a failure it says what is wrong and when it tries again; **Try now** ends that wait. **Tell me now** asks for what is waiting. Below: what waits, what was told and what expired. Opening it changes nothing |
@@ -87,7 +87,8 @@ One block for each thing it can do beyond talking: what it does, its options, an
 | TypeSafe key | There whenever a key is kept, with the switch on or off: **Replace…** or **Delete**, which also switches TypeSafe off |
 | Group related news (off) | With TypeSafe on: sends it the headlines of waiting news |
 | YouTube (off) | [Follows your public subscriptions](install.md#youtube-subscriptions): once a day it adds new channels and removes the ones you left. More than five gone at once wait for your click. A channel you **Remove** in **Notifications** stays off until **Follow again**. **Sync now** reads the list at once. **Disconnect** deletes the key and keeps the channels |
-| Holiday calendars (none) | **Add…** one of the calendars on this Mac, **Remove** it, or open Calendar to subscribe to another. Add only public holiday calendars (such as macOS's Holidays). On a holiday the name of that day's all-day event goes to Claude at its looks around, so it can dress for it. Needs Calendar access |
+| Calendars it reads | Events, alerts about them and the count of birthdays come from every calendar in the Calendar app: nothing to add. The list shows which |
+| Dress up for holidays (none) | **Add…** one of the calendars on this Mac, **Remove** it, or open Calendar to subscribe to another. Add only public holiday calendars (such as macOS's Holidays). On a holiday the name of that day's all-day event goes to Claude at its looks around, so it can dress for it. Needs Calendar access |
 | Tell me when Claude Code needs me (off) | The [companion](claude-code.md): adds three hooks to your Claude Code settings; off takes them out |
 
 ### Claude

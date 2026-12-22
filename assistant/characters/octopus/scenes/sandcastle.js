@@ -5,7 +5,7 @@ scene = {
   loop: false,
   about: "Builds a sand castle beside it in stages, a flag on top at the end.",
   covers: ["hand"],
-  occasions: "summer, the beach, holidays; building something step by step",
+  occasions: "summer, the beach, holidays; missing summer in the cold; building something step by step",
   draw(t, k, d, creature, given) {
     const dig = Math.floor(t * 2.5) % 2 === 0;
     creature({

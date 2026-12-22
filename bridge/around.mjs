@@ -107,7 +107,7 @@ export function createAround({ query, options, system, inventory = () => null, p
       + (learned ? `(What you wrote you have learned about how this user takes you: ${learned})\n` : "");
   }
   // Titles can contain "; Mac: ...". Use only boundaries from the app.
-  const reusable = new Set(["Mac", "weather", "time in each scene today", "the user's touches by scene", "your scenes"]);
+  const reusable = new Set(["Mac", "weather", "time in each scene today", "pastimes not played lately", "the user's touches by scene", "your scenes"]);
   function fields(m) {
     if (typeof m.state !== "string" || m.state.length > 4000 || !Array.isArray(m.stateWidths) || m.stateWidths.length > 64) return null;
     const lines = [];

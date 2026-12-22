@@ -232,6 +232,18 @@ import EventKit
                     v.chooseHoliday("b", true); v.chooseHoliday("a", true); v.chooseHoliday("a", true); let two = Model.holidayCalendars
                     v.chooseHoliday("b", false)
                     check("holiday calendars: added once, and removed", two == ["a", "b"] && Model.holidayCalendars == ["a"])
+                    // On the open page: a click shows at once, without leaving it and coming back.
+                    UserDefaults.standard.set("", forKey: "holidayCalendars"); MacTools.testCalendars = [("h", "Holidays", "iCloud"), ("w", "Work", "")]
+                    @MainActor func height() -> CGFloat {
+                        var most: CGFloat = 0, views = [w.contentView].compactMap { $0 }
+                        while let one = views.popLast() { if let s = one as? NSScrollView { most = max(most, s.documentView?.frame.height ?? 0) }; views += one.subviews }
+                        return most
+                    }
+                    open(.general); await pause(); open(.connections); await pause(); let before = height()
+                    SettingsView(model: m).chooseHoliday("h", true); await pause(); let added = height(); picture(w, "calendars")
+                    SettingsView(model: m).chooseHoliday("h", false); await pause()
+                    check("holiday calendars: added or removed, the open page shows it at once", before > 0 && added > before && height() == before)
+                    MacTools.testCalendars = nil
                     UserDefaults.standard.set(kept, forKey: "holidayCalendars")
                 }
                 for f in [FollowForm.Kind.site, .youtube, .topic, .folder] {

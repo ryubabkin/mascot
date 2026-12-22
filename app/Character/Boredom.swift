@@ -54,6 +54,7 @@ struct Boredom: Codable, Equatable {
     struct Shakes: Codable, Equatable { var long = 0, afterBored = 0, afterRound = 0 }
     var history = ActivityHistory()
     var scenes: [String: Scene] = [:]
+    var lastPlayed: [String: Date]?, playedSince: Date?      // when each scene last played, and since when that is kept (optional for older saved characters)
     var playing: String?
     var grow = Boredom.startGrow            // of 1, a minute
     var recover = Boredom.startRecover      // minutes
@@ -106,6 +107,8 @@ struct Boredom: Codable, Equatable {
 
     // At each sense: the scene playing now (nil: none) and the seconds since the last sense it played for.
     mutating func pass(_ name: String?, seconds: Double, tied: Bool, now: Date) {
+        if playedSince == nil { playedSince = now; lastPlayed = scenes.compactMapValues(\.stopped) }
+        if let name { lastPlayed?[name] = now }
         if name != playing {
             if let p = playing { scenes[p] = Scene(level: level(p, now: now), stopped: now) }
             if let n = name { scenes[n] = Scene(level: level(n, now: now), stopped: nil) }
@@ -157,6 +160,21 @@ struct Boredom: Codable, Equatable {
         let tired = scenes.keys.map { ($0, level($0, now: now)) }.filter { $0.1 >= 0.1 }.sorted { $0.1 > $1.1 }
         guard !tired.isEmpty else { return nil }
         return tired.map { "\($0.0) \(Int(($0.1 * 100).rounded()))%\($0.0 == playing ? " (playing)" : "")" }.joined(separator: ", ")
+    }
+    // For its looks: the pastimes it has not played today, longest ago first. By whole days, so the line changes once a day
+    // or when one of them plays. A fact only: without it, a scene it never thought of was nowhere in what it saw.
+    func unplayed(_ names: [String], now: Date, calendar: Calendar = .current) -> String? {
+        guard let since = playedSince else { return nil }
+        func days(_ d: Date) -> Int { calendar.dateComponents([.day], from: calendar.startOfDay(for: d), to: calendar.startOfDay(for: now)).day ?? 0 }
+        func ago(_ n: Int) -> String { n <= 0 ? "today" : n == 1 ? "yesterday" : "\(n) days ago" }
+        let never = names.filter { lastPlayed?[$0] == nil }.sorted()
+        var before: [(name: String, days: Int)] = []
+        for name in names.sorted() { if let at = lastPlayed?[name], days(at) > 0 { before.append((name, days(at))) } }
+        before.sort { a, b in a.days == b.days ? a.name < b.name : a.days > b.days }
+        var parts: [String] = []
+        if !never.isEmpty { parts.append("not once since this record began (\(ago(days(since)))): " + never.joined(separator: ", ")) }
+        if !before.isEmpty { parts.append("last played: " + before.map { "\($0.name) \(ago($0.days))" }.joined(separator: ", ")) }
+        return parts.isEmpty ? nil : parts.joined(separator: "; ")
     }
     func touchesText() -> String? {
         let kept = touches.filter { abs($0.value) >= 0.1 }.sorted { $0.value > $1.value }

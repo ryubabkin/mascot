@@ -688,6 +688,9 @@ import EventKit
                         for _ in 0..<8 { gTick(30) }                                   // 4 min of knitting
                         g.pastime = ("stargazing", gAt, gAt.addingTimeInterval(7200)); for _ in 0..<2 { gTick(30) }; gTick(600)   // 1 min, then a sleep
                         let shown = g.aroundText(now: gAt)
+                        let missed = g.aroundState(now: gAt).last
+                        check("around: its state ends with the pastimes it has not played today, those played left out",
+                              missed?.key == "pastimes not played lately" && missed?.value.contains("kite") == true && missed?.value.contains("knitting") == false)
                         let nextDay = gAt.addingTimeInterval(86400); g.pastime = nil; g.notice(now: nextDay)
                         check("around: its state says how long each scene has played today, most first, not counting a sleep, and starts again each day",
                               shown.contains("time in each scene today: knitting 4 min, stargazing 1 min") && !g.aroundText(now: nextDay).contains("time in each scene today"))

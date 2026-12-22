@@ -4,7 +4,7 @@ scene = {
   loop: false,
   about: "It does squats with a dumbbell in each hand and starts to sweat.",
   covers: ["hand"],
-  occasions: "hours at the desk without a break; early morning; talk of sport or health",
+  occasions: "hours at the desk without a break; morning; energy to spare; talk of sport or health",
   draw(t, k, d, creature, given) {
     const a = t;
     const past = Math.min(1, Math.max(0, k));

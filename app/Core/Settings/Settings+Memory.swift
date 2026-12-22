@@ -223,7 +223,9 @@ struct ResponseEditor: View {
             ForEach([false, true], id: \.self) { sound in
                 if let evidence = model.attention.summary(sound: sound, now: Date()) { Text(verbatim: evidence).font(.caption) }
             }
-            if !model.attention.isEmpty { Button(Language.pick("Clear recent reactions", "Очистити недавні реакції")) { model.attention = AttentionHistory() } }
+            if !(model.attention.isEmpty && model.sceneLearning.isEmpty) {
+                Button(Language.pick("Clear recent reactions", "Очистити недавні реакції")) { model.attention = AttentionHistory(); model.sceneLearning = SceneLearning() }
+            }
         }.disabled(model.busy)
     }
 }

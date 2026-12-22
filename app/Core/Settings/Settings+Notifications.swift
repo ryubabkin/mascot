@@ -23,14 +23,11 @@ extension SettingsView {
                 label(Language.pick("Show urgent messages anyway", "Усе одно показувати термінове"),
                       Language.pick("Silently, during quiet hours, calls and focus.", "Без звуку: у тихі години, під час дзвінків і зосередження."))
             }
-            // Its own pace of speaking up when something waits (Queue.swift): shown, never set here; Reset starts it over.
+            // Its own pace of speaking up when something waits (Queue.swift): shown, never set here. The user's words change it.
             let every = Model.minutesText(pace > 0 ? Model.paceKept(pace) : Model.paceDefault)
-            LabeledContent {
-                Button(Language.pick("Reset", "Скинути")) { pace = 0; model.attention = AttentionHistory(); model.sceneLearning = SceneLearning() }
-                    .disabled(pace == 0 && model.attention.isEmpty && model.sceneLearning.isEmpty)
-            } label: {
+            LabeledContent { EmptyView() } label: {
                 label(Language.pick("How often it speaks up", "Як часто озивається"),
-                      Language.pick("About every \(every), learned from your reactions.", "Приблизно раз на \(every.replacingOccurrences(of: "min", with: "хв")), за вашими реакціями."))
+                      Language.pick("Now about every \(every), its own choice. Ask \(Persona.name) to do it more or less often.", "Зараз приблизно раз на \(every.replacingOccurrences(of: "min", with: "хв")), за власним вибором. Попросіть робити це частіше чи рідше."))
             }
         } header: { Text(Language.pick("When it may speak up", "Коли він може озиватися")) }
         briefingSection

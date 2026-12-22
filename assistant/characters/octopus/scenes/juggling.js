@@ -4,7 +4,7 @@ scene = {
   loop: false,
   about: "Juggling three balls overhead, eyes following them; the balls fall at the end.",
   covers: ["hand"],
-  occasions: "several Claude Code sessions or tasks at once; a busy, crowded day",
+  occasions: "a playful moment; several tasks at once; a busy, crowded day",
   draw(t, k, d, creature, given) {
     const a = t;
     const even = Math.floor(a * 5) % 2 === 0;

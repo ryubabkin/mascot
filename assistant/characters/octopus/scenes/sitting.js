@@ -6,7 +6,7 @@ scene = {
   stages: { enter: 0.74, exit: 0.67 },
   looksAround: true,     // nothing in hand: its eyes may follow the pointer
   about: "The octopus sits down, kicks its legs in turns, then gets up again.",
-  occasions: "the neutral choice when resting; a pause; the user away a short while",
+  occasions: "resting; a pause; the user away a short while",
   draw(t, k, d, creature, given) {
     const transition = k < 0.08 || k > 0.92;
     creature({

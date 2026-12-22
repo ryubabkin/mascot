@@ -158,7 +158,8 @@ import Foundation
     }
     func madeTold(_ what: String, now: Date) { lookDone = Array((lookDone + ["\(Self.hourMinute.string(from: now)), \(what)"]).suffix(6)) }
     // The holiday calendars the user ticked (Settings), by id.
-    static var holidayCalendars: Set<String> { Set((UserDefaults.standard.string(forKey: "holidayCalendars") ?? "").split(separator: "\n").map(String.init)) }
+    static var holidayCalendars: Set<String> { calendarIds(UserDefaults.standard.string(forKey: "holidayCalendars") ?? "") }
+    static func calendarIds(_ kept: String) -> Set<String> { Set(kept.split(separator: "\n").map(String.init)) }
     func noteLookResult(_ m: [String: Any], now: Date) {
         guard let id = m["id"] as? Int, id >= lookFloor, id >= lookApplied, id <= aroundId else { return }
         if m["none"] as? Bool == true {
@@ -690,7 +691,8 @@ import Foundation
         if let off = tookOff, Calendar.current.isDate(off.at, inSameDayAs: now) {
             s.append(("took off today", off.things.joined(separator: ", ") + " at \(Self.hourMinute.string(from: off.at))" + (off.afterShake ? ", at a look after the user shook you" : "")))
         }
-        if let today = scenesTodayText(now: now) { s.append(("time in each scene today", today)) }      // last: the state is cut at 4,000 characters
+        if let today = scenesTodayText(now: now) { s.append(("time in each scene today", today)) }
+        if let missed = boredom.unplayed(CharacterPack.chosen.pastimes.map(\.name), now: now) { s.append(("pastimes not played lately", missed)) }      // last, the first left out: the state is cut at 4,000 characters
         return s
     }
     // New scenes it began drawing by itself, today.
