@@ -259,8 +259,8 @@ import EventKit
                     let calm: [String: Any] = ["name": "sitting", "about": "", "when": "any", "fps": 15, "seconds": 4, "loop": true, "looksAround": true, "frames": (0..<60).map { _ in [["r", 0, 0, 1, 1, "#ffffff", 1]] }]
                     var busy = calm; busy["name"] = "juggling"; busy["looksAround"] = false
                     let f = Model(); f.films["octopus/sitting"] = Film(calm); f.films["octopus/juggling gaze=left"] = Film(busy)
-                    let parts = [f.eyesFree(.idle, scene: "idle"), f.eyesFree(.pastime, scene: "sitting"), !f.eyesFree(.pastime, scene: "juggling"), !f.eyesFree(.thinking, scene: "thinking"), !f.eyesFree(.pastime, scene: "kite")]
-                    check("eyes: free in idle and in a calm scene (sitting); not while juggling, thinking or in a scene it hasn't got \(parts)", !parts.contains(false))
+                    let parts = [f.eyesFree(.idle, scene: "idle"), f.eyesFree(.pastime, scene: "idle"), f.eyesFree(.pastime, scene: "sitting"), !f.eyesFree(.pastime, scene: "juggling"), !f.eyesFree(.thinking, scene: "thinking"), !f.eyesFree(.pastime, scene: "kite")]
+                    check("eyes: free in idle, also chosen as a pastime, and in a calm scene (sitting); not while juggling, thinking or in a scene it hasn't got \(parts)", !parts.contains(false))
                 }
                 do {   // A still idle picture: the pointer moving to another side is drawn at once, not when the film next changes.
                     let still: [String: Any] = ["name": "idle", "about": "", "when": "any", "fps": 15, "seconds": 4, "loop": true, "frames": (0..<60).map { _ in [["r", 0, 0, 1, 1, "#ffffff", 1]] }]

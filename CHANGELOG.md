@@ -7,6 +7,10 @@ tagged `v<version>`.
 
 ## Unreleased
 
+## 1.7.5 — 2026-12-22
+
+- Fixed: Buddy's eyes did not follow the pointer when it chose to just stand still.
+
 ## 1.7.4 — 2026-12-22
 
 - Buddy knows which of its pastimes it has not played for a while, and more of them suit an ordinary day. It still chooses for itself.
