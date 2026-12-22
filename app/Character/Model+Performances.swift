@@ -468,7 +468,7 @@ import ServiceManagement
     // Its eyes turn towards the pointer, as one of the eyes every character's scenes
     // already have (left, right, up, down), so each way is a film drawn once and nothing runs live. Nil when the pointer
     // is close by (it looks out at the user), off in Settings, or it isn't on screen.
-    // Where its eyes are free to follow: standing idle, or a calm scene that says so (looksAround: sitting, coffee between sips).
+    // Where its eyes are free to follow: standing idle, or a scene that says so (looksAround: sitting, exercising, coffee between sips).
     // Never while it is busy with something, and in a frame where the scene sets its eyes itself (a sip of coffee), those stay (player-run.mjs).
     func eyesFree(_ mood: Mood, scene: String) -> Bool {
         if mood == .idle { return true }

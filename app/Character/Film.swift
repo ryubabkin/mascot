@@ -35,7 +35,7 @@ struct Film: Equatable {
         }
         return distance < 4.5 ? best : nil
     }
-    var looksAround = false      // a calm scene whose eyes are free: they may follow the pointer while it plays
+    var looksAround = false      // a scene that watches nothing itself: its eyes may follow the pointer while it plays
     private(set) var changes: [Bool] = []     // whether each frame differs from the one before it (the first: from the last)
 
     static let fps = 15.0, longest = 12.0, perFrame = 401, mostPoints = 40

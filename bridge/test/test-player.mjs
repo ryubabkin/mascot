@@ -80,6 +80,12 @@ const juggling = await player.film("octopus", "juggling");
   check("player: drinking coffee, its eyes follow the pointer between sips and stay shut during one; a scene that watches something keeps its look",
     coffee.looksAround === true && !same(coffee.frames[at(0.8)], aside.frames[at(0.8)]) && same(coffee.frames[at(2.4)], aside.frames[at(2.4)]) && same(busy.frames, juggling.frames)
     && same((await player.film("octopus", "idle", { eyes: "happy", gaze: "left" })).frames, (await player.film("octopus", "idle", { eyes: "happy" })).frames)); }
+{ const still = [];      // exercise and jumping watch nothing: the eyes follow the pointer all through (2026-12-22)
+  for (const name of ["exercising", "jumpRope", "puddle"]) {
+    const plain = await player.film("octopus", name), aside = await player.film("octopus", name, { gaze: "left" }), moved = plain.frames.filter((f, i) => JSON.stringify(f) !== JSON.stringify(aside.frames[i])).length;
+    if (!plain.looksAround || moved < plain.frames.length * 0.8) still.push([name, plain.looksAround, moved, plain.frames.length]);
+  }
+  check("player: exercising, jumping rope and in a puddle, its eyes follow the pointer", !still.length, still); }
 check("player: the creature is drawn every frame in its own colours", juggling.frames.every(f => f.some(c => c[5] === "#f07d6b") && f.some(c => c[5] === "#bf5440")));
 { const said = await player.describe("octopus"), of = n => said.find(s => s.name === n);
   check("player: every scene says what it shows, how long it is and when it fits, without being drawn", said.length === all.length && said.every(s => s.about && s.seconds >= 1 && s.seconds <= limits.seconds)

@@ -4,6 +4,7 @@ scene = {
   loop: false,
   about: "It does squats with a dumbbell in each hand and starts to sweat.",
   covers: ["hand"],
+  looksAround: true,     // its hands do the work: its eyes may follow the pointer
   occasions: "hours at the desk without a break; morning; energy to spare; talk of sport or health",
   draw(t, k, d, creature, given) {
     const a = t;
