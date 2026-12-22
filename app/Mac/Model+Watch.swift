@@ -17,10 +17,10 @@ import ServiceManagement
         watches.isEmpty ? Language.pick("I'm not watching anything.", "Зараз ні за чим не стежу.")
             : Language.pick("I'm watching for ", "Стежу за: ") + watches.map(\.title).joined(separator: "; ") + "."
     }
-    @discardableResult func startWatch(_ wanted: Watch, now: Date) -> (ok: Bool, line: String) {
+    @discardableResult func startWatch(_ wanted: Watch, now: Date, typed: Bool = false) -> (ok: Bool, line: String) {
         guard watches.count < Watch.most else { return (false, Language.pick("I'm already watching too many things.", "Я вже стежу за забагатьма речами.")) }
         guard BuilderFolders.fits(wanted.target), listFolder(wanted.target) != nil else { return (false, Language.pick("I can't look in that folder.", "Я не можу дивитися в цю папку.")) }
-        watches.append(wanted); watchesChanged(); pastime = nil
+        watches.append(wanted); watchesChanged(); if !typed { pastime = nil }      // typed: from Settings (addFollow)
         return (true, Language.pick("I'll tell you about \(wanted.title).", "Повідомлю про \(wanted.title)."))
     }
     func watchTool(_ args: [String: Any]) -> (Bool, String) {

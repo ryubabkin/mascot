@@ -1,4 +1,4 @@
-// Part of the News page: the morning briefing's time and topics.
+// Part of the Notifications page: the morning briefing's time and topics.
 import SwiftUI
 
 extension SettingsView {
@@ -8,7 +8,8 @@ extension SettingsView {
         let topics = { _ = briefingTopicsKept; _ = weatherLooks; return Model.briefingTopics }()
         Section {
             Toggle(isOn: $boardMorning) { label(Language.pick("Morning briefing", "Ранковий огляд"), Language.pick("After your first words of the day.", "Після ваших перших слів за день.")) }
-            if boardMorning {
+            // Folded, so that what it follows and what waits stay in sight under it.
+            if boardMorning { fold("Topics · \(topics.filter(\.on).count)", "Теми · \(topics.filter(\.on).count)", key: "briefingTopics") {
                 ForEach(topics, id: \.id) { topic in
                     HStack {
                         // Dragged onto another topic, it takes that topic's place.
@@ -18,7 +19,7 @@ extension SettingsView {
                             Text(verbatim: topic.own ? topic.about : Self.topicNote(topic.id))
                             if topic.id == "weather" {
                                 Text(verbatim: weatherLocation.isEmpty
-                                    ? Language.pick("Ask \(Persona.name) to save a city.", "Попросіть зберегти місто.")
+                                    ? Language.pick("Set your city in Features.", "Вкажіть місто в розділі «Можливості».")
                                     : Language.pick("Saved city: ", "Збережене місто: ") + weatherLocation)
                             }
                         }
@@ -35,7 +36,7 @@ extension SettingsView {
                     }
                 }
                 status(Language.pick("Drag topics to reorder. Ask for one of your own: \"add my pull requests to the briefing\".", "Перетягуйте теми, щоб змінити порядок. Свою додайте словами: «додай мої pull requests до огляду»."))
-            }
+            } }
         }
     }
     static func topicName(_ id: String) -> String {
@@ -57,7 +58,7 @@ extension SettingsView {
         case "meetings": Language.pick("How many are left today, and when the first starts", "Скільки ще сьогодні, і коли перша")
         case "reminders": Language.pick("How many are due or overdue", "Скільки на сьогодні чи прострочено")
         case "birthdays": Language.pick("How many, from the Birthdays calendar", "Скільки, з календаря «Дні народження»")
-        case "news": Language.pick("What waits in the queue, by source", "Що чекає в черзі, за джерелами")
+        case "news": Language.pick("What waits to be told, by source", "Що чекає, за джерелами")
         case "weather": Language.pick("From Open-Meteo. Also for its scenes.", "З Open-Meteo. Також для його сцен.")
         default: ""
         }

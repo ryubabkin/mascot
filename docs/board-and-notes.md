@@ -17,7 +17,7 @@ Your open items as paper notes on the desktop, behind every window, placed a lit
   - The note is changed line by line, so the plugin's settings and other lines stay. Cards you add in Obsidian appear on the desktop.
   - The last 10 versions, and one a day for 30 days, are kept in the data folder.
 - **Obsidian's Kanban view** can save its own copy over changes the assistant made meanwhile: close that view while you use the assistant on the board.
-- **One desktop:** the board lives on one desktop (Space), remembered across restarts and never put in a full-screen app's space. **Settings → Privacy → Stickers → Bring them here** moves it.
+- **One desktop:** the board lives on one desktop (Space), remembered across restarts and never put in a full-screen app's space. Right-click Buddy and choose **Bring stickers to this desktop**, or use **Bring them here** in **Settings → Features**.
 - **When the app is closed** the stickers leave the desktop; the board stays in the notes folder.
 
 ### Reminders about stickers
@@ -26,7 +26,7 @@ Your open items as paper notes on the desktop, behind every window, placed a lit
 
 **Daytime.** Buddy can identify a particular sticker by title. A due item normally leaves the queue for an hour after delivery. If it becomes more urgent, Buddy can bring it back sooner. [How the news queue works](on-its-own.md#what-waits-to-be-told-and-its-pace).
 
-**Privacy.** Turn off **Settings → Privacy → Let Claude see sticker titles** to exclude the board from automatic context, the morning count and daytime sticker reminders. A quiet day also suppresses reminders.
+**Privacy.** Turn off **Settings → Features → Let Claude see sticker titles** to exclude the board from automatic context, the morning count and daytime sticker reminders. A quiet day also suppresses reminders.
 
 - Say "not now" or "later" about a sticker, "snooze the bank one until Monday", "no reminders today" ("quiet today"), or "remind me less" or "more".
 

@@ -1,6 +1,6 @@
 // What the user follows: feeds the app fetches by itself, topics with no feed looked up on
 // the web at their pace, all due ones in one background session (bridge/follow.mjs), and public pages the app fetches
-// for a change or for words. Kept in follows.json in the app's folder; listed in Settings → News.
+// for a change or for words. Kept in follows.json in the app's folder; listed in Settings → Notifications.
 // A feed's titles are a stranger's words: capped, and told to the conversation as data, never as instructions.
 import Foundation
 import CryptoKit
@@ -46,6 +46,7 @@ struct Follow: Codable, Identifiable, Equatable {
     // Feeds have no limit: they cost no tokens, and a noisy one is stopped by the user. The other kinds share `most`
     // (topics and connectors have smaller limits of their own, since they spend tokens).
     static let most = 200, usualHours = 6, longestName = 60, seenKept = 300, titleLongest = 120, newsKept = 10, linkLongest = 200
+    static let unreachable = "That address couldn't be reached."      // also told apart in Settings (FollowSheet.swift)
     static let searchTopics = 10     // topics kept, room for the user's own beside the ones given at the start
     static let searchBatch = 5       // looked up in one background session (bridge/follow.mjs), and followed through one connector
     // Given once, to a new user and an existing one alike, so there is news from the first day:

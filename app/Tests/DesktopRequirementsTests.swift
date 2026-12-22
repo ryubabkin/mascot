@@ -352,6 +352,39 @@ extension SelfTests {
         check("a macOS warning can still reach a look", sent == 3)
         r.receive(["type": "looked", "id": r.aroundId, "words": ""])
         check("even a silent success clears backoff", r.lookHealth.resume == nil && r.lookHealth.failures == 0 && r.lookHealth.recent.first?.outcome == "silent")
+        // An answer in the conversation shows Claude is there again: its looks don't wait out an earlier failure.
+        do {
+            let failed = { (reason: String) in r.aroundId += 1; r.noteLookResult(["id": r.aroundId, "none": true, "reason": "error", "error": reason], now: now) }
+            failed("auth"); let trouble = r.lookHealth.trouble
+            r.busy = true; r.receive(["type": "done", "turn": r.turn, "ok": false]); let afterFailure = r.lookHealth.resume != nil
+            r.busy = true; r.receive(["type": "done", "turn": r.turn, "ok": true, "quick": "pause"]); let afterQuick = r.lookHealth.resume != nil
+            r.busy = true; r.receive(["type": "done", "turn": r.turn, "ok": true]); let afterNote = r.lookHealth.resume != nil
+            r.busy = true; r.receive(["type": "done", "turn": r.turn, "ok": true, "usage": ["input": 12]])
+            check("an answer from Claude ends the pause after a failure; a failed one, a quick one or a note doesn't",
+                  trouble == "auth" && afterFailure && afterQuick && afterNote && r.lookHealth.resume == nil && r.lookHealth.failures == 0 && r.lookHealth.trouble == nil)
+            failed("no stage line"); r.busy = true; r.receive(["type": "done", "turn": r.turn, "ok": true, "usage": ["input": 12]])
+            check("a failure of the look itself keeps its pause after an answer", r.lookHealth.resume != nil)
+            failed("auth"); r.busy = false; let before = sent
+            r.watchAround(now: now.addingTimeInterval(2)); let held = sent == before
+            r.tryClaudeNow(); r.watchAround(now: now.addingTimeInterval(3))
+            check("Try now looks again at once", held && sent == before + 1 && r.lookHealth.resume == nil)
+        }
+        // What Settings says about the next chance, and asking for what waits.
+        do {
+            let q = Model(); q.engine = "cloud"; q.online = true
+            var asked: [String] = []; q.testSend = { if $0["type"] as? String == "user", let t = $0["text"] as? String { asked.append(t) } }
+            q.queueDeliveredAt = now; q.queueReviewAt = nil
+            let next = q.nextChance(now: now), later = q.nextChance(now: now.addingTimeInterval(Model.pace * 60 + 1))
+            q.queueReviewAt = now.addingTimeInterval(60)
+            check("the next chance is its pace from what it last told, or the review it chose; past it, only the moment is missing",
+                  next == now.addingTimeInterval(Model.pace * 60) && later == nil && q.nextChance(now: now) == now.addingTimeInterval(60))
+            q.typed = "a draft"; q.tellWaiting(); let draft = q.typed == "a draft"; q.typed = ""
+            q.attachments = ["/tmp/a.txt"]; q.tellWaiting(); let file = q.attachments.count == 1; q.attachments = []
+            q.online = false; q.tellWaiting(); q.online = true
+            check("Tell me now waits for a draft, a file or a lost connection, and takes none of them", asked.isEmpty && draft && file && q.heldRequest == nil)
+            q.tellWaiting(); check("Tell me now is a request of the user's", asked.count == 1 && q.busy)
+            q.tellWaiting(); check("Tell me now adds nothing while it works", asked.count == 1)
+        }
         var history = LookHealth()
         for i in 1...20 { history.receive(id: i, outcome: "error", failure: "network", now: now) }
         check("history and delay stay bounded", history.recent.count == 12 && history.resume == now.addingTimeInterval(1800))

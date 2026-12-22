@@ -1,5 +1,5 @@
-// Settings: every option lives here: right-click the mascot, then Settings, the only thing in that menu.
-// A sidebar of nine pages. This file has the pages' list, the view's state and the shared helpers; each page is in
+// Settings: every option lives here: right-click the mascot, then Settings.
+// A sidebar of ten pages, each answering one question. This file has the pages' list, the view's state and the shared helpers; each page is in
 // Settings+<Page>.swift. A text here says what happens when a choice is on; a second line only when it costs tokens,
 // sends something off the Mac or would surprise. Folder, sticker, app, focus: one word each (docs/glossary.md).
 import SwiftUI
@@ -10,15 +10,16 @@ final class MemoryForm: ObservableObject {
 }
 
 enum SettingsPage: String, CaseIterable, Identifiable {
-    case general, character, voice, interruptions, news, memory, claude, privacy, advanced
+    case general, character, voice, notifications, features, connections, claude, memory, privacy, advanced
     var id: String { rawValue }
     var title: String {
         switch self {
         case .general: Language.pick("General", "Загальне")
         case .character: Language.pick("Character", "Персонаж")
         case .voice: Language.pick("Voice", "Голос")
-        case .interruptions: Language.pick("Interruptions", "Коли турбувати")
-        case .news: Language.pick("News", "Новини")
+        case .notifications: Language.pick("Notifications", "Сповіщення")
+        case .features: Language.pick("Features", "Можливості")
+        case .connections: Language.pick("Connections", "Підключення")
         case .memory: Language.pick("Memory", "Пам’ять")
         case .claude: "Claude"
         case .privacy: Language.pick("Privacy", "Приватність")
@@ -28,13 +29,13 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     var icon: String {
         switch self {
         case .general: "gearshape"; case .character: "face.smiling"; case .voice: "waveform"
-        case .interruptions: "bell"; case .news: "newspaper"; case .memory: "brain"
+        case .notifications: "bell"; case .features: "square.grid.2x2"; case .connections: "link"; case .memory: "brain"
         case .claude: "sparkles"; case .privacy: "hand.raised"; case .advanced: "wrench.and.screwdriver"
         }
     }
-    // The page kept from last time, also one of the five tabs before 1.7.1.
+    // The page kept from last time, also one from before 1.7.2.
     static func kept(_ name: String) -> Self {
-        Self(rawValue: name) ?? ["scenes": .character, "briefing": .news, "follows": .news][name] ?? .general
+        Self(rawValue: name) ?? ["scenes": .character, "briefing": .notifications, "follows": .notifications, "news": .notifications, "interruptions": .notifications][name] ?? .general
     }
 }
 
@@ -50,6 +51,8 @@ struct SettingsView: View {
     @AppStorage("judge") var judge = false
     @AppStorage("judgeFeedTitles") var judgeFeedTitles = false
     @StateObject var judgeForm = JudgeForm()
+    @StateObject var city = CityForm()
+    @StateObject var followForm = FollowForm()
     @StateObject var privateApps = PrivateAppsForm()
     @AppStorage("conversationModel") var conversationModel = "sonnet"
     @AppStorage("conversationAdvisor") var conversationAdvisor = "off"
@@ -188,9 +191,8 @@ struct SettingsView: View {
 
     func saveJudgeKey() {
         guard !judgeForm.key.isEmpty else { return }
-        let ok = JudgeKey.save(judgeForm.key)
-        judgeForm.failed = !ok
-        if ok { judgeForm.saved = true; judgeForm.key = ""; judgeForm.asking = false; judge = true; model.sendJudge() }
+        judgeForm.failed = !JudgeKey.save(judgeForm.key)
+        if !judgeForm.failed { judge = judgeForm.kept(on: judge); model.sendJudge() }
     }
     // A control's label with the one line under it.
     @ViewBuilder func label(_ title: String, _ note: String) -> some View { Text(verbatim: title); Text(verbatim: note) }
@@ -242,8 +244,9 @@ struct SettingsView: View {
                 case .general: generalPage
                 case .character: characterPage
                 case .voice: voicePage
-                case .interruptions: interruptionsPage
-                case .news: newsPage
+                case .notifications: notificationsPage
+                case .features: featuresPage
+                case .connections: connectionsPage
                 case .memory: memoryPage
                 case .claude: claudePage
                 case .privacy: privacyPage

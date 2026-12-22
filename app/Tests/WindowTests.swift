@@ -170,27 +170,30 @@ import EventKit
                 for lang in ["en", "uk"] {
                     UserDefaults.standard.setVolatileDomain(["speak": false, "wake": true, "language": lang], forName: UserDefaults.argumentDomain)
                     for page in SettingsPage.allCases {
-                        open(page, folds: "scenesBuiltIn,scenesMade,clothesMade,privateApps,conversationMore,builderMore,newsWaiting,newsLater,newsLooks"); await pause()
+                        open(page, folds: "briefingTopics,scenesBuiltIn,scenesMade,clothesMade,privateApps,conversationMore,builderMore,newsWaiting,newsLater,newsLooks"); await pause()
                         picture(w, page.rawValue + "-" + lang)
                         pages.append("\(page.rawValue) \(lang)\(pageFits() && w.contentLayoutRect.size == size ? "" : " NO")")
                     }
                     let titles = SettingsPage.allCases.map(\.title)
-                    check("nine pages, each with its own name (\(lang)): \(titles.joined(separator: ", "))", titles.count == 9 && Set(titles).count == 9
+                    check("ten pages, each with its own name (\(lang)): \(titles.joined(separator: ", "))", titles.count == 10 && Set(titles).count == 10
                           && (lang == "en" || titles.filter { $0.range(of: "[a-z]", options: .regularExpression) != nil } == ["Claude"]))
                 }
                 UserDefaults.standard.setVolatileDomain(["speak": false, "wake": false, "language": "en"], forName: UserDefaults.argumentDomain)
                 CharacterPack.setRemoved("kite", of: "octopus", false)
                 check("every page shows in the same window, in both languages (\(pages.filter { $0.hasSuffix("NO") }.joined(separator: ", ")))", !pages.contains { $0.hasSuffix("NO") })
-                check("a tab kept from before 1.7.1 opens the page that has its settings", SettingsPage.kept("scenes") == .character && SettingsPage.kept("briefing") == .news
-                      && SettingsPage.kept("follows") == .news && SettingsPage.kept("memory") == .memory && SettingsPage.kept("settings") == .general && SettingsPage.kept("") == .general)
+                check("a page kept from before 1.7.2 opens the page that has its settings", SettingsPage.kept("scenes") == .character && ["briefing", "follows", "news", "interruptions"].allSatisfy { SettingsPage.kept($0) == .notifications }
+                      && SettingsPage.kept("memory") == .memory && SettingsPage.kept("settings") == .general && SettingsPage.kept("") == .general)
                 let sampleTime = Date()
                 m.facts = [
                     Fact(n: 1, category: "feed", source: "Tiny Machines", text: "Building a clock from paper", added: sampleTime),
                     Fact(n: 2, category: "task", source: "Workshop", text: "Order paper", added: sampleTime, told: sampleTime)]
                 m.lookHealth.receive(id: 1, outcome: "error", failure: "network", now: sampleTime)
-                open(.news, folds: "newsWaiting,newsLater,newsLooks"); await pause()
+                open(.notifications, folds: "newsWaiting,newsLater,newsLooks"); await pause()
                 picture(w, "queue")
-                check("the news page with an open queue shows", pageFits())
+                check("the page with what waits shows", pageFits())
+                let shown = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
+                UserDefaults.standard.setVolatileDomain(shown.merging(["language": "uk"]) { $1 }, forName: UserDefaults.argumentDomain); open(.general); await pause(); open(.notifications, folds: "newsWaiting,newsLater,newsLooks"); await pause(); picture(w, "queue-uk")
+                UserDefaults.standard.setVolatileDomain(shown, forName: UserDefaults.argumentDomain); open(.general); await pause(); open(.notifications); await pause()
                 m.presenting = true; await pause(); picture(w, "queue-private")
                 m.presenting = false; m.facts = []; m.lookHealth = LookHealth()
                 // One switch for TypeSafe: without a key it asks for one, and nothing is on or sent before that.
@@ -200,7 +203,27 @@ import EventKit
                     let v = SettingsView(model: m); v.judgeForm.saved = false; UserDefaults.standard.set(false, forKey: "judge")
                     v.switchJudge(true)
                     check("TypeSafe: switched on without a key it only asks for one", !UserDefaults.standard.bool(forKey: "judge") && sent == 0)
+                    let form = JudgeForm(); form.saved = false; form.asking = true; form.key = "one"
+                    let first = form.kept(on: false) && form.saved && form.key.isEmpty && !form.asking
+                    form.asking = true
+                    check("TypeSafe: the first key switches it on, a replaced one leaves the switch as it was", first && !form.kept(on: false) && form.kept(on: true) && !form.asking)
                     JudgeKey.testKey = before; UserDefaults.standard.removeObject(forKey: "judge"); m.testSend = { _ in }
+                }
+                // Holiday calendars: a list added to and taken from, kept as ids, a line each.
+                do {
+                    let kept = UserDefaults.standard.string(forKey: "holidayCalendars"); UserDefaults.standard.set("", forKey: "holidayCalendars")
+                    let v = SettingsView(model: m)
+                    v.chooseHoliday("b", true); v.chooseHoliday("a", true); v.chooseHoliday("a", true); let two = Model.holidayCalendars
+                    v.chooseHoliday("b", false)
+                    check("holiday calendars: added once, and removed", two == ["a", "b"] && Model.holidayCalendars == ["a"])
+                    UserDefaults.standard.set(kept, forKey: "holidayCalendars")
+                }
+                for f in [FollowForm.Kind.site, .topic, .folder] {
+                    let form = FollowForm(); form.start(m); form.kind = f; if f == .site { form.problem = "…"; form.noFeed = true }
+                    let host = NSHostingView(rootView: FollowSheet(form: form, model: m)); host.frame.size = host.fittingSize
+                    let sheet = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false); sheet.isReleasedWhenClosed = false
+                    sheet.contentView = host; sheet.orderFront(nil); await pause(); picture(sheet, "follow-" + f.rawValue)
+                    check("the form for a \(f.rawValue) fits its window", host.fittingSize.height > 120 && host.fittingSize.height < 520); sheet.close()
                 }
                 // Tools with their own window: which file opens where, the window for a dropped file, none while the screen is shared.
                 do {

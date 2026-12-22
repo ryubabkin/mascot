@@ -133,6 +133,7 @@ struct Root: View {
             .onTapGesture { model.clicked() }
             .contextMenu {
                 Button(Language.pick("Settings…", "Налаштування…")) { settings() }
+                Button(Language.pick("Bring stickers to this desktop", "Перенести стікери на цей робочий стіл")) { NotificationCenter.default.post(name: .boardHere, object: nil) }
             }
             .dropDestination(for: URL.self) { urls, _ in _ = model.attach(urls) }
         }

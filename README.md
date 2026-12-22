@@ -45,7 +45,7 @@ Click Buddy to silence a reply and keep the text. **Esc** stops the current inte
 |---|---|
 | ![The companion alerts you when another Claude Code session needs input.](docs/demo-companion.gif) | ![Buddy reports the Atlas tests while Garden continues checking links.](docs/demo-parallel.gif) |
 
-- **Companion.** Turn it on in **Settings → Claude**. Buddy tells you when another Claude Code session needs input. Click the card to return to the app hosting it.
+- **Companion.** Turn it on in **Settings → Connections**. Buddy tells you when another Claude Code session needs input. Click the card to return to the app hosting it.
 - **Parallel tasks.** Start up to two Builder tasks in separate Git repositories, each with your approval. Keep talking, check progress, stop one by name or open its report. Each task uses its own budget.
 - **Handoff.** Say “Continue this in Claude Code.” Review the brief and open it in Terminal or the Claude app. Only the brief goes with you.
 - **Connectors.** Use your Claude Code MCP servers and connected Claude services. Try “What changed in the project since yesterday?” Review the connector and action on the permission card.
@@ -58,9 +58,9 @@ Click Buddy to silence a reply and keep the text. **Esc** stops the current inte
 |---|---|
 | ![Buddy counts stickers, then names the one due when asked.](docs/demo-briefing.gif) | ![Buddy finds a new astronomy video in followed channels.](docs/demo-follows.gif) |
 
-Choose the topics and order in **Settings → News**. Buddy answers your first request, then takes one topic at a time. Include meetings, reminders, birthdays, weather, stickers, followed news, a bit of history or up to eight topics of your own. Tasks and stickers start with counts. Ask “Which ones?” for names.
+Choose the topics and order in **Settings → Notifications**. Buddy answers your first request, then takes one topic at a time. Include meetings, reminders, birthdays, weather, stickers, followed news, a bit of history or up to eight topics of your own. Tasks and stickers start with counts. Ask “Which ones?” for names.
 
-During the day, Buddy can name a specific event, task or sticker, group related news and wait for a better moment. Say “Remind me less” or snooze one item. Open **Settings → News → Queue** to see what’s waiting without clearing it.
+During the day, Buddy can name a specific event, task or sticker, group related news and wait for a better moment. Say “Remind me less” or snooze one item. Open **Settings → Notifications** to see what’s waiting without clearing it, or to add something to follow.
 
 | Find a gap between meetings | Check the weather before leaving |
 |---|---|
@@ -97,7 +97,7 @@ Ask Buddy to remember a preference or shared joke. Review personal notes or set 
 - **Text and files.** Explain, translate, rewrite, correct grammar or summarize a selection, clipboard preview or attached document. Find a proposal in [approved folders](docs/features.md#search-and-organise-documents), cite a page, compare copies or preview and undo a batch of file moves.
 - **Screen and sound.** Ask about a diagram or screenshot. With optional Mac audio enabled, ask “What did they just say?” Buddy can transcribe the last 30 seconds of Mac sound locally.
 - **Point and draw.** Ask “Where’s Export?” Buddy can find a named control, walk to it and point by hand. Ask for a circle, arrow, label or sketch. Say “Wipe that” to clear it.
-- **Presentations.** Buddy hides during detected screen sharing by default. Turn off **Hide while sharing the screen** in **Settings → Interruptions** to demonstrate it. People watching may see your conversation.
+- **Presentations.** Buddy hides during detected screen sharing by default. Turn off **Hide while sharing the screen** in **Settings → Privacy** to demonstrate it. People watching may see your conversation.
 
 [Text, screenshots and sound](docs/features.md#text-files-and-pictures) · [Drawing](docs/features.md#see-buddy-draw) · [Calls and sharing](docs/features.md#during-calls-and-screen-sharing)
 

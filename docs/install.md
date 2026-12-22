@@ -93,7 +93,7 @@ A request waits for the judge about 0.3 s. It works only with the cloud engine.
 TypeSafe is a paid third-party API, billed by TypeSafe, apart from your Claude plan. To set it up:
 
 1. Sign up at https://typesafe.ai and create an API key in its dashboard.
-2. In Buddy, open **Settings → Privacy** and turn on **Quick actions with TypeSafe**. It asks for the key: paste it into **TypeSafe key** and click **Save key**. It is kept in your login Keychain, never in a file; **Delete** removes it.
+2. In Buddy, open **Settings → Connections** and turn on **Quick actions with TypeSafe**. It asks for the key: paste it into **TypeSafe key** and click **Save key**. It is kept in your login Keychain, never in a file; the **TypeSafe key** row stays there, with **Replace…** and **Delete**.
 
 What goes to TypeSafe is listed in [privacy.md](privacy.md#what-leaves-the-mac).
 
@@ -118,8 +118,8 @@ then quit Buddy and open it again. `setup.sh` installs any new packages and rebu
 
 ## Uninstalling
 
-1. If you saved a TypeSafe key, click **Delete** beside it in **Settings → Privacy**: it is in your Keychain.
-2. If you installed the companion, turn off **Tell me when Claude Code needs me** in **Settings → Claude**. It takes its three hooks out of `~/.claude/settings.json`; nothing else there is changed.
+1. If you saved a TypeSafe key, click **Delete** beside it in **Settings → Connections**: it is in your Keychain.
+2. If you installed the companion, turn off **Tell me when Claude Code needs me** in **Settings → Connections**. It takes its three hooks out of `~/.claude/settings.json`; nothing else there is changed.
 3. If you turned on **Start when I log in**, turn it off in **Settings → General**, or later remove Buddy in System Settings → General → Login Items.
 4. Quit Buddy (**Settings → General → Quit Buddy**).
 5. Delete `Buddy.app` from the repository's folder, or the whole folder.

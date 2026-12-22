@@ -1,4 +1,4 @@
-// The Claude page: the conversation's model, the builder, the connectors, Claude Code's other sessions.
+// The Claude page: the conversation's model, and the builder.
 import SwiftUI
 
 extension SettingsView {
@@ -51,26 +51,5 @@ extension SettingsView {
             .pickerStyle(.segmented)
             advisorPicker($builderAdvisor, main: builderModel, fold: "builderMore")
         } header: { Text(Language.pick("Builder", "Будівельник")) }
-        Section {
-            ForEach(model.connectors) { c in
-                Toggle(isOn: Binding(get: { !picks.off.contains(c.key) }, set: { model.setConnector(c, disabled: !$0); picks.refresh() })) { label(c.name, c.state) }
-            }
-            if model.inboxStorageFailed {
-                status(Language.pick("The news queue could not be saved. Check disk space before turning a connector back on.",
-                                     "Не вдалося зберегти чергу новин. Перевірте місце на диску, перш ніж знову вмикати конектор."), problem: true)
-            }
-            if !model.connectorNote.isEmpty { status(model.connectorNote) }
-            Button(Language.pick("Check now", "Перевірити")) { picks.refresh(); model.askForConnectors() }.disabled(model.busy)
-        } header: { Text(Language.pick("Connectors", "Конектори")) }
-        footer: { status(Language.pick("Turning one off deletes its waiting news.", "Якщо вимкнути конектор, його новини зникнуть із черги.")) }
-        Section {
-            Toggle(isOn: Binding(get: { hooks.installed }, set: { hooks.run($0 ? "install" : "remove") })) {
-                label(Language.pick("Tell me when Claude Code needs me", "Казати, коли Claude Code чекає на мене"),
-                      Language.pick("Adds three hooks to your Claude Code settings.", "Додає три хуки до ваших налаштувань Claude Code."))
-            }
-            .disabled(hooks.working)
-            .onAppear { hooks.run("status") }
-            if !hooks.problem.isEmpty { status(hooks.problem, problem: true) }
-        }
     }
 }

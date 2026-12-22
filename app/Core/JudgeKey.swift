@@ -61,5 +61,11 @@ final class JudgeForm: ObservableObject {
     @Published var key = ""
     @Published var saved = JudgeKey.saved
     @Published var failed = false        // the Keychain refused it
-    @Published var asking = false        // switched on with no key kept: the field for it shows
+    @Published var asking = false        // switched on with no key kept, or replacing it: the field for it shows
+    // A key was saved. The first was asked for by the switch, which goes on with it; a replaced one leaves the switch
+    // as it is. The answer is how the switch stands now.
+    func kept(on: Bool) -> Bool {
+        defer { saved = true; key = ""; asking = false }
+        return !saved || on
+    }
 }

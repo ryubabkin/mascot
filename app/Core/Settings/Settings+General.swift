@@ -1,4 +1,4 @@
-// The General page: what macOS must still allow, the language, notes, rules, maps, the app itself.
+// The General page: what macOS must still allow, the language, notes, rules, its own spending, the app itself.
 import SwiftUI
 
 extension SettingsView {
@@ -37,13 +37,16 @@ extension SettingsView {
                 label(Language.pick("My rules for \(Persona.name)", "Мої правила для персонажа"), Language.pick("Changing them starts a new conversation.", "Після зміни почнеться нова розмова."))
             }
             setupProblem
-            Picker(selection: $maps) {
-                Text("Google Maps").tag("google")
-                Text("Apple Maps").tag("apple")
+        }
+        Section {
+            // The day's allowance for what it does by itself (bridge/allowance.mjs): spread over the hours outside quiet hours.
+            Picker(selection: $dailyTokens) {
+                ForEach(Model.dailyTokensChoices, id: \.self) { n in Text(Model.groupedTokens(n)).tag(n) }
             } label: {
-                label(Language.pick("Maps", "Карти"), Language.pick("Only Google Maps has Street View.", "Перегляд вулиць є лише в Google Maps."))
+                label(Language.pick("Daily tokens for its own activity", "Токени на день для власних справ"),
+                      Language.pick("Its own checks, news searches and scenes. Your requests don't count.", "Власні перевірки, пошук новин і сцени. Ваші запити не враховуються."))
             }
-            .pickerStyle(.segmented)
+            .onChange(of: dailyTokens) { model.sendAllowance() }
         }
         Section {
             HStack {

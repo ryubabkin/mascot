@@ -1,4 +1,4 @@
-// Tools with a window of their own, opened by asking (open_tool, bridge/mac-tools.mjs) or by dropping a PDF or a clip on
+// Tools with a window of their own, opened from Settings → Features, by asking (open_tool, bridge/mac-tools.mjs) or by dropping a PDF or a clip on
 // the mascot: slides, captions for a clip on this Mac, and the time in apps. They were in Settings until 1.7.1.
 import SwiftUI
 import UniformTypeIdentifiers
@@ -10,6 +10,13 @@ enum ToolWindow: String, CaseIterable {
         case .slides: Language.pick("Presentation", "Презентація")
         case .captions: Language.pick("Captions on this Mac", "Субтитри на цьому Mac")
         case .time: Language.pick("Time in apps", "Час у програмах")
+        }
+    }
+    var about: String {
+        switch self {
+        case .slides: Language.pick("Show and rehearse a PDF, with a timer.", "Показ і репетиція PDF, з таймером.")
+        case .captions: Language.pick("Play a clip with captions made on this Mac.", "Відтворення запису із субтитрами, створеними на цьому Mac.")
+        case .time: Language.pick("How long each app was in front. Off until you turn it on there.", "Скільки часу ви були в кожній програмі. Вимкнено, доки не ввімкнете там.")
         }
     }
     // What a dropped file can be opened in, beside asking about it.

@@ -7,13 +7,14 @@ Every setting, the settings file, and where things are kept. Install and permiss
 | Goal | Where to go |
 |---|---|
 | Choose English and Ukrainian voices | **Voice** |
-| Set quiet hours, or show Buddy in a presentation | **Interruptions** |
-| Reorder the morning, or find a missed reminder, feed or video | **News** |
-| Control what Claude and TypeSafe can see | **Privacy**, and [Privacy and safety](privacy.md) |
+| Set quiet hours, reorder the morning, follow something, or find a missed reminder, feed or video | **Notifications** |
+| Switch a feature on: stickers, maps, weather, hide and seek, hearing the Mac | **Features** |
+| Connectors, the TypeSafe key, holiday calendars, Claude Code alerts | **Connections** |
+| Control what Claude can see, or show Buddy in a presentation | **Privacy**, and [Privacy and safety](privacy.md) |
 
 ## Settings explained
 
-Right-click the mascot. Nine pages in a sidebar. A control says what it does under its name only where the name can't. Defaults are in brackets.
+Right-click the mascot. Ten pages in a sidebar. A control says what it does under its name only where the name can't. Defaults are in brackets.
 
 ### General (Загальне)
 
@@ -24,7 +25,7 @@ Right-click the mascot. Nine pages in a sidebar. A control says what it does und
 | Start when I log in (off) | Adds the app to login items |
 | Notes folder (`~/Buddy`) | Where notes, saved documents and the board live: any folder of Markdown files, or an Obsidian vault, which adds its links and skills. Click to choose another. Made on first use, ready to use: `Assistant/` (its own, with `Documents/`) and `Notes/` (daily notes) |
 | My rules for Buddy | **Edit** opens `instructions.md`, added to its instructions: your folders' boundaries, how you like things. A change starts a new conversation |
-| Maps (Google Maps) | Google Maps or Apple Maps. Only Google Maps has Street View. To find a place, its name goes to Wikipedia, then Apple's map search if needed, and to the chosen map |
+| Daily tokens for its own activity (1,000,000) | 250,000 to 4,000,000. Its looks around, news searches for your follows, checks and counts through your connectors, and the scenes and clothes it draws by itself. Spread evenly over the hours outside quiet hours, one hour's share at a time, so the morning can't use up the evening; a lookup or a count may use what is left of the whole day. A re-read from the cache counts a tenth. Starting the app begins the count afresh. Your requests are never counted |
 | Restart, Quit | Restarts or quits the app |
 
 ### Character (Персонаж)
@@ -35,7 +36,6 @@ Right-click the mascot. Nine pages in a sidebar. A control says what it does und
 | Eyes follow the pointer (on) | While it stands by, it looks towards the pointer |
 | Name (Buddy; Жучок) | The name in the language chosen in General; also how you call it ("Hey Buddy", «Жучку», «Привіт, Жучку») |
 | Personality | A short description of how it talks and behaves. **Reset personality** keeps names, voices and other changes. Shared instructions stay hidden |
-| Holiday calendars (none ticked) | Tick only public holiday calendars (such as macOS's Holidays). On a holiday the name of that day's all-day event goes to Claude at its looks around, so it can dress for it. Needs Calendar access |
 | Scenes and clothes | Built-in scenes, scenes it made and clothes it made: [what each list does](characters.md#the-scenes-tab) |
 
 ### Voice (Голос)
@@ -52,31 +52,42 @@ Right-click the mascot. Nine pages in a sidebar. A control says what it does und
 
 Whisper, when installed, is always used: it understands both languages on this Mac.
 
-### Interruptions (Коли турбувати)
+### Notifications (Сповіщення)
 
 | Setting | What it does |
 |---|---|
 | Quiet hours (none) | From and to, by the hour. Nothing unasked: no reminders of its own, no scenes, no remarks. What it held is mentioned when you next speak to it. The same hour twice means none. Timers and alarms you set still ring |
 | Show urgent messages anyway (on) | In quiet hours, a call or focus, what you asked to be told (a reminder, a meeting, a wake-up, a page it watches) and a macOS warning it finds urgent still appear, under a big "!", not spoken; one click closes it. Off: wake-ups, pages and its warnings wait until you next speak to it; reminders and meetings come in the usual way |
-| Hide while sharing the screen (on) | On all displays during detected sharing or recording. Off, viewers see new replies, cards, typed input and drawings. Direct replies can be spoken during a demo call if speech is on. Earlier drawings, stickers and alerts stay hidden. Disabled when macOS cannot detect capture |
 | How often it speaks up (about every 15 min) | Learned from your reactions. A conversation leaves this clock alone. **Reset** starts again from 15 minutes |
-| Daily tokens for its own activity (1,000,000) | 250,000 to 4,000,000. Its looks around, news searches for your follows, checks and counts through your connectors, and the scenes and clothes it draws by itself. Spread evenly over the hours outside quiet hours, one hour's share at a time, so the morning can't use up the evening; a lookup or a count may use what is left of the whole day. A re-read from the cache counts a tenth. Starting the app begins the count afresh. Your requests are never counted |
+| Morning briefing (on) | [After your first words](on-its-own.md#morning-briefing) each day. Open **Topics** to drag topics by their handles, switch each on or off, and ask Buddy to add up to eight of your own. **Remove** deletes one of those |
+| Following | Each [follow](on-its-own.md#follows) and each folder watched: what it is, how often, when last checked, and "unreachable lately" or "failed lately" if so; **Remove** ends it. **Add…** takes a channel or site, a topic, something in a connector, or a folder. Channels, sites and folders use no tokens; topics and connectors do |
+| Waiting to be told | Why things wait and when the next chance comes. After a failure it says what is wrong and when it tries again; **Try now** ends that wait. **Tell me now** asks for what is waiting. Below: what waits, what was told and what expired. Opening it changes nothing |
 
-### News (Новини)
+### Features (Можливості)
 
-| Setting | What it does |
-|---|---|
-| Morning briefing (on) | [After your first words](on-its-own.md#morning-briefing) each day. Drag topics by their handles, switch each on or off, and ask Buddy to add up to eight of your own. **Remove** deletes one of those |
-| What it follows | Each [follow](on-its-own.md#follows): the site, "web search: …" or "through <connector>: …", how often, when last checked, and "unreachable lately" or "failed lately" if so; **Remove** ends it |
-| Folders and pages it watches | Each watch, with **Remove** |
-| Queue | What waits to be told, what was told and what expired. Opening it changes nothing |
-
-### Memory (Пам’ять)
+One block for each thing it can do beyond talking: what it does, its options, and what it sends out.
 
 | Setting | What it does |
 |---|---|
-| Response preferences | Up to eight short wishes, lasting or for an hour ([examples](features.md#response-preferences)) |
-| What it has learned | Its notes on drawing scenes, its [notes about you](privacy.md#notes-about-you), what its looks learned about how you take it, and your usual pace, each with **Delete**. **Tidy now…** and **Ask with saved notes…** |
+| Stickers → Let Claude see sticker titles (on) | For conversation and daytime reminders. The automatic morning summary gives counts. [Board guide](board-and-notes.md#reminders-about-stickers) |
+| Stickers are on another desktop? | **Bring them here** moves the board to the desktop you are on |
+| Maps (Google Maps) | Google Maps or Apple Maps. Only Google Maps has Street View. To find a place, its name goes to Wikipedia, then Apple's map search if needed, and to the chosen map |
+| Weather | Your city, saved once a forecast for it came (it goes to Apple Maps and Open-Meteo). **Check it by itself** (off): for the morning briefing and its scenes; the same switch as Weather in the briefing |
+| Hide behind lines on the screen (off) | In hide and seek. Needs Screen Recording. Pictures are taken only during a game and never saved or sent |
+| Offer help with new screenshots (off) | Nothing is sent unless you accept |
+| Hear what the Mac plays when I ask (off) | Keeps the last 30 seconds of the Mac's own sound in memory, captured while another app plays. Asked, it listens for half a second (Esc calls it off), then Whisper writes it down and only the words go to Claude. Not the microphone; its own voice and the apps it never hears are left out. macOS asks once for System Audio Recording; Whisper is needed |
+| Tools | **Open** for [slides](features.md#present-a-pdf), [captions for a clip](features.md#local-text-and-clip-review) and [time in apps](features.md#mac-care-and-personal-time), each in a window of its own. Asking for one, or dropping a PDF or a clip on Buddy, opens it too |
+
+### Connections (Підключення)
+
+| Setting | What it does |
+|---|---|
+| Connectors | Switching one off removes its pending, postponed and delivered news at once. Follow settings and local duplicate fingerprints stay. Losing connectivity alone keeps the queue. Tool changes apply to the next request. **Check now** lists them |
+| Quick actions with TypeSafe (off) | The quick judge: simple requests are done in a fraction of a second, the face reacts at once, and a selection made while it isn't attending may wake it. Switched on without a key, it asks for one: kept in your Keychain, never in a file. See [what goes to TypeSafe](privacy.md#to-typesafe-only-with-the-quick-judge-on) and [how to get a key](install.md#the-quick-judge-typesafe-jev) |
+| TypeSafe key | There whenever a key is kept, with the switch on or off: **Replace…** or **Delete**, which also switches TypeSafe off |
+| Group related news (off) | With TypeSafe on: sends it the headlines of waiting news |
+| Holiday calendars (none) | **Add…** one of the calendars on this Mac, **Remove** it, or open Calendar to subscribe to another. Add only public holiday calendars (such as macOS's Holidays). On a holiday the name of that day's all-day event goes to Claude at its looks around, so it can dress for it. Needs Calendar access |
+| Tell me when Claude Code needs me (off) | The [companion](claude-code.md): adds three hooks to your Claude Code settings; off takes them out |
 
 ### Claude
 
@@ -89,8 +100,13 @@ Whisper, when installed, is always used: it understands both languages on this M
 | Builder folders | Where the builder may change files. Add only folders you trust: the project's own hooks and rules apply. Its tasks are listed below, with **Stop** while they work |
 | Model (Sonnet), for the builder | Sonnet, Opus or Fable; also the model that writes new scenes |
 | More → Advisor (Opus), for the builder | Off, or a model at or above its own, which it may consult for a plan or a hard bug, reading the whole task so far at that model's rates; the task card names it. Off sends none, but an `advisorModel` in your own or the project's Claude Code settings still applies, as in Claude Code |
-| Connectors | Switching one off removes its pending, postponed and delivered news at once. Follow settings and local duplicate fingerprints stay. Losing connectivity alone keeps the queue. Tool changes apply to the next request. **Check now** lists them |
-| Tell me when Claude Code needs me (off) | The [companion](claude-code.md): adds three hooks to your Claude Code settings; off takes them out |
+
+### Memory (Пам’ять)
+
+| Setting | What it does |
+|---|---|
+| Response preferences | Up to eight short wishes, lasting or for an hour ([examples](features.md#response-preferences)) |
+| What it has learned | Its notes on drawing scenes, its [notes about you](privacy.md#notes-about-you), what its looks learned about how you take it, and your usual pace, each with **Delete**. **Tidy now…** and **Ask with saved notes…** |
 
 ### Privacy (Приватність)
 
@@ -98,14 +114,8 @@ Whisper, when installed, is always used: it understands both languages on this M
 |---|---|
 | Folders Claude can read (Documents, Desktop, Downloads) | Read freely besides the notes folder; a file anywhere else asks with a card. Credential folders stay closed whatever is listed |
 | Archive | Folders [searched only when you ask](features.md#search-and-organise-documents) |
-| Let Claude see sticker titles (on) | For conversation and daytime reminders. The automatic morning summary gives counts. [Board guide](board-and-notes.md#reminders-about-stickers) |
-| Stickers are on another desktop? | **Bring them here** moves the board to the desktop you are on |
-| Offer help with new screenshots (off) | Nothing is sent unless you accept |
-| Hear what the Mac plays when I ask (off) | Keeps the last 30 seconds of the Mac's own sound in memory, captured while another app plays. Asked, it listens for half a second (Esc calls it off), then Whisper writes it down and only the words go to Claude. Not the microphone; its own voice and the apps it never hears are left out. macOS asks once for System Audio Recording; Whisper is needed |
-| Hide behind lines on the screen (off) | In hide and seek. Needs Screen Recording. Pictures are taken only during a game and never saved or sent |
+| Hide while sharing the screen (on) | On all displays during detected sharing or recording. Off, viewers see new replies, cards, typed input and drawings. Direct replies can be spoken during a demo call if speech is on. Earlier drawings, stickers and alerts stay hidden. Disabled when macOS cannot detect capture |
 | Apps it never sees or hears | Apps whose windows a look leaves out, whose buttons are never read and whose sound is never kept. Starts with password managers, Keychain and private messages. **Remove**, or **Add an open app** |
-| Quick actions with TypeSafe (off) | The quick judge: simple requests are done in a fraction of a second, the face reacts at once, and a selection made while it isn't attending may wake it. Switched on without a key, it asks for one: kept in your Keychain, never in a file. See [what goes to TypeSafe](privacy.md#to-typesafe-only-with-the-quick-judge-on) and [how to get a key](install.md#the-quick-judge-typesafe-jev) |
-| Group related news (off) | With TypeSafe on: sends it the headlines of waiting news |
 | Allowed without asking | What an **Always** on a card allowed, each with **Ask again** |
 
 ### Advanced (Додатково)
@@ -113,12 +123,11 @@ Whisper, when installed, is always used: it understands both languages on this M
 | Setting | What it does |
 |---|---|
 | Status | How full the conversation is and when it was last summarised, the model, the local server, the microphone, the helper, Whisper, the battery saver, the version, whether Node and Claude Code are found, the last problem |
+| Recent background checks | The last 12, with what came of each |
 | Debug log (off) | [What it logs](privacy.md#debug-mode). **Show logs** opens the folder. **View usage…** reads the available local samples for today or the last seven calendar days ([usage measurements](development.md#usage-measurements)) |
 | Backup and storage | [Snapshots, export and restore](#back-up-or-move-to-another-mac), and the animation cache |
 | Settings file | **Show** reveals `Configuration/config.json` in the data folder ([below](#the-settings-file)). A change there starts a new conversation, once the request or builder task under way has ended. A file that doesn't parse is never written over: Settings says so in red, and the assistant doesn't start until it is corrected |
 | Personal folder | **Show** opens the portable part of the data folder, `Personal/` |
-
-**Tools with a window of their own:** [slides](features.md#present-a-pdf), [captions for a clip](features.md#local-text-and-clip-review) and [time in apps](features.md#mac-care-and-personal-time). Ask for one, or drop a PDF or a clip on Buddy.
 
 **Always on, with no switch:** acting things out with its body; meetings and reminders said when due, with their titles; a slow answer kept until seen when it judges so; a card waiting mentioned once; the selected text when you say "this" (with Accessibility); a look at the screen when you ask (with Screen Recording); stickers on the desktop.
 

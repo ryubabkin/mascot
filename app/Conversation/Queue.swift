@@ -204,12 +204,17 @@ struct LookHealth {
     var recent: [Entry] = []
     var failures = 0
     var resume: Date?
+    var trouble: String?      // why it stands still, while it does
 
+    // Claude answered in the conversation: a failure to reach it is over. One of the look itself (no stage line, too
+    // slow) says nothing about that, and keeps its pause.
+    mutating func answered() { if ["auth", "rate limit", "overloaded", "network"].contains(trouble ?? "") { reached() } }
+    mutating func reached() { failures = 0; resume = nil; trouble = nil }
     mutating func receive(id: Int, outcome: String, failure: String?, now: Date) {
         guard id > (recent.first?.id ?? -1) else { return }
         recent = [Entry(id: id, at: now, outcome: failure ?? outcome)] + recent.prefix(11)
         if let failure {
-            failures = min(8, failures + 1)
+            failures = min(8, failures + 1); trouble = failure
             let base: Double
             switch failure {
             case "auth": base = 900
@@ -220,8 +225,7 @@ struct LookHealth {
             let delay = min(1800, base * Double(1 << (failures - 1)))
             resume = max(resume ?? now, now.addingTimeInterval(delay))
         } else if outcome == "silent" || outcome == "words" {
-            failures = 0
-            resume = nil
+            reached()
         }
     }
 }
@@ -252,6 +256,26 @@ struct Remark: Codable, Equatable {
         guard review, now >= inboxPausedUntil, pendingNews == nil, daytime.isEmpty, userPresent(), urgentBorder(now: now) == nil,
               !desktopUnavailable, !showsCloud, !awake, !unread, !briefingAhead(now: now) else { return nil }
         return waitingFacts(now: now).isEmpty ? nil : "pace"
+    }
+
+    // For Settings: when its pace next lets it speak up, or nil when that time is here and only the user's moment is missing.
+    func nextChance(now: Date) -> Date? {
+        let next = queueReviewAt ?? max(queueDeliveredAt ?? startedAt, paceWokeAt ?? .distantPast).addingTimeInterval(Self.pace * 60)
+        let at = max(next, inboxPausedUntil)
+        return at > now ? at : nil
+    }
+    // Settings, "Try now": the pause after a failure ends, and a look goes out with what it had missed.
+    func tryClaudeNow() {
+        lookHealth.resume = nil
+        aroundPending.append(.init("own", "the user asked you to try again"))
+    }
+    // Settings, "Tell me now": a request of the user's like any other, answered from the same list. Not while they are
+    // writing something, have a file or copied text open, or there is no connection: a request would take those along.
+    var mayTellWaiting: Bool { !busy && (engine != "cloud" || online) && attachments.isEmpty && typed.isEmpty && clip == nil && screenshot == nil }
+    func tellWaiting() {
+        guard mayTellWaiting else { return }
+        input = Language.pick("Tell me what news is waiting for me.", "Розкажи, які новини на мене чекають.")
+        submit()
     }
 
     // No new polling loop. Reuse the normal sense tick, allowance, backoff and

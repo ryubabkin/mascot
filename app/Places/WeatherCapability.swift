@@ -63,6 +63,22 @@ import Foundation
         return MorningPart(topic: name, text: "Weather today: \(text).", available: { scope == Self.background })
     }
 
+    static func fits(_ city: String) -> Bool {
+        city.count <= 100 && !city.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) || $0.properties.isBidiControl })
+    }
+    // The city typed in Settings: kept once a forecast for it came.
+    func choose(_ city: String, _ host: Model) async -> Bool {
+        guard Self.fits(city), let lookup else { return false }
+        host.record(["event": "service", "service": "Open-Meteo"])
+        guard (try? await lookup(city, 1)) != nil else { return false }
+        keep(city, host); return true
+    }
+    private func keep(_ city: String, _ host: Model) {
+        Self.revision += 1
+        UserDefaults.standard.set(city, forKey: "city")
+        poll(host, now: Date())
+    }
+
     func handle(_ host: Model, id: Int, args: [String: Any]) {
         let deadline = ContinuousClock.now + .seconds(110)
         let turn = host.turn, saved = Self.saved, revision = Self.revision
@@ -75,7 +91,7 @@ import Foundation
         }
         guard host.busy, let lookup else { reply(false, "Forecast unavailable."); return }
         guard !city.isEmpty else { reply(false, "No saved city. Ask which city to check."); return }
-        guard city.count <= 100, !city.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) || $0.properties.isBidiControl }),
+        guard Self.fits(city),
               (1...7).contains(days) else { reply(false, "Invalid forecast request."); return }
         host.record(["event": "service", "service": "Open-Meteo"])
         Task { [host] in
@@ -100,11 +116,7 @@ import Foundation
                         guard let host, host.busy, host.turn == turn else { return }
                         let save = allow && !host.privateTalk && !host.requestPrivate && !host.overheardTurn &&
                             host.eventTurn == nil && ContinuousClock.now < deadline && Self.saved == saved && Self.revision == revision
-                        if save {
-                            Self.revision += 1
-                            UserDefaults.standard.set(city, forKey: "city")
-                            host.weatherCapability.poll(host, now: Date())
-                        }
+                        if save { host.weatherCapability.keep(city, host) }
                         host.send(["type": "app_result", "id": id, "ok": true,
                                    "text": forecast + (save ? " Saved the forecast city." : " City not saved.")])
                     }))

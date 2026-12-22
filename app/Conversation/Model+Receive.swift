@@ -349,6 +349,7 @@ extension Model {
         for key in ["files", "inlined"] { if let n = m[key] as? NSNumber { line[key] = n } }
         if let quick = m["quick"] as? String { line["event"] = "quick"; line["kind"] = quick }     // the quick lane answered: its action's name
         if !use.isEmpty || m["quick"] is String { record(line) }
+        if engine == "cloud", flag("ok"), !flag("stopped"), !use.isEmpty, !(m["quick"] is String) { lookHealth.answered() }     // its looks needn't wait out an earlier failure
         if let carried = briefingTurn, (m["turn"] as? Int ?? turn) == carried { briefingTurn = nil }      // told or not (briefed), it is over
         dropEarlyFace()      // a reply with no stage line of its own: the first guess goes
         if ignoreDone { ignoreDone = false; listedNews = nil; return }

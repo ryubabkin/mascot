@@ -20,7 +20,7 @@ For updates from a channel you follow, ask “Any new videos from my follows?”
 
 ## The companion
 
-With **Tell me when Claude Code needs me** on in **Settings → Claude**, the mascot tells you about your other Claude Code sessions:
+With **Tell me when Claude Code needs me** on in **Settings → Connections**, the mascot tells you about your other Claude Code sessions:
 
 - One that waits for you is said at once.
 - One that finishes is told to its look around, which chooses whether and how to mention it. With no look around to be had (the local engine, offline, or the [day's allowance](on-its-own.md#in-short) of tokens spent), it says one that ran 2 minutes or more, on a card.

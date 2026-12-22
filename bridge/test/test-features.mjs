@@ -451,7 +451,7 @@ try {
       source.includes('Text(verbatim: weatherLocation.isEmpty') &&
       !source.includes('$weatherLocation') && !/\bweatherLocation\s*=(?!=)/.test(source.replace('var weatherLocation = ""',''));
   }
-  check("settings: show the saved city without bypassing the approval card",
+  check("settings: the city is written only through WeatherCapability, once a forecast for it came",
     readOnlyLocation(settings) && !readOnlyLocation(settings + 'TextField("City", text: $weatherLocation)') &&
     !readOnlyLocation(settings + 'weatherLocation = input'));
   const left = gone.filter(g => settings.includes(g)).concat(keys.filter(k => settings.includes(`@AppStorage("${k}")`)));

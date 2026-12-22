@@ -1,4 +1,4 @@
-// The Character page: the character and its preview, its name and personality, the holidays it dresses for, its scenes and clothes.
+// The Character page: the character and its preview, its name and personality, its scenes and clothes.
 import SwiftUI
 
 extension SettingsView {
@@ -47,18 +47,6 @@ extension SettingsView {
                 }
             }
         } header: { Text(Language.pick("Personality", "Характер")) }
-        // Holiday calendars: the names of today's all-day events in the ticked ones go to its looks.
-        Section {
-            let calendars = model.macTools.eventCalendars()
-            if calendars.isEmpty { status(Language.pick("Needs access to Calendars.", "Потрібен доступ до Календарів.")) }
-            ForEach(calendars, id: \.id) { c in
-                Toggle(isOn: Binding(get: { Model.holidayCalendars.contains(c.id) }, set: { on in
-                    var ids = Model.holidayCalendars; if on { ids.insert(c.id) } else { ids.remove(c.id) }
-                    holidayCalendars = ids.sorted().joined(separator: "\n")
-                })) { Text(verbatim: c.account.isEmpty ? c.title : "\(c.title) (\(c.account))") }
-            }
-        } header: { Text(Language.pick("Holiday calendars", "Календарі свят")) }
-        footer: { status(Language.pick("Claude sees the names of today's all-day events in these calendars.", "Claude бачить назви сьогоднішніх подій на весь день із цих календарів.")) }
         scenesSections
         Section { CharacterShare(id: characterPack) }
     }

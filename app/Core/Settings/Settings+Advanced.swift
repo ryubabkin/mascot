@@ -9,6 +9,11 @@ extension SettingsView {
                     ForEach(statusRows, id: \.0) { row in LabeledContent(row.0) { Text(verbatim: row.1).foregroundStyle(.secondary).lineLimit(2) } }
                 }
             }
+            if !model.presenting && !model.sharedHolds {
+                fold("Recent background checks · \(model.lookHealth.recent.count)", "Останні фонові перевірки · \(model.lookHealth.recent.count)", key: "newsLooks") {
+                    ForEach(model.lookHealth.recent) { item in Text(verbatim: "\(queueTime(item.at)) · \(queueLabel(item.outcome))") }
+                }
+            }
         } header: { Text(Language.pick("Status", "Стан")) }
         Section {
             Toggle(isOn: $debug) {

@@ -69,7 +69,7 @@ Try “Set a timer for five minutes.” Repeat that request while it is running.
 ### During calls and screen sharing
 
 - **In a call outside a screen-sharing demo** (a calling app, or a browser using the microphone): no speech, chimes or sounds, no listening for "Hey Buddy", and alerts show as silent cards. Calling it by hand still works, and its answers then show without being spoken. It doesn't move by itself, but a scene you asked for still plays ("jump on one leg").
-- **Sharing or recording the screen** hides Buddy on all displays when capture is detected. To give a demo, right-click Buddy before sharing, open **Settings → Interruptions** and turn off **Hide while sharing the screen**. Buddy and its conversation stay visible, including typed input and approval requests. New demo drawings are visible. Direct replies can be spoken during a demo call if speech is on. Typed requests also need **Speak replies to typed requests**. Earlier drawings, stickers and alerts stay hidden. The switch takes effect immediately and stays set until you change it.
+- **Sharing or recording the screen** hides Buddy on all displays when capture is detected. To give a demo, right-click Buddy before sharing, open **Settings → Privacy** and turn off **Hide while sharing the screen**. Buddy and its conversation stay visible, including typed input and approval requests. New demo drawings are visible. Direct replies can be spoken during a demo call if speech is on. Typed requests also need **Speak replies to typed requests**. Earlier drawings, stickers and alerts stay hidden. The switch takes effect immediately and stays set until you change it.
 - **Reduce motion** (macOS): it doesn't move about by itself: no scenes or gestures you didn't ask for, no running to where it acts.
 
 ### Moving between desktops and screens
@@ -115,7 +115,7 @@ It can quit an app or stop a background process you agree to: a card shows what 
 
 ## Maps and Street View
 
-- **Map:** Google Maps in the browser by default (it has Street View), or Apple Maps (Settings → General → Maps). After a look-up that finds a place, the cloud shows a **Show on map** button.
+- **Map:** Google Maps in the browser by default (it has Street View), or Apple Maps (Settings → Features → Maps). After a look-up that finds a place, the cloud shows a **Show on map** button.
 - **Street View:** asked in any wording ("street view of Tower Bridge", or in Ukrainian «закинемо людинку», "let's drop the little man in", for the last place shown), or a random spot ("surprise me").
   - It looks for the nearest view out of sight, preferring Google's own photos over someone's photosphere, and opens only that view, turned toward the place.
   - If there is none, the map of the place opens.
@@ -156,7 +156,7 @@ A new request can override saved preferences. Temporary preferences last up to a
   - When you ask, it looks about for half a second (Esc or "stop" calls it off) and takes a picture of the display you're looking at.
   - A stronger model (the conversation’s, or Sonnet if that is Haiku) answers and marks it up: corrections in red, what's right in green, placed on the app's own buttons and lines where it can. The marks move with the window and go when it closes or changes.
   - The picture is kept in memory only, never saved or logged.
-- **Hearing what the Mac plays** (off; Settings → Privacy): "what did he just say?", "what song is this?". It listens visibly for half a second (Esc calls it off), then Whisper on this Mac writes down the last 30 seconds and only the words go to the conversation. Songs are named from their words only. Needs Whisper.
+- **Hearing what the Mac plays** (off; Settings → Features): "what did he just say?", "what song is this?". It listens visibly for half a second (Esc calls it off), then Whisper on this Mac writes down the last 30 seconds and only the words go to the conversation. Songs are named from their words only. Needs Whisper.
 - **Pointing:** "where is the export button?", "help me find the Mail icon", «де …»: it finds the thing by name in the app in front (window, toolbar, menu bar) and in the Dock, walks to it and points by hand. A second lookup checks the control at arrival. Ask for a circle to use a temporary pencil mark instead. Reduce Motion uses a stationary circle. It reads only the names and places of controls, never typed or document text, and opens nothing. Needs Accessibility.
 - **Drawing on the screen:** to explain, or when you ask for a picture, it draws on the screen.
   - Lines, arrows, circles, boxes, crosses, underlines, short labels and free-hand paths, red unless it chooses a colour, dashed when it is unsure. The mascot runs there first and draws.

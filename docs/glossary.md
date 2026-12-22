@@ -28,7 +28,7 @@ The words used in these pages and in the app. Words used only in the code are in
 | What waits to be told (the queue) | Waiting news, calendar changes, due stickers and other updates. Related stories can be grouped. A recurring item can return after a pause. [Inspect the queue](on-its-own.md#inspecting-the-queue). |
 | Its pace | How often it speaks up when something waits: about every 15 minutes to begin with, changed by its looks around from how you take its remarks |
 | Wake-up | A moment the assistant set to come back by itself (to ask how something went). Kept across restarts. Not a reminder for you |
-| Morning briefing, topics | A daily overview in the order you choose in Settings → News. Tasks and stickers get counts. Ask for names when you want details. [Examples](on-its-own.md#morning-briefing). |
+| Morning briefing, topics | A daily overview in the order you choose in Settings → Notifications. Tasks and stickers get counts. Ask for names when you want details. [Examples](on-its-own.md#morning-briefing). |
 | The quick judge | An optional third-party service (TypeSafe Jev) that can recognise simple requests, suggest tools and suggest which update to mention first. Buddy also works without it. [Data shared](privacy.md#to-typesafe-only-with-the-quick-judge-on). |
 | The builder | A second Claude Code agent for longer coding or file work, in folders you add. See [claude-code.md](claude-code.md#the-builder) |
 | Hand-over | "Let's continue this in Claude Code": it writes a brief, and Claude Code starts with it in one of the builder's folders, in Terminal or the Claude app, as you click on the card |

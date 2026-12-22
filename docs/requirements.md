@@ -204,7 +204,7 @@ These principles apply across features. The following checks bring together the 
 - **CORE-104** · A new user can start on another Mac without the creator's files, accounts or personal setup. First launch explains prerequisites and lets the user choose their own folders.
 - **CORE-101** · Buddy can stay in the background across a working day. The user can restart or quit it from Settings.
 - **CORE-108** · The installed version and a plain-language account of what changed are available to the user.
-- **CORE-110** · Right-clicking the mascot opens Settings directly.
+- **CORE-110** · Right-clicking the mascot leads directly to Settings.
 - **CORE-111** · Settings expose meaningful choices, grouped by purpose. All sections are reachable in both languages without hidden overflow, clipped labels or a maze of switches.
 - **CORE-021** · The default name is Buddy in English and Жучок in Ukrainian. The user can rename the assistant in each language. Addressing it and its references to itself follow the chosen name.
 - <a id="core-024"></a>**CORE-024** · Each character keeps its own names, voices and speaking speed. Use only the selected voice for each language, including for alerts. If it cannot play, keep the text visible and stay silent. Switching characters restores those preferences. The call key, listening mode and daily token allowance are shared across all characters.

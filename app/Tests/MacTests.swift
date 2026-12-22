@@ -1626,6 +1626,28 @@ extension SelfTests {
                 let stoppedMeanwhile = await fo.addFollow(["name": "Other blog", "url": "https://example.com/feed2.xml"], still: { false })
                 let noFeed = await { served["https://example.com/about"] = "<html>no feed</html>"; return await fo.addFollow(["name": "About", "url": "https://example.com/about"]) }()
                 check("follows: the same page twice, a non-https address, a page with no feed, and a request stopped during the fetch add nothing", !twice.0 && !plain.0 && !noFeed.0 && !stoppedMeanwhile.0 && fo.follows.count == 1)
+                // The same from Settings (FollowSheet.swift): the user's own click, so the conversation is told nothing and stays as it was.
+                do {
+                    let kept = fo.follows; fo.follows = []; fo.readPage = false; fo.busy = false
+                    let form = FollowForm(); form.start(fo)
+                    form.address = " example.com/blog "; await form.add(fo)
+                    check("settings: a site typed without https is followed through its feed, named by its host, and the conversation has read nothing",
+                          !form.open && fo.follows.map(\.name) == ["example.com"] && fo.follows.first?.kind == .feed && fo.follows.first?.hours == 1 && !fo.readPage)
+                    form.start(fo); form.address = "example.com/blog"; await form.add(fo); let sameName = form.problem
+                    form.name = "Again"; await form.add(fo); let samePage = form.problem
+                    check("settings: the same name or site is refused, saying why", sameName.contains("example.com") && !samePage.isEmpty && samePage != sameName && !form.noFeed && fo.follows.count == 1)
+                    form.address = "http://example.com/x"; await form.add(fo); let insecure = !form.problem.isEmpty && !form.noFeed
+                    form.address = "example.com/about"; form.name = "About"; await form.add(fo); let offered = form.noFeed && form.open && fo.follows.count == 1
+                    await form.add(fo, changes: true)
+                    check("settings: a site with no feed offers its changes, added only then", insecure && offered && !form.open && fo.follows.last?.kind == .page && fo.follows.last?.condition == "changes" && fo.follows.last?.minutes == 60)
+                    form.start(fo); form.address = "example.com/nowhere"; await form.add(fo)
+                    check("settings: a site out of reach says so, and offers nothing else", form.open && !form.noFeed && !form.problem.isEmpty)
+                    form.start(fo); form.address = "example.com/feed2.xml"; let late = Task { await form.add(fo) }; await Task.yield(); form.close(); await late.value
+                    check("settings: cancelled while the site is fetched, nothing is added", !form.open && !form.working && fo.follows.count == 2)
+                    form.start(fo); form.kind = .topic; let empty = !form.full; form.topic = "new space missions"; await form.add(fo)
+                    check("settings: a topic is named by its words and looked up daily", empty && fo.follows.last?.kind == .search && fo.follows.last?.name == "new space missions" && fo.follows.last?.hours == 24)
+                    fo.follows = kept; fo.readPage = true; fo.busy = true
+                }
                 for i in 1...Follow.searchTopics { _ = await fo.addFollow(["name": "Topic \(i)", "search": "news of thing \(i)"]) }
                 let sixth = await fo.addFollow(["name": "Topic one more", "search": "news of one more thing"])
                 // Feeds have no limit (the user's decision, 1.6.4): past every other follows' limit, a feed is still added, and kept after a relaunch.
@@ -2281,6 +2303,13 @@ extension SelfTests {
                     host.turn += 1
                     if let a = host.approvals.first { host.decide(a, allow: true) }
                     check("weather: approval from a retired turn cannot change the city", WeatherCapability.saved == "Lviv")
+                    // Typed in Settings: the click on Save is the user's own yes; kept only once a forecast for it came.
+                    let unknown = await host.weatherCapability.choose("Unavailable", host), odd = await host.weatherCapability.choose("Od\u{202E}esa", host)
+                    let refused = !unknown && !odd && WeatherCapability.saved == "Lviv" && reads.last == "Unavailable"
+                    let chosen = await host.weatherCapability.choose("Odesa", host)
+                    check("weather: a city typed in Settings is kept once its forecast came, and switches nothing on",
+                          refused && chosen && WeatherCapability.saved == "Odesa" && !WeatherCapability.enabled && host.approvals.isEmpty)
+                    _ = await host.weatherCapability.choose("Lviv", host)
                     WeatherCapability.enabled = true
                     host.forecastNow = { "forecast for " + $0 }
                     let scope = WeatherCapability.background

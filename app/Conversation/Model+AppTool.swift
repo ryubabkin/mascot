@@ -516,7 +516,7 @@ extension Model {
                     if asked && lookCalledOff { send(calledOffNote); return }
                     guard case .sound(let wav, let seconds) = heard else {
                         let reason = switch heard {
-                        case .off: "Hearing the Mac's sound is switched off: it can be switched on in Settings, under Privacy. Tell the user so."
+                        case .off: "Hearing the Mac's sound is switched off: it can be switched on in Settings, under Features. Tell the user so."
                         case .noAccess: "Sound played, but only silence reached the assistant: it needs System Audio Recording access (System Settings, Privacy & Security, Screen & System Audio Recording, the part for system audio only). Tell the user so."
                         default: "Nothing has played on the Mac in the last 30 seconds (apps never pictured are left out, and the microphone is not part of it): there is nothing to hear. Tell the user so."
                         }

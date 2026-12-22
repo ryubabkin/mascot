@@ -7,6 +7,16 @@ tagged `v<version>`.
 
 ## Unreleased
 
+## 1.7.2 — 2026-12-22
+
+- Settings has ten pages, each with one subject: General, Character, Voice, Notifications, Features, Connections, Claude, Memory, Privacy and Advanced. Your choices stay as they were.
+- Features has a block for each thing Buddy can do: stickers, maps, weather, hide and seek, screenshots, hearing the Mac, slides, captions and time in apps. Your weather city can be typed there.
+- Notifications brings together quiet hours, the morning briefing, what Buddy follows and what waits to be told. **Add…** follows a channel or site, a topic, something in a connector, or a folder.
+- Connections holds the connectors, TypeSafe, holiday calendars and Claude Code alerts. The TypeSafe key is always shown there once saved, and can be replaced or deleted. Calendars are added and removed as a list.
+- Waiting news says why it waits and when the next chance comes. **Tell me now** asks for it at once.
+- After Claude couldn't be reached, a successful answer lets Buddy speak up by itself again straight away. Before, it could stay silent for up to half an hour. Settings says what went wrong, and **Try now** ends the wait.
+- Right-click Buddy to bring the stickers to the desktop you are on.
+
 ## 1.7.1 — 2026-12-22
 
 - Settings has a sidebar with nine pages: General, Character, Voice, Interruptions, News, Memory, Claude, Privacy and Advanced. Each choice is in one place, explained in fewer words, in English and Ukrainian. Your choices stay as they were.

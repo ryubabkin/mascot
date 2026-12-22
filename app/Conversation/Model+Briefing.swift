@@ -97,7 +97,7 @@ struct MorningPart {
             guard !name.isEmpty, !about.isEmpty else { return (false, "Give the topic a short name and say what to look at (and through which tool or connector).") }
             var counter: String?
             if !via.isEmpty {
-                guard let c = Connectors.named(via, in: connectors) else { return (false, "No connector \(via) is there (or it is switched off in Settings → Claude → Connectors). The user adds one on claude.ai → Settings → Connectors; then add the topic again.") }
+                guard let c = Connectors.named(via, in: connectors) else { return (false, "No connector \(via) is there (or it is switched off in Settings → Connections). The user adds one on claude.ai → Settings → Connectors; then add the topic again.") }
                 counter = c.name
             }
             if let found {
