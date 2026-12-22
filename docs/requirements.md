@@ -114,7 +114,7 @@ These principles apply across features. The following checks bring together the 
 - **CHAR-014** · Body language distinguishes resting, listening, thinking, searching, sleeping and coming or going.
 - **CHAR-020** · The character and props fit the visible scene. Feet meet surfaces, held objects stay in reach and body parts remain attached during movement.
 - **CHAR-041** · Changes of pose flow smoothly without a flash of another pose or disappearance. Repeating scenes keep moving.
-- **CHAR-031** · Weather and time can affect expressions and scenes. Clothing requires a direct request or a verified holiday from a selected calendar. A direct choice takes priority. Verify holiday clothing again on restore and when generation finishes.
+- **CHAR-031** · Weather and time can affect expressions and scenes. Clothing requires a direct request, a verified holiday from a selected calendar, or the known weather, for which a look may choose among the things it already has. New clothes need a request or a holiday. A direct choice takes priority. Verify holiday clothing again on restore and when generation finishes.
 - **CHAR-034** · Clothing stays on across activities until Buddy changes it. Outfits fit the character and never duplicate an accessory.
 - **CHAR-058** · Buddy can move across the usable workspace for a purpose. It stays where an action finishes without wandering or automatically walking back.
 - **CHAR-062** · On a desktop switch Buddy walks in from the corresponding edge and stops just inside it.

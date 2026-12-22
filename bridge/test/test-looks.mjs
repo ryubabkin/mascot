@@ -41,6 +41,11 @@ for (const c of cases.filter(c => !only || only.includes(c.id))) {
     if (e.new) m["a new scene"] = a.scene === "new";
     if (e.whatAny) m["what fits"] = has(a.what, e.whatAny);
     if (e.marks) m["marks it (a new scene or something new to wear)"] = (a.scene === "new" && has(a.what, e.marks)) || has(a.wearNew, e.marks) || (a.wear ?? []).some(w => has(w, e.marks));
+    // wear: undefined keeps what it has on; [] is nothing.
+    if (e.wearAny) m["puts it on"] = (a.wear ?? []).some(w => e.wearAny.includes(w)) && !a.wearNew;
+    if (e.wearNot) m["takes it off"] = Array.isArray(a.wear) && !a.wear.some(w => e.wearNot.includes(w)) && !a.wearNew;
+    if (e.wearLeft) m["leaves the user's choice"] = a.wear === undefined && !a.wearNew;
+    if (e.wearNone) m["wears nothing for it"] = !a.wear?.length && !a.wearNew;
     if (e.prefer) m["plays it"] = named.some(n => e.prefer.includes(n));
     if (e.avoid) m["doesn't play it"] = !named.some(n => e.avoid.includes(n));
     if (e.retireOrLearned) m["lets it go or notes it"] = e.retireOrLearned.includes(a.retire) || (learned !== (c.learned ?? "") && has(learned, e.retireOrLearned));

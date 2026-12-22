@@ -19,7 +19,9 @@ import Foundation
         if let pending = wornMaking, changed || (pending.source != "requested" && pending.source != holiday) || now.timeIntervalSince(pending.at) >= Self.wornLost {
             wornMaking = nil
         }
-        if changed || (!wearSource.isEmpty && wearSource != "requested" && wearSource != "off:" + day && wearSource != holiday) {
+        // Dressed for the weather, it stays so until its look chooses again, or the weather is switched off.
+        let weathered = wearSource == "weather" && WeatherCapability.enabled
+        if changed || (!wearSource.isEmpty && !weathered && wearSource != "requested" && wearSource != "off:" + day && wearSource != holiday) {
             wearSource = ""; wearCharacter = ""; outfit = Outfit(); wornSince = [:]; tookOff = nil
             if !changed { keepBody() }
         }
@@ -30,11 +32,16 @@ import Foundation
         guard m["wear"] != nil || m["wearNew"] != nil else { return [] }
         refreshWardrobe(now: now, force: !requested)
         let day = BoardMemory.dayKey(now)
+        // Its looks dress it for a holiday or for the weather they were told; the user's own choice stands over both.
+        // Taking off what it wore for the weather needs no weather known (offline after a restart).
+        let forWeather = !requested && holidays.names.isEmpty
+        let onlyTakesOff = wearSource == "weather" && m["wearNew"] == nil
+            && (m["wear"] as? [String]).map { Set($0.map { $0.lowercased() }).isSubset(of: outfit.things) } == true
         if !requested {
-            guard !holidays.names.isEmpty, wearSource != "requested", wearSource != "off:" + day,
-                  wornMaking?.source != "requested" else { return [] }
+            guard wearSource != "requested", wearSource != "off:" + day, wornMaking?.source != "requested",
+                  !forWeather || onlyTakesOff || (WeatherCapability.enabled && weather != nil) else { return [] }
         }
-        let source = requested ? "requested" : "holiday:" + day
+        let source = requested ? "requested" : forWeather ? "weather" : "holiday:" + day
         wearCharacter = CharacterPack.chosen.id
         if requested || (m["wear"] != nil && m["wearNew"] == nil) { wornMaking = nil }
         var did: [String] = []
@@ -43,7 +50,7 @@ import Foundation
             // Facts for its later looks: since when it wears this, and what it took off, when, and whether a shake brought that look.
             let off = outfit.things.filter { !wear.contains($0) }
             if !off.isEmpty { tookOff = (off, now, (m["kinds"] as? [String] ?? []).contains("shook")) }
-            wearSource = source
+            wearSource = forWeather && wear.isEmpty ? "" : source
             outfit = Outfit(things: wear); wornSince = Dictionary(uniqueKeysWithValues: wear.map { ($0, wornSince[$0] ?? now) })
             if !requested { keepBody() }
             did.append(wear.isEmpty ? "chose to wear nothing" : "chose to wear \(wear.joined(separator: " and "))")
@@ -53,6 +60,7 @@ import Foundation
         // a critic, paid from the day's allowance of tokens; one at a time, on the cloud.
         if let what = (m["wearNew"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !what.isEmpty {
             if let making = wornMaking, now.timeIntervalSince(making.at) < Self.wornLost { did.append("asked for a new thing to wear while \"\(making.what)\" is still being made; it was left") }
+            else if forWeather { did.append("asked for a new thing to wear, which only a holiday or the user can ask for; it was left") }
             else if engine != "cloud" { did.append("asked for a new thing to wear, which can't be made on the local engine") }
             else if requested || mayGoUnasked(now: now) {
                 wornId += 1; wornMaking = (wornId, String(what.prefix(120)), now, source)
@@ -87,8 +95,8 @@ import Foundation
         guard wornFor == CharacterPack.chosen.id else { madeTold("the new thing to wear asked for is made, kept as \"\(name)\" for the character it was then", now: now); return }
         // What the helper says sits on the same spot comes off: one thing a spot, as it is drawn.
         let off = Set(m["off"] as? [String] ?? [])
-        // A new requested piece must not make unrelated holiday clothing permanent.
-        let retained = making.source == "requested" && wearSource.hasPrefix("holiday:") ? [] : outfit.things
+        // A new requested piece must not make unrelated holiday or weather clothing permanent.
+        let retained = making.source == "requested" && (wearSource.hasPrefix("holiday:") || wearSource == "weather") ? [] : outfit.things
         let wear = Array((retained.filter { $0 != name && !off.contains($0) } + [name]).suffix(3))
         wearSource = making.source
         outfit = Outfit(things: wear); wornSince[name] = now; wornSince = wornSince.filter { wear.contains($0.key) }; keepBody()
@@ -161,7 +169,7 @@ import Foundation
         guard let source = kept["wearSource"] as? String else { return }
         let day = BoardMemory.dayKey(now)
         if source.hasPrefix("holiday:") { refreshWardrobe(now: now, force: true) }
-        guard source == "requested" || (source == "off:" + day && wear.isEmpty)
+        guard source == "requested" || (source == "weather" && WeatherCapability.enabled) || (source == "off:" + day && wear.isEmpty)
                 || (source == "holiday:" + day && !holidays.names.isEmpty) else { return }
         wearCharacter = CharacterPack.chosen.id
         wearSource = source

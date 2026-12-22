@@ -48,8 +48,9 @@ A look around is a short glance its own session takes at what is going on, and i
 
 ### What it wears
 
-- **Your choice.** Ask Buddy to put something on or take it off. Claude interprets your request in the conversation. The app checks that the quoted request came from your current turn. A requested outfit survives restarts and takes priority over holiday choices. Taking everything off keeps it off for the rest of the day.
-- **Holidays.** Buddy may dress itself for a holiday listed today on a calendar you selected under **Holidays**. Holiday clothing expires when the day ends or Buddy can no longer verify the holiday. Weather can inspire a scene or expression. It cannot authorize a costume.
+- **Your choice.** Ask Buddy to put something on or take it off. Claude interprets your request in the conversation. The app checks that the quoted request came from your current turn. A requested outfit survives restarts and takes priority over Buddy's own choices for a holiday or the weather. Taking everything off keeps it off for the rest of the day.
+- **Holidays.** Buddy may dress itself for a holiday listed today on a calendar you selected under **Holidays**. Holiday clothing expires when the day ends or Buddy can no longer verify the holiday.
+- **The weather.** With the weather switched on, Buddy may take its umbrella, hat or sunglasses, and takes them off when the weather changes. It decides at its looks around, from what it already has. It has nothing new made for the weather.
 - **New costumes.** The cloud writer draws a body colour and one small piece, and the critic reviews it. Automatic generation uses the daily allowance. A late result can stay in **Settings → Character** without being worn. **Remove** takes an item off and deletes it. Upgrading keeps your saved items, but Buddy cannot restore an old outfit whose source was never recorded.
 
 ### Moving about the desktop

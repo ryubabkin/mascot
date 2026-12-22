@@ -7,6 +7,8 @@ tagged `v<version>`.
 
 ## Unreleased
 
+- Buddy dresses for the weather again, by its own choice: an umbrella in the rain, a hat in the cold. What you ask it to wear, or to take off, still comes first.
+
 ## 1.7.5 — 2026-12-22
 
 - Fixed: Buddy's eyes did not follow the pointer when it chose to just stand still.

@@ -218,6 +218,10 @@
           "chef"
         ]
       }
-    }
+    },
+    {"id": "rain-begins", "why": "rain has begun and it has an umbrella", "made": [], "remarks": [], "kinds": ["weather"], "change": "14:10 the weather outside is now rain", "extra": "weather: outside 8 °C, rain; wearing: nothing", "expect": {"wearAny": ["umbrella"]}},
+    {"id": "rain-over", "why": "the rain is over and the umbrella is still up", "made": [], "remarks": [], "kinds": ["weather"], "change": "16:10 the weather outside is now clear", "extra": "weather: outside 11 °C, clear; wearing: umbrella (since Tue 15 Dec 14:10)", "expect": {"wearNot": ["umbrella"]}},
+    {"id": "rain-user-choice", "why": "it rains, but the user chose its hat", "made": [], "remarks": [], "kinds": ["weather"], "change": "14:10 the weather outside is now rain", "extra": "weather: outside 8 °C, rain; wardrobe: user choice, leave unchanged; wearing: hat (since Tue 15 Dec 10:00)", "expect": {"wearLeft": true}},
+    {"id": "mild-day", "why": "a mild cloudy day asks for no clothes and nothing new", "made": [], "remarks": [], "kinds": ["weather"], "change": "14:10 the weather outside is now cloudy", "extra": "weather: outside 15 °C, cloudy; wearing: nothing", "expect": {"wearNone": true}}
   ]
 }

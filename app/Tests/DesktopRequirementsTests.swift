@@ -552,13 +552,47 @@ extension SelfTests {
         let m = Model(), day = Calendar.current.startOfDay(for: Date()).addingTimeInterval(3600)
         let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: day)!
         let defaults = UserDefaults.standard
-        defaults.setVolatileDomain(["holidayCalendars": "test", "speak": false], forName: UserDefaults.argumentDomain)
+        defaults.setVolatileDomain(["holidayCalendars": "test", "speak": false, "weatherLooks": false], forName: UserDefaults.argumentDomain)
         var calendar: [String]? = [], writes = 0
         m.holidaysOn = { _, ids in ids.contains("test") ? calendar : [] }
         m.engine = "cloud"; m.testSend = { if $0["type"] as? String == "write_worn" { writes += 1 } }
         let proposal: [String: Any] = ["wear": ["hat"], "wearNew": "a cap", "kinds": ["weather"]]
         m.changeWear(proposal, requested: false, now: day)
-        check("ordinary weather cannot dress or commission", writes == 0 && m.outfit.things.isEmpty)
+        check("with the weather switched off nothing dresses it on an ordinary day", writes == 0 && m.outfit.things.isEmpty)
+        do {    // Its own choice for the weather: put on, kept over a restart, taken off; nothing new is made, and the user's choice stands over it.
+            let on: [String: Any] = ["holidayCalendars": "test", "speak": false, "weatherLooks": true]
+            defaults.setVolatileDomain(on, forName: UserDefaults.argumentDomain)
+            func own(_ wear: [String], new: String? = nil) { var a: [String: Any] = ["wear": wear, "kinds": ["weather"]]; a["wearNew"] = new; m.changeWear(a, requested: false, now: day) }
+            own(["umbrella"]); let unknown = m.outfit.things
+            m.weather = Weather(temperature: 8, sky: "rain", daytime: true)
+            own(["umbrella"], new: "a yellow raincoat"); m.refreshWardrobe(now: day)
+            check("its look takes the umbrella for the rain it was told, and has nothing new made", unknown.isEmpty && m.outfit.things == ["umbrella"] && m.wearSource == "weather" && writes == 0 && m.wornMaking == nil)
+            m.refreshWardrobe(now: tomorrow); let overnight = m.outfit.things
+            m.outfit = Outfit(); m.wearSource = ""; m.restoreWear(now: tomorrow)
+            check("it keeps it over midnight and a restart", overnight == ["umbrella"] && m.outfit.things == ["umbrella"] && m.wearSource == "weather")
+            own([]); let dry = m.outfit.things.isEmpty && m.wearSource.isEmpty
+            own(["hat"]); check("it takes it off, and may dress again the same day", dry && m.outfit.things == ["hat"])
+            let known = m.weather; m.weather = nil
+            own(["umbrella"]); let blind = m.outfit.things; own([]); let bare = m.outfit.things
+            check("with the weather unknown it puts nothing on, but can still take it off", blind == ["hat"] && bare.isEmpty)
+            m.weather = known; own(["umbrella"])
+            calendar = ["Test"]; m.refreshWardrobe(now: day, force: true); let festive = m.outfit.things
+            calendar = []; m.refreshWardrobe(now: day, force: true)
+            check("a holiday beginning or ending leaves what it wears for the weather", festive == ["umbrella"] && m.outfit.things == ["umbrella"])
+            m.wornMaking = (77, "a scarf", day, "requested"); m.wornFor = CharacterPack.chosen.id
+            m.wornMade(["id": 77, "name": "scarf"], now: day)
+            check("a new thing the user asked for doesn't make the umbrella theirs too", m.outfit.things == ["scarf"] && m.wearSource == "requested")
+            m.changeWear(["wear": ["sunglasses"]], requested: true, now: day); own(["umbrella"]); let kept = m.outfit.things
+            m.changeWear(["wear": [String]()], requested: true, now: day); own(["umbrella"])
+            check("the user's choice, also of nothing, stands over the weather", kept == ["sunglasses"] && m.outfit.things.isEmpty)
+            m.wearSource = ""; own(["umbrella"])
+            defaults.setVolatileDomain(["holidayCalendars": "test", "speak": false, "weatherLooks": false], forName: UserDefaults.argumentDomain)
+            m.refreshWardrobe(now: day)
+            let off = m.outfit.things.isEmpty && m.wearSource.isEmpty
+            m.outfit = Outfit(things: ["umbrella"]); m.wearSource = "weather"; m.keepBody(); m.outfit = Outfit(); m.wearSource = ""; m.restoreWear(now: day)
+            check("the weather switched off, what it wore for it comes off and isn't put back at a start", off && m.outfit.things.isEmpty)
+            m.weather = nil
+        }
         calendar = ["Test"]
         m.changeWear(["wear": ["hat"]], requested: false, now: day)
         check("verified holiday", m.outfit.things == ["hat"])
