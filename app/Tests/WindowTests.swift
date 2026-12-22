@@ -243,6 +243,15 @@ import EventKit
                     SettingsView(model: m).chooseHoliday("h", true); await pause(); let added = height(); picture(w, "calendars")
                     SettingsView(model: m).chooseHoliday("h", false); await pause()
                     check("holiday calendars: added or removed, the open page shows it at once", before > 0 && added > before && height() == before)
+                    // A calendar turned off: kept, counted on the open page, and only that one left out of what is read.
+                    let keptOff = UserDefaults.standard.string(forKey: "calendarsOff"); UserDefaults.standard.set("", forKey: "calendarsOff")
+                    let folds = UserDefaults.standard.string(forKey: "settingsOpen"); UserDefaults.standard.set("calendarsRead", forKey: "settingsOpen")
+                    v.readCalendar("w", false); await pause(); picture(w, "calendars-off"); let one = MacTools.calendarsOff
+                    v.readCalendar("w", true)
+                    check("calendars: one turned off is kept, and back on it is not", one == ["w"] && MacTools.calendarsOff.isEmpty)
+                    check("calendars: all on reads all, one off the rest, all off none",
+                          MacTools.readable(["a", "b"], off: ["gone"]) == nil && MacTools.readable(["a", "b"], off: ["a"]) == ["b"] && MacTools.readable(["a"], off: ["a"]) == [])
+                    UserDefaults.standard.set(folds, forKey: "settingsOpen"); UserDefaults.standard.set(keptOff, forKey: "calendarsOff")
                     MacTools.testCalendars = nil
                     UserDefaults.standard.set(kept, forKey: "holidayCalendars")
                 }

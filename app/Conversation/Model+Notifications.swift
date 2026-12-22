@@ -85,20 +85,20 @@ import ServiceManagement
         } else { waitingSince = now }
 
         if preference("dueAlerts", true), let comingUp = agenda.comingUp, !checkingAgenda, now.timeIntervalSince(lastAgendaCheck) >= 20 {
-            lastAgendaCheck = now; checkingAgenda = true
+            lastAgendaCheck = now; checkingAgenda = true; let choice = calendarChoice
             Task {
                 let found = await comingUp(now.addingTimeInterval(-Notices.lateReminder), now.addingTimeInterval(Notices.meetingHorizon + 60))
-                take(found.meetings, found.reminders, now: now, lead: Notices.meetingLead)
+                if choice == calendarChoice { take(found.meetings, found.reminders, now: now, lead: Notices.meetingLead) }
                 checkingAgenda = false
             }
         }
         // What is new in the calendar, for its looks (Queue.swift): since the last read, kept across restarts.
         // Off with "tell me what's coming up" (dueAlerts), as the meetings themselves are.
         if preference("dueAlerts", true), let calendarAhead, !checkingCalendar, now.timeIntervalSince(lastCalendarCheck) >= Self.calendarEvery {
-            lastCalendarCheck = now; checkingCalendar = true
+            lastCalendarCheck = now; checkingCalendar = true; let choice = calendarChoice
             let kept = UserDefaults.standard.double(forKey: "calendarRead"), since = kept > 0 ? Date(timeIntervalSince1970: kept) : now
             Task {
-                if let found = await calendarAhead(now, now.addingTimeInterval(Self.calendarDays * 86_400)) {
+                if let found = await calendarAhead(now, now.addingTimeInterval(Self.calendarDays * 86_400)), choice == calendarChoice {
                     calendarFound(found, since: since, now: now)
                     UserDefaults.standard.set(now.timeIntervalSince1970, forKey: "calendarRead")
                 }

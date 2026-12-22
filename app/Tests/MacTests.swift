@@ -2319,6 +2319,28 @@ extension SelfTests {
                     check("own: an event edited earlier and synced later is told once; one the horizon reached or a calendar that came back is not",
                           cal.facts.filter { $0.key?.hasPrefix("calendar|late|") == true }.count == 1
                           && !cal.facts.contains { $0.key?.hasPrefix("calendar|edge|") == true || $0.key?.hasPrefix("calendar|old|") == true })
+                    // A calendar turned off and on in Settings: what waited of it goes, a held alert too, and it is no news for coming back.
+                    let recent = Meeting(id: "back", title: "Changed yesterday", start: c0.addingTimeInterval(86_400), place: "", changed: c0.addingTimeInterval(-86_400), created: c0.addingTimeInterval(-3 * 86_400))
+                    let backFacts = { cal.facts.filter { $0.key?.hasPrefix("calendar|back|") == true && $0.told == nil }.count }
+                    cal.waitingNotices = [Notice(id: "meeting|e1|1", heading: "", title: "Secret meeting", detail: ""), Notice(id: "reminder|r|1", heading: "", title: "Call", detail: "")]
+                    cal.lastCalendarCheck = c0; cal.lastAgendaCheck = c0; cal.meetingsAhead = events
+                    cal.calendarsChanged(); let cleared = cal.meetingsAhead.isEmpty && cal.lastAgendaCheck == .distantPast; cal.calendarFound([late], since: c0.addingTimeInterval(100), now: c0.addingTimeInterval(110))
+                    check("own: a calendar turned off: its waiting changes and held alerts go, a reminder stays, and it is read again at once",
+                          !cal.facts.contains { $0.key?.hasPrefix("calendar|e1|") == true && $0.told == nil } && cal.waitingNotices.map(\.id) == ["reminder|r|1"] && cleared && cal.lastCalendarCheck == .distantPast)
+                    cal.calendarsChanged(); cal.calendarFound([late, recent], since: c0.addingTimeInterval(110), now: c0.addingTimeInterval(120)); let turnedOn = backFacts()
+                    check("own: a calendar turned on is not news for having come back", turnedOn == 0)
+                    // A read begun before the switch was flipped and ended after it is dropped.
+                    do {
+                        let slow = Model(); slow.factFile = folder.appending(path: "slow-facts.json"); slow.testSend = { _ in }; defaults(["dueAlerts": true])
+                        var reads = 0
+                        slow.agenda.comingUp = { _, _ in reads += 1; try? await Task.sleep(for: .milliseconds(150)); return ([Meeting(id: "x", title: "Off", start: Date().addingTimeInterval(120), place: "")], []) }
+                        slow.calendarAhead = { _, _ in reads += 1; try? await Task.sleep(for: .milliseconds(150)); return [Meeting(id: "x", title: "Off", start: Date().addingTimeInterval(120), place: "", changed: c0)] }
+                        slow.notify(now: Date()); try? await Task.sleep(for: .milliseconds(50)); slow.calendarsChanged(); try? await Task.sleep(for: .milliseconds(300))
+                        let dropped = slow.meetingsAhead.isEmpty && slow.waitingNotices.isEmpty && slow.calendarKnown == nil
+                        slow.notify(now: Date()); try? await Task.sleep(for: .milliseconds(300))
+                        check("own: a calendar read under way when a switch is flipped is dropped, the next one counts", reads == 4 && dropped && slow.calendarKnown?.keys.contains("x") == true)
+                        defaults()
+                    }
                     Model.madeHere = []
                     // Tasks and mail through a connector: the check says which.
                     let cn = Model(); cn.factFile = folder.appending(path: "cn-facts.json"); cn.testSend = { _ in }

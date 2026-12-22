@@ -83,18 +83,20 @@ struct OpenReminder: Sendable { let title: String; let due: Date?; let wholeDay:
         case "calendar_events":
             let (from, to) = try Self.range(try date(args, "from"), try date(args, "to"))
             try await allow(.event)
-            let events = store.events(matching: store.predicateForEvents(withStart: from, end: to, calendars: nil))
-                .sorted { $0.startDate < $1.startDate }
+            let events = events(from, to).sorted { $0.startDate < $1.startDate }
+            // Said with the answer, so that "nothing on" is not claimed for a calendar it was told not to read.
+            let off = eventCalendars().filter { Self.calendarsOff.contains($0.id) }.count
+            let left = off == 0 ? "" : "\n(Not included: \(off) calendar\(off == 1 ? "" : "s") the user turned off in this app's Settings, Connections.)"
             if args["conflictsOnly"] as? Bool == true {
                 let busy = events.filter { $0.availability != .free && $0.status != .canceled }
-                return Self.conflicts(busy.map { ($0.startDate, $0.endDate) }, from: from, to: to)
+                return Self.conflicts(busy.map { ($0.startDate, $0.endDate) }, from: from, to: to) + left
             }
-            if events.isEmpty { return "No events in that period." }
+            if events.isEmpty { return "No events in that period." + left }
             return events.prefix(60).map { e in
                 let time = e.isAllDay ? Self.format(e.startDate, wholeDay: true) + " (all day)"
                     : Self.format(e.startDate) + " to " + Self.format(e.endDate)
                 return "- \(time): \(e.title ?? "(no title)")" + (e.location.map { $0.isEmpty ? "" : " @ " + $0 } ?? "") + " [\(e.calendar.title)]"
-            }.joined(separator: "\n")
+            }.joined(separator: "\n") + left
 
         case "calendar_create_event":
             guard let title = args["title"] as? String, !title.isEmpty else { throw Failure("an event needs a title") }
@@ -110,7 +112,7 @@ struct OpenReminder: Sendable { let title: String; let due: Date?; let wholeDay:
             event.calendar = calendar
             try store.save(event, span: .thisEvent)
             let made = event.calendarItemIdentifier; await MainActor.run { _ = Model.madeHere.insert(made) }      // the user's own word, not news for its looks
-            return "Added \"\(title)\" on \(Self.format(start.date, wholeDay: start.wholeDay)) to the calendar \(calendar.title)."
+            return "Added \"\(title)\" on \(Self.format(start.date, wholeDay: start.wholeDay)) to the calendar \(calendar.title)." + (Self.calendarsOff.contains(calendar.calendarIdentifier) ? " That calendar is turned off in this app's Settings, so you won't see the event later." : "")
 
         case "reminders_list":
             try await allow(.reminder)
@@ -172,8 +174,7 @@ struct OpenReminder: Sendable { let title: String; let due: Date?; let wholeDay:
     func activeMeetingEnd(at now: Date) -> Date? {
         guard Self.hasAccess(.event) else { return nil }
         freshen()
-        let query = store.predicateForEvents(withStart: now, end: now.addingTimeInterval(1), calendars: nil)
-        return store.events(matching: query).compactMap { event -> Date? in
+        return events(now, now.addingTimeInterval(1)).compactMap { event -> Date? in
             guard !event.isAllDay, event.status != .canceled, event.availability != .free,
                   event.startDate <= now, event.endDate > now,
                   !(event.attendees ?? []).contains(where: { $0.isCurrentUser && $0.participantStatus == .declined }) else { return nil }
@@ -185,7 +186,7 @@ struct OpenReminder: Sendable { let title: String; let due: Date?; let wholeDay:
         var meetings: [Meeting] = [], reminders: [DueReminder] = []
         freshen()
         if Self.hasAccess(.event) {
-            meetings = store.events(matching: store.predicateForEvents(withStart: from, end: to, calendars: nil))
+            meetings = events(from, to)
                 .filter { e in !e.isAllDay && e.status != .canceled
                     && !(e.attendees ?? []).contains { $0.isCurrentUser && $0.participantStatus == .declined } }
                 .map { Meeting(id: $0.calendarItemIdentifier, title: $0.title ?? "(no title)", start: $0.startDate, place: $0.location ?? "", online: $0.url != nil || ($0.location ?? "").contains("://"),
@@ -209,6 +210,16 @@ struct OpenReminder: Sendable { let title: String; let due: Date?; let wholeDay:
     private func freshen() {
         let granted = (Self.hasAccess(.event), Self.hasAccess(.reminder))
         if granted != access { access = granted; store.reset() }
+    }
+    // The calendars the user turned off in Settings, by id: their events are read for nothing but holidays, if also chosen there.
+    static var calendarsOff: Set<String> { Model.calendarIds(UserDefaults.standard.string(forKey: "calendarsOff") ?? "") }
+    // Which to read: nil is all of them; an empty list is none (macOS itself takes an empty list for all).
+    static func readable(_ all: [String], off: Set<String>) -> [String]? { off.isDisjoint(with: all) ? nil : all.filter { !off.contains($0) } }
+    private func events(_ from: Date, _ to: Date) -> [EKEvent] {
+        let all = store.calendars(for: .event), ids = Self.readable(all.map(\.calendarIdentifier), off: Self.calendarsOff)
+        if ids?.isEmpty == true { return [] }
+        let read = ids.map { ids in all.filter { ids.contains($0.calendarIdentifier) } }
+        return store.events(matching: store.predicateForEvents(withStart: from, end: to, calendars: read))
     }
     // Every calendar of events macOS has, for the holiday picker in Settings: its id, name and account.
     #if SELFTEST
@@ -250,7 +261,7 @@ struct OpenReminder: Sendable { let title: String; let due: Date?; let wholeDay:
     func birthdays(on day: Date) -> Int? {
         freshen()
         guard Self.hasAccess(.event) else { return nil }
-        let start = Calendar.current.startOfDay(for: day), calendars = store.calendars(for: .event).filter { $0.type == .birthday }
+        let start = Calendar.current.startOfDay(for: day), calendars = store.calendars(for: .event).filter { $0.type == .birthday && !Self.calendarsOff.contains($0.calendarIdentifier) }
         guard !calendars.isEmpty, let end = Calendar.current.date(byAdding: .day, value: 1, to: start) else { return 0 }
         return store.events(matching: store.predicateForEvents(withStart: start, end: end, calendars: calendars)).count
     }

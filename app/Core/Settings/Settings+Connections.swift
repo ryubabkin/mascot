@@ -50,19 +50,22 @@ extension SettingsView {
         // The names of today's all-day events in the chosen calendars go to its looks. Calendars are made in macOS's Calendar.
         Section {
             // Read through the stored property: the page redraws when the choice changes.
-            let all = model.macTools.eventCalendars(), chosen = Model.calendarIds(holidayCalendars)
+            let all = model.macTools.eventCalendars(), chosen = Model.calendarIds(holidayCalendars), off = Model.calendarIds(calendarsOff)
+            let read = all.filter { !off.contains($0.id) }.count
             if all.isEmpty { status(Language.pick("Needs access to Calendars: allow it in General.", "Потрібен доступ до Календарів: дозвольте його в розділі «Загальне».")) }
             else {
-                LabeledContent { EmptyView() } label: {
+                LabeledContent { Button(Language.pick("Open Calendar", "Відкрити Календар")) { Self.openCalendar() } } label: {
                     label(Language.pick("Events, alerts and birthdays", "Події, нагадування про них і дні народження"),
-                          Language.pick("From every calendar in the Calendar app. Nothing to add here.", "З усіх календарів програми «Календар». Тут нічого додавати не треба."))
+                          Language.pick("From the calendars in the Calendar app. Add new ones there; turn off here what \(Persona.name) should skip.", "З календарів програми «Календар». Нові додавайте там, а тут вимкніть ті, які не треба читати."))
                 }
-                fold("Calendars it reads · \(all.count)", "Календарі, які він читає · \(all.count)", key: "calendarsRead") { ForEach(all, id: \.id) { Text(verbatim: Self.calendarName($0)) } }
+                fold("Calendars it reads · \(read) of \(all.count)", "Календарі, які він читає · \(read) з \(all.count)", key: "calendarsRead") {
+                    ForEach(all, id: \.id) { c in Toggle(isOn: Binding(get: { !off.contains(c.id) }, set: { readCalendar(c.id, $0) })) { Text(verbatim: Self.calendarName(c)) } }
+                }
                 LabeledContent {
                     Menu(Language.pick("Add…", "Додати…")) {
                         ForEach(all.filter { !chosen.contains($0.id) }, id: \.id) { c in Button { chooseHoliday(c.id, true) } label: { Text(verbatim: Self.calendarName(c)) } }
                         Divider()
-                        Button(Language.pick("Another one: open Calendar", "Інший: відкрити Календар")) { NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Calendar.app")) }
+                        Button(Language.pick("Another one: open Calendar", "Інший: відкрити Календар")) { Self.openCalendar() }
                     }.fixedSize()
                 } label: {
                     label(Language.pick("Dress up for holidays", "Вбиратися до свят"), Language.pick("Choose calendars of public holidays. Claude sees the names of their all-day events today.", "Виберіть календарі державних свят. Claude бачить назви їхніх сьогоднішніх подій на весь день."))
@@ -83,6 +86,12 @@ extension SettingsView {
         } header: { Text("Claude Code") }
     }
     static func calendarName(_ c: (id: String, title: String, account: String)) -> String { c.account.isEmpty ? c.title : "\(c.title) (\(c.account))" }
+    static func openCalendar() { NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Calendar.app")) }
+    func readCalendar(_ id: String, _ on: Bool) {
+        var ids = Model.calendarIds(calendarsOff); if on { ids.remove(id) } else { ids.insert(id) }
+        calendarsOff = ids.sorted().joined(separator: "\n")
+        model.calendarsChanged()
+    }
     func chooseHoliday(_ id: String, _ on: Bool) {
         var ids = Model.calendarIds(holidayCalendars); if on { ids.insert(id) } else { ids.remove(id) }
         holidayCalendars = ids.sorted().joined(separator: "\n")

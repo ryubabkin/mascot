@@ -808,6 +808,15 @@ struct Remark: Codable, Equatable {
     // The calendar's own: an event added or changed since the last read, by its day and time only (never its
     // title or place), worth telling until it starts: its next time only, for one that repeats. One the app itself
     // made at the user's word is not news; one gone or moved waits no more.
+    // The user turned a calendar on or off in Settings: read again at once, so what waits of one turned off goes, and
+    // one turned on starts afresh: its events are not news for having come back.
+    // A meeting held for later goes too; that read finds it again if its calendar is still on.
+    func calendarsChanged() {
+        calendarChoice += 1; meetingsAhead = []
+        calendarKnown = nil; lastCalendarCheck = .distantPast; lastAgendaCheck = .distantPast
+        if !preference("dueAlerts", true) { dropWaiting { $0.category == "calendar" } }      // no read comes to sort them
+        waitingNotices.removeAll { $0.id.hasPrefix("meeting|") }
+    }
     static let calendarEvery = 300.0, calendarDays = 14.0
     static var madeHere: Set<String> = []      // events made by the calendar tool, by id
     func calendarFound(_ meetings: [Meeting], since: Date, now: Date) {

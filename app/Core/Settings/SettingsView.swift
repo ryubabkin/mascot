@@ -59,6 +59,7 @@ struct SettingsView: View {
     @AppStorage("builderAdvisor") var builderAdvisor = "opus"
     @AppStorage("peekAtScreen") var peekAtScreen = false
     @AppStorage("eyesFollow") var eyesFollow = true
+    @AppStorage("calendarsOff") var calendarsOff = ""              // the calendars it does not read, the same way
     @AppStorage("holidayCalendars") var holidayCalendars = ""      // the ticked calendars' ids, a line each
     @AppStorage("followUp") var followUp = 60
     @AppStorage("speakTyped") var speakTyped = false

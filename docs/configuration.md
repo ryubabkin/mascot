@@ -87,7 +87,7 @@ One block for each thing it can do beyond talking: what it does, its options, an
 | TypeSafe key | There whenever a key is kept, with the switch on or off: **Replace…** or **Delete**, which also switches TypeSafe off |
 | Group related news (off) | With TypeSafe on: sends it the headlines of waiting news |
 | YouTube (off) | [Follows your public subscriptions](install.md#youtube-subscriptions): once a day it adds new channels and removes the ones you left. More than five gone at once wait for your click. A channel you **Remove** in **Notifications** stays off until **Follow again**. **Sync now** reads the list at once. **Disconnect** deletes the key and keeps the channels |
-| Calendars it reads | Events, alerts about them and the count of birthdays come from every calendar in the Calendar app: nothing to add. The list shows which |
+| Calendars it reads (all) | Events, alerts about them and the count of birthdays come from the calendars in the Calendar app. **Open Calendar** to add one. Turn one off in the list and Buddy skips it, in answers too. Nothing changes in the Calendar app. Holidays to dress up for are chosen separately, below |
 | Dress up for holidays (none) | **Add…** one of the calendars on this Mac, **Remove** it, or open Calendar to subscribe to another. Add only public holiday calendars (such as macOS's Holidays). On a holiday the name of that day's all-day event goes to Claude at its looks around, so it can dress for it. Needs Calendar access |
 | Tell me when Claude Code needs me (off) | The [companion](claude-code.md): adds three hooks to your Claude Code settings; off takes them out |
 

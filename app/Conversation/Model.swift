@@ -85,6 +85,7 @@ import ServiceManagement
     var seenNotices: [String: Date] = [:]
     var seenFile: URL? { didSet { loadSeen() } }
     var calendarAhead: ((Date, Date) async -> [Meeting]?)?      // what is new in the calendar, for its looks (Queue.swift)
+    var calendarChoice = 0      // counts the user's changes of which calendars are read: a read begun before one is dropped
     var lastAgendaCheck = Date.distantPast, checkingAgenda = false, lastCalendarCheck = Date.distantPast, checkingCalendar = false
     // The meetings of the next hour, from the last agenda check; when to say each is its look's choice (meeting=, by its
     // notice id, in seconds before its start); those told to a look as the next one, and the one the last look was asked about.
