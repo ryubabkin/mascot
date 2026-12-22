@@ -7,6 +7,8 @@ tagged `v<version>`.
 
 ## Unreleased
 
+## 1.7.4 — 2026-12-22
+
 - Buddy knows which of its pastimes it has not played for a while, and more of them suit an ordinary day. It still chooses for itself.
 - Buddy names up to eight pastimes that fit the moment instead of three, and chance picks which comes next.
 - Its eyes also follow the pointer while it exercises, jumps rope or in a puddle, and drinks coffee (between sips). A scene that sets its own eyes for a moment keeps them.
