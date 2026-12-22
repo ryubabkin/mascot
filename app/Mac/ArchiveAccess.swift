@@ -37,30 +37,28 @@ struct ArchiveSettings: View {
     @ObservedObject var access = ArchiveAccess.shared
     var body: some View {
         if !model.presenting {
-            Text("Only for requested searches. No background access, edits or sharing. Revoking starts a fresh chat.")
+            Section {
             ForEach(access.roots) { grant in
-                VStack(alignment: .leading) {
-                    Text(grant.path).textSelection(.enabled)
-                    Text("Added here · \(grant.content ? "search and read" : "names only") · \(grant.session ? "until quit" : "until revoked")")
-                    if !grant.available { Text("Folder unavailable or replaced. Revoke and add again.").foregroundStyle(.orange) }
-                    Button("Revoke") {
+                LabeledContent {
+                    Button(Language.pick("Remove", "Прибрати")) {
                         access.replace(grant.path)
                         if model.busy { model.stop(now: true) }
                         model.newChat()
                     }
+                } label: {
+                    Text(verbatim: grant.path).textSelection(.enabled)
+                    Text(verbatim: Self.terms(content: grant.content, session: grant.session))
+                    if !grant.available { Text(Language.pick("The folder is gone or was replaced. Remove it and add it again.", "Папки немає або її замінено. Приберіть її й додайте знову.")).foregroundStyle(.orange) }
                 }
             }
-            Menu("Add archive folder…") {
+            Menu(Language.pick("Add an archive folder…", "Додати папку архіву…")) {
                 ForEach([false, true], id: \.self) { content in
                     ForEach([true, false], id: \.self) { session in
-                        Button("\(content ? "Search and read" : "Names only") · \(session ? "until quit" : "until revoked")") {
-                            let panel = NSOpenPanel()
-                            panel.canChooseDirectories = true
-                            panel.canChooseFiles = false
-                            guard panel.runModal() == .OK, let path = panel.url?.path else { return }
+                        Button(Self.terms(content: content, session: session)) {
+                            guard let path = NSOpenPanel.folder()?.path else { return }
                             guard let grant = ArchiveGrant(folder: path, content: content, session: session),
                                   !access.roots.contains(where: { $0.path == path || $0.path.hasPrefix(path + "/") || path.hasPrefix($0.path + "/") }), access.roots.count < 8 else {
-                                access.error = "Choose an accessible folder that does not overlap another grant. Up to eight folders."
+                                access.error = Language.pick("Choose a folder that can be read and is not inside another one here. Up to eight.", "Виберіть доступну папку, що не лежить у вже доданій. Не більше восьми.")
                                 return
                             }
                             access.replace(path, with: grant)
@@ -68,14 +66,19 @@ struct ArchiveSettings: View {
                     }
                 }
             }
-            Text(access.error).foregroundStyle(.orange)
-            Text("Excluded even inside approved folders · hidden files, links, applications, credentials, offline files and Claude’s blocked paths. Attach a file in chat for one request.")
+            if !access.error.isEmpty { Text(verbatim: access.error).foregroundStyle(.orange) }
             if !access.exclusions.isEmpty {
-                DisclosureGroup("Blocked paths at last search") {
-                    ForEach(access.exclusions, id: \.self) { Text($0) }
+                DisclosureGroup(Language.pick("Left out of the last search", "Пропущено під час останнього пошуку")) {
+                    ForEach(access.exclusions, id: \.self) { Text(verbatim: $0) }
                 }
             }
+            } header: { Text(Language.pick("Archive", "Архів")) }
+            footer: { Text(Language.pick("Searched only when you ask. Removing a folder starts a new conversation.", "Пошук лише на ваше прохання. Коли приберете папку, почнеться нова розмова.")).font(.caption).foregroundStyle(.secondary) }
         }
+    }
+    static func terms(content: Bool, session: Bool) -> String {
+        (content ? Language.pick("Search and read", "Шукати й читати") : Language.pick("Names only", "Лише назви")) + ", "
+            + (session ? Language.pick("until quit", "до виходу") : Language.pick("until removed", "доки не приберете"))
     }
 }
 
@@ -93,7 +96,8 @@ extension Model {
         let names = args["namesOnly"] as? Bool ?? false, limit = args["limit"] as? Int ?? 5, page = args["page"] as? Int ?? 1
         let second = args["second"] as? String ?? ""
         let proposals = args["moves"] as? [[String: String]] ?? []
-        let deadline = Date().addingTimeInterval(105)
+        // The helper waits a little longer than each: two minutes for a search, ten for a move the user has to read and confirm.
+        let deadline = Date().addingTimeInterval(["move", "undo"].contains(action) ? 585 : 105)
         let valid = { [self] in busy && mine == turn && revision == access.revision && !scope.cancellation.isCancelled && !presenting && Date() < deadline }
         let priority: TaskPriority = resourceBudget.conserving ? .utility : .userInitiated
         privateTalk = true

@@ -3,7 +3,8 @@
 //   node companion.mjs status|install|remove
 // The hook keeps only the kind of event, the session's id and its folder's name. No message, prompt
 // or transcript is read or kept. The assistant's own sessions are left out (CA_ASSISTANT).
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { writeSafely } from "./shared.mjs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -75,9 +76,7 @@ function rewrite(p, change) {
   const out = JSON.stringify(change(settings), null, 2) + (text.endsWith("\n") ? "\n" : "");
   mkdirSync(dirname(p.script), { recursive: true });
   if (existsSync(target)) copyFileSync(target, join(dirname(p.script), "settings-before-companion.json"));
-  mkdirSync(dirname(target), { recursive: true });
-  writeFileSync(`${target}.tmp`, out, { mode: 0o600 });
-  renameSync(`${target}.tmp`, target);
+  writeSafely(target, out);
 }
 
 export function install(p = paths()) {

@@ -442,7 +442,7 @@ try {
 // Settings: the switches made always-on, the scene style text and the city field are
 // gone from the window, and their keys aren't bound to a control any more.
 { const at = new URL("../../app/Core/Settings/", import.meta.url), settings = readdirSync(at).filter(f => f.endsWith(".swift")).sort().map(f => readFileSync(new URL(f, at), "utf8")).join("\n");
-  const gone = ["Speak replies", "Act things out with its body", "Style and limits of new scenes", "Meetings and reminders when due", "Say a meeting is coming", "Say their titles aloud",
+  const gone = ["\"Speak replies\"", "Act things out with its body", "Style and limits of new scenes", "Meetings and reminders when due", "Say a meeting is coming", "Say their titles aloud",
     "Keep slow answers until", "Remind me when it waits", "Selected text, when I say", "Look at the screen when I ask", "\"On the desktop\"", "City for weather", "Also apply my Claude Code rules",
     "Call key: hold to talk"];
   const keys = ["speak", "performances", "dueAlerts", "meetingLead", "sayTitles", "taskAlerts", "nudges", "selectedText", "lookAtScreen", "boardShown", "fnKey"];
@@ -455,7 +455,9 @@ try {
     readOnlyLocation(settings) && !readOnlyLocation(settings + 'TextField("City", text: $weatherLocation)') &&
     !readOnlyLocation(settings + 'weatherLocation = input'));
   const left = gone.filter(g => settings.includes(g)).concat(keys.filter(k => settings.includes(`@AppStorage("${k}")`)));
-  check("settings: the switches made always-on, the style text and the city field are gone", left.length === 0 && settings.includes('"Call key"') && settings.includes("knowsTab") && settings.includes("scenesTab"), { left }); }
+  check("settings: the switches made always-on, the style text and the city field are gone", left.length === 0 && settings.includes('"Call key"') && settings.includes("memoryPage") && settings.includes("scenesSections"), { left }); }
+{ const cloud = JSON.parse(readFileSync(new URL("../../assistant/config/config.json", import.meta.url), "utf8")).cloud;
+  check("ships with the judge beside the request and the summary prepared ahead", cloud.parallelJudge === true && cloud.precomputeCompaction === true); }
 console.log(JSON.stringify({ failures }));
 
 process.exit(failures ? 1 : 0);

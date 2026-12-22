@@ -627,7 +627,7 @@ extension SelfTests {
                 m.decide(m.approvals[0], allow: false)
                 m.receive(["type": "delta", "text": "Alice's answer", "turn": m.turn])
                 m.receive(["type": "done", "ok": true, "turn": m.turn, "usage": ["input": 100, "cached": 900, "output": 40, "cost": 0.012]])
-                let written = (try? String(contentsOf: log.file, encoding: .utf8)) ?? ""
+                let written = (try? String(contentsOf: log.settledFile, encoding: .utf8)) ?? ""
                 check("debug: events are logged", ["\"request\"", "\"tool\"", "\"approval\"", "\"done\"", "Wikipedia"].allSatisfy(written.contains))
                 check("debug: nothing said, answered, searched or run is in it", !written.lowercased().contains("alice") && !written.contains("secret") && !written.contains("/Users/"))
                 check("debug: the file is the user's only", (try? FileManager.default.attributesOfItem(atPath: log.file.path)[.posixPermissions] as? Int) == 0o600)
@@ -641,6 +641,7 @@ extension SelfTests {
                     aged.add(["event": "tool", "tool": "WebSearch"], now: t - 95 * day)
                     aged.add(["event": "done", "ok": true, "ms": 100], now: t - 10 * day)
                     aged.add(["event": "request"], now: t)
+                    UsageLog.settled()
                     let summaries = ((try? String(contentsOf: aged.daysFile, encoding: .utf8)) ?? "").split(separator: "\n")
                         .compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
                     let first = summaries.first, rawLeft = aged.entries(onTheDayOf: t, days: 400)
@@ -741,7 +742,7 @@ extension SelfTests {
                 m.receive(["type": "looked", "id": m.aroundId + 5, "kinds": ["own"], "none": true, "reason": "error", "error": "Alice said the secret word", "usage": ["tokens": 0, "ms": 5]])
                 m.receive(["type": "spent", "part": "lookup", "tokens": 1234])
                 m.passTime(now: Date())
-                let looked = (try? String(contentsOf: log.file, encoding: .utf8)) ?? ""
+                let looked = (try? String(contentsOf: log.settledFile, encoding: .utf8)) ?? ""
                 let lines = looked.split(separator: "\n").compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
                 let lookLine = lines.first { $0["event"] as? String == "look" && $0["scene"] as? String == "dancing" }
                 check("debug: a look's choices are logged by name and number: scenes it has, the face's own words, words by length, what was left out",
@@ -772,6 +773,7 @@ extension SelfTests {
                 }
                 let q = Model(); var qSent: [[String: Any]] = []; q.testSend = { qSent.append($0) }
                 q.usageLog = UsageLog(file: folder.appending(path: "usage-look.jsonl")); q.watchAround(now: Date())
+                UsageLog.settled()
                 let lookLog = (try? String(contentsOf: folder.appending(path: "usage-look.jsonl"), encoding: .utf8)) ?? ""
                 check("debug: a look being asked for is not logged (the look's own line says it); what the body does with it is",
                       qSent.contains { $0["type"] as? String == "around" } && !lookLog.contains("look asked") && lines.contains { $0["event"] as? String == "drift" && $0["why"] != nil })
@@ -826,9 +828,9 @@ extension SelfTests {
                 }
                 for i in 0..<200 { log.add(["event": "tool", "tool": "t\(i)"]) }
                 check("debug: the file stays small and keeps the newest", ((try? FileManager.default.attributesOfItem(atPath: log.file.path)[.size] as? Int) ?? 9999) < 3300 && log.entries().last?["tool"] as? String == "t199")
-                defaults(["debug": false]); let size = (try? Data(contentsOf: log.file))?.count
+                defaults(["debug": false]); let size = (try? Data(contentsOf: log.settledFile))?.count
                 m.record(["event": "request"]); m.busy = true; m.receive(["type": "app_tool", "id": 22, "name": "usage_summary", "args": [:]]); m.busy = false
-                check("debug: off, nothing is written, and the tool says so", (try? Data(contentsOf: log.file))?.count == size)
+                check("debug: off, nothing is written, and the tool says so", (try? Data(contentsOf: log.settledFile))?.count == size)
                 defaults()
 
                 // The companion.
@@ -1048,6 +1050,18 @@ extension SelfTests {
                 r.watchMorning(now: lateNow, boardReady: true); try? await Task.sleep(for: .milliseconds(300))
                 // Gathered before the user's words, from what was fetched early, and not told before them.
                 let onceEarly = outside == 1 && prepared(r).contains("1901: radio") && r.morningHeld?.text.contains("1901: radio") == false && !reqs.contains { $0["type"] as? String == "event" }
+                do {   // What failed at login is asked for again after a while, a few times; what came back is kept.
+                    let f = Model(); f.testSend = { _ in }; f.engine = "cloud"; f.online = true; f.arrivedAt = .distantPast
+                    f.boardMemory.dayStarted = BoardMemory.dayKey(lateNow); f.boardMemory.dayStartedAt = lateNow
+                    var asked = 0; f.onThisDay = { _ in asked += 1; return asked < 2 ? nil : (["a day"], ["1901: radio"]) }; f.forecastNow = { _ in "cold" }
+                    for after in [0.0, 60, 301, 700] { f.watchMorning(now: lateNow.addingTimeInterval(after), boardReady: true); try? await Task.sleep(for: .milliseconds(200)) }
+                    check("board: a morning fact that failed is fetched again before the user's first words, and then kept", asked == 2 && prepared(f).contains("1901: radio"))
+                    let had: EarlyBriefing = ("d", (["a"], []), "cold", nil, ["m": ConnectorCount(key: "k", revision: 0, value: 3)])
+                    let none: EarlyBriefing = ("d", nil, nil, nil, ["m": ConnectorCount(key: "k", revision: 0, value: nil)])
+                    let kept = Model.merged(none, over: had, keep: true), aged = Model.merged(none, over: had, keep: false)
+                    check("board: a retry that fails keeps what is recent; old numbers are not passed on as today's", kept.weather == "cold" && kept.counted["m"]?.value == 3
+                          && aged.weather == nil && aged.counted["m"]?.value == nil && aged.thisDay?.days == ["a"])
+                }
                 r.morningHeld = (BoardMemory.dayKey(lateNow), "gathered long ago"); r.watchMorning(now: lateNow, boardReady: true); try? await Task.sleep(for: .milliseconds(300))
                 let keptFresh = prepared(r).contains("1901: radio") && r.morningHeld?.text.contains("1901: radio") == false && outside == 1; r.morningHeld = nil
                 // Built at the first words from what was fetched early; counted as told only once told, so a relaunch before that gathers it again.
@@ -2163,6 +2177,14 @@ extension SelfTests {
                     cal.calendarFound(movedAgain + Array(series.prefix(2)), since: c0.addingTimeInterval(45), now: c0.addingTimeInterval(60))
                     check("own: an event moved again: what waited of it gives way to the new time",
                           cal.facts.filter { $0.key?.hasPrefix("calendar|e1|") == true && $0.told == nil }.map(\.text) == ["an event changed for \(Model.dayAndTime.string(from: movedAgain[0].start))"])
+                    let late = Meeting(id: "late", title: "Edited on a phone", start: c0.addingTimeInterval(86_400), place: "", changed: c0.addingTimeInterval(-3600), created: c0.addingTimeInterval(-86_400))
+                    let edge = Meeting(id: "edge", title: "Just within reach", start: c0.addingTimeInterval(70 + Model.calendarDays * 86_400), place: "", changed: c0.addingTimeInterval(-3600), created: c0.addingTimeInterval(-86_400))
+                    let old = Meeting(id: "old", title: "Back again", start: c0.addingTimeInterval(86_400), place: "", changed: c0.addingTimeInterval(-9 * 86_400), created: c0.addingTimeInterval(-9 * 86_400))
+                    cal.calendarFound(movedAgain + [late, edge, old], since: c0.addingTimeInterval(60), now: c0.addingTimeInterval(80))
+                    cal.calendarFound(movedAgain + [late, edge, old], since: c0.addingTimeInterval(80), now: c0.addingTimeInterval(100))
+                    check("own: an event edited earlier and synced later is told once; one the horizon reached or a calendar that came back is not",
+                          cal.facts.filter { $0.key?.hasPrefix("calendar|late|") == true }.count == 1
+                          && !cal.facts.contains { $0.key?.hasPrefix("calendar|edge|") == true || $0.key?.hasPrefix("calendar|old|") == true })
                     Model.madeHere = []
                     // Tasks and mail through a connector: the check says which.
                     let cn = Model(); cn.factFile = folder.appending(path: "cn-facts.json"); cn.testSend = { _ in }

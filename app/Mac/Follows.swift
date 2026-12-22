@@ -1,6 +1,6 @@
 // What the user follows: feeds the app fetches by itself, topics with no feed looked up on
 // the web at their pace, all due ones in one background session (bridge/follow.mjs), and public pages the app fetches
-// for a change or for words. Kept in follows.json in the app's folder; listed in Settings → Follows.
+// for a change or for words. Kept in follows.json in the app's folder; listed in Settings → News.
 // A feed's titles are a stranger's words: capped, and told to the conversation as data, never as instructions.
 import Foundation
 import CryptoKit

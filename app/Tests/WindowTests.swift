@@ -153,65 +153,76 @@ import EventKit
                     try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: args[2] + "-" + name + ".png"))
                 }
                 Permission.testing = [.microphone: true, .speech: true, .accessibility: false, .screen: true, .calendar: true]
-                UserDefaults.standard.set("", forKey: "settingsOpen")
+                func open(_ page: SettingsPage, folds: String = "") { UserDefaults.standard.set(folds, forKey: "settingsOpen"); UserDefaults.standard.set(page.rawValue, forKey: "settingsTab") }
+                open(.general)
                 let m = Model(); m.testSend = { _ in }
                 let settings = SettingsWindow(); settings.show(m); await pause()
                 guard let w = settings.window else { check("the window opens", false); exit(1) }
-                let folded = w.contentLayoutRect.height
-                picture(w, "folded")
-                UserDefaults.standard.set("advanced,character,features,general,setup,who,readable,connectors,builder", forKey: "settingsOpen"); await pause()
-                let opened = w.contentLayoutRect.height
-                picture(w, "open")
-                // The Scenes tab: the chosen character's own scenes, each with Remove (off for one the app shows by name) or Put back.
-                giveTestPastimes(); CharacterPack.setRemoved("kite", of: "octopus", true)
-                UserDefaults.standard.set("scenes", forKey: "settingsTab"); await pause()
-                picture(w, "scenes")
-                CharacterPack.setRemoved("kite", of: "octopus", false); UserDefaults.standard.set("settings", forKey: "settingsTab"); await pause()
-                check("with every section folded the window is short (\(Int(folded)) pt)", folded < 480)
-                // Every tab shows in the window's bar, in both languages; none is hidden in macOS's overflow menu.
-                var tabsShown: [String] = []
-                // Each language in a window made in it, as the app makes it: a long Ukrainian tab name hid the whole bar.
-                for lang in ["en", "uk"] {
-                    UserDefaults.standard.setVolatileDomain(["speak": false, "wake": false, "language": lang], forName: UserDefaults.argumentDomain); await pause()
-                    let fresh = SettingsWindow(); fresh.show(m); await pause()
-                    let bar = fresh.window?.toolbar, shown = bar?.visibleItems?.count ?? 0, all = bar?.items.count ?? 0
-                    tabsShown.append("\(lang) \(shown) of \(all)")
-                    fresh.window?.close()
-                }
-                UserDefaults.standard.setVolatileDomain(["speak": false, "wake": false, "language": "en"], forName: UserDefaults.argumentDomain); await pause()
-                check("every tab shows in the bar in English and Ukrainian, none behind the overflow menu (\(tabsShown.joined(separator: ", ")))",
-                      tabsShown.allSatisfy { line in let n = line.split(separator: " "); return n[1] == n[3] && n[1] != "0" })
-                check("opened, it grows (\(Int(opened)) pt), up to the screen's height", opened > folded + 100 && opened <= SettingsWindow.tallest + 1)
-                UserDefaults.standard.set("", forKey: "settingsOpen"); await pause()
-                // Folded on the first tab, then another tab: the window grows to that tab's content.
-                let shortHeight = w.contentLayoutRect.height
                 @MainActor func scrolls(in v: NSView) -> [NSScrollView] { (v as? NSScrollView).map { [$0] } ?? v.subviews.flatMap(scrolls) }
-                @MainActor func views() -> String { scrolls(in: w.contentView!).map { "\(Int($0.frame.height))/\(Int($0.documentView?.frame.height ?? -1))\($0.isHiddenOrHasHiddenAncestor ? "h" : "")" }.joined(separator: " ") }
-                let beforeViews = views()
-                // As tall as the shown tab's content and what is around it, within 200 pt and the screen.
-                @MainActor func fits() -> Bool {
-                    guard let s = scrolls(in: w.contentView!).first(where: { !$0.isHiddenOrHasHiddenAncestor }), let doc = s.documentView else { return false }
-                    let want = min(max(doc.frame.height + w.contentView!.bounds.height - s.frame.height, 200), SettingsWindow.tallest)
-                    return abs(w.contentLayoutRect.height - want) < 2
+                // The page's own scroll view (the sidebar has one too, on the left), with something in it no wider than the window shows.
+                @MainActor func pageFits() -> Bool {
+                    guard let page = scrolls(in: w.contentView!).filter({ !$0.isHiddenOrHasHiddenAncestor }).max(by: { $0.frame.width < $1.frame.width }), let doc = page.documentView else { return false }
+                    return page.frame.width > 400 && doc.frame.height > 60 && doc.frame.width <= page.frame.width + 1
                 }
-                var tabFits: [String] = []
-                for t in ["briefing", "follows", "memory", "settings"] { UserDefaults.standard.set(t, forKey: "settingsTab"); await pause(); tabFits.append("\(t) \(Int(w.contentLayoutRect.height))\(fits() ? "" : " NO")") }
+                let size = w.contentLayoutRect.size
+                giveTestPastimes(); CharacterPack.setRemoved("kite", of: "octopus", true)
+                var pages: [String] = []
+                for lang in ["en", "uk"] {
+                    UserDefaults.standard.setVolatileDomain(["speak": false, "wake": true, "language": lang], forName: UserDefaults.argumentDomain)
+                    for page in SettingsPage.allCases {
+                        open(page, folds: "scenesBuiltIn,scenesMade,clothesMade,privateApps,conversationMore,builderMore,newsWaiting,newsLater,newsLooks"); await pause()
+                        picture(w, page.rawValue + "-" + lang)
+                        pages.append("\(page.rawValue) \(lang)\(pageFits() && w.contentLayoutRect.size == size ? "" : " NO")")
+                    }
+                    let titles = SettingsPage.allCases.map(\.title)
+                    check("nine pages, each with its own name (\(lang)): \(titles.joined(separator: ", "))", titles.count == 9 && Set(titles).count == 9
+                          && (lang == "en" || titles.filter { $0.range(of: "[a-z]", options: .regularExpression) != nil } == ["Claude"]))
+                }
+                UserDefaults.standard.setVolatileDomain(["speak": false, "wake": false, "language": "en"], forName: UserDefaults.argumentDomain)
+                CharacterPack.setRemoved("kite", of: "octopus", false)
+                check("every page shows in the same window, in both languages (\(pages.filter { $0.hasSuffix("NO") }.joined(separator: ", ")))", !pages.contains { $0.hasSuffix("NO") })
+                check("a tab kept from before 1.7.1 opens the page that has its settings", SettingsPage.kept("scenes") == .character && SettingsPage.kept("briefing") == .news
+                      && SettingsPage.kept("follows") == .news && SettingsPage.kept("memory") == .memory && SettingsPage.kept("settings") == .general && SettingsPage.kept("") == .general)
                 let sampleTime = Date()
                 m.facts = [
                     Fact(n: 1, category: "feed", source: "Tiny Machines", text: "Building a clock from paper", added: sampleTime),
                     Fact(n: 2, category: "task", source: "Workshop", text: "Order paper", added: sampleTime, told: sampleTime)]
                 m.lookHealth.receive(id: 1, outcome: "error", failure: "network", now: sampleTime)
-                UserDefaults.standard.set("newsQueue,newsWaiting,newsLater,newsLooks", forKey: "settingsOpen")
-                UserDefaults.standard.set("follows", forKey: "settingsTab"); await pause()
+                open(.news, folds: "newsWaiting,newsLater,newsLooks"); await pause()
                 picture(w, "queue")
-                check("expanded news queue fits the Follows tab", fits())
+                check("the news page with an open queue shows", pageFits())
                 m.presenting = true; await pause(); picture(w, "queue-private")
                 m.presenting = false; m.facts = []; m.lookHealth = LookHealth()
-                UserDefaults.standard.set("", forKey: "settingsOpen")
-                UserDefaults.standard.set("settings", forKey: "settingsTab"); await pause()
-                UserDefaults.standard.removeObject(forKey: "settingsTab")
-                check("folded, then another tab: the window fits each tab it shows (\(Int(shortHeight)) pt folded; \(tabFits.joined(separator: ", ")); \(beforeViews))", !tabFits.joined().contains("NO") && tabFits[0] != "briefing \(Int(shortHeight))")
-                check("folded again, it is short again (\(Int(w.contentLayoutRect.height)) pt)", abs(w.contentLayoutRect.height - folded) < 2)
+                // One switch for TypeSafe: without a key it asks for one, and nothing is on or sent before that.
+                do {
+                    let before = JudgeKey.testKey; JudgeKey.testKey = ""
+                    var sent = 0; m.testSend = { if $0["type"] as? String == "judge" { sent += 1 } }
+                    let v = SettingsView(model: m); v.judgeForm.saved = false; UserDefaults.standard.set(false, forKey: "judge")
+                    v.switchJudge(true)
+                    check("TypeSafe: switched on without a key it only asks for one", !UserDefaults.standard.bool(forKey: "judge") && sent == 0)
+                    JudgeKey.testKey = before; UserDefaults.standard.removeObject(forKey: "judge"); m.testSend = { _ in }
+                }
+                // Tools with their own window: which file opens where, the window for a dropped file, none while the screen is shared.
+                do {
+                    let kinds = ["a.PDF", "b.mov", "c.mp3", "d.txt", "e"].map { ToolWindow.opens("/x/" + $0) }
+                    check("a dropped PDF can be slides, a clip can have captions, anything else is only a file", kinds == [.slides, .captions, .captions, nil, nil])
+                    let tools = ToolWindows()
+                    for tool in ToolWindow.allCases { tools.show(tool, m); await pause(); if let t = tools.open[tool] { picture(t, "tool-" + tool.rawValue) } }
+                    check("each tool opens a window of its own", tools.open.count == 3)
+                    tools.open[.captions]?.close()
+                    check("closed, it is forgotten, so its clip can't go on playing", tools.open[.captions] == nil)
+                    m.presenting = true; tools.show(.captions, m)
+                    check("no tool opens while the screen is shared", tools.open[.captions] == nil)
+                    m.presenting = false; tools.open.values.forEach { $0.close() }
+                    var opened: ToolWindow?, answers: [Bool] = []
+                    m.openTool = { tool, _ in opened = tool }; m.testSend = { if $0["type"] as? String == "app_result" { answers.append($0["ok"] as? Bool ?? false) } }
+                    m.busy = true
+                    m.appTool(["id": 1, "name": "open_tool", "args": ["tool": "slides"]]); m.appTool(["id": 2, "name": "open_tool", "args": ["tool": "nope"]])
+                    m.busy = false; m.testSend = { _ in }; m.openTool = nil
+                    check("open_tool opens a known window only", opened == .slides && answers == [true, false])
+                }
+                check("a look uses the conversation's model, Sonnet for Haiku", Model.lookModel("haiku") == "sonnet" && Model.lookModel("opus") == "opus")
+                UserDefaults.standard.removeObject(forKey: "settingsTab"); UserDefaults.standard.removeObject(forKey: "settingsOpen")
                 check("what macOS must still allow is what is missing, in a fixed order", Permission.missing == [.accessibility])
                 if let firstRun = UserDefaults(suiteName: "local.buddy.test.first") {
                     firstRun.removePersistentDomain(forName: "local.buddy.test.first")
@@ -226,9 +237,9 @@ import EventKit
                 Permission.testing = Dictionary(uniqueKeysWithValues: Permission.allCases.map { ($0, true) })
                 check("a new voice says the user's words", Model.voiceSample == "Hi, I'm \(Persona.name). Let's have some fun together!")
                 if let store = UserDefaults(suiteName: "buddy-settings-test") {
-                    store.set(false, forKey: "selectedText"); store.set(false, forKey: "lookAtScreen"); store.set(false, forKey: "whisper")
+                    store.set(false, forKey: "selectedText"); store.set(false, forKey: "lookAtScreen"); store.set(false, forKey: "whisper"); store.set("haiku", forKey: "conversationModel")
                     Prefs.register(store)
-                    check("an off stored for a switch made always-on no longer counts; other choices stay", store.bool(forKey: "selectedText") && store.bool(forKey: "lookAtScreen") && store.object(forKey: "whisper") as? Bool == false)
+                    check("an off stored for a switch made always-on no longer counts; other choices stay", store.bool(forKey: "selectedText") && store.bool(forKey: "lookAtScreen") && store.bool(forKey: "whisper") && store.string(forKey: "conversationModel") == "haiku")
                     store.removePersistentDomain(forName: "buddy-settings-test")
                 }
                 try? (lines.joined(separator: "\n") + "\nfailures: \(wrong)\n").write(toFile: args[2], atomically: true, encoding: .utf8)
@@ -430,11 +441,11 @@ import EventKit
                 check("setup: tests have their own settings folder, and a choice is kept there", Setup.userFolder.path == ProcessInfo.processInfo.environment["CA_USER_FOLDER"] && Setup.set("testChoice", false) && Setup.all["testChoice"] as? Bool == false && Setup.set("testChoice", nil)
                       && Setup.shorten(Setup.home + "/Documents") == "~/Documents" && Setup.expand("~/x") == Setup.home + "/x" && Setup.boardFile?.lastPathComponent == "Board.md")
                 do {
-                    // A first launch: Settings opens on its first tab with Setup open, other open sections kept.
+                    // A first launch: Settings opens on its first page, whatever was open last.
                     let d = UserDefaults(suiteName: "ca-selftest-setup")!; d.removePersistentDomain(forName: "ca-selftest-setup")
-                    d.set("memory", forKey: "settingsTab"); d.set("general,who", forKey: "settingsOpen")
+                    d.set("memory", forKey: "settingsTab")
                     Model.openAtSetup(d)
-                    check("first launch: Settings opens at Setup", d.string(forKey: "settingsTab") == "settings" && d.string(forKey: "settingsOpen") == "general,setup,who")
+                    check("first launch: Settings opens on General", d.string(forKey: "settingsTab") == "general")
                     d.removePersistentDomain(forName: "ca-selftest-setup")
                     // The notes folder is made ready to use: its own folder with Documents, and the daily notes' folder.
                     let hadFile = FileManager.default.fileExists(atPath: Setup.userFile.path), kept = Setup.user["vault"]
@@ -577,8 +588,9 @@ import EventKit
                     tracing.drawingScreen = { display }
                     tracing.testSend = { message in
                         if message["type"] as? String == "app_result", message["id"] as? Int == 74 {
-                            receipts.append(message["ok"] as? Bool == true &&
-                                traceBoard.marks.count == 1 && traceBoard.marks.first?.progress == 1)
+                            // Told as soon as its ink shows, while the stroke still goes on.
+                            receipts.append(message["ok"] as? Bool == true && (message["text"] as? String ?? "").contains("You are drawing now") &&
+                                traceBoard.marks.count == 1 && (0.0001..<1).contains(traceBoard.marks.first?.progress ?? 0))
                         }
                     }
                     tracing.input = "draw a line"
@@ -588,14 +600,21 @@ import EventKit
                     let queued = receipts.isEmpty && tracing.inkRequests.count == 1
                     let timeout = Date().addingTimeInterval(6)
                     let initialSamples = samples
-                    while Date() < timeout && (!runner.idle || receipts.isEmpty) {
+                    while Date() < timeout && (!runner.idle || receipts.isEmpty || !tracing.inkRequests.isEmpty) {
                         tracing.settleInk(now: Date())
                         try? await Task.sleep(for: .milliseconds(20))
                     }
                     tracing.settleInk(now: Date())
-                    check("tool to desktop: pencil contact precedes one receipt and the follow-up sees the result",
-                          queued && receipts == [true] && samples > initialSamples && worst < 0.01 &&
+                    check("tool to desktop: one receipt, at the first visible ink; the stroke goes on to its end and the follow-up sees the result",
+                          queued && receipts == [true] && tracing.inkRequests.isEmpty && tracing.inkBroken.isEmpty && samples > initialSamples && worst < 0.01 &&
                           tracing.status(now: Date())["drawing"]?.contains("on the screen") == true)
+                    // Cut off after that answer: said once, with the next request; a new drawing takes its place.
+                    tracing.inkRequests = [Model.InkRequest(id: 75, turn: tracing.turn, added: [-1], removed: [], result: "", temporary: false, note: "", answered: true)]
+                    tracing.settleInk(now: Date())
+                    let said = tracing.status(now: Date())["drawing cut off"] ?? ""
+                    check("a drawing cut off after its receipt is told with the next request, with no second receipt", said.contains("0 of 1") && receipts == [true] && tracing.inkRequests.isEmpty)
+                    tracing.busy = false; tracing.input = "go on"; tracing.submit()
+                    check("told once", tracing.inkBroken.isEmpty && tracing.status(now: Date())["drawing cut off"] == nil)
                     tracing.busy = false
                     traceBoard.clear()
                     tracing.reduceMotion = { true }
@@ -670,9 +689,11 @@ import EventKit
                 check("waiting for contact is not visible ink", m.status(now: Date())["drawing"]?.contains("queued") == true)
                 arrivals.forEach { $0() }
                 m.settleInk(now: Date())
-                check("arrival alone cannot confirm ink", inkReply(3) == nil && inkReply(31) == nil)
+                let early = [3, 31].map { inkReply($0)?["text"] as? String ?? "" }
+                check("as its ink begins to show the conversation goes on, told that it is not finished", early.allSatisfy { $0.hasPrefix("You are drawing now") && $0.contains("not finished yet") } && m.inkRequests.count == 2)
                 m.settleInk(now: Date().addingTimeInterval(60))
-                check("completed batches return their own receipts including partial results",
+                check("each batch has one receipt, partial results named in it, and is forgotten once drawn",
+                      sent.filter { $0["type"] as? String == "app_result" && [3, 31].contains($0["id"] as? Int ?? 0) }.count == 2 &&
                       inkReply(3)?["ok"] as? Bool == true && (inkReply(3)?["text"] as? String ?? "").contains("1 left out")
                       && inkReply(31)?["ok"] as? Bool == true && m.inkRequests.isEmpty)
                 check("the marks begin once the creature is there, not before; the words come at once", waitedForIt && m.whiteboard.marks.allSatisfy { $0.since != nil } && m.text == "Your words go up here, then over to me.")
@@ -760,7 +781,8 @@ import EventKit
                 check("every kind of mark draws", png != nil)
 
                 // Finding a thing by name, and circling it.
-                check("find: filler words go, names are matched best first", ScreenFinder.words("the Mail icon") == ["mail"] && ScreenFinder.words("іконку Пошта") == ["пошта"]
+                check("find: every word given counts, a control called Menu too; names are matched best first", ScreenFinder.words("Menu") == ["menu"] && ScreenFinder.words("New Tab") == ["new", "tab"]
+                      && ScreenFinder.score("Menu", ScreenFinder.words("Menu")) == 3
                       && ScreenFinder.score("Mail", ["mail"]) == 3 && ScreenFinder.score("Mailbox", ["mail"]) == 2 && ScreenFinder.score("Open Mail Now", ["mail"]) == 1 && ScreenFinder.score("Gmail", ["mail"]) == 0)
                 let ring = Mark.around(CGRect(x: 480, y: 10, width: 40, height: 40), on: CGRect(x: 0, y: 0, width: 1000, height: 800))
                 check("find: the circle goes round the thing, in the screen's fractions from the top", ring.kind == .circle && abs(ring.points[0].x - 0.47) < 0.001 && abs(ring.points[1].y - 1) < 0.001 && abs(ring.points[0].y - 0.925) < 0.001)

@@ -68,6 +68,7 @@ extension SelfTests {
         shared = false
         model.watchSharing(now: now)
         model.watchSharing(now: now.addingTimeInterval(3))
+        UsageLog.settled()
         let log = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
         let entries = log.split(separator: "\n").compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
         let topics = entries.filter { $0["event"] as? String == "briefing topic" }

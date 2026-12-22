@@ -148,8 +148,8 @@ handle = open();
 const resumed = await ask("cloud", "Continue our calculation.");
 check("TOOL-123 restarted cloud session sees cloud facts only", resumed.resume === expectedResume
   && contains(resumed, "azurite") && !["marigold", "periwinkle", "saffron", "violet"].some(s => contains(resumed, s)));
-check("P4: keep detailed guidance in stable context and the brief timing cue only on eligible requests",
-  !cloud.context.includes("Check relevant notes") && resumed.context.includes("Check relevant notes before writing the stage line")
+check("P4: how to use the notes is said once, above them; a request carries only the short timing cue",
+  !cloud.context.includes("check the relevant notes") && resumed.context.includes("check the relevant notes first, before the stage line")
   && !cloud.text.includes("privately choose") && resumed.text.includes("Before the stage line, privately choose compatible options using notes.")
   && !resumed.text.includes("Check your notes") && !resumed.text.includes("azurite")
   && !resumed.text.includes("personal restrictions and discarded alternatives"));

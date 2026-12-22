@@ -2,10 +2,11 @@
 // each of its scenes are small scripts (assistant/characters/<id>/), written by a model; they run in a separate
 // process that can touch nothing (player-run.mjs), and what comes back is checked here before it goes
 // anywhere. The app never runs a script: it plays frames.
+import { writeSafely } from "./shared.mjs";
 import { storage } from "./storage.mjs";
 import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
-import { readFileSync, readdirSync, mkdirSync, writeFileSync, renameSync, existsSync, lstatSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync, lstatSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { expand, loadConfig } from "./config.mjs";
 import { fileURLToPath } from "node:url";
@@ -202,7 +203,7 @@ export function createPlayer({ shipped = shippedCharacters, extra = [], own = nu
       const base = String(wanted ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").replace(/^[^a-z]+/, "").slice(0, 30) || "costume";
       const has = new Set(wornNames(character)); let w = base;
       for (let i = 2; has.has(w) || existsSync(`${f}/${w}.js`); i++) w = `${base}-${i}`;
-      mkdirSync(f, { recursive: true }); writeFileSync(`${f}/${w}.js.tmp`, script, { mode: 0o600 }); renameSync(`${f}/${w}.js.tmp`, `${f}/${w}.js`);
+      writeSafely(`${f}/${w}.js`, script);
       return w;
     },
     // Every character there is, each once, in the order of the places: own is true for one put in the app's data folder.

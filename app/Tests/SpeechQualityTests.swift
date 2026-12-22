@@ -27,6 +27,14 @@ import Foundation
                 return ["detected_language":"uk","text":"Так, відкрий GitHub"]
             }
             check("code switching stays fast",attempts == ["auto"] && good == .heard("Так, відкрий GitHub"))
+            attempts = []; var now = "", why = ""
+            let ask = { (detected: String) in { (language: String, _: String) async throws -> [String: Any] in
+                attempts.append(language); return ["detected_language": detected, "text": "said in " + language] } }
+            let same = try? await SpeechQuality.decode(duration:2,prompt:"",expected:"uk",spoken:{ now = $0 },request:ask("russian"))
+            check("the language last spoken is given first, and a close relative needs no second try",attempts == ["uk"] && same == .heard("said in uk") && now == "uk")
+            attempts = []
+            let turned = try? await SpeechQuality.decode(duration:2,prompt:"",expected:"uk",again:{ why = $0 },spoken:{ now = $0 },request:ask("english"))
+            check("another language is heard as that language, and expected next",attempts == ["uk","en"] && turned == .heard("said in en") && now == "en" && why == "other language")
             let silence = AudioMemory.wav(Array(repeating:0,count:32000))
             let noise = AudioMemory.wav((0..<32000).map { $0 % 2 == 0 ? 500 : -500 })
             check("silence and stationary noise",SpeechQuality.stationary(silence) && SpeechQuality.stationary(noise))

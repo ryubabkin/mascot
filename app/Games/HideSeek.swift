@@ -12,12 +12,21 @@ struct Win: Equatable {
     var owner = ""              // its app's name, as the window server gives it; never its title
 }
 
+extension NSScreen {
+    // The top of the main screen: the window server counts from there, AppKit from the bottom.
+    static var top: CGFloat { screens.first?.frame.maxY ?? 0 }
+}
+
 enum WindowList {
+    // The window server's own rows, front to back: every window on screen but the desktop's, or one window wherever it is.
+    static func rows(_ id: CGWindowID? = nil) -> [[String: Any]] {
+        CGWindowListCopyWindowInfo(id == nil ? [.optionOnScreenOnly, .excludeDesktopElements] : .optionIncludingWindow, id ?? kCGNullWindowID) as? [[String: Any]] ?? []
+    }
+
     // Ordinary windows of other apps that are on screen, front to back. Only numbers, outlines and whose they are
     // are read, never titles or what is in them (none of it needs Screen Recording access).
     static func current() -> [Win] {
-        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
-        return list.compactMap { info in
+        return rows().compactMap { info in
             guard info[kCGWindowLayer as String] as? Int == 0,
                   (info[kCGWindowAlpha as String] as? Double ?? 1) > 0.05,
                   info[kCGWindowOwnerPID as String] as? Int32 != ProcessInfo.processInfo.processIdentifier,
@@ -30,14 +39,12 @@ enum WindowList {
 
     // Still there, even if on another desktop or minimised?
     static func exists(_ id: Int) -> Bool {
-        let list = CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(id)) as? [[String: Any]] ?? []
-        return !list.isEmpty
+        return !rows(CGWindowID(id)).isEmpty
     }
 
     // The usable area of each screen (without the menu bar and the Dock).
     @MainActor static func screens() -> [CGRect] {
-        let top = NSScreen.screens.first?.frame.maxY ?? 0
-        return NSScreen.screens.map { flip($0.visibleFrame, top) }
+        return NSScreen.screens.map { flip($0.visibleFrame, NSScreen.top) }
     }
 
     static func flip(_ r: CGRect, _ top: CGFloat) -> CGRect { CGRect(x: r.minX, y: top - r.maxY, width: r.width, height: r.height) }

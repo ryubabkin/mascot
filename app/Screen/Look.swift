@@ -70,9 +70,12 @@ struct Look {
         let image: CGImage
         do { image = try await ScreenWatch.capturing { try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: setup) } }
         catch { failure = Self.said(error); return nil }
-        let greyscale = ScreenLook.grey(image, origin: .zero, width: image.width, height: image.height)
+        // Off the main thread: the creature keeps moving meanwhile.
+        let greyscale = await Task.detached { ScreenLook.grey(image, origin: .zero, width: image.width, height: image.height) }.value
         if let greyscale, blankFrame(greyscale.pixels) { failure = blank; return nil }
-        guard let jpeg = NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [.compressionFactor: 0.8]) else { failure = "the picture could not be encoded"; return nil }
+        async let encoded = Task.detached { NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [.compressionFactor: 0.8]) }.value
+        async let straight = Task.detached { greyscale.map { Array(ScreenEdges.lines(in: $0).sorted { $0.length > $1.length }.prefix(40)) } ?? [] }.value
+        guard let jpeg = await encoded else { failure = "the picture could not be encoded"; return nil }
 
         // The shapes: the front app's named controls on this display, then the longest lines.
         let front = NSWorkspace.shared.frontmostApplication, cgDisplay = CGDisplayBounds(number)
@@ -84,26 +87,24 @@ struct Look {
             shapes.append(["id": id, "what": what, "x0": round(f.minX), "y0": round(f.minY), "x1": round(f.maxX), "y1": round(f.maxY)])
         }
         if target == nil, let front, front.processIdentifier != ProcessInfo.processInfo.processIdentifier, !PrivateApps.covers(front.bundleIdentifier, in: hidden), AXIsProcessTrusted() {
-            let found = await Task.detached { ScreenFinder.elements(of: front.processIdentifier, budget: 1500) }.value
-            var n = 0
-            for (element, role, label) in found where n < 80 {
-                guard let r = ScreenFinder.frame(of: element), r.width >= 4, r.height >= 4, cgDisplay.intersects(r) else { continue }
-                n += 1
-                add("E\(n)", "\(role.replacingOccurrences(of: "AX", with: "").lowercased()) \"\(label)\"",
+            // Their places are asked for there too: an app that hangs must not hold the main thread.
+            let pid = front.processIdentifier
+            let found = await Task.detached { ScreenFinder.placed(of: pid, budget: 1500, most: 80, on: cgDisplay) }.value
+            for (n, (role, label, r)) in found.enumerated() {
+                add("E\(n + 1)", "\(role.replacingOccurrences(of: "AX", with: "").lowercased()) \"\(label)\"",
                     CGRect(x: (r.minX - cgDisplay.minX) / cgDisplay.width, y: (r.minY - cgDisplay.minY) / cgDisplay.height, width: r.width / cgDisplay.width, height: r.height / cgDisplay.height))
             }
         }
-        if let grey = greyscale {
+        do {
             let w = CGFloat(image.width), h = CGFloat(image.height)
-            for (k, line) in ScreenEdges.lines(in: grey).sorted(by: { $0.length > $1.length }).prefix(40).enumerated() {
+            for (k, line) in await straight.enumerated() {
                 let r = line.horizontal ? CGRect(x: CGFloat(line.from) / w, y: CGFloat(line.at) / h, width: CGFloat(line.length) / w, height: 0)
                     : CGRect(x: CGFloat(line.at) / w, y: CGFloat(line.from) / h, width: 0, height: CGFloat(line.length) / h)
                 add("L\(k + 1)", line.horizontal ? "horizontal line" : "vertical line", r)
             }
         }
         // The front window under the pointer's display, so the marks can follow it.
-        let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
-        let window = windows.first { ($0[kCGWindowOwnerPID as String] as? pid_t) == front?.processIdentifier && ($0[kCGWindowLayer as String] as? Int) == 0 }?[kCGWindowNumber as String] as? CGWindowID
+        let window = WindowList.rows().first { ($0[kCGWindowOwnerPID as String] as? pid_t) == front?.processIdentifier && ($0[kCGWindowLayer as String] as? Int) == 0 }?[kCGWindowNumber as String] as? CGWindowID
         return Look(jpeg: jpeg, preview: NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height)), display: screen.frame,
                     shapes: shapes, rects: rects, window: target != nil || PrivateApps.covers(front?.bundleIdentifier, in: hidden) ? nil : window,
                     app: target != nil || PrivateApps.covers(front?.bundleIdentifier, in: hidden) ? "a private app" : front?.localizedName ?? "the screen")

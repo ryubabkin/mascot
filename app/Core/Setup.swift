@@ -1,5 +1,5 @@
 // The assistant's settings that the helper shares: what ships with it (assistant/config/config.json) and the
-// user's own choices (config.json in the app's data folder, written here by Settings → Setup and read
+// user's own choices (config.json in the app's data folder, written here by Settings → General and read
 // by the helper, bridge/config.mjs). Nothing depends on a Claude Code setup or an Obsidian vault.
 import AppKit
 
@@ -58,9 +58,7 @@ enum Setup {
     static var artStyle: String {
         get { String(((try? String(contentsOf: artStyleFile, encoding: .utf8)) ?? "").prefix(longestArtStyle)) }
         set {
-            try? FileManager.default.createDirectory(at: userFolder, withIntermediateDirectories: true)
-            try? Data(String(newValue.prefix(longestArtStyle)).utf8).write(to: artStyleFile, options: .atomic)
-            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: artStyleFile.path)
+            Store.write(Data(String(newValue.prefix(longestArtStyle)).utf8), to: artStyleFile)
         }
     }
     static var helperFolder: String? { ProcessInfo.processInfo.environment["CA_BRIDGE_DIR"] ?? Bundle.main.object(forInfoDictionaryKey: "CABridgeDir") as? String }
@@ -116,9 +114,7 @@ enum Setup {
         guard var mine = there ? parsed(userFile) : [:] else { return false }
         mine[key] = value
         guard let data = try? JSONSerialization.data(withJSONObject: mine, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]) else { return false }
-        try? FileManager.default.createDirectory(at: userFolder, withIntermediateDirectories: true)
-        guard (try? data.write(to: userFile, options: .atomic)) != nil else { return false }
-        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: userFile.path)
+        guard Store.write(data, to: userFile) else { return false }
         cached = nil
         return true
     }
@@ -207,20 +203,24 @@ enum CallKey: String, CaseIterable {
 enum Prefs {
     static let defaults: [String: Any] = [
         // Voice
-        "speak": true, "speechSpeed": 1.0, "wake": false, "followUp": 60.0, "whisper": true, "speakTyped": false,
+        "speak": true, "speechSpeed": 1.0, "wake": false, "followUp": 60.0, "whisper": true, "earlyWhisper": false, "speakTyped": false,
         "fnKey": true, "callKey": CallKey.fn.rawValue,
         // Features
         "dueAlerts": true, "meetingLead": 5, "nudges": true, "taskAlerts": true, "sayTitles": true,
-        "screenshotOffers": false, "lookAtScreen": true, "hearMac": false, "lookModel": "sonnet", "selectedText": true, "maps": "google", "city": "",
+        "screenshotOffers": false, "lookAtScreen": true, "hearMac": false, "selectedText": true, "maps": "google", "city": "",
         "boardShown": true, "urgentAppear": true, "boardReminders": "on", "builderModel": "sonnet", "builderAdvisor": "opus", "conversationAdvisor": "off",
+        "boardMorning": true, "judge": false, "judgeFeedTitles": false,
+        // When it may speak up, and its own allowance; pace 0: not chosen yet
+        "quietFrom": 0, "quietTo": 0, "hideBuddyWhileSharing": true, "dailyTokens": 1_000_000, "pace": 0.0,
         // Character
         "character": "octopus", "conversationModel": "sonnet", "performances": true, "weatherLooks": false, "peekAtScreen": false, "eyesFollow": true,
         // Settings window, debug
-        "settingsOpen": "general", "debug": false,
+        "settingsTab": "general", "settingsOpen": "", "debug": false,
     ]
     // Switches the user made always-on: what an older version stored for them no longer counts. A test
     // still sets them through the argument domain, which this leaves alone.
-    static let retired = ["speak", "fnKey", "performances", "dueAlerts", "meetingLead", "sayTitles", "taskAlerts", "nudges", "selectedText", "lookAtScreen", "boardShown"]
+    static let retired = ["speak", "fnKey", "performances", "dueAlerts", "meetingLead", "sayTitles", "taskAlerts", "nudges", "selectedText", "lookAtScreen", "boardShown",
+                          "whisper", "earlyWhisper", "lookModel"]      // no switch since 1.7.1: Whisper is used whenever it is there
     static func register(_ store: UserDefaults = .standard) {
         for key in retired { store.removeObject(forKey: key) }
         store.register(defaults: defaults)

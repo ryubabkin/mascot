@@ -1,13 +1,27 @@
-// The Follows tab: what it follows for the user.
+// The News page: the morning briefing (Settings+Briefing.swift), what it follows, the folders it watches, the queue.
 import SwiftUI
 
 extension SettingsView {
-    // What it follows for the user: added by asking it; each can be stopped here.
-    var followsTab: some View {
-        SwiftUI.Form {
-            category("News queue", "Черга новин", key: "newsQueue") {
+    @ViewBuilder var newsPage: some View {
+        briefingSection
+        // Added by asking it; each can be removed here.
+        Section {
+            ForEach(model.follows) { f in
+                LabeledContent { Button(Language.pick("Remove", "Прибрати")) { _ = model.stopFollowing([f]) } } label: { label(f.name, Self.followDetail(f)) }
+            }
+            if model.follows.isEmpty { status(Language.pick("Nothing yet. Ask it to follow a channel, a blog, a page or a topic.", "Поки нічого. Попросіть його стежити за каналом, блогом, сторінкою чи темою.")) }
+        } header: { Text(Language.pick("What it follows", "За чим він стежить")) }
+        footer: { status(Language.pick("Feeds and pages use no tokens. Topics and connectors do.", "Стрічки й сторінки не витрачають токенів, а теми й конектори витрачають.")) }
+        if !model.watches.isEmpty {
+            Section {
+                ForEach(model.watches) { w in
+                    LabeledContent(w.title) { Button(Language.pick("Remove", "Прибрати")) { model.stopWatch(w.id) } }
+                }
+            } header: { Text(Language.pick("Folders and pages it watches", "Папки й сторінки, за якими він наглядає")) }
+        }
+        Section {
                 if model.inboxStorageFailed {
-                    status(Language.pick("The inbox could not be saved. Check available disk space.", "Не вдалося зберегти чергу. Перевірте вільне місце на диску."))
+                    status(Language.pick("The queue could not be saved. Check disk space.", "Не вдалося зберегти чергу. Перевірте вільне місце на диску."))
                 }
                 if model.presenting || model.sharedHolds {
                     status(Language.pick("Hidden during screen sharing or recording.", "Приховано під час показу чи запису екрана."))
@@ -16,22 +30,7 @@ extension SettingsView {
                         queueDetails(time.date)
                     }
                 }
-            }
-            Section {
-                ForEach(model.follows) { f in
-                    LabeledContent {
-                        Button(Language.pick("Stop following", "Відписатися")) { _ = model.stopFollowing([f]) }
-                    } label: {
-                        Text(verbatim: f.name)
-                        Text(verbatim: Self.followDetail(f))
-                    }
-                }
-                if model.follows.isEmpty { status(Language.pick("Nothing yet. Ask it to follow a channel, a blog, a release page or a topic.", "Поки нічого. Попросіть його стежити за каналом, блогом, сторінкою релізів чи темою.")) }
-            } header: { Text(Language.pick("What it follows for you", "За чим він стежить для вас")).font(.headline) }
-            footer: { status(Language.pick("A feed is read by the app itself, hourly unless you asked otherwise, with no tokens; what is new waits to be told, and whether and when it is worth a word is its own choice. A topic with no feed is looked up on the web, daily unless you asked otherwise; that takes tokens, all due topics in one lookup. Something followed through a connector you added is checked the same way, with only that connector's tools that read; mail is listed, never opened. A web page itself is fetched by the app at its pace, with no tokens, and a change or the words you named are told at once; it ends at its date.", "Стрічку читає сам застосунок, щогодини, якщо ви не просили інакше, без токенів; нове чекає своєї черги, а чи й коли про нього казати — його власний вибір. Тему без стрічки шукають в інтернеті, щодня, якщо ви не просили інакше; це коштує токенів, усі теми разом за один пошук. Те, за чим стежать через доданий вами конектор, перевіряють так само, лише його інструментами для читання; пошту лише переглядають, листи не відкривають. Саму вебсторінку застосунок відкриває у своєму темпі, без токенів, і про зміну чи названі вами слова каже одразу; стеження закінчується у свою дату.")) }
-        }
-        .formStyle(.grouped)
-        .modifier(Fitted())
+        } header: { Text(Language.pick("Queue", "Черга")) }
     }
     private func queueTime(_ date: Date) -> String {
         date.formatted(.dateTime.day().month(.abbreviated).hour().minute()
@@ -40,7 +39,7 @@ extension SettingsView {
 
     private func queueLabel(_ key: String) -> String {
         let labels = [
-            "sticker due": "наліпка зі строком", "sticker": "наліпка", "task": "завдання",
+            "sticker due": "стікер зі строком", "sticker": "стікер", "task": "завдання",
             "calendar": "календар", "feed": "стрічка", "topic": "тема", "mail": "пошта",
             "connector": "конектор", "rate limit": "ліміт запитів", "auth": "потрібен вхід",
             "network": "мережа", "overloaded": "перевантаження", "timeout": "час вичерпано",
@@ -54,13 +53,13 @@ extension SettingsView {
 
     private func newsStatus(_ item: Fact) -> String? {
         if let pending = model.pendingNews, pending.numbers.contains(item.n) {
-            return pending.audio == nil ? Language.pick("Displayed · awaiting acknowledgment", "Показано · очікує підтвердження") :
+            return pending.audio == nil ? Language.pick("Shown, not seen yet", "Показано, ще не побачено") :
                 Language.pick("Speaking", "Озвучення")
         }
         switch item.delivery {
         case .spoken: return Language.pick("Spoken", "Озвучено")
-        case .acknowledged: return Language.pick("Acknowledged", "Підтверджено")
-        case .interrupted: return Language.pick("Interrupted · still waiting", "Перервано · ще в черзі")
+        case .acknowledged: return Language.pick("Seen", "Побачено")
+        case .interrupted: return Language.pick("Interrupted, still waiting", "Перервано, ще в черзі")
         case nil: return nil
         }
     }
@@ -78,7 +77,7 @@ extension SettingsView {
                     }
                     if let date {
                         let when = key == "newsWaiting" ? Language.pick("Added", "Додано") :
-                            key == "newsLater" ? Language.pick("Eligible again", "Знову в черзі") : Language.pick("Told", "Повідомлено")
+                            key == "newsLater" ? Language.pick("Back in the queue", "Знову в черзі") : Language.pick("Told", "Розказано")
                         status("\(when) \(queueTime(date))")
                     }
                 }.padding(.vertical, 3)
@@ -90,26 +89,25 @@ extension SettingsView {
         let queue = model.newsSnapshot(now: now), health = model.lookHealth
         return VStack(alignment: .leading, spacing: 6) {
             if model.lookImpossible {
-                status(Language.pick("Background looks require an online Claude session.", "Для фонового перегляду потрібен активний сеанс Claude у мережі."))
+                status(Language.pick("It looks around only with Claude in the cloud, online.", "Він роздивляється довкола лише з Claude у хмарі, онлайн."))
             } else if let resume = health.resume, resume > now {
                 let reason = queueLabel(health.recent.first(where: { $0.outcome != "cap" && $0.outcome != "local" })?.outcome ?? "other")
-                status(Language.pick("Background looks paused until \(queueTime(resume)) · \(reason)", "Фонові перегляди призупинено до \(queueTime(resume)) · \(reason)"), problem: true)
+                status(Language.pick("No looks until \(queueTime(resume)): \(reason)", "Без поглядів до \(queueTime(resume)): \(reason)"), problem: true)
             } else if let hold = model.unaskedHold(now: now) {
-                status(Language.pick("Announcements paused during \(hold).", "Повідомлення призупинено · \(queueLabel(hold))"))
+                status(Language.pick("Waits during \(hold).", "Чекає: \(queueLabel(hold))."))
             } else {
-                status(Language.pick("Buddy chooses when to speak. Returning reminders follow unheard news.", "Buddy вирішує, коли говорити. Повторні нагадування йдуть після нових повідомлень."))
+                status(Language.pick("\(Persona.name) chooses when to tell you.", "\(Persona.nameUk) сам вирішує, коли розповісти."))
             }
             newsRows(queue.waiting, "Waiting", "У черзі", key: "newsWaiting")
             newsRows(queue.postponed, "Postponed", "Відкладено", key: "newsLater")
-            newsRows(queue.delivered, "Delivered", "Повідомлено", key: "newsTold")
+            newsRows(queue.delivered, "Told", "Розказано", key: "newsTold")
             fold("Expired · \(queue.expired.count)", "Строк минув · \(queue.expired.count)", key: "newsExpired") {
-                status(Language.pick("Up to 20 missed items this session. No expired text is kept here.", "До 20 пропущених за цей сеанс. Текст не зберігається."))
+                status(Language.pick("The last 20 since it started. Their text is not kept.", "Останні 20 від запуску. Їхній текст не зберігається."))
                 ForEach(queue.expired) { item in
                     Text(verbatim: "#\(item.n) · \(queueLabel(item.category)) · \(queueTime(item.at))")
                 }
             }
-            fold("Recent looks · \(health.recent.count)", "Останні перегляди · \(health.recent.count)", key: "newsLooks") {
-                status(Language.pick("A reply can still be held until you're free.", "Відповідь може чекати, доки ви звільнитеся."))
+            fold("Recent looks · \(health.recent.count)", "Останні погляди · \(health.recent.count)", key: "newsLooks") {
                 ForEach(health.recent) { item in
                     Text(verbatim: "\(queueTime(item.at)) · \(queueLabel(item.outcome))")
                 }

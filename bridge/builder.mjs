@@ -8,14 +8,12 @@ import { cardQueue } from "./card-queue.mjs";
 import { fileURLToPath } from "node:url";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 import { isClosed } from "./mac-tools.mjs";
+import { expand, home, writeSafely } from "./shared.mjs";
 
-const home = homedir();
-const expand = p => p.replace(/^~(?=$|\/)/, home);
 const within = (path, root) => path === root || path.startsWith(root + sep);
 
 export const instructions = `You are the builder: you work on one task in this folder while the user talks to their desktop assistant, which shows your progress.
@@ -48,7 +46,7 @@ export function pickProject(wanted, folders) {
   const close = folders.filter(f => plain(basename(f)) === plain(said) && plain(said));
   if (close.length === 1) return close[0];
   throw new Error(folders.length ? `The builder may work in these folders: ${folders.map(f => basename(f)).join(", ")}. Say which.`
-    : "The builder has no folders yet: add one in Settings, under Builder.");
+    : "The builder has no folders yet: add one in Settings, under Claude.");
 }
 
 // Git is run outside the sandbox. Its hooks and file-system monitor are switched off here, and a
@@ -165,8 +163,13 @@ export function freeEdit(tool, input, copy) {
   return !relative(copy.root, real).split(sep).some(p => [".git", ".claude", ".mcp.json"].includes(p.toLowerCase()));
 }
 
-const detailOf = (name, input) => name === "Bash" ? String(input.command)
-  : Object.entries(input).map(([k, v]) => `${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`).join("\n").slice(0, 4000);
+const detailLongest = 4000;
+export const detailOf = (name, input) => {
+  if (name === "Bash") return String(input.command);
+  const all = Object.entries(input).map(([k, v]) => `${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`).join("\n");
+  // The card says when it doesn't show everything the click would allow.
+  return all.length <= detailLongest ? all : `[Shortened: ${all.length - detailLongest} more characters are not shown here]\n${all.slice(0, detailLongest)}`;
+};
 
 // Claude Code's file of one session (and its folder of subagents), wherever it was kept under projects.
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -306,7 +309,7 @@ function createWorker({ query, send, owner = () => undefined, setup, models, lim
     if (!keptFile) return;
     try {
       if (!last) { rmSync(keptFile, { force: true }); return; }
-      writeFileSync(`${keptFile}.tmp`, JSON.stringify(last), { mode: 0o600 }); renameSync(`${keptFile}.tmp`, keptFile);
+      writeSafely(keptFile, JSON.stringify(last));
     } catch (e) { process.stderr.write(`builder: could not save the last task: ${e.message}\n`); }
   };
   // Its session file goes, now and again a little later, after a closing session has written its last. The

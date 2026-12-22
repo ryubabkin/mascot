@@ -225,6 +225,10 @@ struct Cloud: View {
             if model.attachments.count > 4 {
                 Text(Language.pick("and \(model.attachments.count - 4) more", "і ще \(model.attachments.count - 4)")).font(.system(size: 10)).foregroundStyle(.secondary)
             }
+            // One PDF or clip can also be opened in its own window (ToolWindows.swift); it then stops being attached.
+            if model.attachments.count == 1, let path = model.attachments.first, let tool = ToolWindow.opens(path) {
+                Button(tool.offer) { model.openTool?(tool, URL(fileURLWithPath: path)); model.detach(path) }.controlSize(.small).disabled(model.busy || model.presenting || model.sharedHolds)
+            }
             actions(model.attachments.allSatisfy(Self.isPicture) ? TextAction.forPictures : TextAction.forFiles) { model.useFiles($0) }
             KeyField(model: model, placeholder: Language.pick("Type what to do, or hold Fn and talk", "Напишіть, що зробити, або утримуйте Fn і говоріть")) { model.sendTyped() }
         }
@@ -349,7 +353,7 @@ struct ApprovalCard: View {
                     let action = Connectors.freeableActions.contains(approval.freeable)
                     Button(action ? Language.pick("Always", "Завжди") : Language.pick("Always (it says it only reads)", "Завжди (каже, що лише читає)")) { model.alwaysAllow(approval) }
                         .disabled(t.date < model.cardsWaitUntil)
-                        .help(action ? Language.pick("From now on without asking, also when something private was read. Undo in Settings → Advanced.", "Надалі без запиту, також після приватного. Скасувати: Налаштування → Додатково.") : Language.pick("The connector marks this tool as only reading; Buddy can't check that. From now on without asking, until something private is read. Undo in Settings → Advanced.", "Конектор позначає цей інструмент як такий, що лише читає; Buddy не може це перевірити. Надалі без запиту, доки не прочитано приватне. Скасувати: Налаштування → Додатково."))
+                        .help(action ? Language.pick("From now on without asking, also when something private was read. Undo in Settings → Privacy.", "Надалі без запиту, також після приватного. Скасувати: Налаштування → Приватність.") : Language.pick("The connector marks this tool as only reading; Buddy can't check that. From now on without asking, until something private is read. Undo in Settings → Privacy.", "Конектор позначає цей інструмент як такий, що лише читає; Buddy не може це перевірити. Надалі без запиту, доки не прочитано приватне. Скасувати: Налаштування → Приватність."))
                 }
                 if !approval.sessionRule.isEmpty && approval.freeable.isEmpty {
                     Button(Language.pick("For session", "На сеанс")) { model.decide(approval, allow: true, session: true) }
@@ -361,7 +365,7 @@ struct ApprovalCard: View {
                 }
                 // The hand-over: each place it can open in is a button of its own, and the click is the approval.
                 ForEach(approval.choices, id: \.self) { place in
-                    Button(place == "app" ? Language.pick("Open in the Claude app", "Відкрити в застосунку Claude") : Language.pick("Open in Terminal", "Відкрити в Терміналі")) {
+                    Button(place == "app" ? Language.pick("Open in the Claude app", "Відкрити у програмі Claude") : Language.pick("Open in Terminal", "Відкрити в Терміналі")) {
                         model.decide(approval, allow: true, choice: place)
                     }
                     .buttonStyle(.borderedProminent).tint(.orange).disabled(t.date < model.cardsWaitUntil)

@@ -14,7 +14,7 @@ import { loadConfig, mergeConfig, isVault, dailyFolder, setupNote } from "../con
 import { isClosed, spotlight, findApp, vaultSearch, preApproved, alwaysAsk, makeCard, createMacTools, planText, toolGroups as allGroups } from "../mac-tools.mjs";
 import { lookUp, allowedPicture, isRaster, makeView, searchURL } from "../web-tools.mjs";
 import { frontmatter, takeNote, remember, saveDocument, searchVault, ownWrite, trashOwn } from "../vault-tools.mjs";
-import { readNotes } from "../config.mjs";
+import { readNotes, notesPrompt } from "../config.mjs";
 
 const engine = process.argv[2] ?? "cloud";
 let failures = 0;
@@ -246,10 +246,10 @@ check("view: active tags are removed and size is limited", !/<(script|iframe|met
   // assistant's choice: the tools say so, and "none" is only no scene there.
   { const tools = createMacTools({ askApp: async () => "", vault: tmpdir(), showCard: () => {} }).instance._registeredTools;
     const told = n => String(tools[n]?.inputSchema?.shape?.scene?.description ?? "");
-    check("act tools: going there is not a choice, \"none\" is only no scene there",
-      /You always go there yourself/.test(told("board_add")) && /"none" for no scene there/.test(told("board_add")) && !/stay where you are/.test(told("board_add")) && /You always go there yourself/.test(told("draw_marks")) && /as for board_add/.test(told("board_update")) && /as for board_add/.test(told("board_remove")), { add: told("board_add") });
-    const looking = createMacTools({ askApp: async () => "", vault: tmpdir(), showCard: () => {}, look: true }).instance._registeredTools, toldL = n => String(looking[n]?.inputSchema?.shape?.scene?.description ?? "");
-    check("act tools: the drawing ones say it in full once, in draw_marks", /as for draw_marks/.test(told("clear_marks")) && /as for draw_marks/.test(toldL("look_at_screen")) && /You always go there yourself/.test(told("find_on_screen")), { clear: told("clear_marks"), look: toldL("look_at_screen") }); }
+    const body = readFileSync(new URL("../../assistant/prompts/BODY.md", import.meta.url), "utf8");
+    check("act tools: going there is not a choice, \"none\" is only no scene there; said once, in BODY.md",
+      /take you there yourself, always/.test(body) && /"none" for no scene/.test(body) && /0 walks there without a scene/.test(body)
+      && ["board_add", "board_update", "board_remove", "draw_marks", "clear_marks", "find_on_screen"].every(n => /Default (penning|working), or "none"/.test(told(n)) && told(n).length < 260), { add: told("board_add") }); }
   check("desktop: what it perceives needs no click and is reading", preApproved.includes("mcp__mac__desktop") && !alwaysAsk.has("mcp__mac__desktop") && activity("mcp__mac__desktop") === "reading"); }
 { const { activeGroups, laterNote } = await import("../mac-tools.mjs"), toolGroups = activeGroups(false);
   const made = createMacTools({ askApp: async () => "", vault: tmpdir(), showCard: () => {}, listen: true, obsidian: "/bin/echo" }).instance._registeredTools;
@@ -279,7 +279,7 @@ check("view: active tags are removed and size is limited", !/<(script|iframe|met
   check("feed news needs no tool search", meta("follows")["anthropic/alwaysLoad"] === true && laterNote(["follows"]) === "");
   const rules = readFileSync(new URL("../../assistant/prompts/CONVERSATION.md", import.meta.url), "utf8");
   check("constraints precede speech and repeats consider the earlier result",
-    rules.includes("before your first spoken phrase") && rules.includes("previous result and current state"));
+    notesPrompt(["x"]).includes("your first spoken phrase") && rules.includes("previous result and current state"));
   check("a named city stays on the forecast tool and saving requires a separate click",
     !rules.includes("weather elsewhere") && /saved default.*one-off forecasts/.test(description("local_weather")) &&
     compact.local_weather.inputSchema.shape.offerSaveCity.description.includes("separate click"));
@@ -287,11 +287,11 @@ check("view: active tags are removed and size is limited", !/<(script|iframe|met
   check("tools used now and then wait behind tool search in groups; every other tool is always loaded",
     grouped.length === new Set(grouped).size && grouped.every(n => n in made && !meta(n)["anthropic/alwaysLoad"] && meta(n)["anthropic/searchHint"]?.length > 0)
     && Object.keys(made).filter(n => !grouped.includes(n)).every(n => meta(n)["anthropic/alwaysLoad"] === true)
-    && ["move", "desktop", "show_card", "draw_marks", "start_task", "builder", "task_folders", "board_add", "board_reminders", "timer", "look_up", "focus", "listen", "clear_marks"].every(n => !grouped.includes(n)), Object.fromEntries(Object.keys(made).map(n => [n, meta(n)])));
+    && ["move", "desktop", "show_card", "draw_marks", "start_task", "builder", "task_folders", "board_add", "timer", "look_up", "focus", "listen", "clear_marks"].every(n => !grouped.includes(n)), Object.fromEntries(Object.keys(made).map(n => [n, meta(n)])));
   const plain = createMacTools({ askApp: async () => "", vault: tmpdir(), showCard: () => {}, obsidianVault: false });
   check("the note on them names only the tools this session has, with the query that loads each group, and stays out of the server's own fields",
     laterNote(["render_view"]).includes('"select:mcp__mac__render_view') && !laterNote(["watch_start"]).includes("render_view") && laterNote(["move"]) === ""
-    && plain.later.includes("select:mcp__mac__spotlight_search,mcp__mac__shortcuts_list,mcp__mac__shortcut_run,mcp__mac__move_note,mcp__mac__delete_own\"") && !plain.later.includes("obsidian_")
+    && plain.later.includes("select:mcp__mac__save_document,mcp__mac__spotlight_search,mcp__mac__shortcuts_list,mcp__mac__shortcut_run,mcp__mac__move_note,mcp__mac__delete_own\"") && !plain.later.includes("obsidian_")
     && !Object.keys(plain).includes("later"), { note: plain.later }); }
 { const { toolGroups, activeGroups } = await import("../mac-tools.mjs"), { groupQuestion } = await import("../jev.mjs");
   const set = JSON.parse(readFileSync(new URL("./sets/groups.json", import.meta.url), "utf8")), door = JSON.parse(readFileSync(new URL("./sets/door.json", import.meta.url), "utf8"));

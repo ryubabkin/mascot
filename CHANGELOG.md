@@ -7,6 +7,17 @@ tagged `v<version>`.
 
 ## Unreleased
 
+## 1.7.1 — 2026-12-22
+
+- Settings has a sidebar with nine pages: General, Character, Voice, Interruptions, News, Memory, Claude, Privacy and Advanced. Each choice is in one place, explained in fewer words, in English and Ukrainian. Your choices stay as they were.
+- Slides, captions for a clip and time in apps have windows of their own. Ask for one and approve, or drop a PDF or a clip on Buddy.
+- Buddy explains a drawing while it draws, and walks to its place while the drawing is still being written.
+- Replies start sooner. A request no longer waits for the quick judge, a long conversation is summarised ahead of time, Whisper is told the language you spoke last, and a look at your screen is made ready while you decide.
+- Its looks around use shorter instructions and know what today's looks cost and led to. It may try one new scene of its own a day.
+- One switch turns on quick actions with TypeSafe and asks for the key. Looks at the screen use the conversation's model, or Sonnet if that is Haiku. Whisper is always used when installed.
+- Resolved stickers are counted and listed only when you ask. Large Obsidian tables are cut to a readable size. A long approval says when it doesn't show everything.
+- Fixed: a stopped request could end the next one, a private request could lose its mark when a conversation started again, stickers could move or stay hidden when displays or sharing changed, a changed event could be told twice, searching the screen could hang on an app that stopped answering, and a morning with no network at login could end the briefing for the day.
+
 ## 1.7.0 — 2026-12-22
 
 - Preview one Telegram or supported messaging window locally, then confirm before sharing that picture with Claude.

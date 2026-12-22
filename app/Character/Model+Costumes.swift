@@ -1,7 +1,7 @@
 import Foundation
 
 // Part of the Model (Model.swift): costumes. Things to wear made for it (write_worn, worn_made), kept per character
-// in made-worn/ in the user's folder and listed in Settings → Scenes; what it last wore, put back at start; films
+// in made-worn/ in the user's folder and listed in Settings → Character; what it last wore, put back at start; films
 // drawn with a thing removed or renamed forgotten.
 @MainActor extension Model {
     // Check the selected calendars again before a change, on a new day or selection,

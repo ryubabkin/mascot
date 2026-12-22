@@ -1,10 +1,41 @@
 // Settings: every option lives here: right-click the mascot, then Settings, the only thing in that menu.
-// The view's state and shared helpers; each tab, and each category of the Settings tab, is in Settings+<Tab>.swift.
+// A sidebar of nine pages. This file has the pages' list, the view's state and the shared helpers; each page is in
+// Settings+<Page>.swift. A text here says what happens when a choice is on; a second line only when it costs tokens,
+// sends something off the Mac or would surprise. Folder, sticker, app, focus: one word each (docs/glossary.md).
 import SwiftUI
 import AppKit
 
 final class MemoryForm: ObservableObject {
     @Published var preview: MemoryPreview?
+}
+
+enum SettingsPage: String, CaseIterable, Identifiable {
+    case general, character, voice, interruptions, news, memory, claude, privacy, advanced
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .general: Language.pick("General", "Загальне")
+        case .character: Language.pick("Character", "Персонаж")
+        case .voice: Language.pick("Voice", "Голос")
+        case .interruptions: Language.pick("Interruptions", "Коли турбувати")
+        case .news: Language.pick("News", "Новини")
+        case .memory: Language.pick("Memory", "Пам’ять")
+        case .claude: "Claude"
+        case .privacy: Language.pick("Privacy", "Приватність")
+        case .advanced: Language.pick("Advanced", "Додатково")
+        }
+    }
+    var icon: String {
+        switch self {
+        case .general: "gearshape"; case .character: "face.smiling"; case .voice: "waveform"
+        case .interruptions: "bell"; case .news: "newspaper"; case .memory: "brain"
+        case .claude: "sparkles"; case .privacy: "hand.raised"; case .advanced: "wrench.and.screwdriver"
+        }
+    }
+    // The page kept from last time, also one of the five tabs before 1.7.1.
+    static func kept(_ name: String) -> Self {
+        Self(rawValue: name) ?? ["scenes": .character, "briefing": .news, "follows": .news][name] ?? .general
+    }
 }
 
 struct MemoryPreview: Identifiable {
@@ -28,19 +59,16 @@ struct SettingsView: View {
     @AppStorage("holidayCalendars") var holidayCalendars = ""      // the ticked calendars' ids, a line each
     @AppStorage("followUp") var followUp = 60
     @AppStorage("speakTyped") var speakTyped = false
-    @AppStorage("whisper") var whisper = true
-    @AppStorage("earlyWhisper") var earlyWhisper = false
     @AppStorage("character") var characterPack = CharacterPack.defaultId
     @AppStorage("screenshotOffers") var screenshotOffers = false
     @AppStorage("hearMac") var hearMac = false
-    @AppStorage("lookModel") var lookModel = "sonnet"
     @AppStorage("callKey") var callKey = CallKey.fn.rawValue
-    @AppStorage("boardReminders") var boardReminders = "normal"
+    @AppStorage("boardReminders") var boardReminders = "on"
     @AppStorage("boardMorning") var boardMorning = true
     @AppStorage("briefingTopics") var briefingTopicsKept = Data()      // read through Model.briefingTopics; here so the tab redraws
     @AppStorage("city") var weatherLocation = ""
     @AppStorage("weatherLooks") var weatherLooks = false
-    @AppStorage("settingsTab") private var tab = "settings"
+    @AppStorage("settingsTab") private var tab = SettingsPage.general.rawValue
     @AppStorage("maps") var maps = "google"
     @AppStorage("builderModel") var builderModel = "sonnet"
     @AppStorage("debug") var debug = false
@@ -76,8 +104,8 @@ struct SettingsView: View {
         func ask(_ p: Permission) { Task { await p.ask(); refresh() } }
     }
 
-    // A category: collapsed or open, remembered between openings. General starts open.
-    @AppStorage("settingsOpen") private var open = "general"
+    // Which folded lists are open, remembered between openings.
+    @AppStorage("settingsOpen") private var open = ""
     @AppStorage("quietFrom") var quietFrom = 0
     @AppStorage("quietTo") var quietTo = 0
     @AppStorage("dailyTokens") var dailyTokens = Model.dailyTokensDefault
@@ -123,15 +151,7 @@ struct SettingsView: View {
         var keys = Set(open.split(separator: ",").map(String.init)); if on { keys.insert(key) } else { keys.remove(key) }
         open = keys.sorted().joined(separator: ",")
     }
-    func category<Content: View>(_ english: String, _ ukrainian: String, key: String, @ViewBuilder _ content: () -> Content) -> some View {
-        Section(isExpanded: Binding(get: { isOpen(key) }, set: { setOpen(key, $0) })) { content() } header: {
-            Button { setOpen(key, !isOpen(key)) } label: {
-                HStack { Text(Language.pick(english, ukrainian)).font(.headline); Spacer() }.contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-        }
-    }
-    // A long list or text inside a category: folded under its title, which opens and closes it with a click.
+    // A long list, or what is rarely needed: folded under its title, which opens and closes it with a click.
     @ViewBuilder func fold<Content: View>(_ english: String, _ ukrainian: String, key: String, @ViewBuilder _ content: () -> Content) -> some View {
         Button { setOpen(key, !isOpen(key)) } label: {
             HStack(spacing: 6) {
@@ -151,9 +171,7 @@ struct SettingsView: View {
         if !setupFile.unwritable { model.setupChanged() }
     }
     func pickFolder() -> String? {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true; panel.canChooseFiles = false; panel.canCreateDirectories = true
-        return panel.runModal() == .OK ? panel.url?.path : nil
+        NSOpenPanel.folder()?.path
     }
     func reveal(_ file: URL) {
         if !FileManager.default.fileExists(atPath: file.path) { Setup.set("vault", Setup.string("vault")) }
@@ -172,52 +190,71 @@ struct SettingsView: View {
         guard !judgeForm.key.isEmpty else { return }
         let ok = JudgeKey.save(judgeForm.key)
         judgeForm.failed = !ok
-        if ok { judgeForm.saved = true; judgeForm.key = ""; model.sendJudge() }
+        if ok { judgeForm.saved = true; judgeForm.key = ""; judgeForm.asking = false; judge = true; model.sendJudge() }
     }
-    func subhead(_ title: String) -> some View {
-        Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 6)
+    // A control's label with the one line under it.
+    @ViewBuilder func label(_ title: String, _ note: String) -> some View { Text(verbatim: title); Text(verbatim: note) }
+    // Everything that leaves the Mac, in full: one page for all of it.
+    var privacyLink: some View {
+        Link(Language.pick("Learn more about privacy", "Докладніше про приватність"), destination: URL(string: "https://github.com/ryubabkin/mascot/blob/main/docs/privacy.md")!)
     }
-    // An explanation shows as a tooltip on its control, not as text under it.
-    func tip(_ english: String, _ ukrainian: String) -> String { Language.pick(english, ukrainian) }
+    // The settings file can't be read or written: shown wherever a choice is kept in it.
+    @ViewBuilder var setupProblem: some View {
+        if Setup.userFileBroken {
+            status(Language.pick("The settings file can't be read, so \(Persona.name) can't start. Correct it: Advanced, Settings file.",
+                                 "Файл налаштувань не читається, тож \(Persona.nameUk) не може запуститися. Виправте його: Додатково, Файл налаштувань."), problem: true)
+        } else if setupFile.unwritable {
+            status(Language.pick("The settings file can't be written. Nothing was changed.", "Файл налаштувань не вдалося записати. Нічого не змінено."), problem: true)
+        }
+    }
 
     // Claude Code's advisor: off, or a model at or above the session's own.
-    func advisorPicker(_ choice: Binding<String>, main: String, _ help: String) -> some View {
+    func advisorPicker(_ choice: Binding<String>, main: String, fold key: String) -> some View {
         // A kept choice not offered beside this model shows as Off, as the helper leaves it out; it is kept for a weaker model.
         let offered = BuilderFolders.advisors(for: main)
         let shown = Binding(get: { offered.contains(choice.wrappedValue) ? choice.wrappedValue : "off" }, set: { choice.wrappedValue = $0 })
-        return Picker(Language.pick("Advisor", "Порадник"), selection: shown) {
-            Text(Language.pick("Off", "Вимк.")).tag("off")
-            ForEach(offered, id: \.self) { Text($0.capitalized).tag($0) }
+        return fold("More", "Більше", key: key) {
+            Picker(selection: shown) {
+                Text(Language.pick("Off", "Вимк.")).tag("off")
+                ForEach(offered, id: \.self) { Text($0.capitalized).tag($0) }
+            } label: {
+                label(Language.pick("Advisor", "Порадник"), Language.pick("A stronger model Claude can ask. Slower, and uses more of your plan.",
+                                                                          "Сильніша модель, з якою Claude може порадитися. Повільніше й витрачає більше."))
+            }
+            .pickerStyle(.segmented)
         }
-        .pickerStyle(.segmented)
-        .help(help)
     }
     // What needs the user's action (missing access, a problem) stays on screen.
     func status(_ text: String, problem: Bool = false) -> some View {
         Text(verbatim: text).font(.caption).foregroundStyle(problem ? Color.red : .secondary)
     }
 
-    // The language switch, then Setup, General, Buddy, Features and Advanced, each opened or closed with a click.
     var body: some View {
-        TabView(selection: $tab) {
-            // A label as long as "Налаштування" puts the whole bar in macOS's overflow menu, however wide the window:
-            // the Ukrainian tab names stay short.
-            settingsTab.tabItem { Text(Language.pick("Settings", "Основне")) }.tag("settings")
-            briefingTab.tabItem { Text(Language.pick("Briefing", "Огляд")) }.tag("briefing")
-            scenesTab.tabItem { Text(Language.pick("Scenes", "Сцени")) }.tag("scenes")
-            followsTab.tabItem { Text(Language.pick("Follows", "Підписки")) }.tag("follows")
-            knowsTab.tabItem { Text(Language.pick("Memory", "Пам'ять")) }.tag("memory")
+        let page = SettingsPage.kept(tab)
+        HStack(spacing: 0) {
+            List(SettingsPage.allCases, selection: Binding(get: { page }, set: { if let p = $0 { tab = p.rawValue } })) { p in
+                Label(p.title, systemImage: p.icon).tag(p)
+            }
+            .listStyle(.sidebar).frame(width: 190)
+            Divider()
+            SwiftUI.Form {
+                switch page {
+                case .general: generalPage
+                case .character: characterPage
+                case .voice: voicePage
+                case .interruptions: interruptionsPage
+                case .news: newsPage
+                case .memory: memoryPage
+                case .claude: claudePage
+                case .privacy: privacyPage
+                case .advanced: advancedPage
+                }
+            }
+            .formStyle(.grouped)
+            .id(page)      // each page from its top
         }
-        // Another tab's form comes in at the window's height: the window fits it (its frame posts no change of its own).
-        .onChange(of: tab) { NotificationCenter.default.post(name: .settingsTabShown, object: nil) }
-        .padding(.top, 8)
-        .frame(width: SettingsWindow.width)
+        .frame(minWidth: SettingsWindow.smallest.width, maxWidth: .infinity, minHeight: SettingsWindow.smallest.height, maxHeight: .infinity)
         .onAppear { permissions.refresh() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in permissions.refresh() }
     }
-}
-
-// Each tab's form scrolls; the window takes the height of what is open in it, up to the screen's (SettingsWindow.fit).
-struct Fitted: ViewModifier {
-    func body(content: Content) -> some View { content.frame(minHeight: 120) }
 }

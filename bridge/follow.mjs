@@ -3,7 +3,7 @@
 // with WebSearch and WebFetch only, and nothing else (no settings, files, connectors, plugins or session file), looks
 // them up and returns what is new since each was last checked, with the page it was found on. The app puts those
 // lines in what waits to be told (app/Conversation/Queue.swift), as others' words, for its looks to tell.
-import { quietOptions } from "./quiet.mjs";
+import { askOnce } from "./quiet.mjs";
 import { serverKey } from "./connectors.mjs";
 
 export const followTools = ["WebSearch", "WebFetch"];
@@ -21,7 +21,7 @@ or, when there is nothing new:
 // (a page's text could ask for one, and the topics would go with it).
 export function publicPage(address) {
   let u; try { u = new URL(String(address)); } catch { return false; }
-  const host = u.hostname.toLowerCase();
+  const host = u.hostname.toLowerCase().replace(/\.+$/, "");      // "localhost." is localhost
   return u.protocol === "https:" && !u.username && !u.password && host.includes(".") && !/^[\d.]+$/.test(host) && !host.includes(":") && !host.startsWith("[")
     && !/(^|\.)(localhost|local|internal|lan|home|arpa)$/.test(host);
 }
@@ -61,21 +61,11 @@ export function createFollower({ query, claude, cleanEnv, model, patience = 3000
   return async function follow({ topics }) {
     const list = topicList(topics);
     if (!list.length) return [];
-    const abort = new AbortController(), timer = setTimeout(() => abort.abort(), patience);
     const prompt = `Today: ${localDay()}.\nTopics:\n${list.map(t => `${t.n}. ${t.topic} (since ${t.since ?? "a week ago"})${t.known.length ? `; already known: ${t.known.join(" / ")}` : ""}`).join("\n")}`;
-    try {
-      const q = query({ prompt, options: quietOptions({ cleanEnv, claude, model, system: instructions, maxTurns: 4 + 2 * list.length, abortController: abort, tools: followTools,
-        canUseTool: async (name, input) => !followTools.includes(name) ? { behavior: "deny", message: "Only web search and fetch here." }
-          : name === "WebFetch" && !publicPage(input?.url) ? { behavior: "deny", message: "Only public https pages." } : { behavior: "allow", updatedInput: input } }) });
-      for await (const m of q) {
-        if (m.type === "result") {
-          spend(m.usage);
-          if (m.subtype !== "success" || m.is_error) throw new Error(String(m.result ?? m.subtype).slice(0, 200));
-          return parseFound(m.result, Math.min(topics.length, most)).filter(i => list.some(t => t.n === i.n));
-        }
-      }
-      throw new Error("no answer");
-    } finally { clearTimeout(timer); }
+    const said = await askOnce({ query, prompt, patience, spend, cleanEnv, claude, model, system: instructions, maxTurns: 4 + 2 * list.length, tools: followTools,
+      canUseTool: async (name, input) => !followTools.includes(name) ? { behavior: "deny", message: "Only web search and fetch here." }
+          : name === "WebFetch" && !publicPage(input?.url) ? { behavior: "deny", message: "Only public https pages." } : { behavior: "allow", updatedInput: input } });
+    return parseFound(said, Math.min(topics.length, most)).filter(i => list.some(t => t.n === i.n));
   };
 }
 
@@ -109,30 +99,21 @@ export function connectorTool(name, key, status) {
 export function createConnectorChecker({ query, claude, cleanEnv, model, patience = 300000, spend = () => {} }) {
   async function run({ connector, others, prompt, system, turns, part }) {
     if (!keyOk(connector)) throw new Error("no such connector");
-    const abort = new AbortController(), timer = setTimeout(() => abort.abort(), patience);
     let q, status = null, used = 0;
-    try {
-      // Connectors of the account join like the conversation's (no strict MCP config); the others are left out.
-      q = query({ prompt, options: quietOptions({ cleanEnv, claude, model, system, maxTurns: turns, abortController: abort, tools: [], strictMcpConfig: false,
+    // Connectors of the account join like the conversation's (no strict MCP config); the others are left out.
+    const said = await askOnce({ query, prompt, patience, spend: usage => spend(part, usage), opened: session => { q = session; },
+      cleanEnv, claude, model, system, maxTurns: turns, tools: [], strictMcpConfig: false,
         disallowedTools: (Array.isArray(others) ? others : []).filter(k => keyOk(k) && k !== connector).slice(0, 30).map(k => `mcp__${k}`),
         canUseTool: async (name, input) => {
           // Kept once a tool passed with it: an answer from too early (or a failed one) would deny every later tool.
           const now = status ?? await q.mcpServerStatus().catch(() => []);
           if (!connectorTool(name, connector, now)) return { behavior: "deny", message: "Only this connector's tools that read." };
           status = now; used += 1; return { behavior: "allow", updatedInput: input };
-        } }) });
-      for await (const m of q) {
-        if (m.type === "result") {
-          spend(part, m.usage);
-          if (m.subtype !== "success" || m.is_error) throw new Error(String(m.result ?? m.subtype).slice(0, 200));
-          // An answer without a look through the connector (not connected yet, signed out) is no answer: "nothing new"
-          // would move the follow's date on past what it never saw.
-          if (!used) throw new Error("the connector wasn't used");
-          return String(m.result ?? "");
-        }
-      }
-      throw new Error("no answer");
-    } finally { clearTimeout(timer); }
+        } });
+    // An answer without a look through the connector (not connected yet, signed out) is no answer: "nothing new"
+    // would move the follow's date on past what it never saw.
+    if (!used) throw new Error("the connector wasn't used");
+    return said;
   }
   return {
     // items: [{ topic, since, known }] as for topics on the web; the same lines back.

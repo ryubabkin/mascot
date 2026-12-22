@@ -1,5 +1,6 @@
 // Its notes about the user: the NOTES: block at the end of a compaction's summary becomes notes.md. Whether
 // a conversation may give notes at all (nothing private read) is decided in createBridge (bridge.mjs, takeNotes).
+import { shellWord } from "./shared.mjs";
 import { storage } from "./storage.mjs";
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -9,10 +10,8 @@ import { readNotes, cleanNotes, notesFile, notesLimits } from "./config.mjs";
 
 const here = p => fileURLToPath(new URL(p, import.meta.url));
 
-// A path for the shell, in single quotes.
-const shellQuote = p => `'${String(p).replace(/'/g, "'\\''")}'`;
 // The PreCompact hook that gives the compaction COMPACT.md (the hook's output is the compaction's instructions).
-export const compactHook = () => ({ type: "command", command: `cat ${shellQuote(here("../assistant/prompts/COMPACT.md"))}` });
+export const compactHook = () => ({ type: "command", command: `cat ${shellWord(here("../assistant/prompts/COMPACT.md"))}` });
 
 // Keep notes.md as the source of truth for Settings, including deletions. The
 // index contains no note text. Edited and unrecorded lines stay local; lines from before there was an index

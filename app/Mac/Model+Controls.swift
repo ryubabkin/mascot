@@ -8,16 +8,16 @@ import ServiceManagement
     @discardableResult func startFocus(minutes: Int = Focus.usual, now: Date = Date()) -> String {
         pastime = nil; screenshot = nil
         countdowns.removeAll { $0.kind != nil }
-        countdowns.append(Countdown(name: Language.pick("focus", "фокус"), ends: now.addingTimeInterval(Double(minutes) * 60), seconds: minutes * 60, kind: "focus"))
+        countdowns.append(Countdown(name: Language.pick("focus", "зосередження"), ends: now.addingTimeInterval(Double(minutes) * 60), seconds: minutes * 60, kind: "focus"))
         countdowns.sort { $0.ends < $1.ends }; countdownsChanged()
         waitingNotices.removeAll { $0.id.hasPrefix("focus|") }; notices.removeAll { $0.id.hasPrefix("focus|") }
-        return Language.pick("Focus for \(Notices.minutes(minutes)). Reminders will wait for the break.", "Фокус на \(Notices.minutes(minutes)). Нагадування зачекають до перерви.")
+        return Language.pick("Focus for \(Notices.minutes(minutes)). Reminders will wait for the break.", "Зосередження на \(Notices.minutes(minutes)). Нагадування зачекають до перерви.")
     }
     @discardableResult func endFocus() -> String {
-        guard focus != nil else { return Language.pick("There's no focus session.", "Зараз немає фокусування.") }
+        guard focus != nil else { return Language.pick("There's no focus session.", "Зараз немає сеансу зосередження.") }
         countdowns.removeAll { $0.kind != nil }; countdownsChanged()
         waitingNotices.removeAll { $0.id.hasPrefix("focus|") }; notices.removeAll { $0.id.hasPrefix("focus|") }
-        return Language.pick("Focus ended.", "Фокус завершено.")
+        return Language.pick("Focus ended.", "Зосередження завершено.")
     }
     // A focus timer that is up starts the break; a break that is up says so. (From runTimers.)
     func focusEnded(_ timer: Countdown, now: Date) {
@@ -32,7 +32,7 @@ import ServiceManagement
                 countdowns.sort { $0.ends < $1.ends }; countdownsChanged()
                 celebrateUntil = now.addingTimeInterval(Self.celebrationTime)
             }
-            notice = Notice(id: "focus|break", heading: Language.pick("Focus done", "Фокус завершено"),
+            notice = Notice(id: "focus|break", heading: Language.pick("Focus done", "Зосередження завершено"),
                             title: Language.pick("Take a \(Focus.rest)-minute break.", "Перерва на \(Notices.minutes(Focus.rest))."), detail: Notices.minutes(timer.seconds / 60))
         }
         if !late { waitingNotices.insert(notice, at: 0) }     // ahead of what was held back

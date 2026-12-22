@@ -3,14 +3,14 @@
 // what goes in must be a path in the vault, and what comes out is cleared of closed places.
 import { execFile } from "node:child_process";
 import { existsSync, linkSync, lstatSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync } from "node:fs";
-import { basename, dirname, extname, join, sep } from "node:path";
+import { basename, dirname, extname, join } from "node:path";
 import { promisify } from "node:util";
 import { isClosed } from "./mac-tools.mjs";
 import { isPrivateNote, searchVault } from "./vault-tools.mjs";
 
 export const reading = ["backlinks", "links", "orphans", "deadends", "unresolved", "bases", "base_query"];
 const needsPath = new Set(["backlinks", "links", "base_query"]);
-export const most = 200;
+export const most = 200, rowsLongest = 16000;      // a table stays in the conversation and is read again with every later step
 
 export const obsidianRunner = program => async args => {
   const { stdout } = await promisify(execFile)(program, args, { timeout: 30000, maxBuffer: 8 * 1024 * 1024 });
@@ -82,7 +82,9 @@ export function createObsidian({ vault, closed, run, areas = [] }) {
       }));
     }
     // A row with no path can't be checked, so it is left out.
-    return listed(rows(await ask("base:query", `path=${rel}`, "format=json")).filter(r => visible(r.path)).map(r => JSON.stringify(r).slice(0, 500)));
+    const table = rows(await ask("base:query", `path=${rel}`, "format=json")).filter(r => visible(r.path)).map(r => JSON.stringify(r).slice(0, 500));
+    let size = 0; const fits = table.slice(0, most).filter(r => (size += r.length + 1) <= rowsLongest);
+    return !table.length ? "Nothing found." : fits.join("\n") + (table.length > fits.length ? `\n(${table.length - fits.length} more rows not shown: narrow the base's filter, or read a note)` : "");
   }
 
   // Areas, from the settings file (none by default): folders whose notes stay inside them. An entry is a folder path,
@@ -128,7 +130,7 @@ export function createObsidian({ vault, closed, run, areas = [] }) {
       let others;
       try {
         const same = p => p.normalize("NFC").toLowerCase() === target.normalize("NFC").toLowerCase();
-        others = searchVault(vault, [`[[${stem}`, `${stem}.md`], closed ?? [], 1000).filter(r => !same(r.path)).length;
+        others = (await searchVault(vault, [`[[${stem}`, `${stem}.md`], closed ?? [], 1000)).filter(r => !same(r.path)).length;
       } catch { return `Moved ${source} to ${target}. Links to its old name in other notes were not counted or updated.`; }
       return `Moved ${source} to ${target}. ` + (others ? `${others >= 1000 ? "1000 or more" : others} other note${others === 1 ? " links" : "s link"} to "${stem}"; those links were not updated.` : `No other note links to "${stem}".`);
     }

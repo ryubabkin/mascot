@@ -69,7 +69,7 @@ private struct UsageSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text(Language.pick("Buddy usage", "Використання Buddy")).font(.title2.bold())
+                Text(Language.pick("Usage", "Використання")).font(.title2.bold())
                 Spacer()
                 Picker("", selection: $sample.days) {
                     Text(Language.pick("Today", "Сьогодні")).tag(1)
@@ -142,7 +142,7 @@ struct UsageDetails: View {
             Divider()
             Text(Language.pick("Background allowance", "Фоновий ліміт")).font(.headline)
             row("Units used", "Використано одиниць", r.allowance.formatted())
-            row("Of those, background looks", "З них на фонові огляди", r.lookUnits.formatted())
+            row("Of those, background looks", "З них на погляди довкола", r.lookUnits.formatted())
             row("Restarts at context limit", "Перезапуски через розмір контексту", r.lookRollovers.formatted())
         }
     }

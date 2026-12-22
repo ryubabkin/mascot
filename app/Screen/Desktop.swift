@@ -26,7 +26,7 @@ enum Desktop {
         }
     }
     @MainActor static func screensNow() -> [Screen] {
-        let top = NSScreen.screens.first?.frame.maxY ?? 0
+        let top = NSScreen.top
         return screens(NSScreen.screens.map { (WindowList.flip($0.frame, top), WindowList.flip($0.visibleFrame, top)) })
     }
 

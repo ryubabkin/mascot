@@ -132,7 +132,7 @@ struct Root: View {
             .onTapGesture(count: 2) { model.summon() }
             .onTapGesture { model.clicked() }
             .contextMenu {
-                Button("Settings...") { settings() }
+                Button(Language.pick("Settings…", "Налаштування…")) { settings() }
             }
             .dropDestination(for: URL.self) { urls, _ in _ = model.attach(urls) }
         }
@@ -185,7 +185,7 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
     let model = Model()
     let placement = Placement()
-    let settings = SettingsWindow()
+    let settings = SettingsWindow(), tools = ToolWindows()
     let fnKey = FnKey()
     let board = BoardWall()
     private var errands: Errands?
@@ -333,7 +333,7 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
         let host = ClickThroughHost(rootView: PeekView(peek: peek) { [unowned self] in model.found() })
         host.sizingOptions = []
         small.contentView = host
-        small.setFrame(WindowList.flip(peek.spot.frame(more: peek.more), NSScreen.screens.first?.frame.maxY ?? 0), display: true)
+        small.setFrame(WindowList.flip(peek.spot.frame(more: peek.more), NSScreen.top), display: true)
         if let host = peek.spot.host, peek.spot.line == nil {
             small.level = .normal
             peekHost = host.id; small.order(.below, relativeTo: host.id)
@@ -372,9 +372,9 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
 
     // What it may perceive of itself and its own things (Desktop.swift), from the top left of the main screen.
     func wirePerception() {
-        model.creatureFrame = { [unowned self] in panel.isVisible ? WindowList.flip(creature, NSScreen.screens.first?.frame.maxY ?? 0) : nil }
+        model.creatureFrame = { [unowned self] in panel.isVisible ? WindowList.flip(creature, NSScreen.top) : nil }
         model.ownThings = { [unowned self] in
-            let top = NSScreen.screens.first?.frame.maxY ?? 0, wb = model.whiteboard
+            let top = NSScreen.top, wb = model.whiteboard
             var own: [(what: String, frames: [CGRect])] = []
             let notes = board.shownFrames
             if !notes.isEmpty { own.append(("the board, \(notes.count) sticker\(notes.count == 1 ? "" : "s") in view", notes.map { WindowList.flip($0, top) })) }
@@ -457,6 +457,7 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
             guard let runner = self?.errands else { done(false); return }
             runner.point(target, display: display, seconds: seconds, stillThere: verify, done: done)
         }
+        model.penAhead = { [unowned self] at in errands?.ahead(to: at) }
         model.drawMarks = { [unowned self] new, replacing, scene, seconds, given in
             guard let errands else { given(); return "" }
             return errands.draw(new, replacing: replacing, scene: scene, seconds: seconds, begin: given)
@@ -529,7 +530,7 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
         }
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.model.whiteboard.checkWindow(); self?.orderPeek()
-                if !Model.underTest, TimeBook.shared.enabled { TimeBook.shared.ledgerBoundary() } }
+                if !Model.underTest, TimeBook.shared.enabled { TimeBook.shared.appSwitched() } }
         }
         _ = KeyPoll.shared.add { [weak self] in
             guard let self else { return }
@@ -546,6 +547,7 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
         }
         model.onSetupChanged = { [unowned self] in board.refresh() }
         model.openSettings = { [unowned self] in settings.show(model) }
+        model.openTool = { [unowned self] tool, file in tools.show(tool, model, file: file) }
         model.boardCapability.cards = { [unowned self] in board.cards }
         model.boardCapability.ready = { [unowned self] in board.hasRead }
         board.onImportance = { [unowned self] id, importance in model.setBoardImportance(id, importance) }
@@ -601,7 +603,7 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
         return .terminateLater
     }
 
-    func applicationWillTerminate(_ n: Notification) { model.shutDown() }
+    func applicationWillTerminate(_ n: Notification) { model.shutDown(); UsageLog.settled() }
 
     // Where it sits the very first time, before it was ever moved: the bottom right corner. It is no home: nothing
     // brings it back here; it stays where a drag or an act left it.
@@ -787,7 +789,7 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
         do { try Setup.prepareProfile(at: Setup.userFolder) }
         catch {
             let alert = NSAlert(error: error)
-            alert.messageText = Language.pick("Buddy couldn’t open its personal folder", "Не вдалося відкрити особисту теку Buddy")
+            alert.messageText = Language.pick("Buddy couldn’t open its personal folder", "Не вдалося відкрити особисту папку Buddy")
             alert.informativeText = Setup.userFolder.path + "\n" + error.localizedDescription
             alert.runModal()
             exit(1)

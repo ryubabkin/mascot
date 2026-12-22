@@ -2,14 +2,12 @@
 // media and ordinary folders are opened; never apps, scripts, installers or anything in a closed place.
 import { execFile } from "node:child_process";
 import { realpathSync, statSync } from "node:fs";
-import { homedir } from "node:os";
 import { basename, extname, join, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 import { isClosed } from "./mac-tools.mjs";
 import { searchVault } from "./vault-tools.mjs";
+import { expand, home } from "./shared.mjs";
 
-const home = homedir();
-const expand = p => p.replace(/^~(?=$|\/)/, home);
 export const systemOpen = target => promisify(execFile)("/usr/bin/open", [target], { timeout: 30000 });
 
 // Not here on purpose: html and svg (they run scripts), macro-enabled Office files, disk images,
@@ -61,9 +59,9 @@ function pick(paths, wanted) {
 }
 
 // Notes whose file name carries all the words. Never returns closed or "agent-access: none" notes.
-export function findNotes(vault, title, closed) {
+export async function findNotes(vault, title, closed) {
   const wanted = words(title);
   if (!wanted.length) return { one: null, all: [] };
-  const rows = searchVault(vault, wanted, closed, 100000).map(r => join(realpathSync(vault), r.path));
+  const rows = (await searchVault(vault, wanted, closed, 100000, { names: true })).map(r => join(realpathSync(vault), r.path));
   return pick(rows, wanted);
 }

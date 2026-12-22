@@ -24,7 +24,7 @@ When it acts on something (a sticker, a drawing), it goes there and handles it w
 
 Walking to a drawing and revealing the finished picture leaves the user guessing who drew it. The model chooses what to do and how to express it. The app keeps the contact point and the visible result in step. For drawing, one position along the stroke determines both the pencil tip and the end of the ink. For dragging or pulling, one grip position determines where the object goes until release. A gesture may accompany the work. The work must still be visible when the model chooses no extra gesture.
 
-A queued drawing or wipe is still in progress. Buddy waits for the requested strokes to finish on the visible desktop and for the previous marks to disappear when replacing a drawing. A stop, lost stroke or timeout leaves completion unconfirmed. For a temporary circle, the display time starts when the circle is complete.
+A drawing is explained while it is drawn, as a person at a whiteboard would. The conversation gets its receipt as soon as the first ink shows, told that the drawing is not finished, and goes on talking while the strokes go on. Until then, and for a wipe, Buddy waits. A drawing cut off after the receipt is told with the next request, once. A stop, lost stroke or timeout before it leaves completion unconfirmed. For a temporary circle, the display time starts when the circle is complete.
 
 Check the beginning, middle and end. Before contact the object stays put. During contact a pause must freeze both sides of the interaction. After release the object stays where Buddy left it unless a force such as gravity keeps it moving. With Reduce Motion, when Buddy cannot appear, or if interrupted, preserve the actual outcome and clear any temporary pose or grip.
 
@@ -67,5 +67,9 @@ The voices, the wake phrase, the date and time words and the instructions are wr
 ## Notes from before the origin index count as cloud
 
 Since 1.6.2 each note records which model wrote it, and cloud conversations see only cloud notes. Lines written before that have no record. They count as cloud (the maintainer's decision, 2026-12-17): each was given to every cloud conversation held since it was written, so for anyone who used the cloud nothing newly leaves the Mac, and a cloud user's Buddy keeps what it knew. An index that existed and is later lost or damaged leaves every line local.
+
+## The look session starts anew after a restart
+
+Going on with it would save its first request after a restart (about 10,000 tokens each time). It would need the session on disk, and only the conversation and the builder's last task may be there: what is around the user is seen and forgotten. It gets its recent observations and learned notes instead.
 
 [All guides](README.md) · [Back to Buddy](../README.md)

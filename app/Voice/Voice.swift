@@ -392,11 +392,13 @@ struct PlaybackPosition {
         // because it is generated while the one before it plays.
         if queue.isEmpty && player == nil { lastPiece = 0 }
         for (index, piece) in Self.pieces(text, previous: lastPiece).enumerated() {
+            let breaksSilence = lastPiece == 0
             lastPiece = piece.count
             nextId += 1
             let id = nextId
             if index == 0 { routeChecks[id] = check }
-            let request = Self.request(id: id, text: SpeechPreparation.prepare(piece, uk: uk, pronounce: pronounce), engine: model.engine, voice: model.voice)
+            var request = Self.request(id: id, text: SpeechPreparation.prepare(piece, uk: uk, pronounce: pronounce), engine: model.engine, voice: model.voice)
+            if breaksSilence { request["first"] = true }
             queue.append((id, piece, nil, false, model.engine, model.voice, nil, nil, !always,
                           playbackCue(piece, reply: reply, timed: !always, cue: index == 0 ? cue : nil), request))
         }

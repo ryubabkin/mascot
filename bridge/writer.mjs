@@ -4,11 +4,13 @@
 // and only the film that comes out goes to the app. It also writes the mascot's own lessons from what
 // the user took out, with their reasons. Before a new scene goes to the app, a critic looks once at a few of its
 // frames (assistant/scripts/CRITIC.md) and checks the visible action. A script repair can precede one visual repair.
+import { tooLate, within, writeSafely } from "./shared.mjs";
 import { quietOptions } from "./quiet.mjs";
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
-import { createHash, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { limits as playerLimits } from "./player.mjs";
+import { weigh } from "./allowance.mjs";
 import { reviewSheet, reviewPlan } from "./frames.mjs";
 
 const wornFile = fileURLToPath(new URL("../assistant/scripts/WORN.md", import.meta.url));
@@ -96,7 +98,7 @@ Write your notes for next time, in the first person, as at most ten short lesson
 Reply with the lessons only, as a plain numbered list.`;
 
 // Tokens a reply spent, cached reads counted in full, as the looks' daily allowance counts them (names and numbers only).
-const used = u => (u?.input_tokens ?? 0) + (u?.cache_creation_input_tokens ?? 0) + (u?.cache_read_input_tokens ?? 0) + (u?.output_tokens ?? 0);
+const used = weigh;      // counted as the day's allowance counts: a re-read from the cache at a tenth
 
 export function createWriter({ query, claude, cleanEnv = () => ({ ...process.env }), models, player, style = () => "", freshAfter = 6, idleMs = 600000, patience = limits.patience, critic = true, reviewFile = null }) {
   let session = null, idle = null;
@@ -141,7 +143,7 @@ export function createWriter({ query, claude, cleanEnv = () => ({ ...process.env
     if (cost.writer && cost.writer === session) close();
     else cost.writer?.close();
   }
-  const timed = (work, ms, stop) => { let t; return Promise.race([work, new Promise((_, no) => { t = setTimeout(() => { stop(); no(new Error("the writer took too long")); }, ms); })]).finally(() => clearTimeout(t)); };
+  const timed = (work, ms, stop) => within(work, ms, () => { stop(); throw new Error("the writer took too long"); });
 
   async function writerFor(m, cost) {
     const { character, lessons } = m, model = models[m.model] ?? models.sonnet;
@@ -210,9 +212,7 @@ export function createWriter({ query, claude, cleanEnv = () => ({ ...process.env
     if (approvals.size > 120) approvals.delete(approvals.values().next().value);
     if (!reviewFile) return;
     try {
-      const tmp = reviewFile + "." + randomUUID();
-      writeFileSync(tmp, JSON.stringify([...approvals]), { mode: 0o600, flag: "wx" });
-      renameSync(tmp, reviewFile);
+      writeSafely(reviewFile, JSON.stringify([...approvals]));
     } catch { /* this approval lasts only for the helper's lifetime */ }
   }
   // Recheck the complete receipt on every replay, but avoid rasterizing
@@ -250,11 +250,11 @@ export function createWriter({ query, claude, cleanEnv = () => ({ ...process.env
       const { png, marks } = reviewSheet(plan.samples, !mixedPoses);
       const content = [{ type: "image", source: { type: "base64", media_type: "image/png", data: png.toString("base64") } },
         { type: "text", text: JSON.stringify({ wanted: text(m.wanted, limits.wanted), shows: text(film.about, 200), wearing, mixedPoses, marks }) }];
-      const said = await Promise.race([answer(one, content), new Promise((_, no) => { t = setTimeout(() => no(new Error("the critic took too long")), limits.look); })]);
+      const said = await within(answer(one, content), limits.look, tooLate("the critic took too long"));
       const verdict = readVerdict(said);
       return { ...verdict, ...(verdict.broken ? { evidence: content[0] } : {}), ms: Date.now() - started, tokens: one.tokens };
     } catch (e) { process.stderr.write(`critic: ${e.message}\n`); return { unseen: true, ms: Date.now() - started, tokens: one?.tokens ?? 0 }; }
-    finally { clearTimeout(t); one?.close(); }
+    finally { one?.close(); }
   }
 
   // What a scene cost is told with it: the writer's tokens and the critic's, beside the critic's time.

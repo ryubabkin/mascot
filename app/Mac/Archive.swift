@@ -67,7 +67,7 @@ struct ArchiveScope {
               info.st_flags & UInt32(SF_DATALESS) == 0,
               let values = try? url.resourceValues(forKeys: [.isAliasFileKey, .isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey]),
               values.isAliasFile == false, values.isUbiquitousItem != true || values.ubiquitousItemDownloadingStatus == .current
-        else { throw ArchiveError("Unavailable, excluded, linked, offline or outside archive permission. Check Settings → Setup → Archive.") }
+        else { throw ArchiveError("Unavailable, excluded, linked, offline or outside archive permission. Check Settings → Privacy → Archive.") }
         return (root, info)
     }
 
@@ -144,7 +144,7 @@ struct ArchiveScope {
             }
         }
         guard !cancellation.isCancelled else { throw ArchiveError("Permission changed.") }
-        guard searched > 0 else { throw ArchiveError("No accessible approved archive folder. Check permissions, volume and index in Settings → Setup → Archive.") }
+        guard searched > 0 else { throw ArchiveError("No accessible approved archive folder. Check permissions, volume and index in Settings → Privacy → Archive.") }
         let paths = hits.keys.sorted { hits[$0]! > hits[$1]! }.prefix(max(1, min(5, limit)))
         let sources = paths.filter { (try? file($0, content: false)) != nil }
         let note = scan ? "Direct filename scan, first 300 entries only." : "Spotlight sample. Index coverage may be incomplete. Use scan in a selected folder for unindexed names."

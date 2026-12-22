@@ -36,13 +36,21 @@ struct UsageLog: Sendable {
         return kept
     }
 
+    // Lines are written and the file kept small off the main thread, in the order they came. Reading waits for them.
+    private static let writer = DispatchQueue(label: "usage-log", qos: .utility)
+    static func settled() { writer.sync {} }
+
     func add(_ fields: [String: Any], now: Date = Date()) {
         var line = Self.clean(fields)
         guard line["event"] != nil else { return }
         line["time"] = ISO8601DateFormatter().string(from: now)
         guard var data = try? JSONSerialization.data(withJSONObject: line, options: [.sortedKeys]) else { return }
         data.append(10)
-        retireIfDue(now: now)
+        let written = data
+        Self.writer.async { write(written, now: now) }
+    }
+    private func write(_ data: Data, now: Date) {
+        if due(now: now, calendar: .current) { retireNow(now: now, calendar: .current) }
         if let handle = try? FileHandle(forWritingTo: file) { _ = try? handle.seekToEnd(); try? handle.write(contentsOf: data); try? handle.close() }
         else {
             try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -52,8 +60,11 @@ struct UsageLog: Sendable {
 
     // Cheap on every line: only the size and the first line's time are read; the whole file only when something is due.
     func retireIfDue(now: Date = Date(), calendar: Calendar = .current) {
+        Self.writer.sync { if due(now: now, calendar: calendar) { retireNow(now: now, calendar: calendar) } }
+    }
+    private func due(now: Date, calendar: Calendar) -> Bool {
         let size = (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int) ?? 0
-        guard size > 0 else { return }
+        guard size > 0 else { return false }
         var due = size > limit
         if !due, let handle = try? FileHandle(forReadingFrom: file) {
             let head = (try? handle.read(upToCount: 1000)) ?? Data(); try? handle.close()
@@ -63,7 +74,7 @@ struct UsageLog: Sendable {
                 due = time < Self.cutoff(now: now, keepDays: keepDays, calendar: calendar)
             } else { due = !first.isEmpty }       // an unreadable first line: tidy it away
         }
-        if due { retire(now: now, calendar: calendar) }
+        return due
     }
 
     static func cutoff(now: Date, keepDays: Int, calendar: Calendar) -> Date {
@@ -71,7 +82,8 @@ struct UsageLog: Sendable {
     }
 
     // Summarise and remove the days that are due; today is never summarised (it isn't over).
-    func retire(now: Date = Date(), calendar: Calendar = .current) {
+    func retire(now: Date = Date(), calendar: Calendar = .current) { Self.writer.sync { retireNow(now: now, calendar: calendar) } }
+    private func retireNow(now: Date, calendar: Calendar) {
         guard let data = try? Data(contentsOf: file) else { return }
         let reader = ISO8601DateFormatter(), day = DateFormatter()
         day.calendar = calendar; day.timeZone = calendar.timeZone; day.locale = Locale(identifier: "en_US_POSIX"); day.dateFormat = "yyyy-MM-dd"
@@ -144,6 +156,7 @@ struct UsageLog: Sendable {
 
     // Today's entries, or those of the last `days` days, today included.
     func entries(onTheDayOf now: Date = Date(), days: Int = 1, calendar: Calendar = .current) -> [[String: Any]] {
+        Self.settled()
         guard let text = try? String(contentsOf: file, encoding: .utf8) else { return [] }
         let reader = ISO8601DateFormatter()
         let from = calendar.date(byAdding: .day, value: -(max(days, 1) - 1), to: calendar.startOfDay(for: now)) ?? now

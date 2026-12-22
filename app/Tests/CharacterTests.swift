@@ -1071,10 +1071,10 @@ import EventKit
                     let begun = r.scenesText(now: day)
                     r.sceneArrived(id: r.performId, ["script": "scene = { }", "film": ["name": "bow", "about": "does a bow", "when": "any", "fps": 15, "seconds": 1, "frames": (0..<15).map { i in [["r", Double(i), 0, 1, 1, "#ffffff", 1]] }]], now: day)
                     check("scenes: one at a look with nothing to say is drawn, and each look is told how many it drew today, once it is there",
-                          writes() == writesBefore + 1 && begun.contains("drew 0 new") && !begun.contains("not begun") && r.scenesText(now: day).contains("drew 1 new by itself today") && r.scenesText(now: day.addingTimeInterval(86_400)).contains("drew 0 new"))
+                          writes() == writesBefore + 1 && begun.contains("drew 0 new") && !begun.contains("not begun") && r.scenesText(now: day).contains("drew 1 new by yourself today") && r.scenesText(now: day.addingTimeInterval(86_400)).contains("drew 0 new"))
                     r.awaiting = nil; r.performance = nil
                     r.applyLook(["type": "looked", "id": id, "scene": "new", "what": "a hop"], now: day); r.sceneArrived(id: r.performId, ["none": true], now: day)
-                    check("scenes: one that could not be drawn is not counted", writes() == writesBefore + 2 && r.scenesText(now: day).contains("drew 1 new by itself today"))
+                    check("scenes: one that could not be drawn is not counted", writes() == writesBefore + 2 && r.scenesText(now: day).contains("drew 1 new by yourself today"))
                     let fillerName = { (i: Int) in "filler " + String(UnicodeScalar(UInt8(97 + i / 26))) + String(UnicodeScalar(UInt8(97 + i % 26))) }
                     var filler = 0
                     while !r.book.full, filler < 200 { r.book.add(name: fillerName(filler), about: "", when: [], script: "x"); filler += 1 }
@@ -1419,6 +1419,16 @@ import EventKit
             b.setLessons("1. I keep props small.\n")
             let again = Sketchbook(folder: folder); again.open("octopus")
             check("it is all there after a restart, each character with its own", again.scenes.map { [$0.name, $0.state.rawValue, $0.script, $0.reason, "\($0.shown)"] } == b.scenes.map { [$0.name, $0.state.rawValue, $0.script, $0.reason, "\($0.shown)"] } && again.lessons == "1. I keep props small." && { again.open("alpaca"); return again.scenes.isEmpty && again.lessons.isEmpty }() && { again.open("../x"); return again.character == "alpaca" }())
+            do {   // One scene that can't be read: the others stay, and the file as it was is kept aside.
+                let torn = folder.appending(path: "torn.json"), names = { (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] }
+                try? Data(#"{"scenes":[{"name":"kite","script":"a"},{"name":7},{"name":"drums","script":"b"}],"lessons":"small props"}"#.utf8).write(to: torn)
+                let t = Sketchbook(folder: folder); t.open("torn")
+                check("one unreadable scene doesn't take the others with it, and the file is kept aside",
+                      t.scenes.map(\.name) == ["kite", "drums"] && t.lessons == "small props" && names().contains { $0.hasPrefix("torn.json.bad-") } && names().contains("torn.json"))
+                try? Data("not a book".utf8).write(to: folder.appending(path: "broken.json"))
+                let k = Sketchbook(folder: folder); k.open("broken"); _ = k.add(name: "kite", about: "", when: [], script: "a")
+                check("a book that can't be read at all is kept aside, never written over", names().contains { $0.hasPrefix("broken.json.bad-") } && k.scenes.count == 1)
+            }
             _ = b.use("guitar", for: "goodbye", on: true)
             for i in 0..<(Sketchbook.most + 5) { b.add(name: "s \(["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"][i % 10])\(["k", "l", "m", "n", "o", "p", "q"][i / 10])", about: "", when: [], script: "x") }
             check("the book has a limit, and a scene a moment uses is never the one let go", b.scenes.count == Sketchbook.most && b.named("guitar") != nil)
@@ -1937,7 +1947,7 @@ import EventKit
                       && (59...62).contains(seen[0].1) && zip(seen, seen.dropFirst()).allSatisfy { (59.8...60.4).contains($1.1 - $0.2) })
                 check("never the same one twice in a row", zip(seen, seen.dropFirst()).allSatisfy { $0.0 != $1.0 })
                 UserDefaults.standard.setVolatileDomain(argued, forName: UserDefaults.argumentDomain)
-                let driftLines = ((try? String(contentsOf: driftLog.file, encoding: .utf8)) ?? "").split(separator: "\n").compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+                let driftLines = ((try? String(contentsOf: driftLog.settledFile, encoding: .utf8)) ?? "").split(separator: "\n").compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
                 let plays = driftLines.filter { $0["event"] as? String == "drift" && $0["kind"] as? String == "plays" }
                 check("in debug, every scene it plays is logged by name with its rest", !seen.isEmpty && plays.count == seen.count
                       && plays.allSatisfy { ["kite", "coffee"].contains($0["scene"] as? String ?? "") && $0["rest"] as? Int == 60 })
@@ -1954,7 +1964,7 @@ import EventKit
                     h.typing = false; h.sharedHolds = true
                     for s in 6...8 { h.passTime(now: start.addingTimeInterval(Double(s) * 45)) }   // its writing and reading alternate; the cause is said, once
                     h.sharedHolds = false; h.passTime(now: start.addingTimeInterval(400))
-                    let hl = ((try? String(contentsOf: hLog.file, encoding: .utf8)) ?? "").split(separator: "\n").compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+                    let hl = ((try? String(contentsOf: hLog.settledFile, encoding: .utf8)) ?? "").split(separator: "\n").compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
                     let said = hl.filter { $0["event"] as? String == "drift" }.map { "\($0["kind"] ?? ""):\($0["why"] ?? $0["scene"] ?? "")" }
                     check("in debug, a hold is logged once with its cause (not the mood it brings), and so is its end and a rest", said == ["rests:no look chose scenes yet", "held:cloud open", "held:screen shared", "free:nothing holds it", "plays:kite"])
                     try? FileManager.default.removeItem(at: hLog.file)

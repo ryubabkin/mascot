@@ -37,6 +37,18 @@ extension Model {
         }
     }
 
+    // A card like any other approval: nothing else waits for it, Stop included, and it goes with its request.
+    func confirmArchive(_ title: String, _ detail: String, valid: () -> Bool) async -> Bool {
+        Self.archiveCard -= 1
+        let id = Self.archiveCard
+        var decided: Bool?
+        approvals.append(Approval(id: id, tool: title, detail: detail, sessionRule: "", subagent: false, unsandboxed: false,
+                                  localDecision: { decided = $0 }))
+        while decided == nil, valid(), approvals.contains(where: { $0.id == id }) { try? await Task.sleep(for: .milliseconds(100)) }
+        approvals.removeAll { $0.id == id }
+        return decided == true && valid()
+    }
+
     func organizeArchive(_ proposals: [[String: String]], undo: Bool, scope: ArchiveScope,
                          valid: @escaping () -> Bool) async throws -> String {
         let access = ArchiveAccess.shared
@@ -67,22 +79,10 @@ extension Model {
             } catch { lines.append("Skipped · \(plan.source) · conflict or changed") }
         }
         guard !changes.isEmpty else { throw ArchiveError("All files changed, inaccessible or in conflict. Nothing moved.") }
-        let alert = NSAlert()
-        alert.messageText = undo ? "Undo \(changes.count) moves?" : "Move \(changes.count) documents?"
-        alert.informativeText = "No overwrites. Stop Buddy to cancel remaining moves. Undo lasts until quit, revocation or the next successful batch."
-        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 480, height: 220))
-        scroll.hasVerticalScroller = true
-        let text = NSTextView(frame: scroll.contentView.bounds)
-        text.isEditable = false
-        text.string = lines.joined(separator: "\n\n")
-        text.font = NSFont.systemFont(ofSize: 13)
-        text.textContainer?.widthTracksTextView = true
-        text.isVerticallyResizable = true
-        scroll.documentView = text
-        alert.accessoryView = scroll
-        alert.addButton(withTitle: "Cancel")
-        alert.addButton(withTitle: undo ? "Undo" : "Move")
-        guard alert.runModal() == .alertSecondButtonReturn, valid() else { return "Cancelled. Nothing moved." }
+        let title = undo ? Language.pick("Undo \(changes.count) moves?", "Скасувати переміщення (\(changes.count))?")
+            : Language.pick("Move \(changes.count) documents?", "Перемістити документи (\(changes.count))?")
+        let detail = lines.joined(separator: "\n\n") + "\n\n" + Language.pick("Nothing is overwritten. You can ask to undo until \(Persona.name) quits.", "Нічого не буде перезаписано. Скасувати можна, доки \(Persona.nameUk) працює.")
+        guard await confirmArchive(title, detail, valid: valid) else { return "Cancelled. Nothing moved." }
         var receipts = [String]()
         for plan in changes {
             guard valid() else { break }

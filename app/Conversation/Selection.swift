@@ -90,9 +90,9 @@ import Carbon.HIToolbox
         var forUser: String {
             switch self {
             case .changed: return Language.pick("I left the text as it was: the selection changed since I read it.", "Текст лишився як був: виділення змінилося відтоді, як його прочитано.")
-            case .readOnly: return Language.pick("I left the text as it was: that app doesn't let me change its text.", "Текст лишився як був: цей застосунок не дає змінювати свій текст.")
-            case .refused: return Language.pick("I left the text as it was: the app refused the change.", "Текст лишився як був: застосунок відмовив у зміні.")
-            case .unconfirmed: return Language.pick("I sent the change, but the app didn't confirm it. Please check the text.", "Зміну надіслано, але застосунок її не підтвердив. Перевірте текст.")
+            case .readOnly: return Language.pick("I left the text as it was: that app doesn't let me change its text.", "Текст лишився як був: ця програма не дає змінювати свій текст.")
+            case .refused: return Language.pick("I left the text as it was: the app refused the change.", "Текст лишився як був: програма відмовила у зміні.")
+            case .unconfirmed: return Language.pick("I sent the change, but the app didn't confirm it. Please check the text.", "Зміну надіслано, але програма її не підтвердив. Перевірте текст.")
             }
         }
     }

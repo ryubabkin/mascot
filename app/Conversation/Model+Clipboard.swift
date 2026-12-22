@@ -215,7 +215,7 @@ import ServiceManagement
         }
         record(["event": "replace", "outcome": "done"])
         replaceTarget = nil; offeredReplacement = nil
-        replaceNote = Language.pick("Replaced in the app.", "Замінено в застосунку.")
+        replaceNote = Language.pick("Replaced in the app.", "Замінено у програмі.")
         return (true, "Replaced.")
     }
 }

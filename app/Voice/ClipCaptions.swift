@@ -12,31 +12,32 @@ struct CaptionCue: Equatable {
 }
 
 enum ClipAudio {
+    static var unreadable: ArchiveError { ArchiveError(Language.pick("Its sound can't be read.", "Не вдалося прочитати звук.")) }
     static func samples(_ asset: AVAsset, start: Double, duration: Double) async throws -> Data {
-        guard let track = try await asset.loadTracks(withMediaType: .audio).first else { throw ArchiveError("No audio track.") }
+        guard let track = try await asset.loadTracks(withMediaType: .audio).first else { throw ArchiveError(Language.pick("It has no sound.", "У ньому немає звуку.")) }
         let reader = try AVAssetReader(asset: asset)
         reader.timeRange = CMTimeRange(start: CMTime(seconds: start, preferredTimescale: 16000),
                                        duration: CMTime(seconds: duration, preferredTimescale: 16000))
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
             AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 16000, AVNumberOfChannelsKey: 1,
             AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false])
-        guard reader.canAdd(output) else { throw ArchiveError("Unsupported audio format.") }
+        guard reader.canAdd(output) else { throw unreadable }
         reader.add(output)
-        guard reader.startReading() else { throw ArchiveError("Could not read the audio.") }
+        guard reader.startReading() else { throw unreadable }
         defer { reader.cancelReading() }
         var pcm = [Int16]()
         while let sample = output.copyNextSampleBuffer(), let block = CMSampleBufferGetDataBuffer(sample) {
             try Task.checkCancellation()
             let size = CMBlockBufferGetDataLength(block)
-            guard size > 0, size % 2 == 0, pcm.count + size / 2 <= 16 * 16000 else { throw ArchiveError("Invalid audio window.") }
+            guard size > 0, size % 2 == 0, pcm.count + size / 2 <= 16 * 16000 else { throw unreadable }
             var part = [Int16](repeating: 0, count: size/2)
             let result = part.withUnsafeMutableBytes { bytes in
                 CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: size, destination: bytes.baseAddress!)
             }
-            guard result == noErr else { throw ArchiveError("Incomplete audio.") }
+            guard result == noErr else { throw unreadable }
             pcm += part
         }
-        guard reader.status == .completed, !pcm.isEmpty else { throw ArchiveError("Audio unavailable.") }
+        guard reader.status == .completed, !pcm.isEmpty else { throw unreadable }
         return AudioMemory.wav(pcm)
     }
 }
@@ -55,17 +56,19 @@ enum ClipAudio {
         player.pause(); player.replaceCurrentItem(with: nil)
         line = ""; running = false; self.message = message
     }
-    func choose(_ model: Model) {
+    nonisolated static func reads(_ path: String) -> Bool { ["wav","m4a","mov","mp4","mp3","aiff","caf"].contains((path as NSString).pathExtension.lowercased()) }
+    private static func ask() -> URL? {
+        NSOpenPanel.file([.audio, .movie])
+    }
+    // The clip given (dropped on the mascot), or the one the user picks.
+    func play(_ model: Model, file: URL? = nil) {
         guard !model.presenting, !model.sharedHolds, !model.inCallNow, !model.busy else { return }
-        guard Whisper.enabled else { message = "Enable installed local recognition or use selected text."; return }
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.audio, .movie]
-        guard panel.runModal() == .OK, let url = panel.url, url.isFileURL,
-              ["wav","m4a","mov","mp4","mp3","aiff","caf"].contains(url.pathExtension.lowercased()) else { return }
+        guard Whisper.enabled else { message = Language.pick("Needs Whisper on this Mac (see the install guide).", "Потрібен Whisper на цьому Mac (див. інструкцію зі встановлення)."); return }
+        guard let url = file ?? Self.ask(), url.isFileURL, Self.reads(url.path) else { return }
         stop()
         let mine = run, mode = language
         let asset = AVURLAsset(url: url)
-        running = true; message = "Preparing local captions…"
+        running = true; message = Language.pick("Preparing captions…", "Готую субтитри…")
         work = Task { [weak model] in
             do {
                 guard let model else { throw CancellationError() }
@@ -74,12 +77,12 @@ enum ClipAudio {
                     let source = Locale.Language(identifier: mode == "uk" ? "en" : "uk")
                     let target = Locale.Language(identifier: mode)
                     guard await LanguageAvailability().status(from: source, to: target) == .installed else {
-                        throw ArchiveError("Translation pair unavailable locally. Choose original captions or selected text.")
+                        throw ArchiveError(Language.pick("macOS has no offline translation for this pair. Choose the original language.", "У macOS немає офлайн-перекладу для цієї пари. Виберіть мову оригіналу."))
                     }
                     translation = TranslationSession(installedSource: source, target: target)
                 }
                 let length = try await asset.load(.duration).seconds
-                guard length.isFinite, length > 0 else { throw ArchiveError("No playable clip.") }
+                guard length.isFinite, length > 0 else { throw ArchiveError(Language.pick("It can't be played.", "Його не можна відтворити.")) }
                 let limit = min(300, length), deadline = Date() + 420
                 @MainActor func check() throws {
                     guard mine == run, !Task.isCancelled, !model.presenting, !model.sharedHolds,
@@ -95,7 +98,7 @@ enum ClipAudio {
                     let end = min(limit, start + 12)
                     let data = try await ClipAudio.samples(asset, start: start, duration: end-start)
                     try check()
-                    guard let parts = await model.ears.writeDown(data) else { throw ArchiveError("Local recognition unavailable.") }
+                    guard let parts = await model.ears.writeDown(data) else { throw ArchiveError(Language.pick("Whisper didn't answer.", "Whisper не відповів.")) }
                     var cues = [CaptionCue]()
                     for segment in parts {
                         try check()
@@ -106,20 +109,20 @@ enum ClipAudio {
                     item.forwardPlaybackEndTime = CMTime(seconds: end, preferredTimescale: 16000)
                     await player.seek(to: CMTime(seconds: start, preferredTimescale: 16000), toleranceBefore: .zero, toleranceAfter: .zero)
                     try check()
-                    message = "Local captions · up to five minutes"
+                    message = ""
                     player.play()
                     while player.currentTime().seconds < end - 0.045 {
                         try check()
-                        guard item.status != .failed else { throw ArchiveError("Playback failed.") }
+                        guard item.status != .failed else { throw ArchiveError(Language.pick("Playback failed.", "Не вдалося відтворити.")) }
                         let shown = CaptionCue.visible(cues, at: player.currentTime().seconds)
                         if shown != line { line = shown }
                         try await Task.sleep(for: .milliseconds(90))
                     }
                     player.pause(); line = ""; start = end
                 }
-                if mine == run { stop("Finished.") }
+                if mine == run { stop(Language.pick("Finished.", "Готово.")) }
             } catch {
-                if mine == run { stop((error as? ArchiveError)?.errorDescription ?? "Captioning stopped.") }
+                if mine == run { stop((error as? ArchiveError)?.errorDescription ?? Language.pick("Stopped.", "Зупинено.")) }
             }
         }
     }
@@ -127,22 +130,24 @@ enum ClipAudio {
 
 struct CaptionSettings: View {
     @ObservedObject var model: Model
+    var file: URL? = nil      // a clip dropped on the mascot; otherwise the button asks for one
     @StateObject private var captions = ClipCaptions()
     var body: some View {
-        VStack(alignment: .leading) {
+        Section {
             if captions.running {
-                Button("Stop captions") { captions.stop() }
+                Button(Language.pick("Stop", "Зупинити")) { captions.stop() }
                 VideoPlayer(player: captions.player).frame(height: 180).allowsHitTesting(false)
                 Text(verbatim: captions.line).font(.headline)
             } else {
-                Picker("Language", selection: $captions.language) {
-                    Text("Original").tag("original"); Text("English → Українська").tag("uk"); Text("Українська → English").tag("en")
+                Picker(Language.pick("Captions", "Субтитри"), selection: $captions.language) {
+                    Text(Language.pick("Original language", "Мова оригіналу")).tag("original"); Text("English → Українська").tag("uk"); Text("Українська → English").tag("en")
                 }
-                Button("Choose and play a local clip…") { captions.choose(model) }
+                Button(file.map { Language.pick("Play \($0.lastPathComponent)", "Відтворити \($0.lastPathComponent)") } ?? Language.pick("Choose a clip…", "Вибрати відео чи аудіо…")) { captions.play(model, file: file) }
                     .disabled(model.busy || model.presenting || model.sharedHolds || model.inCallNow)
             }
-            Text(captions.message)
-            Text("Up to five minutes. Each 12-second section is processed on this Mac before playback. No microphone, system audio or transcript archive.")
+            if !captions.message.isEmpty { Text(verbatim: captions.message) }
+        } footer: {
+            Text(Language.pick("Up to five minutes, made on this Mac. Nothing is kept.", "До п’яти хвилин, на цьому Mac. Нічого не зберігається.")).font(.caption).foregroundStyle(.secondary)
         }
         .onDisappear { captions.stop() }
         .onChange(of: model.presenting) { _, value in if value { captions.stop() } }

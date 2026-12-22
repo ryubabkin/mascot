@@ -27,10 +27,16 @@ extension SelfTests {
         tick(830); precondition(reads == before)
         book.flush(t + 86400*10)
         precondition(book.ledger.days.isEmpty)
+        var switching = TimeLedger()
+        for (at, app) in [(0.0, "test.one"), (15, "test.one"), (22, "test.two"), (30, "test.two")] {
+            switching.sample(now: t + at, workspace: 0, available: true, focusing: false, meeting: false, bundle: app)
+        }
+        precondition(switching.days.first?.active == 30 && switching.days.first?.applications == ["test.one": 22, "test.two": 8])
+        precondition(switching.days.first?.longest == 15)
         book.clear()
         precondition(defaults.data(forKey: "timeTotals") == nil)
         defaults.removePersistentDomain(forName: name)
-        print("PASS opt in, gaps, sleep, calendar overlap, workspace, pause, retention and deletion")
+        print("PASS opt in, switches, gaps, sleep, calendar overlap, workspace, pause, retention and deletion")
         exit(0)
     }
 }

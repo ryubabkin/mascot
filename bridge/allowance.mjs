@@ -6,9 +6,9 @@
 // have spent the share of those minutes up to an hour from now (so an hour's share to begin with); a share not used
 // stays for later. Nothing is released deep in quiet hours, so a night of looks can't eat the morning's share. So a busy morning can't use up the evening. `ahead` spends from what is left of the whole day (for what
 // can't wait). What was spent, by part and by hour, is kept in one small file in the app's folder, for today only.
+import { writeSafely } from "./shared.mjs";
 import { storage } from "./storage.mjs";
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
 
 const dayOf = d => d.toLocaleDateString("sv-SE");
 // What a call counts against the day: a re-read from the cache at its real weight, about a tenth;
@@ -64,7 +64,7 @@ export function createAllowance({ folder, daily = 1000000, quietFrom = 22, quiet
       if (!n) return 0;
       const c = read(), hour = String(now().getHours()).padStart(2, "0");
       c.tokens += n; c.parts[part] = (c.parts[part] ?? 0) + n; c.hours[hour] = (c.hours[hour] ?? 0) + n;
-      try { mkdirSync(folder, { recursive: true }); writeFileSync(file, JSON.stringify(c), { mode: 0o600 }); }
+      try { writeSafely(file, JSON.stringify(c)); }
       catch (e) { log(`allowance: ${e.message}`); }
       try { told({ part, tokens: n }); } catch { /* the app is gone */ }
       return n;

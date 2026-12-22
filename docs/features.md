@@ -33,7 +33,7 @@ For a quiet overview of the day, choose your [briefing topics](on-its-own.md#mor
 
 - **A spoken request ends** after a 1.2-second pause, or when you let go of the call key. The words show as you speak. The Claude session opens as soon as you call, while you are still speaking.
 - **Answers are short:** a sentence or two, the answer first. Lists, schedules and numbers come as a card; a well-known person, place or thing may come with its Wikipedia photo. Ask "tell me more" for detail.
-- **Spoken requests get spoken replies.** Typed ones get text only, unless **Speak also when I typed the request** is on. Each sentence uses the selected voice for its language. If that voice is unavailable, the reply stays visible and the affected audio is skipped.
+- **Spoken requests get spoken replies.** Typed ones get text only, unless **Speak replies to typed requests** is on. Each sentence uses the selected voice for its language. If that voice is unavailable, the reply stays visible and the affected audio is skipped.
 - **Once an answer has been said aloud, its words leave the cloud.** A typed conversation, a card, a list, words with a link under them, and anything waiting for a click stay.
 - **Words before a tool are spoken when the tool starts** ("Let me look that up"), not saved up for the end.
 - **A reply can come in parts:** each part is shown and said after the previous one ends. Speaking to it stops the rest.
@@ -61,7 +61,7 @@ Try “Set a timer for five minutes.” Repeat that request while it is running.
   - Its subjects are kept by name and their particulars dropped (addresses, codes, prices, exact times); its last turns are kept word for word.
   - Its [notes about you](privacy.md#notes-about-you) are written at each compaction, never from a [private conversation](privacy.md#private-conversation).
   - A conversation stays private until a compaction after the private read is past its last turns.
-- With **Always listen** on, after an answer to a spoken request it keeps listening for a while (a minute by default; **Keep listening after a request**), so you can go on without calling it again. After hold-to-talk it doesn't: hold the key again.
+- With **Always listen** on, after an answer to a spoken request it keeps listening for a while (a minute by default; **Wait for a follow-up**), so you can go on without calling it again. After hold-to-talk it doesn't: hold the key again.
 - With **Always listen** off, the microphone opens only when you call it (the call key, a click), never for a follow-up, which keeps Bluetooth headphones out of call quality: type a follow-up or call again.
 - With the language set to Ukrainian and **Always listen** on, an English listener runs alongside just for "Hey Buddy", because the Ukrainian recogniser drops the name.
 - If the microphone can't be used (unplugged, taken by another app), it tries again every 30 seconds, and at once when you call it or the Mac wakes. An error is shown only if you had called it.
@@ -69,7 +69,7 @@ Try “Set a timer for five minutes.” Repeat that request while it is running.
 ### During calls and screen sharing
 
 - **In a call outside a screen-sharing demo** (a calling app, or a browser using the microphone): no speech, chimes or sounds, no listening for "Hey Buddy", and alerts show as silent cards. Calling it by hand still works, and its answers then show without being spoken. It doesn't move by itself, but a scene you asked for still plays ("jump on one leg").
-- **Sharing or recording the screen** hides Buddy on all displays when capture is detected. To give a demo, right-click Buddy before sharing, open **Settings → your character’s name → Behaviour** and turn off **Hide Buddy while screen sharing**. Buddy and its conversation stay visible, including typed input and approval requests. New demo drawings are visible. Direct replies can be spoken during a demo call if speech is on. Typed requests also need **Speak also when I typed the request**. Earlier drawings, stickers and alerts stay hidden. The switch takes effect immediately and stays set until you change it.
+- **Sharing or recording the screen** hides Buddy on all displays when capture is detected. To give a demo, right-click Buddy before sharing, open **Settings → Interruptions** and turn off **Hide while sharing the screen**. Buddy and its conversation stay visible, including typed input and approval requests. New demo drawings are visible. Direct replies can be spoken during a demo call if speech is on. Typed requests also need **Speak replies to typed requests**. Earlier drawings, stickers and alerts stay hidden. The switch takes effect immediately and stays set until you change it.
 - **Reduce motion** (macOS): it doesn't move about by itself: no scenes or gestures you didn't ask for, no running to where it acts.
 
 ### Moving between desktops and screens
@@ -115,7 +115,7 @@ It can quit an app or stop a background process you agree to: a card shows what 
 
 ## Maps and Street View
 
-- **Map:** Google Maps in the browser by default (it has Street View), or Apple Maps (Settings → Features → Maps). After a look-up that finds a place, the cloud shows a **Show on map** button.
+- **Map:** Google Maps in the browser by default (it has Street View), or Apple Maps (Settings → General → Maps). After a look-up that finds a place, the cloud shows a **Show on map** button.
 - **Street View:** asked in any wording ("street view of Tower Bridge", or in Ukrainian «закинемо людинку», "let's drop the little man in", for the last place shown), or a random spot ("surprise me").
   - It looks for the nearest view out of sight, preferring Google's own photos over someone's photosphere, and opens only that view, turned toward the place.
   - If there is none, the map of the place opens.
@@ -124,7 +124,7 @@ It can quit an app or stop a background process you agree to: a card shows what 
 
 ## Search and organise documents
 
-1. Open **Settings → Setup → Archive** and choose a folder. Pick **Names only** or **Search and read**, then **until quit** or **until revoked**. For one file, attach it to the conversation. Attaching a document grants no access to its neighbours.
+1. Open **Settings → Privacy → Archive** and choose a folder. Pick **Names only** or **Search and read**, then **until quit** or **until removed**. For one file, attach it to the conversation. Attaching a document grants no access to its neighbours.
 2. Ask “Find my proposal about local speech engines.” Buddy can search approved locations with Spotlight. It ranks a sample locally by filename matches and date and returns up to five paths. Search without an explicit location uses archive folders only. A missing result can mean Spotlight missed a document. Try “Check the filenames directly in this folder.” The direct scan checks up to 300 entries at that level.
 3. Try “Show the paragraph about memory on page two.” With content permission Buddy can quote a short passage from UTF-8 text or a PDF page and cite the source. It uses local recognition for images and scanned pages. Check extracted numbers against the original. Files over 24 MiB, links, hidden files, blocked paths and offline placeholders are excluded.
 4. Ask “Compare these two drafts.” Equal hashes identify exact copies. If the bytes differ, Buddy can show the first text difference on a selected page. Similar text alone cannot establish which draft came later.
@@ -154,9 +154,9 @@ A new request can override saved preferences. Temporary preferences last up to a
 - **Screenshots** (off by default): after ⌘⇧4 it shows the new picture and the conversation is told one was taken; it looks only when you ask or click.
 - **Looking at the screen:** "look at my diagram", "what's wrong here?", "what is this?". Needs Screen Recording.
   - When you ask, it looks about for half a second (Esc or "stop" calls it off) and takes a picture of the display you're looking at.
-  - A stronger model (Sonnet, or Opus in Settings) answers and marks it up: corrections in red, what's right in green, placed on the app's own buttons and lines where it can. The marks move with the window and go when it closes or changes.
+  - A stronger model (the conversation’s, or Sonnet if that is Haiku) answers and marks it up: corrections in red, what's right in green, placed on the app's own buttons and lines where it can. The marks move with the window and go when it closes or changes.
   - The picture is kept in memory only, never saved or logged.
-- **Hearing what the Mac plays** (off; Settings → Features): "what did he just say?", "what song is this?". It listens visibly for half a second (Esc calls it off), then Whisper on this Mac writes down the last 30 seconds and only the words go to the conversation. Songs are named from their words only. Needs Whisper.
+- **Hearing what the Mac plays** (off; Settings → Privacy): "what did he just say?", "what song is this?". It listens visibly for half a second (Esc calls it off), then Whisper on this Mac writes down the last 30 seconds and only the words go to the conversation. Songs are named from their words only. Needs Whisper.
 - **Pointing:** "where is the export button?", "help me find the Mail icon", «де …»: it finds the thing by name in the app in front (window, toolbar, menu bar) and in the Dock, walks to it and points by hand. A second lookup checks the control at arrival. Ask for a circle to use a temporary pencil mark instead. Reduce Motion uses a stationary circle. It reads only the names and places of controls, never typed or document text, and opens nothing. Needs Accessibility.
 - **Drawing on the screen:** to explain, or when you ask for a picture, it draws on the screen.
   - Lines, arrows, circles, boxes, crosses, underlines, short labels and free-hand paths, red unless it chooses a colour, dashed when it is unsure. The mascot runs there first and draws.
@@ -167,7 +167,7 @@ A new request can override saved preferences. Temporary preferences last up to a
 
 Ask “What changed just before my Mac slowed down?” Buddy can bring coarse network changes and sustained CPU, memory, heat or disk observations into a normal conversation. It checks for repeated readings over 90 seconds before calling a trend sustained. A route change alone cannot identify a VPN or DNS fault. Buddy runs no background network probes and makes no automatic repairs. Pressure can pause background drawing and trim older animation frames while idle.
 
-**Settings → General → Personal time** starts off. Pick Personal or Work. Every 15 seconds while tracking, Buddy estimates activity from the foreground app and recent input. Lock, sleep, private apps, gaps and app switches break the uninterrupted interval. Brief visits can be missed. Focus and calendar busy minutes fall within observed activity. Calendar use requires separate selection and existing permission. Overlapping events count once. No measurement establishes productivity.
+Ask Buddy “How long was I in each app today?” and approve: a small window, **Time in apps**, opens. **Count time in apps** starts off. Pick Personal or Work. Every 15 seconds while tracking, Buddy estimates activity from the foreground app and recent input. Lock, sleep, private apps, gaps and app switches break the uninterrupted interval. Brief visits can be missed. Focus and calendar busy minutes fall within observed activity. Calendar use requires separate selection and existing permission. Overlapping events count once. No measurement establishes productivity.
 
 Daily totals and the longest interval stay local for seven days by default, configurable from one to fourteen. Expand a day to see app totals. Pausing lasts until resume or quit. Disabling collection retains unexpired history. Delete clears both workspaces. The one-time Claude analysis button sends the displayed daily summaries without the app breakdown.
 
@@ -175,7 +175,7 @@ Daily totals and the longest interval stay local for seven days by default, conf
 
 Choose **Fix grammar** on the selection or clipboard card to run macOS spelling and grammar checks. Tick each spelling change you want. Grammar hints are advisory and vary by language. The review skips capitalised tokens and common code patterns. Check technical terms manually. When the original selection and uniform formatting can be verified, Buddy offers replacement. Otherwise use the copy option. A spoken or typed request to rewrite text can still use Claude.
 
-**Settings → General → Local captions** plays up to five minutes of a local file you select. Buddy prepares short sections with installed Whisper before playback, so there may be gaps between sections. Choose original captions or an installed English–Ukrainian language direction. No language packs are downloaded. Stop clears the current line. Leaving the view, starting a conversation or sharing the screen ends captioning.
+Drop an audio or video file on Buddy and choose **Play with captions**, or ask for captions and approve. A small window plays up to five minutes of the file. Buddy prepares short sections with installed Whisper before playback, so there may be gaps between sections. Choose original captions or an installed English–Ukrainian language direction. No language packs are downloaded. Stop clears the current line. Closing the window, starting a conversation or sharing the screen ends captioning.
 
 ## Two research questions
 
@@ -183,13 +183,13 @@ Ask for independent analyses when different sources or questions warrant it. Bud
 
 ## Present a PDF
 
-Open **Settings → General → Presentation** before sharing. Enter a goal and time limit, then choose a public PDF. The separate window renders one page at a time. **Resume** starts the countdown. Rehearsal sends the goal and up to 4,000 characters of the current PDF page to Claude only after a click. PDF text can include hidden material, so check the document first. You can type a public cue and choose when to speak it using your selected voice.
+Before sharing, drop a public PDF on Buddy and choose **Show as slides**, or ask to present one and approve. Enter a goal and a time limit and open it. The separate window renders one page at a time. **Resume** starts the countdown. Rehearsal sends the goal and up to 4,000 characters of the current PDF page to Claude only after a click. PDF text can include hidden material, so check the document first. You can type a public cue and choose when to speak it using your selected voice.
 
 Page changes pause the timer and discard annotations made during the session. A return visit counts the page only once. Window moves and display changes require fresh positioning. During detected sharing the private bubble and rehearsal fields are suppressed. Keep **Hide when screen sharing** enabled to hide Buddy as well. Share only the slide window when possible. Closing the window discards the session.
 
 ## Battery saver
 
-On battery below 50%, or in macOS Low Power Mode, the keys and the pointer are looked at half as often. Everything still works. **Settings → Advanced → Health** shows whether it is on.
+On battery below 50%, or in macOS Low Power Mode, the keys and the pointer are looked at half as often. Everything still works. **Settings → Advanced** shows whether it is on.
 
 ## See Buddy draw
 

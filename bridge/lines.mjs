@@ -7,7 +7,7 @@ import { storage } from "./storage.mjs";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
-import { quietOptions } from "./quiet.mjs";
+import { askOnce } from "./quiet.mjs";
 
 export const languages = ["en", "uk"];
 export const perOccasion = 3, lineMost = 80;
@@ -76,17 +76,7 @@ Answer with JSON only: { "<occasion id>": { "en": [...], "uk": [...] }, ... }`;
 
 export function createLineWriter({ query, claude, cleanEnv, model, patience = 90000 }) {
   return async function write(voice, occ) {
-    const abort = new AbortController(), timer = setTimeout(() => abort.abort(), patience);
-    try {
-      const q = query({ prompt: `The occasions:\n${occ.map(o => `- ${o.id}: ${o.about}`).join("\n")}`,
-        options: quietOptions({ cleanEnv, claude, model, system: instructions(voice), maxTurns: 1, abortController: abort }) });
-      for await (const m of q) {
-        if (m.type === "result") {
-          if (m.subtype !== "success" || m.is_error) throw new Error(String(m.result ?? m.subtype).slice(0, 200));
-          return takeLines(m.result, occ);
-        }
-      }
-      return null;
-    } finally { clearTimeout(timer); }
+    return takeLines(await askOnce({ query, prompt: `The occasions:\n${occ.map(o => `- ${o.id}: ${o.about}`).join("\n")}`,
+      patience, cleanEnv, claude, model, system: instructions(voice), maxTurns: 1 }), occ);
   };
 }

@@ -30,10 +30,11 @@ enum Store {
     }
     static func load<T: Codable>(_ type: T.Type, from file: URL, template: some Encodable) -> T? { load(type, from: file, template: fields(template)) }
 
-    static func setAside(_ file: URL) {
+    // copy: the file itself stays in use (some of it could be read).
+    static func setAside(_ file: URL, copy: Bool = false) {
         let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
         let aside = file.deletingLastPathComponent().appending(path: "\(file.lastPathComponent).bad-\(stamp)")
-        try? FileManager.default.moveItem(at: file, to: aside)
+        if copy { try? FileManager.default.copyItem(at: file, to: aside) } else { try? FileManager.default.moveItem(at: file, to: aside) }
         FileHandle.standardError.write(Data("Store: \(file.lastPathComponent) couldn't be read; kept as \(aside.lastPathComponent)\n".utf8))
     }
 
@@ -43,6 +44,11 @@ enum Store {
 
     static func saveChecked<T: Encodable>(_ value: T, to file: URL) -> Bool {
         guard let data = try? JSONEncoder().encode(value) else { return false }
+        return write(data, to: file)
+    }
+
+    // Whole or not at all, readable only by the user; its folder is made if needed.
+    @discardableResult static func write(_ data: Data, to file: URL) -> Bool {
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         guard (try? data.write(to: file, options: [.atomic])) != nil else { return false }
         try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)

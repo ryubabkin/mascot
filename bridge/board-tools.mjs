@@ -12,8 +12,9 @@
 // Importance is a tag on the card's line: #high or #low (none is normal). On the desktop it is how high
 // the note sits: important ones at the top, unimportant ones at the bottom.
 // A card's state is its lane. "Outdated" isn't stored: the app shows a card red once its date has passed.
+import { writeSafely } from "./shared.mjs";
 import { storage } from "./storage.mjs";
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { lists, userFolder } from "./config.mjs";
@@ -184,8 +185,7 @@ export function createBoard(file, history = storage(userFolder, "board-history")
       if (existsSync(file) && lstatSync(file).isSymbolicLink()) throw new Error("The board is a link: refusing to write through it.");
       if (read() !== text) { if (attempt < 3) continue; throw new Error("The board keeps changing in Obsidian: try again in a moment."); }
       keep();
-      const tmp = join(dirname(file), `.board-${process.pid}.tmp`);
-      writeFileSync(tmp, next); renameSync(tmp, file);
+      writeSafely(file, next, 0o666);      // the user's own note: as any other file of theirs
       return answer;
     }
   };
@@ -195,7 +195,12 @@ export function createBoard(file, history = storage(userFolder, "board-history")
   let last = "";      // the sticker the last add, update or remove was about, for the creature to act there
   return {
     get last() { return last; },
-    list: () => { const cards = load(); return cards.length ? cards.map(c => shown(c) + (c.comment ? `: ${c.comment.replace(/\n/g, " / ")}` : "")).join("\n") : "The board is empty."; },
+    // The open ones; the resolved are counted, and listed when asked for.
+    list: ({ resolved = false } = {}) => {
+      const all = load(), done = all.filter(c => c.state === "resolved"), cards = resolved ? all : all.filter(c => c.state !== "resolved");
+      const more = !resolved && done.length ? `${done.length} resolved not listed (resolved: true lists them).` : "";
+      return [...cards.map(c => shown(c) + (c.comment ? `: ${c.comment.replace(/\n/g, " / ")}` : "")), more].filter(Boolean).join("\n") || "The board is empty.";
+    },
     add({ title, comment = "", due = "", state = "new", importance = "normal", colour = "" }) {
       if (!oneLine(title)) throw new Error("A sticker needs a title.");
       if (!dateOk(due)) throw new Error("The date must be YYYY-MM-DD.");

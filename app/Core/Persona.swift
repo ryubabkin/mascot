@@ -1,5 +1,5 @@
 // Who the assistant is to the user: its name in English and Ukrainian, from the chosen character's text
-// (CharacterText; Settings → Buddy → Name edits it), and he or she, which follows the chosen voice. The instructions, the wake phrase and the commands the
+// (CharacterText; Settings → Character edits it), and he or she, which follows the chosen voice. The instructions, the wake phrase and the commands the
 // app answers itself all go by these.
 import Foundation
 import AVFoundation

@@ -23,10 +23,7 @@ struct ProfileSettings: View {
         }
     }
     private func pick() -> URL? {
-        let chooser = NSOpenPanel()
-        chooser.canChooseDirectories = true; chooser.canChooseFiles = false
-        chooser.canCreateDirectories = true
-        return chooser.runModal() == .OK ? chooser.url : nil
+        NSOpenPanel.folder()
     }
     private func perform(_ work: @escaping @Sendable () throws -> URL?) {
         form.busy = true; form.note = ""
@@ -43,7 +40,7 @@ struct ProfileSettings: View {
         guard let file = pick() else { return }
         let alert = NSAlert()
         alert.messageText = Language.pick("Restore on the next launch?", "Відновити під час наступного запуску?")
-        alert.informativeText = (selection.paths.isEmpty ? "Personal" : selection.paths.joined(separator:", ")) + "\n" + Language.pick("Only use a trusted Buddy export. Your current data will be backed up before replacement. Your external notes folder stays unchanged.", "Вибирайте лише надійні копії Buddy. Перед заміною поточні дані буде збережено. Зовнішня тека нотаток залишиться без змін.")
+        alert.informativeText = (selection.paths.isEmpty ? "Personal" : selection.paths.joined(separator:", ")) + "\n" + Language.pick("Only use a trusted Buddy export. Your current data will be backed up before replacement. Your notes folder stays unchanged.", "Вибирайте лише надійні копії Buddy. Перед заміною поточні дані буде збережено. Папка нотаток не зміниться.")
         alert.addButton(withTitle:Language.pick("Cancel","Скасувати"))
         alert.addButton(withTitle:Language.pick("Restore","Відновити"))
         guard alert.runModal() == .alertSecondButtonReturn else { return }
@@ -52,9 +49,9 @@ struct ProfileSettings: View {
     }
     var body: some View {
         let p = profile
-        DisclosureGroup(Language.pick("Storage and recovery","Сховище та відновлення")) {
+        Section(Language.pick("Backup and storage","Копії та сховище")) {
             VStack(alignment:.leading,spacing:8) {
-                Text(Language.pick("Personal backups include characters, customizations, scenes, memory and instructions. They exclude accounts, models and your external notes folder.", "Особиста копія містить персонажів, їхні налаштування, сцени, пам’ять та інструкції. Облікові записи, моделі та зовнішня тека нотаток до неї не входять.")).font(.callout)
+                Text(Language.pick("Characters, scenes, memory and rules. Not your notes folder.", "Персонажі, сцени, пам’ять і правила. Без папки нотаток.")).font(.callout)
                 HStack {
                     Button(Language.pick("Back up now","Зберегти копію")) { perform { try p.export(to:p.backups) } }
                     Button(Language.pick("Export…","Експортувати…")) { if let folder = pick() { perform { try p.export(to:folder) } } }
@@ -67,7 +64,7 @@ struct ProfileSettings: View {
                     }
                 } else {
                     HStack {
-                        Button(Language.pick("Import profile…","Імпортувати профіль…")) { restore() }
+                        Button(Language.pick("Restore…","Відновити…")) { restore() }
                         Menu(Language.pick("Restore only…","Відновити лише…")) {
                             Button(Language.pick("Current character","Поточного персонажа")) { restore(.character(CharacterText.chosenId)) }
                             Button(Language.pick("Character preferences","Налаштування персонажа")) { restore(.preferences(CharacterText.chosenId)) }

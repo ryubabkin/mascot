@@ -15,7 +15,7 @@
 #   add --yes to skip the questions before each download
 #
 # Nothing here needs sudo. Your own choices (notes folder, folders read without asking) are made in the
-# app: Settings → Setup. They are kept in ~/Library/Application Support/Buddy/Configuration/config.json.
+# app: Settings → General and Privacy. They are kept in ~/Library/Application Support/Buddy/Configuration/config.json.
 src=$(cd "$(dirname "$0")" && pwd)
 uk=0 holos=0 whisper=0 check=0 yes=0 local=0
 for a in "$@"; do case "$a" in
@@ -91,7 +91,7 @@ if [ -f "$holosDir/decoder.onnx" ] && [ -f "$voices/stress/stress-common.json" ]
 if have whisper-server && [ -f "$whisperModel" ]; then ok "Whisper"; else opt "Whisper: sh setup.sh --whisper  (without it Apple's dictation is used, one language at a time)"; fi
 if security find-identity -p codesigning 2>/dev/null | grep -qF '"Buddy Signing"'; then ok "signing certificate (permissions survive rebuilds)"
 else opt "signing certificate: without it macOS asks for the permissions again after each build (docs/install.md)"; fi
-if [ -f "$profile/config.json" ]; then ok "your settings ($profile/config.json)"; else opt "your settings: chosen in the app on first launch (Settings → Setup)"; fi
+if [ -f "$profile/config.json" ]; then ok "your settings ($profile/config.json)"; else opt "your settings: chosen in the app on first launch (Settings → General)"; fi
 echo "  note     Ukrainian dictation: macOS offers its download the first time Ukrainian is chosen"
 
 if [ "$local" = 1 ]; then

@@ -58,14 +58,27 @@ enum SpeechQuality {
         return !lhs.isEmpty && !rhs.isEmpty && lhs != rhs
     }
 
-    @MainActor static func decode(duration: Double, prompt: String,
+    // expected: the language last spoken. Given to Whisper it saves one pass over the sound, and a close relative
+    // detected needs no second try. Whisper still detects the language: another one is asked for again, so a wrong
+    // guess costs time, never words.
+    @MainActor static func decode(duration: Double, prompt: String, expected: String? = nil, again: (String) -> Void = { _ in }, spoken: (String) -> Void = { _ in },
                                   request: (String,String) async throws -> [String:Any]) async throws -> Recognition {
-        let first = try await request("auto",prompt)
+        let first = try await request(expected ?? "auto",prompt)
         try Task.checkCancellation()
         let lang = Whisper.language(of:first)
         let initial = Whisper.words(in:first)
         let suspicious = suspect(first, text:initial, duration:duration, prompt:prompt)
-        guard lang.askAgain || suspicious else { return .heard(initial) }
+        let other = expected.map { $0 != lang.code } ?? lang.askAgain
+        guard initial != nil || expected == nil else { return .heard(nil) }
+        guard other || suspicious else { spoken(lang.code); return .heard(initial) }
+        again(suspicious ? "doubtful" : expected == nil ? "close language" : "other language")
+        if other && !suspicious && expected != nil {
+            let right = try await request(lang.code,prompt), words = Whisper.words(in:right)
+            try Task.checkCancellation()
+            if suspect(right,text:words,duration:duration,prompt:prompt) { return .review(words ?? initial ?? "") }
+            spoken(lang.code)
+            return .heard(words)
+        }
         // Language and quality share exactly one unhinted local retry.
         let next: [String:Any]
         do { next = try await request(lang.code,"") }
@@ -78,6 +91,7 @@ enum SpeechQuality {
             (suspicious && initial != final) {
             return .review(initial ?? final ?? "")
         }
+        spoken(lang.code)
         return .heard(final)
     }
 }

@@ -11,3 +11,23 @@ export function quietOptions({ cleanEnv, claude, model, system, ...more }) {
     persistSession: false, cwd: homedir(), pathToClaudeCodeExecutable: claude,
     canUseTool: async () => ({ behavior: "deny", message: "No tools here." }), ...more };
 }
+
+// Its answer, once: the text of the result, or an error.
+export async function readAnswer(q, spend) {
+  for await (const m of q) {
+    if (m.type !== "result") continue;
+    spend?.(m.usage);
+    if (m.subtype !== "success" || m.is_error) throw new Error(String(m.result ?? m.subtype).slice(0, 200));
+    return String(m.result ?? "");
+  }
+  throw new Error("no answer");
+}
+// One question to a session of its own, given up after `patience`. opened(q) gets the session as it starts.
+export async function askOnce({ query, prompt, patience, spend, opened, ...options }) {
+  const abort = new AbortController(), timer = setTimeout(() => abort.abort(), patience);
+  try {
+    const q = query({ prompt, options: quietOptions({ ...options, abortController: abort }) });
+    opened?.(q);
+    return await readAnswer(q, spend);
+  } finally { clearTimeout(timer); }
+}

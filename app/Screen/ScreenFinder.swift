@@ -12,11 +12,9 @@ struct FoundElement: Equatable, Sendable {
 }
 
 enum ScreenFinder {
-    // Words that name no thing: "the mail icon" is looked for as "mail".
-    static let filler: Set<String> = ["the", "a", "an", "my", "icon", "button", "menu", "item", "app", "application", "tab", "link", "on", "screen", "in",
-                                      "іконка", "іконку", "іконки", "значок", "кнопка", "кнопку", "кнопки", "меню", "програма", "програму", "на", "екрані", "в", "у"]
+    // The words as given: the conversation gives the control's own name (find_on_screen says so), "Menu" included.
     static func words(_ query: String) -> [String] {
-        query.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init).filter { !filler.contains($0) }
+        query.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
     }
 
     // How well a label fits the words: 3 the very name, 2 starts with it, 1 has every word, 0 not at all.
@@ -69,6 +67,7 @@ enum ScreenFinder {
         let started = Date()
         while !queue.isEmpty, visited < budget, Date().timeIntervalSince(started) < 2 {
             let e = queue.removeFirst(); visited += 1
+            AXUIElementSetMessagingTimeout(e, 0.4)      // each element has a limit of its own; the root's doesn't cover it
             let role = string(e, kAXRoleAttribute) ?? ""
             var labels = [string(e, kAXTitleAttribute), string(e, kAXDescriptionAttribute), string(e, kAXHelpAttribute)]
             if !privateRoles.contains(role) { labels.append(string(e, kAXValueAttribute)) }
@@ -77,6 +76,18 @@ enum ScreenFinder {
             if role == "AXMenu" { continue }
             var children: CFTypeRef?
             if AXUIElementCopyAttributeValue(e, kAXChildrenAttribute as CFString, &children) == .success, let list = children as? [AXUIElement] { queue += list }
+        }
+        return out
+    }
+    // The named elements on one display with their frames (accessibility coordinates), the first `most`, within two
+    // seconds more: an app that stops answering gives fewer, never a wait.
+    nonisolated static func placed(of pid: pid_t, budget: Int, most: Int, on display: CGRect) -> [(role: String, label: String, frame: CGRect)] {
+        var out: [(role: String, label: String, frame: CGRect)] = []
+        let named = elements(of: pid, budget: budget), started = Date()
+        for (element, role, label) in named {
+            guard out.count < most, Date().timeIntervalSince(started) < 2 else { break }
+            guard let r = frame(of: element), r.width >= 4, r.height >= 4, display.intersects(r) else { continue }
+            out.append((role, label, r))
         }
         return out
     }

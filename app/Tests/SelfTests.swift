@@ -121,3 +121,8 @@ import EventKit
     }
 
 }
+
+extension UsageLog {
+    // The log is written off the main thread: a test reads it once every line is there.
+    var settledFile: URL { Self.settled(); return file }
+}

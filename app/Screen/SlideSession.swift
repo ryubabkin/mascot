@@ -21,6 +21,11 @@ struct SlideSession {
     mutating func resume(_ now: Date) {
         if paused && remaining > 0 { playingSince = now; covered.insert(index) }
     }
+    // The same for the user; status() is for Claude.
+    func shown(_ now: Date) -> String {
+        let left = Int(seconds(now)), time = String(format: "%d:%02d", left / 60, left % 60)
+        return Language.pick("Page \(index+1) of \(count) · \(time) left", "Сторінка \(index+1) з \(count) · лишилося \(time)")
+    }
     func status(_ now: Date) -> String {
         "page \(index+1) of \(count), \(covered.count) covered, \(seconds(now)) seconds left, \(paused ? "paused" : "running")"
     }

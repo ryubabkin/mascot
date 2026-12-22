@@ -6,143 +6,123 @@ Every setting, the settings file, and where things are kept. Install and permiss
 
 | Goal | Where to go |
 |---|---|
-| Choose English and Ukrainian voices | [Buddy](#buddy-the-characters-name) |
-| Reorder the morning or turn a topic off | **Briefing → Topics, in order** |
-| Find a missed reminder, feed or video | **Follows → News queue** |
-| Show Buddy in a presentation | Turn off **Hide Buddy while screen sharing** before sharing. Your conversation can be visible. |
-| Control which information leaves your Mac | [Privacy and safety](privacy.md) |
+| Choose English and Ukrainian voices | **Voice** |
+| Set quiet hours, or show Buddy in a presentation | **Interruptions** |
+| Reorder the morning, or find a missed reminder, feed or video | **News** |
+| Control what Claude and TypeSafe can see | **Privacy**, and [Privacy and safety](privacy.md) |
 
 ## Settings explained
 
-Right-click the mascot. Five tabs: **Settings** (Основне), **Briefing** (Огляд), **Scenes** (Сцени), **Follows** (Підписки) and **Memory** (Пам'ять). Explanations are tooltips on the controls. A click on a section's title opens or closes it, as on the folded lists inside; the window is as tall as what is open. Defaults are in brackets.
+Right-click the mascot. Nine pages in a sidebar. A control says what it does under its name only where the name can't. Defaults are in brackets.
 
-### Settings tab (Основне)
-
-From the top: **macOS must allow** (only while something is missing), the language switch, then Setup (open at a first launch), General, Buddy (named after the character), Features and Advanced.
-
-#### macOS must allow
-
-| Item | What it does |
-|---|---|
-| Microphone; Speech Recognition; Accessibility; Screen Recording; Calendar and Reminders | Each missing one, with what it is for and **Allow**. After allowing Screen Recording, quit and open the app again |
-
-#### Language
+### General (Загальне)
 
 | Setting | What it does |
 |---|---|
+| macOS must allow | Only while something is missing: each permission, what it is for and **Allow**. After allowing Screen Recording, quit and open the app again |
 | Language (English / Українська) | The language of replies and of the app. Without Whisper it is also the only language heard |
-
-#### Setup (Початкове налаштування)
-
-| Setting | What it does |
-|---|---|
-| Notes folder (`~/Buddy`) | Where notes, saved documents and the board live: any folder of Markdown files, or an Obsidian vault, which adds its links and skills. Click to choose another. Made on first use, ready to use: `Assistant/` (its own, with `Documents/`) and `Notes/` (daily notes) |
-| Read without asking (folded; Documents, Desktop, Downloads) | Folders read freely besides the notes folder; a file anywhere else asks with a card. Credential folders stay closed whatever is listed. **Remove**, **Add a folder...** |
-| Settings file | **Show** reveals `Configuration/config.json` in the data folder ([below](#the-settings-file)). A change there starts a new conversation, once the request or builder task under way has ended. A file that doesn't parse is never written over: Settings says so in red, and the assistant doesn't start until it is corrected. If the file can't be written, nothing is changed |
-| My own rules for the assistant | **Edit** opens `instructions.md`, added to its instructions: your folders' boundaries, how you like things. A change starts a new conversation |
-
-Your Claude Code rules are not a setting: when `~/.claude/settings.json` exists, its deny and ask rules, sandbox settings and hooks apply on top of the assistant's own (its allow rules ask here). If that file can't be read, it goes on without them and tells you once.
-
-#### General (Загальне)
-
-| Setting | What it does |
-|---|---|
-| Model (Sonnet) | For the conversation: Haiku, Sonnet or Opus, from your next request, in the same conversation. Haiku is quickest and cheapest; Sonnet and Opus think more, take longer and use more of your plan. How much it thinks first is `cloud.effort` in the settings file (low) |
-| Advisor (Off) | Claude Code's advisor for the conversation: Opus or Fable, a stronger model it may consult when it chooses. Each time it reads the whole conversation at that model's rates, against your plan, and a spoken reply waits a few seconds. From your next request on, in the same conversation; not on the local engine. While it consults, the mascot looks as if searching |
-| Claude runs (Cloud) | Cloud or Local. Shown only when a local model is set (`local` in the settings file) |
-| Local server | The local model server's state (starting, ready, stopped), when there is one |
-| Context | How full the conversation is; the tooltip adds when it was summarised or started and the model in use |
-| Start a new conversation | Starts afresh. Nothing else does, except switching engine or a conversation that can't be taken up again |
 | Start when I log in (off) | Adds the app to login items |
-| Quit Buddy | Quits the app |
+| Notes folder (`~/Buddy`) | Where notes, saved documents and the board live: any folder of Markdown files, or an Obsidian vault, which adds its links and skills. Click to choose another. Made on first use, ready to use: `Assistant/` (its own, with `Documents/`) and `Notes/` (daily notes) |
+| My rules for Buddy | **Edit** opens `instructions.md`, added to its instructions: your folders' boundaries, how you like things. A change starts a new conversation |
+| Maps (Google Maps) | Google Maps or Apple Maps. Only Google Maps has Street View. To find a place, its name goes to Wikipedia, then Apple's map search if needed, and to the chosen map |
+| Restart, Quit | Restarts or quits the app |
 
-#### Buddy (the character's name)
+### Character (Персонаж)
 
 | Setting | What it does |
 |---|---|
-| Name (Buddy; Жучок) | The name in the language chosen above; also how you call it ("Hey Buddy", «Жучку», «Привіт, Жучку»). Kept for the character it was typed for, without pressing Return |
-| Character (Octopus) | Octopus, Alpaca, or one you made or added ([characters.md](characters.md)); a live preview beside it. Each character keeps its own name and voices; another character says a few words |
-| Eyes follow the pointer (on) | While it stands by, it looks towards the pointer (left, right, up or down; straight out when the pointer is close) |
-| Who it is (folded) | Edit a short description of personality and speaking style. **Reset personality** preserves names, voices and other customizations. Shared instructions stay hidden. |
-| Holidays (folded; none ticked) | Tick only public holiday calendars (such as macOS's Holidays). On a holiday the name of that day's all-day event goes to Claude at its looks around, so it can dress for it; nothing else of these calendars does. Needs Calendar access |
+| Character (Octopus) | Octopus, Alpaca, or one you made or added ([characters.md](characters.md)), with a live preview. Each keeps its own name and voices |
+| Eyes follow the pointer (on) | While it stands by, it looks towards the pointer |
+| Name (Buddy; Жучок) | The name in the language chosen in General; also how you call it ("Hey Buddy", «Жучку», «Привіт, Жучку») |
+| Personality | A short description of how it talks and behaves. **Reset personality** keeps names, voices and other changes. Shared instructions stay hidden |
+| Holiday calendars (none ticked) | Tick only public holiday calendars (such as macOS's Holidays). On a holiday the name of that day's all-day event goes to Claude at its looks around, so it can dress for it. Needs Calendar access |
+| Scenes and clothes | Built-in scenes, scenes it made and clothes it made: [what each list does](characters.md#the-scenes-tab) |
 
-**Calling and listening**
+### Voice (Голос)
 
 | Setting | What it does |
 |---|---|
 | Call key (Fn) | Hold to talk, with Space to type. Fn, right Option, right Command, right Control, or Control + Option, for keyboards without Fn or where macOS uses Fn for something else. The key with another modifier is ignored. A single Fn tap still switches the input source if macOS is set to. With a key other than Fn, Space may also type into the app in front |
-| Always listen for "Hey Buddy" (off) | Keeps the microphone open: Bluetooth headphones drop to call quality. Double-clicking the mascot always works |
-| Keep listening after a request (1 min) | 10 seconds, 30 seconds, 1, 2 or 5 minutes: how long it stays in the conversation. With **Always listen** on it hears a follow-up without its name meanwhile; off, the microphone opens only when you call it |
-| Understand English and Ukrainian (Whisper) (on) | Runs on this Mac. Off, or not installed: only the reply language is heard |
+| Always listen for "Hey Buddy" (off) | Keeps the microphone on: Bluetooth headphones drop to call quality. Double-clicking the mascot always works |
+| Wait for a follow-up (1 min) | Shown while it always listens. 10 seconds to 5 minutes: how long it hears you without its name after an answer |
+| Voice (Kokoro af_heart; Supertonic F2) | English: Kokoro voices or Apple voices. Ukrainian: Supertonic voices, HolosTTS voices (if installed, marked M or F; see [install.md](install.md#holostts-the-ukrainian-voices)) or Apple Lesya. Buddy uses the selected voice for each language and skips audio on failure. Apple voices require explicit selection. English names and terms inside Ukrainian sentences use Ukrainian pronunciation for speech only. For sentence openings, Supertonic and Holos prefer common Ukrainian word stress and respect explicit stress marks. Supertonic gets an extra intonation cue for yes-or-no questions. The displayed text stays unchanged. Using both languages can load both local models until a language or voice change or restart. Each character has its own voice; a newly chosen one introduces itself. He or she follows the voice. In Ukrainian the voice's licence forbids medical advice, so it declines that |
+| Speed (Normal) | 0.9× to 1.4×, kept for each character |
+| Speak replies to typed requests (off) | Also speak those, when the selected voice is available |
+| Vocabulary | [Names it should hear and say right](#personal-vocabulary) |
 
-**Speaking**
+Whisper, when installed, is always used: it understands both languages on this Mac.
 
-| Setting | What it does |
-|---|---|
-| Speak also when I typed the request (off) | Also speak typed replies when the selected voice is available |
-| Speed (Normal) | 0.9× to 1.4×, kept for each character, as its voice is |
-| Voice (Kokoro af_heart; Supertonic F2) | English: Kokoro voices or Apple voices. Ukrainian: Supertonic voices, HolosTTS voices (if installed, marked M or F; see [install.md](install.md#holostts-the-ukrainian-voices)) or Apple Lesya. Buddy uses the selected voice for each language and skips audio on failure. Apple voices require explicit selection. English names and terms inside Ukrainian sentences use Ukrainian pronunciation for speech only. For sentence openings, Supertonic and Holos prefer common Ukrainian word stress and respect explicit stress marks. Supertonic gets an extra intonation cue for yes-or-no questions. The displayed text stays unchanged. Using both languages can load both local models until a language or voice change or restart. Each character has its own voice; a newly chosen one says "Hi, I'm Buddy. Let's have some fun together!" («Привіт, я Жучок. Давай розважатися разом!»). He or she follows the voice. In Ukrainian the voice's licence forbids medical advice, so it declines that |
-
-**Behaviour**
+### Interruptions (Коли турбувати)
 
 | Setting | What it does |
 |---|---|
-| Quiet hours (none) | From and to, by the hour. Nothing unasked: no reminders of its own, no scenes, no remarks. What it held is mentioned when you next speak to it. The same hour twice means none. Timers and alarms you set still ring. The tokens a day for what it does by itself (below) are spread around them |
-| Speaks up when something waits (about every 15 min) | Buddy can adjust this pace. A conversation leaves the notification clock alone. Buddy may choose to reconsider a silent check sooner. **Reset** starts again from 15 minutes. |
-| Tokens a day for what it does by itself (1,000,000) | 250,000, 500,000, 1,000,000, 2,000,000 or 4,000,000. Its looks around, the news it looks up for your follows, checks and counts through your connectors, and the scenes and costumes it draws by itself. Spread evenly over the hours outside quiet hours, one hour's share at a time, so the morning can't use up the evening; a lookup or a count may use what is left of the whole day. A re-read from the cache counts a tenth. Starting the app begins the count afresh. What you ask for is never counted |
-| Appear if urgent (on) | In quiet hours, a call or focus, what you asked to be told (a reminder, a meeting, a wake-up, a page it watches) and a macOS warning it finds urgent still appear, under a big "!", not spoken; one click closes it. A timer rings as always. Off: wake-ups, pages and its warnings wait until you next speak to it; reminders and meetings come in the usual way |
-| Hide Buddy while screen sharing | On by default for all displays during detected sharing or recording. Turn off to show Buddy and its conversation, including typed input and approvals. New demo drawings are visible. Direct replies can be spoken during a demo call if speech is on. Typed requests also need **Speak also when I typed the request**. Earlier drawings, stickers and alerts stay hidden. Disabled when macOS cannot detect capture. |
+| Quiet hours (none) | From and to, by the hour. Nothing unasked: no reminders of its own, no scenes, no remarks. What it held is mentioned when you next speak to it. The same hour twice means none. Timers and alarms you set still ring |
+| Show urgent messages anyway (on) | In quiet hours, a call or focus, what you asked to be told (a reminder, a meeting, a wake-up, a page it watches) and a macOS warning it finds urgent still appear, under a big "!", not spoken; one click closes it. Off: wake-ups, pages and its warnings wait until you next speak to it; reminders and meetings come in the usual way |
+| Hide while sharing the screen (on) | On all displays during detected sharing or recording. Off, viewers see new replies, cards, typed input and drawings. Direct replies can be spoken during a demo call if speech is on. Earlier drawings, stickers and alerts stay hidden. Disabled when macOS cannot detect capture |
+| How often it speaks up (about every 15 min) | Learned from your reactions. A conversation leaves this clock alone. **Reset** starts again from 15 minutes |
+| Daily tokens for its own activity (1,000,000) | 250,000 to 4,000,000. Its looks around, news searches for your follows, checks and counts through your connectors, and the scenes and clothes it draws by itself. Spread evenly over the hours outside quiet hours, one hour's share at a time, so the morning can't use up the evening; a lookup or a count may use what is left of the whole day. A re-read from the cache counts a tenth. Starting the app begins the count afresh. Your requests are never counted |
 
-**Always on, with no switch:** acting things out with its body; meetings and reminders said when due, with their titles; a slow answer kept until seen when it judges so; a card waiting mentioned once; the selected text when you say "this" (with Accessibility); a look at the screen when you ask (with Screen Recording); stickers on the desktop; your Claude Code rules on top of its own.
-
-#### Features (Функції)
+### News (Новини)
 
 | Setting | What it does |
 |---|---|
-| Offer help with new screenshots (off) | After a screenshot it offers help; nothing is sent unless you accept |
-| Model for looks at the screen (Sonnet) | Sonnet or Opus. Opus sees more, takes longer and uses more of your plan |
-| Hear what the Mac plays when I ask (off) | Keeps the last 30 seconds of the Mac's own sound in memory, captured while another app plays. Asked, it listens for half a second (Esc calls it off), then Whisper writes it down and only the words go to Claude. Not the microphone; its own voice and the apps never pictured are left out. macOS asks once for System Audio Recording; Whisper is needed |
-| Never pictured or heard (folded; N apps) | Apps whose windows a look leaves out, whose buttons are never read and whose sound is never kept. Starts with password managers, Keychain and private messages. **Remove**, or **Add an open app** |
-| Stickers go to Claude (on) | Lets Buddy use sticker titles and status for conversation and daytime reminders. The automatic morning summary gives counts. Turn this off to exclude sticker details from automatic context and reminders. [Board guide](board-and-notes.md#reminders-about-stickers) |
-| Stickers: Put them on this desktop | Moves the board to the desktop you are on |
-| Games: Hide and seek, also behind lines on the screen (off) | Needs Screen Recording. Pictures are taken only during a game and never saved or sent |
-| Each folder watch | Its title, with **Stop watching** |
-| Maps (Google Maps) | Google Maps or Apple Maps. Only Google Maps has Street View. To find a place, its name goes to Wikipedia, then Apple's map search if needed, and to the chosen map |
+| Morning briefing (on) | [After your first words](on-its-own.md#morning-briefing) each day. Drag topics by their handles, switch each on or off, and ask Buddy to add up to eight of your own. **Remove** deletes one of those |
+| What it follows | Each [follow](on-its-own.md#follows): the site, "web search: …" or "through <connector>: …", how often, when last checked, and "unreachable lately" or "failed lately" if so; **Remove** ends it |
+| Folders and pages it watches | Each watch, with **Remove** |
+| Queue | What waits to be told, what was told and what expired. Opening it changes nothing |
 
-#### Advanced (Додатково)
+### Memory (Пам’ять)
 
 | Setting | What it does |
 |---|---|
-| TypeSafe key | Paste the key and press Return (or **Save key**). Kept in your Keychain, never in a file; **Delete** removes it. Without it the judge does nothing. How to get one: [install.md](install.md#the-quick-judge-typesafe-jev) |
-| Quick judge (TypeSafe Jev) (off) | On: simple requests are done in a fraction of a second, what a request plainly asks to be told is looked up while it waits, the tools a rare request needs come with it, the face reacts at once, and a selection made while it isn't attending may wake it. A request waits for the judge, about 0.3 s. It can also suggest which waiting item to mention first. See [what goes to TypeSafe](privacy.md#to-typesafe-only-with-the-quick-judge-on) |
-| Connectors (folded) | Switching a connector off immediately removes its pending, postponed and delivered inbox items. Follow settings and local duplicate fingerprints stay. Losing connectivity alone keeps the inbox intact. Tool changes apply to the next request. **Check now** lists connectors. **Ask again** resets a tool previously allowed with **Always**. |
-| Builder (folded) | The folders it may work in (**Add folder...**, **Remove**; add only folders you trust: the project's own hooks and rules apply), its model (Sonnet, Opus or Fable; also the model that writes new scenes), its **Advisor** (Opus by default; Off, or a model at or above its own, which it may consult for a plan or a hard bug, reading the whole task so far at that model's rates; the task card names it. Off sends none, but an `advisorModel` in your own or the project's Claude Code settings still applies, as in Claude Code), and its status with **Stop** while it works |
-| Claude Code companion | **Install** or **Remove** the three hooks |
-| Health | The microphone and its state, the helper, Whisper, the battery saver, the version, whether Node and Claude Code are found, the last problem; **Show logs** |
-| Debug log (off) | [Debug mode](privacy.md#debug-mode); **Show the debug log** once there is one. **Advanced → Health → View usage** reads the available local samples for today or the last seven calendar days. Opening it leaves logging preferences alone. See [usage measurements](development.md#usage-measurements) |
+| Response preferences | Up to eight short wishes, lasting or for an hour ([examples](features.md#response-preferences)) |
+| What it has learned | Its notes on drawing scenes, its [notes about you](privacy.md#notes-about-you), what its looks learned about how you take it, and your usual pace, each with **Delete**. **Tidy now…** and **Ask with saved notes…** |
 
-### Briefing tab (Огляд)
+### Claude
 
 | Setting | What it does |
 |---|---|
-| When my day starts (on) | The [morning briefing](on-its-own.md#morning-briefing), after your first words to Buddy each day |
-| Topics, in order | Drag topics by their handles. This day, Stickers, Meetings, Reminders, Birthdays, Weather and Followed news each have a switch. Ask Buddy to add up to eight custom topics and use **Remove** to delete one. [Examples and follow-ups](on-its-own.md#morning-briefing) |
+| Model (Sonnet) | For the conversation, from your next request on, in the same conversation. Haiku is the fastest; Opus thinks longest and uses the most of your plan. Looks at the screen use the same model, or Sonnet if it is Haiku. How much it thinks first is `cloud.effort` in the settings file (low) |
+| Claude runs (In the cloud) | In the cloud or on this Mac. Shown only when a local model is set (`local` in the settings file) |
+| New conversation | **Start** begins afresh. Nothing else does, except switching engine, a change to the settings file or your rules, or a conversation that can't be taken up again |
+| More → Advisor (Off) | Claude Code's advisor for the conversation: a stronger model it may consult when it chooses. Each time it reads the whole conversation at that model's rates, against your plan, and a spoken reply waits a few seconds. Not on the local engine |
+| Builder folders | Where the builder may change files. Add only folders you trust: the project's own hooks and rules apply. Its tasks are listed below, with **Stop** while they work |
+| Model (Sonnet), for the builder | Sonnet, Opus or Fable; also the model that writes new scenes |
+| More → Advisor (Opus), for the builder | Off, or a model at or above its own, which it may consult for a plan or a hard bug, reading the whole task so far at that model's rates; the task card names it. Off sends none, but an `advisorModel` in your own or the project's Claude Code settings still applies, as in Claude Code |
+| Connectors | Switching one off removes its pending, postponed and delivered news at once. Follow settings and local duplicate fingerprints stay. Losing connectivity alone keeps the queue. Tool changes apply to the next request. **Check now** lists them |
+| Tell me when Claude Code needs me (off) | The [companion](claude-code.md): adds three hooks to your Claude Code settings; off takes them out |
 
-### Scenes tab (Сцени)
+### Privacy (Приватність)
 
-Default scenes, invented scenes and the things it made to wear: see [characters.md](characters.md#the-scenes-tab).
-
-### Follows tab (Підписки)
-
-| Section | What it shows |
+| Setting | What it does |
 |---|---|
-| What it follows for you | Each [follow](on-its-own.md#follows): the site, "web search: …" or "through <connector>: …", how often, when last checked, and "unreachable lately" or "failed lately" if so; **Stop following** |
+| Folders Claude can read (Documents, Desktop, Downloads) | Read freely besides the notes folder; a file anywhere else asks with a card. Credential folders stay closed whatever is listed |
+| Archive | Folders [searched only when you ask](features.md#search-and-organise-documents) |
+| Let Claude see sticker titles (on) | For conversation and daytime reminders. The automatic morning summary gives counts. [Board guide](board-and-notes.md#reminders-about-stickers) |
+| Stickers are on another desktop? | **Bring them here** moves the board to the desktop you are on |
+| Offer help with new screenshots (off) | Nothing is sent unless you accept |
+| Hear what the Mac plays when I ask (off) | Keeps the last 30 seconds of the Mac's own sound in memory, captured while another app plays. Asked, it listens for half a second (Esc calls it off), then Whisper writes it down and only the words go to Claude. Not the microphone; its own voice and the apps it never hears are left out. macOS asks once for System Audio Recording; Whisper is needed |
+| Hide behind lines on the screen (off) | In hide and seek. Needs Screen Recording. Pictures are taken only during a game and never saved or sent |
+| Apps it never sees or hears | Apps whose windows a look leaves out, whose buttons are never read and whose sound is never kept. Starts with password managers, Keychain and private messages. **Remove**, or **Add an open app** |
+| Quick actions with TypeSafe (off) | The quick judge: simple requests are done in a fraction of a second, the face reacts at once, and a selection made while it isn't attending may wake it. Switched on without a key, it asks for one: kept in your Keychain, never in a file. See [what goes to TypeSafe](privacy.md#to-typesafe-only-with-the-quick-judge-on) and [how to get a key](install.md#the-quick-judge-typesafe-jev) |
+| Group related news (off) | With TypeSafe on: sends it the headlines of waiting news |
+| Allowed without asking | What an **Always** on a card allowed, each with **Ask again** |
 
-### Memory tab (Пам'ять)
+### Advanced (Додатково)
 
-| Section | What it shows |
+| Setting | What it does |
 |---|---|
-| What it has learned | Its notes on drawing scenes (**Forget**), its [notes about you](privacy.md#notes-about-you) (**Delete**), what its looks around learned about how you take it (**Delete**), and your usual pace (**Forget**) |
+| Status | How full the conversation is and when it was last summarised, the model, the local server, the microphone, the helper, Whisper, the battery saver, the version, whether Node and Claude Code are found, the last problem |
+| Debug log (off) | [What it logs](privacy.md#debug-mode). **Show logs** opens the folder. **View usage…** reads the available local samples for today or the last seven calendar days ([usage measurements](development.md#usage-measurements)) |
+| Backup and storage | [Snapshots, export and restore](#back-up-or-move-to-another-mac), and the animation cache |
+| Settings file | **Show** reveals `Configuration/config.json` in the data folder ([below](#the-settings-file)). A change there starts a new conversation, once the request or builder task under way has ended. A file that doesn't parse is never written over: Settings says so in red, and the assistant doesn't start until it is corrected |
+| Personal folder | **Show** opens the portable part of the data folder, `Personal/` |
+
+**Tools with a window of their own:** [slides](features.md#present-a-pdf), [captions for a clip](features.md#local-text-and-clip-review) and [time in apps](features.md#mac-care-and-personal-time). Ask for one, or drop a PDF or a clip on Buddy.
+
+**Always on, with no switch:** acting things out with its body; meetings and reminders said when due, with their titles; a slow answer kept until seen when it judges so; a card waiting mentioned once; the selected text when you say "this" (with Accessibility); a look at the screen when you ask (with Screen Recording); stickers on the desktop.
+
+Your Claude Code rules are not a setting: when `~/.claude/settings.json` exists, its deny and ask rules, sandbox settings and hooks apply on top of the assistant's own (its allow rules ask here). If that file can't be read, it goes on without them and tells you once.
 
 ## The settings file
 
@@ -150,10 +130,10 @@ Your choices are in `Configuration/config.json` in the data folder, which surviv
 
 | Key | What it is (shipped value) |
 |---|---|
-| `vault`, `readable` | The notes folder and the folders read without asking (set in Setup) |
+| `vault`, `readable` | The notes folder and the folders read without asking (set in General and Privacy) |
 | `local` | A local model (none; `sh setup.sh --local` sets one up): `url` (Ollama's, `http://127.0.0.1:11434`), `model`, and optionally `configDir` (a Claude Code profile of its own; `~/.claude` if none), `modelFile` (a file whose text names the model, read at each start) and `serverctl` (a script the app runs to start and stop the server) |
-| `cloud.parallelJudge` | Optional experiment. With the quick judge enabled, set to `true` to start Claude immediately. Early expressions and quick actions remain available. Claude discovers tools itself and reads are no longer prefetched. Omit for the usual group and read hints. |
-| `cloud.precomputeCompaction` | Optional experiment. Set to `true` to request background summary preparation from Claude Code. It may use extra tokens. Omit for the SDK default. The app never sends a manual compaction request. |
+| `cloud.parallelJudge` | `true`: with **Quick actions with TypeSafe** on, Claude starts at once instead of waiting about 0.3 s for the judge. Early expressions and quick actions still work; Claude loads a rare tool group itself, one step more in the few requests that need one. `false`: the judge first, with its tool and read hints. |
+| `cloud.precomputeCompaction` | `true`: asks Claude Code to prepare the summary of a long conversation in the background, so that you don't wait for it. It may use some extra tokens. `false`: summarised when the limit is reached. The app never asks for a compaction itself. |
 | `cloud` | The conversation's models and effort (`claude-sonnet-5-5`, effort `low`; Haiku, Sonnet, Opus ids), Claude Code's config folder (`~/.claude`), and `compactAt` (70,000: past this many tokens of history Claude Code [compacts the conversation](features.md#the-conversation-and-its-length)) |
 | `around` | Its looks around: model (`sonnet`), effort (`low`), and `sessionTokens` (32,000 by default). Above this size the next look begins a new session with recent observations and learned notes |
 | `builder` | The builder's model ids, `maxTurns` (120) and `maxBudgetUsd` (5) |
@@ -163,7 +143,7 @@ Your choices are in `Configuration/config.json` in the data folder, which surviv
 | `areas` | Folders whose notes don't move out of them, `*` standing for any one folder (`["Work/*"]`: each folder in Work is an area of its own; a note right in Work stays there too). The longest matching entry counts. Kept by `move_note`; none |
 | `properties` | The properties a new daily note (`daily`) or document (`document`) starts with, `{date}` for today (`{"document": {"status": "to-review", "created": "{date}"}}`): one-line values or lists; none |
 | `board`, `dailyFolder`, `assistantFolder` | The board's note (`Board.md`), the daily notes' folder (`Notes`, unless Obsidian's daily-notes setting says otherwise) and its own folder (`Assistant`) |
-| `privateApps` | Apps never pictured or heard, by the start of their bundle id (also edited in Features) |
+| `privateApps` | Apps never pictured or heard, by the start of their bundle id (also edited in Privacy) |
 | `surroundings` | Which apps mean a call: `browsers` (their sound helpers) and `callers` (Zoom, Teams, FaceTime, Slack, Discord, WhatsApp, Telegram and the like) |
 | `plugins` | The assistant's own skills (`assistant/plugins/conversation`), always loaded |
 | `charactersPath` | Your own folders of characters (one path or a list), looked in after those that ship and before the data folder's |
@@ -171,13 +151,13 @@ Your choices are in `Configuration/config.json` in the data folder, which surviv
 
 ## Where things are kept
 
-Buddy uses `~/Library/Application Support/Buddy/` for this macOS account. **Settings → Setup → Buddy’s personal folder → Show in Finder** opens the portable part, `Personal/`. The Git checkout and installed program have separate lifecycles. The first start moves files from the previous layout and keeps a copy of the small originals under `Backups/Before-layout-…`. Leave Buddy open while it finishes. If both layouts already contain an item, it stops before replacing either copy.
+Buddy uses `~/Library/Application Support/Buddy/` for this macOS account. **Settings → Advanced → Personal folder → Show** opens the portable part, `Personal/`. The Git checkout and installed program have separate lifecycles. The first start moves files from the previous layout and keeps a copy of the small originals under `Backups/Before-layout-…`. Leave Buddy open while it finishes. If both layouts already contain an item, it stops before replacing either copy.
 
 ### Back up or move to another Mac
 
-1. Open **Settings → Setup → Storage and recovery**. Choose **Back up now** for a local snapshot or **Export** to select a destination. Keep the entire dated folder, including `Buddy-v1.json`. Treat it as private. It contains readable personal notes and character scripts.
-2. On the destination Mac, install Buddy and choose **Import profile**. Select that dated folder. Only import a backup you trust. Integrity checks detect damage but cannot establish who made it.
-3. Confirm and relaunch Buddy. You can cancel before relaunch. Buddy takes a snapshot of the current profile before switching to the restored one. Open **Backups** to find it. **Restore only** can recover memory, the selected character or its preferences independently.
+1. Open **Settings → Advanced → Backup and storage**. Choose **Back up now** for a local snapshot or **Export…** to select a destination. Keep the entire dated folder, including `Buddy-v1.json`. Treat it as private. It contains readable personal notes and character scripts.
+2. On the destination Mac, install Buddy and choose **Restore…** in the same place. Select that dated folder. Only import a backup you trust. Integrity checks detect damage but cannot establish who made it.
+3. Confirm and relaunch Buddy. You can cancel before relaunch. Buddy takes a snapshot of the current profile before switching to the restored one. Open **Backups** to find it. **Restore only…** can recover memory, the selected character or its preferences independently.
 
 Profiles include installed packs, character customizations, generated scenes and costumes, personal features, notes, memory and instructions. Characters referenced from external folders need their original files. Select your notes folder or vault separately and install the required voice models on the new Mac. Account credentials, app preferences, tasks in progress, caches, logs, downloaded models and the external vault are outside the export. Keep a separate backup of the vault. For recovery from an update, preserve the whole support folder before downgrading. A previous app may expect the old layout.
 
@@ -208,7 +188,7 @@ Profiles include installed packs, character customizations, generated scenes and
 
 ### Personal vocabulary
 
-Open **Settings → Memory → Personal vocabulary**. Enter a spelling and optionally how Buddy should say it, select English or Ukrainian and save. Select an existing word to correct it. A project name activates just that project's terms plus general terms. Clear the project name to return to general vocabulary. The active project resets on quit. Choose the project explicitly when switching work.
+Open **Settings → Voice → Vocabulary**. Enter a spelling and optionally how Buddy should say it, select English or Ukrainian and save. Select an existing word to correct it. A project name activates just that project's terms plus general terms. Clear the project name to return to general vocabulary. The active project resets on quit. Choose the project explicitly when switching work.
 
 The editor records the source, last entry or observation time and the number of recent corrections. Pin a short or ambiguous term to include it among general recognition hints. Disable a misleading hint or forget it. Reset asks before clearing every project. Pronunciations are for speech only. The written answer stays intact.
 

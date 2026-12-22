@@ -13,10 +13,12 @@ struct VocabularyEditor: View {
     let model: Model
     @StateObject private var form = WordForm()
     var body: some View {
-        Section(Language.pick("Personal vocabulary", "Власний словник")) {
-            TextField(Language.pick("Active project (empty for general)", "Активний проєкт (порожнє для загального)"), text:$book.scope)
-            Toggle(Language.pick("Learn mixed-case terms from typed project requests", "Вчити назви з різним регістром у введених запитах проєкту"), isOn:Binding(get:{ book.data.learn }, set:{ on in book.edit { $0.learn = on } }))
-            Text(Language.pick("Project scope lasts until quit. Blank selects general terms. Only local speech uses this dictionary.", "Проєкт діє до виходу. Залиште порожнім для загальних слів. Словник використовується локально.")).font(.caption)
+        Section(Language.pick("Vocabulary", "Словник")) {
+            TextField(Language.pick("Project (optional)", "Проєкт (необов’язково)"), text:$book.scope)
+            Toggle(isOn:Binding(get:{ book.data.learn }, set:{ on in book.edit { $0.learn = on } })) {
+                Text(Language.pick("Learn names I type", "Запам’ятовувати назви, які я пишу"))
+                Text(Language.pick("Works only when a project is set.", "Працює, лише коли вказано проєкт."))
+            }
             TextField(Language.pick("Spelling", "Написання"), text:$form.word)
             TextField(Language.pick("Pronunciation (optional)", "Вимова (необов’язково)"), text:$form.pronunciation)
             HStack {
@@ -36,17 +38,17 @@ struct VocabularyEditor: View {
                     Button(t.word + (t.spoken.isEmpty ? "" : " → " + t.spoken)) {
                         form.word = t.word; form.pronunciation = t.spoken; form.uk = t.language == "uk"
                     }
-                    Text(t.language + " · " + (t.confirmed ? Language.pick("confirmed","підтверджено") : Language.pick("typed","введено")) + " · " + t.lastUse.formatted() + " · Δ\(t.corrections.count)").font(.caption)
+                    Text((t.language == "uk" ? "Українська" : "English") + " · " + (t.confirmed ? Language.pick("saved by you","збережено вами") : Language.pick("learned from typing","вивчено з написаного")) + " · " + t.lastUse.formatted(date: .abbreviated, time: .omitted)).font(.caption)
                     HStack {
                         Button(t.pinned ? Language.pick("Unpin","Відкріпити") : Language.pick("Pin","Закріпити")) { update(t) { $0.pinned.toggle() } }
                         Button(t.enabled ? Language.pick("Disable","Вимкнути") : Language.pick("Enable","Увімкнути")) { if t.enabled { book.edit { $0.demote(t.id, now:Date()) } } else { update(t) { $0.enabled = true } } }
-                        Button(Language.pick("Forget","Забути")) { book.edit { $0.terms.removeAll { $0.id == t.id } } }
+                        Button(Language.pick("Delete","Видалити")) { book.edit { $0.terms.removeAll { $0.id == t.id } } }
                     }
                 }
             }
-            Button(Language.pick("Reset vocabulary…","Скинути словник…")) { form.reset = true }
-                .confirmationDialog(Language.pick("Forget all vocabulary in every project?", "Забути словник усіх проєктів?"),isPresented:$form.reset) {
-                    Button(Language.pick("Reset","Скинути"),role:.destructive) { book.edit { $0 = Vocabulary() }; book.scope = ""; form.word = ""; form.pronunciation = "" }
+            Button(Language.pick("Delete all…", "Видалити все…")) { form.reset = true }
+                .confirmationDialog(Language.pick("Delete the vocabulary of every project?", "Видалити словник усіх проєктів?"),isPresented:$form.reset) {
+                    Button(Language.pick("Delete","Видалити"),role:.destructive) { book.edit { $0 = Vocabulary() }; book.scope = ""; form.word = ""; form.pronunciation = "" }
                 }
         }
     }

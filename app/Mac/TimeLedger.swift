@@ -22,7 +22,9 @@ struct TimeLedger: Codable {
     }
     mutating func sample(now: Date, workspace: Int, available: Bool, focusing: Bool, meeting: Bool, bundle: String) {
         guard available else { interrupt(); return }
-        if app != bundle { interrupt(); app = bundle }
+        // Another app since the last sample: the time up to now was the earlier app's, and the unbroken stretch starts again.
+        let credited = app ?? bundle, switched = app != nil && app != bundle
+        app = bundle
         let last = previous
         previous = now
         guard let last, now > last, now.timeIntervalSince(last) <= 35, Calendar.current.isDate(now, inSameDayAs: last) else { streak = 0; return }
@@ -34,9 +36,10 @@ struct TimeLedger: Codable {
         let seconds = now.timeIntervalSince(last)
         days[index].active += seconds
         if days[index].applications == nil { days[index].applications = [:] }
-        days[index].applications?[bundle, default: 0] += seconds
+        days[index].applications?[credited, default: 0] += seconds
         if meeting { days[index].calendar += seconds; streak = 0; return }
         if focusing { days[index].focused += seconds }
+        if switched { streak = 0; return }
         streak += seconds
         if streak > days[index].longest {
             days[index].longest = streak
@@ -48,6 +51,10 @@ struct TimeLedger: Codable {
     }
     func report(_ workspace: Int) -> [String] {
         days.filter { $0.workspace == workspace }.sorted { $0.date > $1.date }.map { day in
+            if Language.isUkrainian {
+                let uk = Locale(identifier: "uk_UA"), at = day.start?.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: uk)) ?? "–"
+                return "\(day.date.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, locale: uk))) · активно \(Int(day.active/60)) хв · таймер зосередження \(Int(day.focused/60)) · зустрічі \(Int(day.calendar/60)) · найдовше в одній програмі \(Int(day.longest/60)) хв, о \(at)"
+            }
             let time = day.start?.formatted(date: .omitted, time: .shortened) ?? "—"
             return "\(day.date.formatted(date: .abbreviated, time: .omitted)) · active \(Int(day.active/60)) min · focus timer \(Int(day.focused/60)) · calendar busy \(Int(day.calendar/60)) · longest single-app interval \(Int(day.longest/60)) min at \(time)"
         }
@@ -74,7 +81,8 @@ struct TimeLedger: Codable {
         ledger = (try? JSONDecoder().decode(TimeLedger.self, from: defaults.data(forKey:"timeTotals") ?? Data())) ?? TimeLedger()
         flush(Date())
     }
-    func ledgerBoundary() { ledger.interrupt(); next = .distantPast }
+    // Another app came to the front: sampled at the next tick, which gives the time so far to the earlier one.
+    func appSwitched() { next = .distantPast }
     func boundary() {
         ledger.interrupt()
         checkMeeting = .distantPast; busyUntil = nil

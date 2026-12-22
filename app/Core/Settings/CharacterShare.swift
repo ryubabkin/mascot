@@ -42,7 +42,7 @@ struct CharacterShare: View {
 
     nonisolated static func write(_ id: String, to url: URL, includeOriginal: Bool = false) throws {
         guard let node = Setup.program("node", key: "node"), let dir = Setup.helperFolder else {
-            throw Failure(Language.pick("Check Node in Settings → Setup.", "Перевірте Node у розділі налаштувань."))
+            throw Failure(Language.pick("Node isn't found: see the install guide.", "Node не знайдено: див. інструкцію зі встановлення."))
         }
         let task = Process(), output = Pipe()
         task.executableURL = URL(fileURLWithPath: node)

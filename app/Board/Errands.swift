@@ -114,7 +114,7 @@ import Combine
 
     // The change has shown already; the creature goes there, if it may. False: it stays where it is. Only the newest
     // act waits: the ones before it have shown, and the creature goes straight on to this one.
-    @discardableResult func go(_ act: Act, asked: Bool = false) -> Bool { go([act], asked: asked) }
+    @discardableResult func go(_ act: Act, asked: Bool = false, change: Bool = false) -> Bool { go([act], asked: asked, change: change) }
     // Its acts in turn; `ended` is called once when the errand is over, whichever way (also when it never set off).
     @discardableResult func go(_ acts: [Act], asked: Bool = false, change: Bool = false, ended: (() -> Void)? = nil) -> Bool {
         guard !acts.isEmpty, whyStays(asked: asked, change: change) == nil else { ended?(); return false }
@@ -122,6 +122,12 @@ import Combine
         generation += 1; queue = acts; self.ended = ended; scene?.cancel(); stopped = false; pace = Self.speed
         if !running { running = true; Task { await run() } }
         return true
+    }
+    // On its way to where a drawing will begin. Only when it has nothing else to do; the drawing itself takes over from there.
+    func ahead(to at: CGPoint) {
+        guard !running, drawings.isEmpty, whyStays(asked: false, change: true) == nil else { return }
+        _ = model.pencilFilm()     // the grip is made ready meanwhile
+        go(Act(at: at, scene: "none", seconds: 0), change: true)
     }
     private func finish() { let done = ended; ended = nil; done?() }
     private func endLine() { let waiting = line; line = []; waiting.forEach { $0.ended?() } }

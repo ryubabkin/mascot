@@ -50,25 +50,9 @@ enum Sound {
 
     // Asked only when macOS says something changed (SoundWatch), and now and then to be sure.
     static func apps() -> [App] {
-        func address(_ selector: AudioObjectPropertySelector) -> AudioObjectPropertyAddress {
-            AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
-        }
-        var list = address(kAudioHardwarePropertyProcessObjectList), size: UInt32 = 0
-        let system = AudioObjectID(kAudioObjectSystemObject)
-        guard AudioObjectGetPropertyDataSize(system, &list, 0, nil, &size) == noErr else { return [] }
-        var ids = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
-        guard AudioObjectGetPropertyData(system, &list, 0, nil, &size, &ids) == noErr else { return [] }
-        func running(_ id: AudioObjectID, _ selector: AudioObjectPropertySelector) -> Bool {
-            var a = address(selector), value: UInt32 = 0, size = UInt32(4)
-            return AudioObjectGetPropertyData(id, &a, 0, nil, &size, &value) == noErr && value != 0
-        }
-        return ids.compactMap { id in
-            let playing = running(id, kAudioProcessPropertyIsRunningOutput), recording = running(id, kAudioProcessPropertyIsRunningInput)
-            guard playing || recording else { return nil }
-            var a = address(kAudioProcessPropertyBundleID), size = UInt32(MemoryLayout<CFString?>.size)
-            var name: Unmanaged<CFString>?
-            guard AudioObjectGetPropertyData(id, &a, 0, nil, &size, &name) == noErr, let name else { return nil }
-            return App(bundle: name.takeRetainedValue() as String, playing: playing, recording: recording)
+        MacSound.processes().compactMap { p in
+            guard p.playing || p.recording, let bundle = p.bundle else { return nil }
+            return App(bundle: bundle, playing: p.playing, recording: p.recording)
         }
     }
 }

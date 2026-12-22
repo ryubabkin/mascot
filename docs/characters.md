@@ -8,7 +8,7 @@ Buddy ships with two characters: the octopus (the default) and the alpaca. You c
 
 Watch the [octopus](demo-octopus.gif) or [alpaca](demo-alpaca.gif) in a longer demo, or see [Buddy with bubbles](buddy-bubbles.gif). To try a scene yourself, ask “Can you blow bubbles?” The character can choose how to perform it.
 
-Choose the [English and Ukrainian voices](configuration.md#buddy-the-characters-name) separately. In a Ukrainian reply you might see “Компанія Anthropic випустила Claude Opus” and hear “Компанія Антропік випустила Клод Опус”. If the selected voice cannot play, the words stay on screen and Buddy stays silent.
+Choose the [English and Ukrainian voices](configuration.md#voice-голос) separately. In a Ukrainian reply you might see “Компанія Anthropic випустила Claude Opus” and hear “Компанія Антропік випустила Клод Опус”. If the selected voice cannot play, the words stay on screen and Buddy stays silent.
 
 ## The character and its life
 
@@ -18,7 +18,7 @@ Choose the [English and Ukrainian voices](configuration.md#buddy-the-characters-
   - The wake phrase and its instructions follow the name.
   - A name given in one language is used in the other until you give one there.
   - Each character keeps its own name and voices.
-- **Personality.** Under **Settings → Buddy → Who it is**, describe how your character speaks and behaves in up to 500 characters. **Reset personality** keeps its name and voice. The shared instructions and outfit descriptions stay outside the editor.
+- **Personality.** Under **Settings → Character → Personality**, describe how your character speaks and behaves in up to 500 characters. **Reset personality** keeps its name and voice. The shared instructions and outfit descriptions stay outside the editor.
 - **The octopus** is dry-witted, warm underneath, now and then put out (shaken, the same question three times, 3 a.m., a flat battery), and grumbles in one aside and helps anyway. He or she follows the chosen voice.
 - **Its own lines:** what the app says by itself (a timer ending, catch me, an update) is the app's plain line; everything in the character's own words comes from the conversation or a look around.
 
@@ -50,12 +50,12 @@ A look around is a short glance its own session takes at what is going on, and i
 
 - **Your choice.** Ask Buddy to put something on or take it off. Claude interprets your request in the conversation. The app checks that the quoted request came from your current turn. A requested outfit survives restarts and takes priority over holiday choices. Taking everything off keeps it off for the rest of the day.
 - **Holidays.** Buddy may dress itself for a holiday listed today on a calendar you selected under **Holidays**. Holiday clothing expires when the day ends or Buddy can no longer verify the holiday. Weather can inspire a scene or expression. It cannot authorize a costume.
-- **New costumes.** The cloud writer draws a body colour and one small piece, and the critic reviews it. Automatic generation uses the daily allowance. A late result can stay in **Settings → Scenes** without being worn. **Remove** takes an item off and deletes it. Upgrading keeps your saved items, but Buddy cannot restore an old outfit whose source was never recorded.
+- **New costumes.** The cloud writer draws a body colour and one small piece, and the critic reviews it. Automatic generation uses the daily allowance. A late result can stay in **Settings → Character** without being worn. **Remove** takes an item off and deletes it. Upgrading keeps your saved items, but Buddy cannot restore an old outfit whose source was never recorded.
 
 ### Moving about the desktop
 
 - It goes to a window, a screen or a sticker, hides behind a window's or the screen's edge, or peeks out more, walking there in a second at most.
-- It knows the screens, which apps' windows are open and roughly where, and where its own things are; never window titles or contents, and an app under **Never pictured or heard** is not named.
+- It knows the screens, which apps' windows are open and roughly where, and where its own things are; never window titles or contents, and an app under **Apps it never sees or hears** is not named.
 - While it hides its cloud is away and only its voice is heard. Esc or calling it brings it out.
 - Once it has looked at the desktop or moved by a window, the conversation counts as [private](privacy.md#private-conversation).
 
@@ -84,15 +84,16 @@ When preparing a scene, Buddy can find examples by name, description or the occa
 - **Moments:** a scene it made can be given to a goodbye, a celebration or a timer ending ("use the ski run for goodbyes"), after a click. One in use can't be taken out. "What can you do?" lists its activities and scenes.
 - **Every character** nods "yes" and shakes its head "no" (required scenes, never removable). The alpaca has no arms (it nods, bows its neck, carries things in its mouth), wears its own hat, sunglasses, umbrella and signs, and has no pastimes.
 
-## The Scenes tab
+<a id="the-scenes-tab"></a>
+## Scenes and clothes
 
-**Settings → Scenes** (Сцени):
+Three folded lists in **Settings → Character**:
 
 | Section | What it shows |
 |---|---|
-| Default scenes | Every scene of the chosen character that its moods don't need (its pastimes), with what it shows and when it fits. **Remove** stops it playing it and keeps it off the list the conversation and its looks around pick from; **Put back** undoes that. The urgent-warning scene, which the app shows by name, can't be removed. Scenes its moods need aren't listed |
-| Invented scenes | Each scene it made up itself (kept in its sketchbook) with what it shows, when it fits and which moment uses it; **Forget** removes one no moment uses |
-| Things it made to wear | Each costume made for the chosen character; **Remove** takes it off and deletes it |
+| Built-in scenes | Every scene of the chosen character that its moods don't need (its pastimes), with what it shows and when it fits. **Remove** stops it playing it and keeps it off the list the conversation and its looks around pick from; **Put back** undoes that. The urgent-warning scene, which the app shows by name, can't be removed. Scenes its moods need aren't listed |
+| Scenes it made | Each scene it made up itself (kept in its sketchbook) with what it shows, when it fits and which moment uses it; **Forget** removes one no moment uses |
+| Clothes it made | Each costume made for the chosen character; **Remove** takes it off and deletes it |
 
 ## Making a character
 
@@ -105,13 +106,13 @@ A new one is made with the builder ("make a character: a snake"), in six sitting
 3. Every scene it must have playing as GIFs on one page to agree.
 4. A couple of rounds on those.
 5. A talk about who it is (names, temper, what it wears), written as its character text for you to approve.
-6. It is checked and installed into the data folder, appears in **Settings → Buddy → Character**, and you choose it there.
+6. It is checked and installed into the data folder, appears in **Settings → Character**, and you choose it there.
 
 To make or check one by hand, see [character-format.md](character-format.md).
 
 ## Sharing and adding a character
 
-- **To share one**, choose it in **Settings → Buddy** and click **Share character…**. Save the ZIP. Finder selects the file for you to send yourself. Buddy never uploads it.
+- **To share one**, choose it in **Settings → Character** and click **Share character…**. Save the ZIP. Finder selects the file for you to send yourself. Buddy never uploads it.
 - The ZIP contains the pack ID, a fresh manifest, artwork and scene scripts, built-in outfits and pack licenses. The original scripts, filenames and licenses are visible to recipients, so check anything personal you wrote directly in them. A built-in character gets a new ID so it can sit alongside the original.
 - For the original personality, check **Include the original names, body and personality** in the save dialog. This includes the creator’s description, including companions and clothing. Review it if you wrote personal details in the pack itself. Leave the box clear to share just the art and animations with Buddy’s default personality.
 - Notes, settings, voice selections, personal changes to temperament, personal costumes and your generated scene library stay behind. **Keep profile backups private.** They are for recovery and contain personal data.

@@ -27,7 +27,7 @@ for (const c of cases.filter(c => !only || only.includes(c.id))) {
     const remarks = c.remarks.length ? "; your last remarks and scenes: " + c.remarks.map(([ago, what, after]) => `${ago} ago ${what}, then ${after}`).join("; ") : "";
     const state = base(time, c.sound) + (c.extra ? `; ${c.extra}` : "")
       + `; speaking up: about every 1 h; you last spoke to the user 3 h ago${remarks}`
-      + `; your scenes: ${c.made.length} of 60 made; drew 0 new by itself today; a new one is drawn in the background, unseen until it plays, and kept whatever the user does meanwhile${c.plays ? `; times each made scene has played: ${c.plays}` : ""}`;
+      + `; your scenes: ${c.made.length} of 60 made; drew 0 new by yourself today; you may draw a new one now${c.plays ? `; times each made scene has played: ${c.plays}` : ""}`;
     await b({ type: "around", id: 1, kinds: c.kinds, change: c.change, state, language: "en" });
     for (let waited = 0; waited < 120000 && !got.some(m => m.type === "looked"); waited += 200) await new Promise(r => setTimeout(r, 200));
     const a = got.find(m => m.type === "looked") ?? {}, named = [a.scene, ...(a.then ?? [])].filter(Boolean);

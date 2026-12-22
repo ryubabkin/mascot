@@ -131,7 +131,7 @@ import Foundation
             // Through a connector the user added (items 32, 33): checked in a background session with only its tools that read.
             guard !topic.isEmpty else { return (false, "Say what to watch for through \(via): e.g. new mail from someone, new releases of a repository.") }
             guard let connector = Connectors.named(via, in: connectors) else {
-                return (false, "No connector \(via) is there (or it is switched off in Settings → Connectors). The user adds one on claude.ai → Settings → Connectors (or with `claude mcp add`); then follow it again.")
+                return (false, "No connector \(via) is there (or it is switched off in Settings → Claude → Connectors). The user adds one on claude.ai → Settings → Connectors (or with `claude mcp add`); then follow it again.")
             }
             guard follows.filter({ $0.kind == .connector && $0.connector == connector.name }).count < Follow.searchBatch else { return (false, "\(Follow.searchBatch) things are followed through \(connector.name) already: stop one first.") }
             let hours = max(Follow.fewestConnectorHours, min(168, (args["hours"] as? NSNumber)?.intValue ?? Follow.usualConnectorHours))
@@ -174,7 +174,10 @@ import Foundation
         switch args["action"] as? String {
         case "list":
             guard !follows.isEmpty else { return (true, "Nothing is followed.") }
-            return (true, follows.map(followLine).joined(separator: "\n"))
+            // A page at a time: the whole of a long list would stay in the conversation.
+            let each = 25, pages = (follows.count + each - 1) / each, page = min(pages, max(1, args["page"] as? Int ?? 1))
+            return (true, follows.dropFirst((page - 1) * each).prefix(each).map(followLine).joined(separator: "\n")
+                    + (pages > 1 ? "\n(Page \(page) of \(pages), \(follows.count) in all.)" : ""))
         case "postpone", "resume", "archive":
             guard !presenting, !sharedHolds, eventTurn == nil, !overheardTurn, !overheardNext, !requestPrivate else { return (false, "Inbox management is unavailable here.") }
             let now = Date(), action = args["action"] as? String
@@ -349,7 +352,9 @@ import Foundation
             feedValidators[f.id] = nil
             guard let (data, response) = result, let http = response as? HTTPURLResponse,
                   http.statusCode == 200, data.count <= 3_000_000,
-                  let entries = Feed.entries(String(decoding: data, as: UTF8.self)) else {
+                  let entries = await Task.detached(operation: { Feed.entries(String(decoding: data, as: UTF8.self)) }).value,
+                  let i = follows.firstIndex(where: { $0.id == f.id && $0.source == f.source }) else {
+                guard let i = follows.firstIndex(where: { $0.id == f.id && $0.source == f.source }) else { return }
                 follows[i].failures += 1
                 return
             }

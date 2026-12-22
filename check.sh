@@ -40,6 +40,7 @@ suites() {
 
   cd "$src/bridge" || exit 1
   iteration
+  run 30 helper-shared node test/test-shared.mjs
   run 30 helper-memory node test/test-memory.mjs
   run 30 helper-storage node test/test-storage.mjs
   run 15 helper-activity node test/test-activity.mjs

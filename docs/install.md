@@ -46,7 +46,7 @@ Ukrainian dictation is Apple's: macOS offers its download the first time Ukraini
 open Buddy.app
 ```
 
-The app is **Buddy**; its data folder is `~/Library/Application Support/Buddy/`. On a first launch (no settings file yet) it says where it keeps notes and opens **Settings → Setup**. Settings opens on **macOS must allow** while any permission is missing.
+The app is **Buddy**; its data folder is `~/Library/Application Support/Buddy/`. On a first launch (no settings file yet) it says where it keeps notes and opens **Settings → General**, whose first section, **macOS must allow**, is there while any permission is missing.
 
 ## Keep permissions across rebuilds (once)
 
@@ -58,7 +58,7 @@ Do this before the first `sh setup.sh`. macOS ties permissions to the app's sign
 
 ## Permissions macOS asks for
 
-The **macOS must allow** list at the top of Settings shows what is still missing of Microphone, Accessibility, Screen Recording, and Calendar and Reminders, each with what it is for and an **Allow** button. Speech Recognition is listed there only if you refused it: macOS's newer speech engine may never ask for it, and then nothing needs allowing.
+The **macOS must allow** list at the top of **Settings → General** shows what is still missing of Microphone, Accessibility, Screen Recording, and Calendar and Reminders, each with what it is for and an **Allow** button. Speech Recognition is listed there only if you refused it: macOS's newer speech engine may never ask for it, and then nothing needs allowing.
 
 | Permission | Needed for | When asked |
 |---|---|---|
@@ -75,7 +75,7 @@ The **macOS must allow** list at the top of Settings shows what is still missing
 
 ## I see a reply but hear nothing
 
-Check [the voice selected for that language](configuration.md#buddy-the-characters-name). Try an English question and a Ukrainian one separately. Buddy stays silent if the selected voice is unavailable. If only unsolicited messages are quiet, check [quiet hours, calls and screen sharing](on-its-own.md#in-short).
+Check [the voice selected for that language](configuration.md#voice-голос). Try an English question and a Ukrainian one separately. Buddy stays silent if the selected voice is unavailable. If only unsolicited messages are quiet, check [quiet hours, calls and screen sharing](on-its-own.md#in-short).
 
 ## Optional extras
 
@@ -93,8 +93,7 @@ A request waits for the judge about 0.3 s. It works only with the cloud engine.
 TypeSafe is a paid third-party API, billed by TypeSafe, apart from your Claude plan. To set it up:
 
 1. Sign up at https://typesafe.ai and create an API key in its dashboard.
-2. In Buddy, open **Settings → Advanced**, paste the key into **TypeSafe key** and press Return (or **Save key**). It is kept in your login Keychain, never in a file; **Delete** removes it.
-3. Turn on **Quick judge (TypeSafe Jev)**. Without a key the judge does nothing.
+2. In Buddy, open **Settings → Privacy** and turn on **Quick actions with TypeSafe**. It asks for the key: paste it into **TypeSafe key** and click **Save key**. It is kept in your login Keychain, never in a file; **Delete** removes it.
 
 What goes to TypeSafe is listed in [privacy.md](privacy.md#what-leaves-the-mac).
 
@@ -119,8 +118,8 @@ then quit Buddy and open it again. `setup.sh` installs any new packages and rebu
 
 ## Uninstalling
 
-1. If you saved a TypeSafe key, click **Delete** beside it in **Settings → Advanced**: it is in your Keychain.
-2. If you installed the companion, click **Remove** in **Settings → Advanced → Claude Code companion**. It takes its three hooks out of `~/.claude/settings.json`; nothing else there is changed.
+1. If you saved a TypeSafe key, click **Delete** beside it in **Settings → Privacy**: it is in your Keychain.
+2. If you installed the companion, turn off **Tell me when Claude Code needs me** in **Settings → Claude**. It takes its three hooks out of `~/.claude/settings.json`; nothing else there is changed.
 3. If you turned on **Start when I log in**, turn it off in **Settings → General**, or later remove Buddy in System Settings → General → Login Items.
 4. Quit Buddy (**Settings → General → Quit Buddy**).
 5. Delete `Buddy.app` from the repository's folder, or the whole folder.

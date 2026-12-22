@@ -61,4 +61,5 @@ final class JudgeForm: ObservableObject {
     @Published var key = ""
     @Published var saved = JudgeKey.saved
     @Published var failed = false        // the Keychain refused it
+    @Published var asking = false        // switched on with no key kept: the field for it shows
 }

@@ -70,11 +70,8 @@ struct Boredom: Codable, Equatable {
     // Persist the reservation first so a restart cannot spin up new writers.
     func drawingDelay(_ now: Date) -> TimeInterval {
         guard Self.drawEvery > 0 else { return 0 }
-        let attempts = drawingAttempts ?? []
-        let accepted = lastDrawn.map { Self.drawEvery - now.timeIntervalSince($0) } ?? 0
-        let daily = attempts.last.map { 86400 - now.timeIntervalSince($0) } ?? 0
-        let weekly = attempts.count >= 2 ? Self.drawEvery - now.timeIntervalSince(attempts[attempts.count - 2]) : 0
-        return max(0, accepted, daily, weekly)
+        // The cost is told with each look and comes out of the day's allowance; the book's size is the other border.
+        return max(0, (drawingAttempts?.last ?? lastDrawn).map { Self.drawEvery - now.timeIntervalSince($0) } ?? 0)
     }
     mutating func beganDrawing(_ now: Date) {
         drawingAttempts = Array(((drawingAttempts ?? []) + [now]).suffix(2))
@@ -87,7 +84,7 @@ struct Boredom: Codable, Equatable {
     static let fresh = 0.9      // a scene tired out comes back into its set's round once rested below this
     static let growBorders = 0.005...0.03, recoverBorders = 120.0...720.0, step = 0.15, fade = 0.95
     static let longRun = 60.0, soonAfter = 3.0      // minutes: a shake this deep in a run, or this soon after a change
-    static var drawEvery: TimeInterval = 7 * 24 * 3600      // a var only for the tests of drawing itself      // a new scene drawn by its looks, at most once a week
+    static var drawEvery: TimeInterval = 24 * 3600      // one attempt of its own a day, so that one that fails can't go round. A var only for the tests of drawing itself.
 
     func level(_ name: String, now: Date) -> Double {
         guard let s = scenes[name] else { return 0 }

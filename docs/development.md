@@ -19,7 +19,7 @@ The app and the helper talk in JSON lines (`bridge/PROTOCOL.md`). Each request h
 
 Apple's on-device recogniser shows words as you speak and notices the wake phrase. Whisper, if installed, writes down the final request in English or Ukrainian. A spoken request ends after a 1.2-second pause, or when you let go of the call key. Sound is kept in memory only.
 
-**Start Whisper during pauses** is an opt-in experiment. After six seconds of active capture, two seconds of detected voice and 600 ms of stable text and quiet, Buddy can start one local pass. A noisy tail, battery saver or a held call key prevents that start. The normal endpoint still controls delivery. Reuse requires unchanged Apple text, identical PCM up to the early pass and up to one extra second of near-silence (peak at most 64 in 16-bit audio). A mismatch or failed pass falls back to the full recording. A correction may therefore cost two passes. Very soft speech can be difficult to distinguish from silence.
+**Starting Whisper early** (`earlyWhisper` in `app/Voice/Ears.swift`) is code without a switch: off in every installed copy and exercised only by its self-test. After six seconds of active capture, two seconds of detected voice and 600 ms of stable text and quiet, Buddy can start one local pass. A noisy tail, battery saver or a held call key prevents that start. The normal endpoint still controls delivery. Reuse requires unchanged Apple text, identical PCM up to the early pass and up to one extra second of near-silence (peak at most 64 in 16-bit audio). A mismatch or failed pass falls back to the full recording. A correction may therefore cost two passes. Very soft speech can be difficult to distinguish from silence.
 
 The offline suite includes `--selftest-incremental` for simulated pauses, corrections and cancellation. With Whisper and both local voices installed, use `--selftest-whisper --synthetic` on the temporary test executable to compare recognition on in-memory fixtures. This measures recognition time separately from synthesis. The test drives the normal capture logic with simulated microphone input. It measures time from the final endpoint to delivery after 600 ms of overlap for a stable ending. Short clips are controls and take the ordinary path. The error counts are word edit distances after removing punctuation and case, so number formatting can contribute errors. No microphone is needed.
 
@@ -54,13 +54,15 @@ The conversation's own tools (`bridge/mac-tools.mjs` and its neighbours). Everyd
 
 | Group | Tools |
 |---|---|
-| Always loaded | `follows`, `draw_marks`, `start_task`, `hand_over`, `task_folders`, `builder`, `calendar_events`, `calendar_create_event`, `reminders_list`, `reminder_create`, `search_notes`, `take_note`, `remember`, `save_document`, `show_card`, `look_up`, `desktop`, `move`, `mac_control`, `local_weather`, `random_place`, `focus`, `timer`, `board_list`, `board_add`, `board_update`, `board_remove`, `board_reminders`, `look_at_screen` (when allowed), `listen` (when hearing is on), `clear_marks`, `open_map`, `show_link`, `open_link`, `open_file`, `open_note`, `open_app` |
+| Always loaded | `follows`, `draw_marks`, `start_task`, `task_folders`, `builder`, `calendar_events`, `calendar_create_event`, `reminders_list`, `reminder_create`, `search_notes`, `take_note`, `remember`, `show_card`, `look_up`, `desktop`, `move`, `mac_control`, `local_weather`, `random_place`, `focus`, `timer`, `board_list`, `board_add`, `board_update`, `board_remove`, `look_at_screen` (when allowed), `listen` (when hearing is on), `clear_marks`, `open_map`, `show_link`, `open_link`, `open_file`, `open_note`, `open_app` |
 | watching | `watch_start`, `watch_manage`, `follow`, `wake_up`, `briefing` |
 | mac | `system_status`, `quit_process`, `usage_summary`, `plan_usage`, `whats_new` |
 | scenes | `repertoire_list`, `repertoire_change`, `remove_scene`, `scene_rule` |
 | screen | `find_on_screen`, `screenshot`, `selected_text`, `replace_selection` |
-| views | `render_view`, `start_game` |
-| files | `spotlight_search`, `shortcuts_list`, `shortcut_run`, `obsidian_links` (a vault with Obsidian's command-line tool), `move_note`, `delete_own` |
+| views | `render_view`, `show_link`, `start_game`, `open_tool` |
+| files | `save_document`, `spotlight_search`, `shortcuts_list`, `shortcut_run`, `obsidian_links` (a vault with Obsidian's command-line tool), `move_note`, `delete_own` |
+| reminding | `board_reminders` |
+| handing | `hand_over` |
 
 With the quick judge on, the judge picks the group a request needs before it goes (one more question in the call it already makes): that group's tools come with the request and run through one always-loaded tool, `use_tool`, which asks as each tool would by itself. Your deny rules and hooks for a tool hold, and a tool your hooks watch goes the direct way. The judge also runs the quick lane (volume, playback, a timer of a common length, the time) and the read lane (calendar, reminders, board, weather, what's new).
 
@@ -128,7 +130,7 @@ Start in `app/Conversation/Model+Briefing.swift` for the saved order and opening
 
 ## Versions
 
-`VERSION` holds the version (`MAJOR.MINOR.PATCH`: minor for new features or changed behaviour, patch for fixes only). `build.sh` writes it into the app with the commit count as the build number and the commit; Settings → Advanced → Health shows it, and the assistant knows it. `CHANGELOG.md` says what changed, in plain words: work in progress goes under "Unreleased", and the release commit gives it its number, bumps `VERSION`, `bridge/package.json` and `tts/package.json`, and is tagged `v<version>`. `check.sh` fails if they disagree.
+`VERSION` holds the version (`MAJOR.MINOR.PATCH`: minor for new features or changed behaviour, patch for fixes only). `build.sh` writes it into the app with the commit count as the build number and the commit; Settings → Advanced shows it, and the assistant knows it. `CHANGELOG.md` says what changed, in plain words: work in progress goes under "Unreleased", and the release commit gives it its number, bumps `VERSION`, `bridge/package.json` and `tts/package.json`, and is tagged `v<version>`. `check.sh` fails if they disagree.
 
 ## Checks
 
@@ -184,7 +186,7 @@ Where each part is in the code is in the "Where things are" section of [AGENTS.m
 | `assistant/` | The assistant's instructions, configuration, shared lists, skills, characters and drawing contract. A change reaches a live conversation with its next request, or a resumed one as it starts |
 | `tools/` | Voice samples, the recognition comparison |
 
-A few files AGENTS.md doesn't name: `app/Core/Settings/` (every option, a file per tab or section), `app/Core/Setup.swift` (the settings file, the data folder, the logs' names, the defaults in `Prefs`), `app/Core/Permissions.swift` (what macOS must allow), `app/Places/HiddenStreet.swift` (the out-of-sight Street View search), `app/Mac/Model+Watch.swift` (folder watches).
+A few files AGENTS.md doesn't name: `app/Core/Settings/` (every option, a file per page), `app/Core/Setup.swift` (the settings file, the data folder, the logs' names, the defaults in `Prefs`), `app/Core/Permissions.swift` (what macOS must allow), `app/Places/HiddenStreet.swift` (the out-of-sight Street View search), `app/Mac/Model+Watch.swift` (folder watches).
 
 ## Words used in the code
 

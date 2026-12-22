@@ -10,9 +10,9 @@
 // time (one that comes meanwhile is joined to the next, so no change is lost); the session's size: past it, the next
 // look starts a fresh session given a record of the recent looks, written here. What it has learned about how the user
 // takes it is its own few sentences, kept in looks.md beside its notes.
+import { writeSafely } from "./shared.mjs";
 import { storage } from "./storage.mjs";
-import { readFileSync, writeFileSync, mkdirSync, renameSync, rmSync } from "node:fs";
-import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { splitLook } from "./stage-filter.mjs";
 import { createAllowance } from "./allowance.mjs";
@@ -52,12 +52,7 @@ const notesText = revision => (revision ?? "").split("\n").map(l => l.trim()).fi
 export function readLookNotes(folder) { return notesText(notesRevision(folder)); }
 function writeLookNotes(folder, text) {
   const lines = text.replace(/\s+/g, " ").trim().slice(0, lookNotesMost).split(/(?<=[.!?])\s+/).map(l => l.trim()).filter(l => l.length >= 4);      // what is read back is what is kept
-  mkdirSync(folder, { recursive: true });
-  const tmp = join(folder, ".looks-" + randomUUID() + ".tmp");
-  try {
-    writeFileSync(tmp, lines.length ? lines.join("\n") + "\n" : "", { flag:"wx", mode:0o600 });
-    renameSync(tmp, lookNotesFile(folder));
-  } finally { rmSync(tmp, { force:true }); }
+  writeSafely(lookNotesFile(folder), lines.length ? lines.join("\n") + "\n" : "");
 }
 
 // query: the SDK's; options(system): the session's options; system(): its instructions now; scenes(): the names of its
@@ -152,9 +147,9 @@ export function createAround({ query, options, system, inventory = () => null, p
     const spent = lastSpent === null ? "" : ` Your last look spent ${grouped(lastSpent)} tokens;`;
     return `(Look. What changed: ${m.change}. Around you now: ${stateText(s, m)}. Kinds of change: ${m.kinds.join(", ") || "none"}.${said}${nothing}${unknown}${deleted}${spent} ${grouped(left)} tokens may be spent now, ${grouped(Math.max(0, purse.dayLeft()))} are left today. Words, if any, in ${m.language === "uk" ? "Ukrainian" : "English"}.)`;
   }
-  // A part of LOOK.md that only some looks need (a meeting coming, a card waiting, macOS's warning) goes with the first
+  // A part of LOOK.md that only some looks need (something to tell, a new scene possible, a meeting coming, a card waiting, macOS's warning) goes with the first
   // look of a session that has it, and stays in that session's history: a fact of what the look holds, not a choice.
-  const needs = m => ({ meeting: m.kinds.includes("meeting") || /(^|; )next meeting: /.test(m.state), card: m.kinds.includes("card") || /(^|; )card waiting: /.test(m.state),
+  const needs = m => ({ news: m.kinds.includes("news") || /(^|; )waiting to be told: /.test(m.state), drawing: /may draw a new one now/.test(m.state), meeting: m.kinds.includes("meeting") || /(^|; )next meeting: /.test(m.state), card: m.kinds.includes("card") || /(^|; )card waiting: /.test(m.state),
     urgent: m.kinds.some(k => warnings.has(k)) });
   function teach(s, m) {
     const all = parts(), wanted = Object.entries(needs(m)).filter(([k, on]) => on && all[k] && !s.taught.has(k)).map(([k]) => k);

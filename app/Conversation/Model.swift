@@ -36,7 +36,11 @@ import ServiceManagement
     var wakeSelection: () -> Bool = { Selection.wakeFront() }      // Electron apps: their accessibility, once asked
     var selectionCall = 0                       // each call's own reading: a late one never lands on a later call
     var selectionUnread: String?                // why this call's selection couldn't be used, told with its request
-    var frontApp: () -> String = { NSWorkspace.shared.frontmostApplication?.localizedName ?? "" }
+    // The front app's name, or none for an app never pictured: its name goes to no one either.
+    var frontApp: () -> String = {
+        let app = NSWorkspace.shared.frontmostApplication
+        return PrivateApps.covers(app?.bundleIdentifier) ? "" : app?.localizedName ?? ""
+    }
     @Published var copied = false               // a rewritten text has been put on the clipboard
     var readClipboard: () -> Clip = { Clip.read() }
     var clipboardCount: () -> Int = { NSPasteboard.general.changeCount }
@@ -86,6 +90,10 @@ import ServiceManagement
     // notice id, in seconds before its start); those told to a look as the next one, and the one the last look was asked about.
     // Calendar titles stay on this Mac. The queue and the cloud see only the time of a change.
     var calendarNames: [String: String] = [:]
+    // The events the last read had, by id, with when each was last changed (no titles): kept across restarts.
+    var calendarKnown: [String: Double]? = Model.underTest ? nil : UserDefaults.standard.dictionary(forKey: "calendarKnown") as? [String: Double] {
+        didSet { if !Self.underTest { UserDefaults.standard.set(calendarKnown, forKey: "calendarKnown") } }
+    }
     var meetingsAhead: [Meeting] = []
     var meetingLeads: [String: Double] = [:]
     var meetingsTold: Set<String> = [], meetingAsked = ""
@@ -107,12 +115,13 @@ import ServiceManagement
     // walk there, then "arrived" (false: stopped on the way), or why it stays; a sticker's frame on screen.
     var goTo: ((NSPoint, String, Double?, @escaping (Bool, String) -> Void) -> Void)?
     weak var archiveWalker: Errands?
+    static var archiveCard = -1_000_000      // the numbers of its approval cards, apart from the helper's
     var walkTo: ((NSPoint, @escaping (Bool) -> Void) -> String?)?
     var stopWalking: () -> Void = {}
     // Cards that came during a game (or while it hides) wait for it to end, so a child's next click can't land on Allow;
     // then Allow stays off for a moment.
     var heldCards: [[String: Any]] = []
-    @Published var lastProblem = ""          // shown under Health in Settings
+    @Published var lastProblem = ""          // shown under Status in Settings
     // For Settings: how the parts are doing right now.
     var health: [(String, String)] {
         let mic = AVCaptureDevice.default(for: .audio)?.localizedName ?? Language.pick("none", "немає")
@@ -317,6 +326,10 @@ import ServiceManagement
     var calledNow = false, overheardNext = false, overheardTurn = false, untilBeforeHeard = Date.distantPast
     var eventTurn: Int?            // the number of a turn about something the app noticed, while it runs
     var lastEvents: [String: Date] = [:]
+    var looksToday: LooksToday = (Model.underTest ? nil : UserDefaults.standard.data(forKey: "looksToday")).flatMap { try? JSONDecoder().decode(LooksToday.self, from: $0) } ?? LooksToday() {
+        didSet { if !Self.underTest { UserDefaults.standard.set(try? JSONEncoder().encode(looksToday), forKey: "looksToday") } }
+    }
+    var uncounted: [String: (count: Int, at: Date)] = [:]      // events of a kind that came too soon for a turn of their own
     var selectionSeen = -1, selectionReading = -1, selectionLooked = Date.distantPast      // the size of the selection last seen while attending (or, with the judge on, at all)
     var wakeAsked: (id: Int, size: Int, app: String, at: Date)?, wakeIds = 0, selectionWhileAwake = false      // a selection made while not attending, put to the judge
     static let readingTime = 8.0                    // a reply that ends the conversation unspoken stays this long to be read
@@ -396,6 +409,7 @@ import ServiceManagement
     // The briefing's slow parts (Wikipedia, the forecast, counts through connectors), fetched once the user's day starts at
     // the Mac, so the briefing built at their first words is quick. The rest is read when it is built.
     var briefingEarly: EarlyBriefing?
+    var briefingFetched: (at: Date, tries: Int)?
     var connectorRevisions = [String:Int]()
     var holidays: (key: String, names: [String]) = ("", []), holidaysTold = ""
     var wornSince: [String: Date] = [:]                 // since when it has worn each thing it wears now
@@ -421,7 +435,7 @@ import ServiceManagement
     var windowOwner: (Win) -> String? = { Desktop.owner($0) }
     var creatureFrame: () -> CGRect? = { nil }
     // Where the pointer is, top-left origin as creatureFrame (its eyes follow it in idle).
-    var pointerAt: () -> CGPoint? = { let p = NSEvent.mouseLocation; return CGPoint(x: p.x, y: (NSScreen.screens.first?.frame.maxY ?? 0) - p.y) }
+    var pointerAt: () -> CGPoint? = { let p = NSEvent.mouseLocation; return CGPoint(x: p.x, y: NSScreen.top - p.y) }
     var ownThings: () -> [(what: String, frames: [CGRect])] = { [] }
     var desktopNames: [String: Int] = [:]           // the window each name in the last answer meant, by its number
     func desktopTold() -> String {
@@ -531,12 +545,15 @@ import ServiceManagement
     var lookingAs: [Mood] = []      // visible looks and listens under way (Look.swift), the latest last
     var errandScene: (mood: Mood, since: Date)?     // the act's scene, from its start (again each time it plays again)
     struct InkRequest {
-        let id: Int, turn: Int, added: Set<Int>, removed: Set<Int>, result: String, temporary: Bool
+        let id: Int, turn: Int, added: Set<Int>, removed: Set<Int>, result: String, temporary: Bool, note: String
         let started = Date()
+        var answered = false      // told that the pencil is on the screen; the strokes go on while it explains
     }
     var inkRequests: [InkRequest] = []
+    var inkBroken = ""            // a drawing cut off after that: told with the next request
     let whiteboard = Whiteboard()   // what it has drawn over the screen (Whiteboard.swift)
     var drawMarks: ((_ new: [Int], _ replacing: Set<Int>, _ scene: String, _ seconds: Double?, _ arrived: @escaping () -> Void) -> String)?      // the window walks it to the new marks, which begin once it is there
+    var penAhead: ((_ at: CGPoint) -> Void)?      // towards where a drawing will begin, while its points are still being written
     var wipeMarks: ((_ at: CGPoint, _ scene: String, _ seconds: Double?, _ arrived: @escaping () -> Void) -> String?)?      // the same, to wipe its drawing off
     var drawingScreen: () -> NSRect? = { NSScreen.main?.frame }   // the display it stands on
     var findOnScreen: ((String) async -> [FoundElement])?      // tests stand in for the accessibility search
@@ -780,7 +797,7 @@ import ServiceManagement
 
     func shutDown() { bridge.stop(); speaker.shutDown(); ears.shutDown() }
 
-    // A choice in Settings → Setup changed: the board is read from its new place at once, and the helper starts
+    // A choice kept in the settings file changed (Settings → General, Privacy): the board is read from its new place at once, and the helper starts
     // again with it (a new conversation) once no turn and no builder task is under way: starting it again would cut
     // them off. A change made meanwhile waits for that (`setupWaiting`).
     var onSetupChanged: (() -> Void)?
@@ -797,9 +814,10 @@ import ServiceManagement
         bridge.discard(); try? connect(); restartedForSetup += 1
     }
 
-    // A first launch: nothing chosen yet. It says so once and opens Settings at Setup, the first choices; the defaults
+    // A first launch: nothing chosen yet. It says so once and opens Settings on General, the first choices; the defaults
     // work meanwhile.
     var openSettings: (() -> Void)?
+    var openTool: ((ToolWindow, URL?) -> Void)?      // slides, captions, time in apps (ToolWindows.swift)
     func welcomeIfNew() {
         guard !Self.underTest else { return }
         Setup.ensureNotesFolder()
@@ -807,16 +825,12 @@ import ServiceManagement
         Setup.set("vault", Setup.string("vault"))            // the file now exists: asked once
         Self.openAtSetup()
         alert(Language.pick("Hello! I keep my notes in \(Setup.shorten(Setup.notesFolder)). You can choose another folder, or your Obsidian vault, in Settings.",
-                            "Привіт! Нотатки я зберігаю в \(Setup.shorten(Setup.notesFolder)). Іншу теку або сховище Obsidian можна вибрати в Налаштуваннях."))
+                            "Привіт! Нотатки я зберігаю в \(Setup.shorten(Setup.notesFolder)). Іншу папку або сховище Obsidian можна вибрати в Налаштуваннях."))
         openSettings?()
     }
 
-    // Settings shown on its first tab with Setup open (SettingsView.swift keeps these two in its own storage).
-    static func openAtSetup(_ defaults: UserDefaults = .standard) {
-        defaults.set("settings", forKey: "settingsTab")
-        let open = Set((defaults.string(forKey: "settingsOpen") ?? "general").split(separator: ",").map(String.init)).union(["setup"])
-        defaults.set(open.sorted().joined(separator: ","), forKey: "settingsOpen")
-    }
+    // Settings opens on its General page, where the first choices are (SettingsView.swift keeps the page in its own storage).
+    static func openAtSetup(_ defaults: UserDefaults = .standard) { defaults.set(SettingsPage.general.rawValue, forKey: "settingsTab") }
     // MARK: Performances. At most one every few minutes, never about anything private or serious.
 
     var releaseContext: String?    // public changes on the first launch after an upgrade

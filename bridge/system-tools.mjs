@@ -122,7 +122,7 @@ export async function readProcesses({ roots = [process.pid, process.ppid], sampl
   }
   const gpuBefore = await gpuNow(), started = Date.now();
   const [topText, psText] = await Promise.all([
-    out("/usr/bin/top", ["-l", "2", "-s", "1", "-n", "600", "-stats", "pid,cpu,mem,power"], 15000),
+    out("/usr/bin/top", ["-l", "2", "-s", "1", "-o", "cpu", "-n", "2000", "-stats", "pid,cpu,mem,power"], 15000),
     out("/bin/ps", ["-Ao", "pid=,ppid=,uid=,rss=,comm="]),
   ]);
   const gpuAfter = await gpuNow(), seconds = Math.max(0.5, (Date.now() - started) / 1000);

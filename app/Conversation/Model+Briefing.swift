@@ -97,7 +97,7 @@ struct MorningPart {
             guard !name.isEmpty, !about.isEmpty else { return (false, "Give the topic a short name and say what to look at (and through which tool or connector).") }
             var counter: String?
             if !via.isEmpty {
-                guard let c = Connectors.named(via, in: connectors) else { return (false, "No connector \(via) is there (or it is switched off in Settings → Connectors). The user adds one on claude.ai → Settings → Connectors; then add the topic again.") }
+                guard let c = Connectors.named(via, in: connectors) else { return (false, "No connector \(via) is there (or it is switched off in Settings → Claude → Connectors). The user adds one on claude.ai → Settings → Connectors; then add the topic again.") }
                 counter = c.name
             }
             if let found {
@@ -185,15 +185,50 @@ struct MorningPart {
             briefingGathering = true
             Task {
                 briefingEarly = await briefingSlowParts(now: now)
+                briefingFetched = (now, 1)
                 await morningBriefing(now: now)
                 briefingGathering = false
                 tellMorningLate(now: now)
             }
         } else if briefingTurn == nil, morningHeld?.day != today || !spokeToday {
             // Gathered before the user's first words, and kept fresh until they come, so it can go with them.
+            // What failed then (no network at login) is asked for again, and what has grown old is read afresh, only
+            // before the user's first words: they never wait for it twice.
+            let again = !spokeToday && briefingNeedsMore(now: now)
             briefingGathering = true
-            Task { await morningBriefing(now: now); briefingGathering = false; tellMorningLate(now: now) }
+            Task {
+                if again, let had = briefingEarly {
+                    let old = now.timeIntervalSince(briefingFetched?.at ?? now) >= Self.briefingFreshFor
+                    briefingFetched = (now, old ? 1 : (briefingFetched?.tries ?? 1) + 1)
+                    briefingEarly = Self.merged(await briefingSlowParts(now: now), over: had, keep: !old)
+                }
+                await morningBriefing(now: now); briefingGathering = false; tellMorningLate(now: now)
+            }
         }
+    }
+    nonisolated static let briefingRetry = 300.0, briefingTries = 4, briefingFreshFor = 7200.0
+    func briefingNeedsMore(now: Date) -> Bool {
+        guard let last = briefingFetched else { return false }
+        let age = now.timeIntervalSince(last.at)
+        if age >= Self.briefingFreshFor { return true }
+        return age >= Self.briefingRetry && briefingMissing
+    }
+    // Something from outside the Mac could not be read yet, and it is still worth another try.
+    var briefingMissing: Bool {
+        guard let early = briefingEarly, let last = briefingFetched, last.tries < Self.briefingTries else { return false }
+        return Self.briefingTopics.contains { t in
+            guard t.on else { return false }
+            if let via = t.connector { return Connectors.usable(via, in: connectors) != nil && early.counted[t.id]?.value == nil }
+            return t.id == "today" && early.thisDay == nil || t.id == "weather" && WeatherCapability.background != nil && early.weather == nil
+        }
+    }
+    // A second reading over the first. keep: the first is recent, so what the second couldn't get stays; else only the
+    // day's own events, which don't change.
+    static func merged(_ new: EarlyBriefing, over old: EarlyBriefing, keep: Bool) -> EarlyBriefing {
+        guard new.day == old.day else { return new }
+        let counted = keep ? old.counted.merging(new.counted) { $1.value == nil ? $0 : $1 } : new.counted
+        let weather = new.weather == nil && keep ? (old.weather, old.scope) : (new.weather, new.scope)
+        return (new.day, new.thisDay ?? old.thisDay, weather.0, weather.1, counted)
     }
     func morningDue(now: Date, boardReady: Bool) -> Bool {
         preference("boardMorning", true) && boardReady && morningRunDay != BoardMemory.dayKey(now) && boardMemory.morningDay != BoardMemory.dayKey(now)
@@ -366,6 +401,8 @@ struct MorningPart {
         let today = BoardMemory.dayKey(now)
         let facts = await briefingFacts(now: now, early: briefingEarly?.day == today ? briefingEarly : nil)
         guard boardMemory.morningDay != today, morningRunDay != today, preference("boardMorning", true) else { return }
+        // Nothing yet, but only because something could not be read: the day stays open for the next try.
+        if facts.isEmpty, !spokeToday, briefingMissing { morningQueue.removeAll(); morningHeld = nil; return }
         if facts.isEmpty { morningQueue.removeAll(); morningHeld = nil; completeMorning(today); record(["event": "briefing", "kind": "nothing to tell"]); return }
         // Only a completed or explicitly dismissed run closes the day. A lost queue is gathered again.
         if morningHeld?.day != today { record(["event": "briefing", "kind": "gathered", "count": facts.count]) }

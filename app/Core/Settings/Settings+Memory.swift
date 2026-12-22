@@ -1,22 +1,20 @@
-// The Memory tab: what it has learned about the user.
+// The Memory page: how you like its answers, and what it has learned about you.
 import SwiftUI
 
 extension SettingsView {
     // What it has learned, where the user can read and forget every bit of it.
-    var knowsTab: some View {
+    var memoryPage: some View {
         Group {
             if model.presenting {
                 Text(Language.pick("Memory is hidden while sharing.", "Пам’ять приховано під час показу екрана."))
-                    .padding()
             } else { memoryDetails }
         }
         .onChange(of: model.presenting) { _, on in if on { memoryForm.preview = nil } }
     }
 
-    private var memoryDetails: some View {
-        SwiftUI.Form {
+    @ViewBuilder private var memoryDetails: some View {
+        Group {
             ResponseEditor(model: model)
-            VocabularyEditor(book:model.wordBook, model:model)
             if model.memoryDeleteFailed {
                 Text(Language.pick("Could not delete the note. Please try again.", "Не вдалося видалити нотатку. Спробуйте ще раз."))
             }
@@ -39,53 +37,50 @@ extension SettingsView {
                     case .saved: Text(Language.pick("Tidied notes saved.", "Упорядковані нотатки збережено.")).foregroundStyle(.secondary)
                     default: EmptyView()
                     }
-                    Text(Language.pick("Local and older notes stay on this Mac unless you select them for a question.",
-                                       "Локальні та старі нотатки залишаються на Mac, доки ви не виберете їх для запитання."))
+                    Text(Language.pick("Notes from the local model stay on this Mac unless you choose them for a question.",
+                                       "Нотатки локальної моделі лишаються на цьому Mac, доки ви не виберете їх для запитання."))
                 }
             }
             Section {
                 // Its own notes on drawing scenes, rewritten by itself after each stroke or shake.
                 let drawn = model.book.lessons.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
                 ForEach(drawn, id: \.self) { line in
-                    LabeledContent { Button(Language.pick("Forget", "Забути")) { model.book.setLessons(drawn.filter { $0 != line }.joined(separator: "\n")); model.objectWillChange.send() } }
+                    LabeledContent { Button(Language.pick("Delete", "Видалити")) { model.book.setLessons(drawn.filter { $0 != line }.joined(separator: "\n")); model.objectWillChange.send() } }
                         label: { Text(verbatim: line); Text(Language.pick("about its scenes", "про його сцени")) }
                 }
                 // Its notes about you, written when a conversation goes quiet; nothing is taken from one in which something private was read.
                 let notes = Notes.all
                 let legacy = Notes.legacyLines(notes)
                 if !legacy.isEmpty {
-                    Text(Language.pick("Legacy notes have no source folder on record. Review them here after revoking folder access.",
-                                       "Для давніх нотаток не записано папку-джерело. Перегляньте їх після відкликання доступу до папки."))
+                    Text(Language.pick("Old notes don't say which folder they came from. Look through them after removing a folder.",
+                                       "У старих нотатках не вказано, з якої вони папки. Перегляньте їх, коли прибираєте папку."))
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 if !notes.isEmpty {
-                    Text(Language.pick("Deleting a personal note starts a new chat and cancels any offline retry. Other notes stay saved.",
-                                       "Видалення особистої нотатки починає нову розмову та скасовує запит, що очікує на з’єднання. Інші нотатки залишаться."))
+                    Text(Language.pick("Deleting a note starts a new conversation.", "Після видалення нотатки почнеться нова розмова."))
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 ForEach(notes, id: \.self) { line in
                     LabeledContent { Button(Language.pick("Delete", "Видалити")) { model.deleteMemory(line) }.disabled(model.busy) }
-                        label: { Text(verbatim: line); Text(legacy.contains(line) ? Language.pick("Legacy · review", "Давня · перевірити") : Language.pick("its notes about you", "його нотатки про вас")) }
+                        label: { Text(verbatim: line); Text(legacy.contains(line) ? Language.pick("old note", "стара нотатка") : Language.pick("its notes about you", "його нотатки про вас")) }
                 }
                 // What its looks learned about how you take it: its own sentences, given back to it after a restart.
                 let taken = Notes.lines(in: Notes.looks)
                 ForEach(taken, id: \.self) { line in
                     LabeledContent { Button(Language.pick("Delete", "Видалити")) { Notes.delete(line, in: Notes.looks); model.objectWillChange.send() } }
-                        label: { Text(verbatim: line); Text(Language.pick("how you take it", "як ви його сприймаєте")) }
+                        label: { Text(verbatim: line); Text(Language.pick("your reactions", "ваші реакції")) }
                 }
                 // Your usual pace: counts only, learned from the past weeks; told with each request beside the numbers now.
                 if !model.rhythm.empty {
-                    LabeledContent { Button(Language.pick("Forget", "Забути")) { model.rhythm = Rhythm(); model.rhythmChanged(); model.objectWillChange.send() } }
+                    LabeledContent { Button(Language.pick("Delete", "Видалити")) { model.rhythm = Rhythm(); model.rhythmChanged(); model.objectWillChange.send() } }
                         label: { Text(verbatim: model.rhythm.summary(uk: Language.isUkrainian)); Text(Language.pick("your usual pace", "ваш звичний темп")) }
                 }
                 if drawn.isEmpty && notes.isEmpty && taken.isEmpty && model.rhythm.empty { status(Language.pick("Nothing yet.", "Поки що нічого.")) }
-            } header: { Text(Language.pick("What it has learned", "Чого він навчився")).font(.headline) }
+            } header: { Text(Language.pick("What it has learned", "Чого він навчився")) }
         }
         .sheet(item: $memoryForm.preview) { preview in
             if !model.presenting { MemoryQuestion(model: model, openedAt: preview.turn, notes: preview.lines) }
         }
-        .formStyle(.grouped)
-        .modifier(Fitted())
     }
 }
 
@@ -111,7 +106,7 @@ private struct MemoryQuestion: View {
         VStack(alignment: .leading, spacing: 14) {
             Text(Language.pick("Ask with saved notes", "Запитати з нотатками")).font(.headline)
             TextField(Language.pick("Your question", "Ваше запитання"), text: $draft.question)
-            Text(Language.pick("Only your question and checked notes go to Claude for this answer. Buddy won't add them to the conversation.",
+            Text(Language.pick("Only your question and checked notes go to Claude for this answer. They are not added to the conversation.",
                                "Claude отримає лише запитання й позначені нотатки для однієї відповіді. Вони не додадуться до розмови."))
             ScrollView {
                 VStack(alignment: .leading) {
@@ -125,7 +120,7 @@ private struct MemoryQuestion: View {
             HStack {
                 Button(Language.pick("Cancel", "Скасувати")) { dismiss() }.keyboardShortcut(.cancelAction)
                 if Setup.hasLocalModel {
-                    Button(Language.pick("Switch to local and ask", "Перейти на Mac і запитати")) {      // the engine stays local afterwards, as Settings → General sets it
+                    Button(Language.pick("Switch to local and ask", "Перейти на Mac і запитати")) {      // the engine stays local afterwards, as Settings → Claude sets it
                         model.use("local")
                         if model.engine == "local" {
                             model.quiet = true
@@ -192,43 +187,43 @@ struct ResponseEditor: View {
     @ObservedObject var model: Model
     @ObservedObject var book = ResponsePreferences.shared
     @StateObject private var draft = Draft()
+    private func clock(_ at: Date) -> String { at.formatted(date: .omitted, time: .shortened) }
     var body: some View {
         Section(Language.pick("Response preferences", "Побажання до відповідей")) {
-            Text("Your request comes first. Saved preferences apply generally. Suggestions stay temporary unless you review and save them.")
             ForEach(book.entries.filter { ($0.expires ?? .distantFuture) > Date() }) { item in
                 VStack(alignment: .leading) {
                     Text(verbatim: item.text)
-                    Text("Saved by you · \(item.expires.map { "until " + $0.formatted() + " or quit" } ?? "until forgotten")").font(.caption)
+                    if let until = item.expires { Text(Language.pick("Until \(clock(until))", "До \(clock(until))")).font(.caption) }
                     HStack {
-                        Button("Edit") { draft.load(item) }
-                        Button("Forget") { book.save(nil, replacing: item.id); draft.load(); model.newChat() }
+                        Button(Language.pick("Edit", "Редагувати")) { draft.load(item) }
+                        Button(Language.pick("Delete", "Видалити")) { book.save(nil, replacing: item.id); draft.load(); model.newChat() }
                     }
                 }
             }
             if let suggestion = model.attention.draft(now: Date()), draft.text.isEmpty, draft.id == nil {
-                Button("Review suggestion from repeated feedback") {
+                Button(Language.pick("See a suggestion from your reactions", "Пропозиція за вашими реакціями")) {
                     draft.text = suggestion == .less
                         ? Language.pick("I prefer fewer interruptions.", "Волію, щоб мене рідше відволікали.")
                         : Language.pick("I welcome more frequent updates.", "Хочу отримувати оновлення частіше.")
                 }
             }
-            TextField("For diagnostics, give the conclusion first", text: $draft.text)
-            Toggle("Only for the next hour", isOn: $draft.temporary)
+            TextField(Language.pick("For example: give the conclusion first", "Наприклад: спершу висновок"), text: $draft.text)
+            Toggle(Language.pick("Only for the next hour", "Лише на годину"), isOn: $draft.temporary)
             HStack {
-                Button("Save") {
+                Button(Language.pick("Save", "Зберегти")) {
                     let item = ResponsePreference(id: draft.id ?? UUID(), text: draft.text.trimmingCharacters(in: .whitespacesAndNewlines),
                         expires: draft.temporary ? Date().addingTimeInterval(3600) : nil)
                     book.save(item, replacing: draft.id)
                     if draft.id != nil { model.newChat() }
                     draft.load()
                 }.disabled(draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || draft.text.count > 160 || (draft.id == nil && book.context(now: Date()).count >= 8))
-                Button("Cancel") { draft.load() }
+                Button(Language.pick("Cancel", "Скасувати")) { draft.load() }.disabled(draft.text.isEmpty && draft.id == nil)
             }
-            Text("Up to 8 preferences, 160 characters each. Editing or forgetting starts a fresh chat. Reactions fade after six hours and never become saved preferences.")
+            Text(Language.pick("Up to 8, 160 characters each. Changing one starts a new conversation.", "До 8, по 160 символів. Після зміни почнеться нова розмова.")).font(.caption).foregroundStyle(.secondary)
             ForEach([false, true], id: \.self) { sound in
                 if let evidence = model.attention.summary(sound: sound, now: Date()) { Text(verbatim: evidence).font(.caption) }
             }
-            if !model.attention.isEmpty { Button("Clear recent reactions") { model.attention = AttentionHistory() } }
+            if !model.attention.isEmpty { Button(Language.pick("Clear recent reactions", "Очистити недавні реакції")) { model.attention = AttentionHistory() } }
         }.disabled(model.busy)
     }
 }

@@ -29,10 +29,7 @@ enum BuilderFolders {
     }
 
     @MainActor static func choose() -> String? {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true; panel.canChooseFiles = false; panel.allowsMultipleSelection = false
-        panel.prompt = Language.pick("Let the builder work here", "Дозволити тут працювати")
-        return panel.runModal() == .OK ? panel.url?.path(percentEncoded: false) : nil
+        NSOpenPanel.folder(prompt: Language.pick("Let the builder work here", "Дозволити тут працювати"))?.path(percentEncoded: false)
     }
 }
 

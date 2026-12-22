@@ -15,12 +15,12 @@ For updates from a channel you follow, ask “Any new videos from my follows?”
 ## Connectors
 
 - MCP servers set up in Claude Code and your claude.ai connectors join a few seconds after a conversation starts.
-- Every connector tool asks first. On the card of a tool its connector marks as only reading, **Always (it says it only reads)** stops it asking. Buddy takes the connector's word for that; it can't check it. **Ask again** in Settings → Advanced → Connectors undoes that.
+- Every connector tool asks first. On the card of a tool its connector marks as only reading, **Always (it says it only reads)** stops it asking. Buddy takes the connector's word for that; it can't check it. **Ask again** in **Settings → Privacy → Allowed without asking** undoes that.
 - If one needs sign-in, sign in on claude.ai, under Connectors.
 
 ## The companion
 
-After **Install** in Settings → Advanced → Claude Code companion, the mascot tells you about your other Claude Code sessions:
+With **Tell me when Claude Code needs me** on in **Settings → Claude**, the mascot tells you about your other Claude Code sessions:
 
 - One that waits for you is said at once.
 - One that finishes is told to its look around, which chooses whether and how to mention it. With no look around to be had (the local engine, offline, or the [day's allowance](on-its-own.md#in-short) of tokens spent), it says one that ran 2 minutes or more, on a card.
@@ -29,11 +29,11 @@ After **Install** in Settings → Advanced → Claude Code companion, the mascot
 
 ## The builder
 
-Buddy delegates longer coding or file work to Claude Code (Sonnet, Opus or Fable). Add folders in Settings → Advanced → Builder, then ask: "in my-project, add ...". A card shows the task; a click starts it, and the mascot sits and types.
+Buddy delegates longer coding or file work to Claude Code (Sonnet, Opus or Fable). Add folders in **Settings → Claude → Builder**, then ask: "in my-project, add ...". A card shows the task; a click starts it, and the mascot sits and types.
 
 - **Working in parallel.** Start up to two tasks in different Git repositories while you keep talking. Each start needs its own click. Overlapping folders, two copies of the same repository, and folders without a committed Git revision must run separately. When another task cannot start, ask again later. Buddy does not queue it.
 - **Resource use.** Each worker has its own usage limits. Two can spend twice as much as one. Low Power Mode, serious heat or elevated memory pressure blocks a second start. Work already running continues.
-- **Stopping one task.** Check the project and task ID on each card. Use the Stop button beside the project in Settings → Advanced → Builder, or name the project when asking Buddy to stop it. An ambiguous stop leaves both running. Stopping keeps work already written.
+- **Stopping one task.** Check the project and task ID on each card. Use the Stop button beside the project in **Settings → Claude → Builder**, or name the project when asking Buddy to stop it. An ambiguous stop leaves both running. Stopping keeps work already written.
 - **Reports.** Each completion notice opens its own report. Ask for status to find task IDs and use an ID to reopen a particular report. Buddy keeps up to eight reports in memory for an hour.
 - **Where it works:** in a git project, in its own copy on a branch `builder/...`, where edits need no click. In a folder without git every edit asks; add git to a folder you want a branch for.
 - **Its commands** follow Claude Code's defaults: one that runs inside the sandbox goes without a click, and your own allow rules allow. A command that needs to leave the sandbox asks each time, unless your allow rule covers it; its card lists the files changed so far.

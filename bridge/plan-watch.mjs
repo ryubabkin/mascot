@@ -1,5 +1,6 @@
 // A control request only. No prompts, tools or user text. Prefer the conversation's
 // live transport. Before the first turn keep one idle transport, never one per tick.
+import { tooLate, within } from "./shared.mjs";
 import { createHash } from "node:crypto";
 
 export function planSample(usage, info, now = Date.now()) {
@@ -28,21 +29,17 @@ export function planWatch(open, timeout = 15000) {
   async function sample(live) {
     if (busy) return;
     busy = true;
-    let timer;
     const mine = epoch;
     try {
       const q = live ?? (idle ??= open()).q;
-      const [usage,info] = await Promise.race([
-        Promise.all([read(q), q.accountInfo()]),
-        new Promise((_,reject) => { timer = setTimeout(() => reject(Error("timeout")), timeout); })
-      ]);
+      const [usage,info] = await within(Promise.all([read(q), q.accountInfo()]), timeout, tooLate("timeout"));
       if (mine !== epoch) return;
       const result = planSample(usage,info);
       if (!result) release();
       return result;
     } catch {
       if (mine === epoch) { release(); return null; }
-    } finally { clearTimeout(timer); busy = false; }
+    } finally { busy = false; }
   }
   return { read, release, sample };
 }

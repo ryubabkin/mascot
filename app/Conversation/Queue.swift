@@ -776,12 +776,22 @@ struct Remark: Codable, Equatable {
     static var madeHere: Set<String> = []      // events made by the calendar tool, by id
     func calendarFound(_ meetings: [Meeting], since: Date, now: Date) {
         let next = Dictionary(grouping: meetings.filter { $0.start > now }, by: \.id).compactMapValues { $0.min { $0.start < $1.start } }
+        // An event edited earlier and synced only now has an old time of change: it is news when the last read had a
+        // place for it and didn't have it so. One the horizon has just reached is no news.
+        let known = calendarKnown, reach = since.addingTimeInterval(Self.calendarDays * 86_400)
+        let isNews = { (m: Meeting) -> Bool in
+            guard let changed = m.changed else { return false }
+            guard let known else { return changed > since }
+            // Not older than two days: a calendar that was away for a moment doesn't come back as news.
+            return known[m.id] != changed.timeIntervalSince1970 && (changed > since || m.start < reach && changed > since.addingTimeInterval(-2 * 86_400))
+        }
+        calendarKnown = next.compactMapValues { $0.changed?.timeIntervalSince1970 }
         calendarNames = next.mapValues(\.title)
         let eventOf = { (f: Fact) in f.key.map { String($0.split(separator: "|").dropFirst().first ?? "") } ?? "" }
         // What waits of an event gone, or changed again since (its fact is told anew below).
-        dropWaiting { f in f.category == "calendar" && (next[eventOf(f)] == nil || (next[eventOf(f)]?.changed ?? .distantPast) > since) }
+        dropWaiting { f in f.category == "calendar" && (next[eventOf(f)].map(isNews) ?? true) }
         for m in next.values.sorted(by: { $0.start < $1.start }) {
-            guard let changed = m.changed, changed > since, !Self.madeHere.contains(m.id) else { continue }
+            guard let changed = m.changed, isNews(m), !Self.madeHere.contains(m.id) else { continue }
             addFact("calendar", from: "the calendar", "an event \(m.created.map { $0 > since } ?? false ? "added" : "changed") for \(Self.dayAndTime.string(from: m.start))",
                     key: "calendar|\(m.id)|\(Int(changed.timeIntervalSince1970))", until: m.start, now: now)
         }

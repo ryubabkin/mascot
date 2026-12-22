@@ -169,7 +169,9 @@ enum ScreenLook {
     // Every screen, without the assistant's own windows. Nil if it isn't allowed or doesn't work.
     static func pictures() async -> [ScreenPicture]? {
         guard chosen, allowed, let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true) else { return nil }
-        let mine = content.applications.filter { $0.processID == ProcessInfo.processInfo.processIdentifier }
+        // Nor those of the apps never pictured: it hides behind nothing of theirs.
+        let left = PrivateApps.list
+        let mine = content.applications.filter { $0.processID == ProcessInfo.processInfo.processIdentifier || PrivateApps.covers($0.bundleIdentifier, in: left) }
         var out: [ScreenPicture] = []
         for display in content.displays {
             guard chosen, allowed else { return nil }

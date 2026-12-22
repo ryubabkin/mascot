@@ -1,10 +1,11 @@
 // The Obsidian vault is the assistant's main space. These tools write only to today's daily note
 // and to the assistant's own folder. Its own folder is its own: it makes,
 // changes, moves and deletes there without a card; the rest of the vault is read-only to its file tools.
+import { expand } from "./shared.mjs";
 import { saveNotes } from "./notes.mjs";
 import { dailyFolder, readNotes, cleanNotes, notesLimits } from "./config.mjs";
-import { appendFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { readFile, readdir, stat } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -162,9 +163,12 @@ export function isPrivateNote(text) {
 // A search over the whole vault. It is the assistant's own: the shared vault.py search keeps the
 // user's narrower rules for other agents. Closed places, linked and hidden files, and notes marked
 // "agent-access: none" or "searchable: false" are left out.
-export function searchVault(vault, terms, closed, limit = 15) {
+// names: only notes with a word in their name, whose text is then read just for the "agent-access" mark. Read a few
+// files at a time without blocking the helper, so words being streamed meanwhile keep coming. A note that can't be
+// read is left out.
+export async function searchVault(vault, terms, closed, limit = 15, { names = false } = {}) {
   const root = realpathSync(vault);
-  const shut = closed.map(c => c.replace(/^~(?=$|\/)/, homedir())).map(c => {
+  const shut = closed.map(c => expand(c)).map(c => {
     const inside = c.startsWith(vault + "/") ? join(root, c.slice(vault.length + 1)) : c;
     return inside.normalize("NFC").toLowerCase();   // the Mac's file system ignores case
   });
@@ -173,28 +177,32 @@ export function searchVault(vault, terms, closed, limit = 15) {
   // however the name was stored (the Mac's file names are often decomposed).
   const fold = s => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
   const wanted = terms.map(fold).filter(Boolean);
-  const found = [];
-  const walk = dir => {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+  const found = [], notes = [];
+  const walk = async dir => {
+    let entries; try { entries = await readdir(dir, { withFileTypes: true }); } catch (e) { if (dir === root) throw e; return; }
+    for (const entry of entries) {
       const path = join(dir, entry.name);
       if (entry.name.startsWith(".") || entry.isSymbolicLink() || isShut(path)) continue;
-      if (entry.isDirectory()) { walk(path); continue; }
-      if (!entry.name.endsWith(".md")) continue;
-      const text = readFileSync(path, "utf8");
-      if (isPrivateNote(text)) continue;
-      const name = fold(entry.name), body = fold(text);
-      let matched = 0, score = 0;
-      for (const term of wanted) {
-        const inName = name.split(term).length - 1, inBody = body.split(term).length - 1;
-        if (inName || inBody) matched++;
-        score += 5 * inName + inBody;
-      }
-      if (!matched) continue;
-      const hits = text.split("\n").filter(l => wanted.some(t => fold(l).includes(t))).slice(0, 3).map(l => l.trim().slice(0, 200));
-      found.push({ path: relative(root, path), matched, score, time: statSync(path).mtimeMs, hits });
+      if (entry.isDirectory()) { await walk(path); continue; }
+      if (entry.name.endsWith(".md") && (!names || wanted.some(t => fold(entry.name).includes(t)))) notes.push([path, fold(entry.name)]);
     }
   };
-  walk(root);
+  await walk(root);
+  const look = async ([path, name]) => {
+    let text, time; try { [text, { mtimeMs: time }] = await Promise.all([readFile(path, "utf8"), stat(path)]); } catch { return; }
+    if (isPrivateNote(text)) return;
+    const body = names ? "" : fold(text);
+    let matched = 0, score = 0;
+    for (const term of wanted) {
+      const inName = name.split(term).length - 1, inBody = body.split(term).length - 1;
+      if (inName || inBody) matched++;
+      score += 5 * inName + inBody;
+    }
+    if (!matched) return;
+    const hits = names ? [] : text.split("\n").filter(l => wanted.some(t => fold(l).includes(t))).slice(0, 3).map(l => l.trim().slice(0, 200));
+    found.push({ path: relative(root, path), matched, score, time, hits });
+  };
+  for (let i = 0; i < notes.length; i += 16) await Promise.all(notes.slice(i, i + 16).map(look));
   found.sort((a, b) => b.matched - a.matched || b.score - a.score || b.time - a.time);
   return found.slice(0, limit);
 }

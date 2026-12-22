@@ -33,7 +33,20 @@ struct Sketch: Codable, Equatable {
     private(set) var character = ""
     private(set) var scenes: [Sketch] = []
     private(set) var lessons = ""
-    private struct Stored: Codable { var scenes: [Sketch] = [], lessons = "" }
+    private struct Stored: Codable {
+        var scenes: [Sketch] = [], lessons = ""
+        var lost = 0                             // scenes in the file that couldn't be read
+        enum CodingKeys: CodingKey { case scenes, lessons }
+        private struct One: Decodable { let scene: Sketch?; init(from decoder: Decoder) throws { scene = try? Sketch(from: decoder) } }
+        init(scenes: [Sketch], lessons: String) { self.scenes = scenes; self.lessons = lessons }
+        // Scene by scene: one that can't be read doesn't take the others with it.
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self), all = try c.decode([One].self, forKey: .scenes)
+            scenes = all.compactMap(\.scene); lost = all.count - scenes.count
+            lessons = (try? c.decode(String.self, forKey: .lessons)) ?? ""
+        }
+    }
+    private var saving: DispatchWorkItem?
 
     init(folder: URL?) { self.folder = folder }
     private var file: URL? { folder == Setup.profile.library ? Setup.profile.file("sketchbook", character) : folder?.appending(path: character + ".json") }
@@ -41,8 +54,11 @@ struct Sketch: Codable, Equatable {
     // Each character has its own; opening another one's leaves this one as it was saved.
     func open(_ id: String) {
         guard id != character, id.range(of: "^[a-z0-9-]{1,30}$", options: .regularExpression) != nil else { return }
+        if saving != nil { save() }
         character = id; scenes = []; lessons = ""
-        guard let file, let data = try? Data(contentsOf: file), let stored = try? JSONDecoder().decode(Stored.self, from: data) else { return }
+        // A book that can't be read, or only in part, is kept aside before anything is written over it.
+        guard let file, let stored = Store.load(Stored.self, from: file) else { return }
+        if stored.lost > 0 { Store.setAside(file, copy: true) }
         scenes = stored.scenes.filter { Performance.cleanName($0.name) == $0.name && $0.script.count <= Self.longestScript }.suffix(Self.most).map { s in
             var s = s; s.when = s.when.filter(Repertoire.tags.contains); if s.when.isEmpty { s.when = ["any"] }; s.about = String(s.about.prefix(200))
             s.uses = s.state == .kept ? s.uses.filter(Repertoire.events.contains) : []; return s
@@ -50,10 +66,16 @@ struct Sketch: Codable, Equatable {
         lessons = String(stored.lessons.prefix(Self.longestLessons))
     }
     private func save() {
-        guard let file, let data = try? JSONEncoder().encode(Stored(scenes: scenes, lessons: lessons)) else { return }
-        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? data.write(to: file, options: .atomic)
-        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        saving?.cancel(); saving = nil
+        guard let file else { return }
+        Store.save(Stored(scenes: scenes, lessons: lessons), to: file)
+    }
+    // Only a count changed: the whole book needn't be written while the scene is playing.
+    private func saveSoon() {
+        guard saving == nil else { return }
+        let later = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.save() } }
+        saving = later
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20, execute: later)
     }
 
     // A scene just written goes in. One of the same name stays, and the new one is called "… two".
@@ -87,7 +109,7 @@ struct Sketch: Codable, Equatable {
     // Shown once more.
     func played(_ name: String) {
         guard let i = scenes.firstIndex(where: { $0.name == name && $0.state != .rejected }) else { return }
-        scenes[i].shown += 1; save()
+        scenes[i].shown += 1; saveSoon()
     }
     // A kept scene given to one of the app's moments, or taken from it. One scene per moment.
     func use(_ name: String, for event: String, on: Bool) -> Bool {

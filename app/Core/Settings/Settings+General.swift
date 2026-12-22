@@ -1,50 +1,61 @@
-// The General category of the Settings tab: the engine, the conversation, the app itself.
+// The General page: what macOS must still allow, the language, notes, rules, maps, the app itself.
 import SwiftUI
 
 extension SettingsView {
-    // The engine, the conversation, the app itself.
-    @ViewBuilder var general: some View {
-        category("General", "Загальне", key: "general") {
-            fold("Presentation", "Презентація", key: "slides") { SlideSettings(model:model) }
-            fold("Personal time", "Особистий час", key: "timeTotals") { TimeSettings(model: model) }
-            fold("Local captions", "Локальні субтитри", key: "clipCaptions") { CaptionSettings(model: model) }
-            Picker(Language.pick("Model", "Модель"), selection: $conversationModel) {
-                Text("Haiku").tag("haiku"); Text("Sonnet").tag("sonnet"); Text("Opus").tag("opus")
+    @ViewBuilder var generalPage: some View {
+        // Shown only while something is missing.
+        if !permissions.missing.isEmpty {
+            Section {
+                ForEach(permissions.missing, id: \.self) { p in
+                    LabeledContent { Button(Language.pick("Allow", "Дозволити")) { permissions.ask(p) } } label: { label(p.name, p.why) }
+                }
+            } header: { Text(Language.pick("macOS must allow", "macOS має дозволити")) }
+        }
+        Section {
+            Picker(selection: Binding(get: { Language.code }, set: { model.setLanguage($0) })) {
+                Text("English").tag("en")
+                Text("Українська").tag("uk")
+            } label: {
+                if Whisper.installed { Text(Language.pick("Language", "Мова")) }
+                else { label(Language.pick("Language", "Мова"), Language.pick("Also the only language it understands: Whisper isn't installed.", "Також єдина мова, яку він розуміє: Whisper не встановлено.")) }
             }
             .pickerStyle(.segmented)
-            .onChange(of: conversationModel) { _, new in model.send(["type": "model", "model": new]) }
-            .help(tip("For the conversation, from your next request on, in the same conversation. Haiku is the quickest and cheapest; Sonnet and Opus think more, take longer and use more of your plan.", "Для розмови, з наступного запиту, у тій самій розмові. Haiku найшвидша й найдешевша; Sonnet і Opus думають більше, довше відповідають і більше витрачають з вашого плану."))
-            advisorPicker($conversationAdvisor, main: conversationModel,
-                          tip("A stronger model the conversation may consult when it chooses. Each time it reads the whole conversation at that model's rates, against your plan, and a spoken reply waits a few seconds. From your next request on.",
-                              "Сильніша модель, з якою розмова може радитися, коли сама вирішить. Щоразу вона читає всю розмову за цінами цієї моделі, з вашого плану, а голосова відповідь чекає кілька секунд. З наступного запиту."))
-                .onChange(of: conversationAdvisor) { _, new in model.send(["type": "advisor", "model": new]) }
-                .disabled(model.engine == "local")
-            if Setup.hasLocalModel {
-                Picker(Language.pick("Claude runs", "Claude працює"), selection: Binding(get: { model.engine }, set: { model.use($0) })) {
-                    Text(Language.pick("Cloud", "Хмара")).tag("cloud")
-                    Text(Language.pick("Local", "Локальний")).tag("local")
-                }
-                .pickerStyle(.segmented).disabled(model.busy)
-                .help(tip("A local model is set under \"local\" in the settings file (Setup).", "Локальна модель задається в розділі \"local\" файлу налаштувань (Початкове налаштування)."))
-            }
-            if !model.serverState.isEmpty { LabeledContent(Language.pick("Local server", "Локальний сервер")) { Text(model.serverState).foregroundStyle(.secondary) } }
-            LabeledContent(Language.pick("Context", "Контекст")) { Text(model.contextUse.isEmpty ? "—" : model.contextUse).foregroundStyle(.secondary) }
-                .help(tip("How full this conversation is\(model.summarised.isEmpty ? "" : "; summarised " + model.summarised)\(model.startedFresh.isEmpty ? "" : "; started " + model.startedFresh). The model: \(model.modelName.isEmpty ? "shown after the first reply" : model.modelName).",
-                          "Наскільки заповнена розмова\(model.summarised.isEmpty ? "" : "; стиснуто " + model.summarised)\(model.startedFresh.isEmpty ? "" : "; почато " + model.startedFresh). Модель: \(model.modelName.isEmpty ? "з'явиться після першої відповіді" : model.modelName)."))
-            Button(Language.pick("Start a new conversation", "Почати нову розмову")) { model.newChat() }.disabled(model.busy)
-                .help(tip("Otherwise the conversation goes on, also after a restart, and is compacted when it grows.", "Інакше розмова триває, також після перезапуску, і стискається, коли росте."))
             Toggle(Language.pick("Start when I log in", "Запускати під час входу"), isOn: Binding(get: { model.startsAtLogin }, set: { model.setStartsAtLogin($0) }))
             if !model.loginNote.isEmpty { status(model.loginNote) }
+        }
+        Section {
+            LabeledContent {
+                Button(Setup.shorten(Setup.notesFolder)) { if let chosen = pickFolder() { change("vault", Setup.shorten(chosen)) } }
+            } label: {
+                label(Language.pick("Notes folder", "Папка нотаток"), Setup.isVault
+                      ? Language.pick("An Obsidian vault. Changing it starts a new conversation.", "Сховище Obsidian. Після зміни почнеться нова розмова.")
+                      : Language.pick("Any folder, or an Obsidian vault. Changing it starts a new conversation.", "Будь-яка папка або сховище Obsidian. Після зміни почнеться нова розмова."))
+            }
+            LabeledContent {
+                Button(Language.pick("Edit", "Редагувати")) { editInstructions() }
+            } label: {
+                label(Language.pick("My rules for \(Persona.name)", "Мої правила для персонажа"), Language.pick("Changing them starts a new conversation.", "Після зміни почнеться нова розмова."))
+            }
+            setupProblem
+            Picker(selection: $maps) {
+                Text("Google Maps").tag("google")
+                Text("Apple Maps").tag("apple")
+            } label: {
+                label(Language.pick("Maps", "Карти"), Language.pick("Only Google Maps has Street View.", "Перегляд вулиць є лише в Google Maps."))
+            }
+            .pickerStyle(.segmented)
+        }
+        Section {
             HStack {
-                Button(Language.pick("Quit \(Persona.name)", "Закрити: \(Persona.nameUk)")) { NSApp.terminate(nil) }
                 // Opened again from where it runs, once this copy has quit (a permission granted in System Settings needs it).
-                Button(Language.pick("Restart \(Persona.name)", "Перезапустити: \(Persona.nameUk)")) {
+                Button(Language.pick("Restart \(Persona.name)", "Перезапустити")) {
                     let again = Process()
                     again.executableURL = URL(fileURLWithPath: "/bin/sh")
                     again.arguments = ["-c", "while kill -0 \(ProcessInfo.processInfo.processIdentifier) 2>/dev/null; do sleep 0.2; done; open \"$0\"", Bundle.main.bundlePath]
                     try? again.run()
                     NSApp.terminate(nil)
                 }
+                Button(Language.pick("Quit \(Persona.name)", "Закрити")) { NSApp.terminate(nil) }
             }
         }
     }

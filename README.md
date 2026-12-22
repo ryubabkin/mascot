@@ -16,13 +16,13 @@
 
 You’ll need **macOS 26**, Apple’s Command Line Tools, Node.js 20 or newer and Claude Code signed in with your Claude subscription. Cloud conversations and background work use your plan.
 
-1. Follow the [installation guide](docs/install.md), including the one-time signing step if you plan to rebuild. Open **Settings → Setup** and enable the permissions you want.
+1. Follow the [installation guide](docs/install.md), including the one-time signing step if you plan to rebuild. Open **Settings → General** and enable the permissions you want.
 2. Hold **Fn** (Globe), speak and release. Or double-click Buddy to talk. Press **Fn + Space** to type.
 3. Try “What’s on my calendar today?” Then ask “How long do I have before the first meeting?” Or try «Які завдання на сьогодні?» followed by «А які з них прострочені?»
 
 Click Buddy to silence a reply and keep the text. **Esc** stops the current interaction. Drag Buddy to move it, or ask it to go to another display. Right-click for Settings. Calling it by name is optional and **Always listen** starts off.
 
-**Settings → Setup → Buddy’s personal folder → Show in Finder** opens your local characters, customizations and memory. They stay outside the Git checkout when you update Buddy. Your chosen notes folder or Obsidian vault stays where you put it. Use [Storage and recovery](docs/configuration.md#back-up-or-move-to-another-mac) to back up your profile, move it to a new Mac or restore just one character.
+**Settings → Advanced → Personal folder → Show** opens your local characters, customizations and memory. They stay outside the Git checkout when you update Buddy. Your chosen notes folder or Obsidian vault stays where you put it. Use [Storage and recovery](docs/configuration.md#back-up-or-move-to-another-mac) to back up your profile, move it to a new Mac or restore just one character.
 
 ## Build your own
 
@@ -31,9 +31,9 @@ Click Buddy to silence a reply and keep the text. **Esc** stops the current inte
 | ![The Builder adds weekly Markdown exports to a sample journal project and reports the tests.](docs/demo-feature.gif) | ![Sprig, the example snake, notices you, rises and waves with its tail.](docs/demo-creator.gif) |
 | “Add a weekly Markdown export to my journal app. Include tests.” | “Make a little green snake that waves with its tail and gets excited about tea.” |
 
-**Add a feature.** Add a trusted project folder in **Settings → Advanced → Builder**. Describe what you want and click to start. In a Git project, Buddy works in a separate copy on a branch. Ask for changes, inspect the report and decide what to merge. To give Buddy a new capability, try “Build a read-only tool that counts open issues in my tracker.” Ask for an MCP server in your project, review it, then [connect it through Claude Code](docs/claude-code.md#connectors). You can now ask Buddy for that count or include it in your briefing. Changing the installed Buddy app itself requires a separate rebuild. [Builder guide](docs/claude-code.md#the-builder)
+**Add a feature.** Add a trusted project folder in **Settings → Claude → Builder**. Describe what you want and click to start. In a Git project, Buddy works in a separate copy on a branch. Ask for changes, inspect the report and decide what to merge. To give Buddy a new capability, try “Build a read-only tool that counts open issues in my tracker.” Ask for an MCP server in your project, review it, then [connect it through Claude Code](docs/claude-code.md#connectors). You can now ask Buddy for that count or include it in your briefing. Changing the installed Buddy app itself requires a separate rebuild. [Builder guide](docs/claude-code.md#the-builder)
 
-**Create a companion.** Bring a design or choose from 20 proposals. Refine the look, review the animations as GIFs and choose names, temperament and voices. Every character needs its own way to travel, look where it’s going and move while drawing. A snake can slither. You approve the result and choose it in **Settings → Buddy → Character**. Use [Share character…](docs/characters.md#sharing-and-adding-a-character) to save a ZIP that leaves your memories, settings and personal scene library behind. Your friend can unzip it and drag the folder onto Buddy. [Creation walkthrough](docs/characters.md#making-a-character)
+**Create a companion.** Bring a design or choose from 20 proposals. Refine the look, review the animations as GIFs and choose names, temperament and voices. Every character needs its own way to travel, look where it’s going and move while drawing. A snake can slither. You approve the result and choose it in **Settings → Character**. Use [Share character…](docs/characters.md#sharing-and-adding-a-character) to save a ZIP that leaves your memories, settings and personal scene library behind. Your friend can unzip it and drag the folder onto Buddy. [Creation walkthrough](docs/characters.md#making-a-character)
 
 **Extend Buddy without coding.** Try “Add my unread email count to my morning briefing” with a connected mailbox, “Follow this channel,” or “Make a scene where you skate across a frozen lake.” Review your choices under **Briefing**, **Follows** and **Scenes**.
 
@@ -45,7 +45,7 @@ Click Buddy to silence a reply and keep the text. **Esc** stops the current inte
 |---|---|
 | ![The companion alerts you when another Claude Code session needs input.](docs/demo-companion.gif) | ![Buddy reports the Atlas tests while Garden continues checking links.](docs/demo-parallel.gif) |
 
-- **Companion.** Install it in **Settings → Advanced**. Buddy tells you when another Claude Code session needs input. Click the card to return to the app hosting it.
+- **Companion.** Turn it on in **Settings → Claude**. Buddy tells you when another Claude Code session needs input. Click the card to return to the app hosting it.
 - **Parallel tasks.** Start up to two Builder tasks in separate Git repositories, each with your approval. Keep talking, check progress, stop one by name or open its report. Each task uses its own budget.
 - **Handoff.** Say “Continue this in Claude Code.” Review the brief and open it in Terminal or the Claude app. Only the brief goes with you.
 - **Connectors.** Use your Claude Code MCP servers and connected Claude services. Try “What changed in the project since yesterday?” Review the connector and action on the permission card.
@@ -58,9 +58,9 @@ Click Buddy to silence a reply and keep the text. **Esc** stops the current inte
 |---|---|
 | ![Buddy counts stickers, then names the one due when asked.](docs/demo-briefing.gif) | ![Buddy finds a new astronomy video in followed channels.](docs/demo-follows.gif) |
 
-Choose the topics and order in **Settings → Briefing**. Buddy answers your first request, then takes one topic at a time. Include meetings, reminders, birthdays, weather, stickers, followed news, a bit of history or up to eight topics of your own. Tasks and stickers start with counts. Ask “Which ones?” for names.
+Choose the topics and order in **Settings → News**. Buddy answers your first request, then takes one topic at a time. Include meetings, reminders, birthdays, weather, stickers, followed news, a bit of history or up to eight topics of your own. Tasks and stickers start with counts. Ask “Which ones?” for names.
 
-During the day, Buddy can name a specific event, task or sticker, group related news and wait for a better moment. Say “Remind me less” or snooze one item. Open **Settings → Follows → News queue** to see what’s waiting without clearing it.
+During the day, Buddy can name a specific event, task or sticker, group related news and wait for a better moment. Say “Remind me less” or snooze one item. Open **Settings → News → Queue** to see what’s waiting without clearing it.
 
 | Find a gap between meetings | Check the weather before leaving |
 |---|---|
@@ -97,17 +97,17 @@ Ask Buddy to remember a preference or shared joke. Review personal notes or set 
 - **Text and files.** Explain, translate, rewrite, correct grammar or summarize a selection, clipboard preview or attached document. Find a proposal in [approved folders](docs/features.md#search-and-organise-documents), cite a page, compare copies or preview and undo a batch of file moves.
 - **Screen and sound.** Ask about a diagram or screenshot. With optional Mac audio enabled, ask “What did they just say?” Buddy can transcribe the last 30 seconds of Mac sound locally.
 - **Point and draw.** Ask “Where’s Export?” Buddy can find a named control, walk to it and point by hand. Ask for a circle, arrow, label or sketch. Say “Wipe that” to clear it.
-- **Presentations.** Buddy hides during detected screen sharing by default. Turn off **Hide Buddy while screen sharing** under the character’s **Behaviour** settings to demonstrate it. People watching may see your conversation.
+- **Presentations.** Buddy hides during detected screen sharing by default. Turn off **Hide while sharing the screen** in **Settings → Interruptions** to demonstrate it. People watching may see your conversation.
 
 [Text, screenshots and sound](docs/features.md#text-files-and-pictures) · [Drawing](docs/features.md#see-buddy-draw) · [Calls and sharing](docs/features.md#during-calls-and-screen-sharing)
 
 ### Review, research and present
 
 - **Check a draft locally.** Choose **Fix grammar** on a text preview, review macOS suggestions and select the changes to apply.
-- **Follow a clip.** Under **Settings → General → Local captions**, play a local audio or video file with timed captions. Installed Apple translation pairs can translate them.
+- **Follow a clip.** Drop an audio or video file on Buddy and choose **Play with captions**, or ask for captions. Installed Apple translation pairs can translate them.
 - **Compare sources.** Ask “Compare these reports for licensing and performance.” Review both questions, source extracts and the cost warning before allowing two Claude workers.
-- **Rehearse a talk.** Open a public PDF in **Settings → General → Presentation**. Track time, revisit pages and choose when Buddy speaks a public cue.
-- **Review your time.** Enable **Personal time** to keep local totals per non-private app. Switch workspaces, pause or delete the history whenever you want.
+- **Rehearse a talk.** Drop a PDF on Buddy and choose **Show as slides**, or ask to present one. Track time, revisit pages and choose when Buddy speaks a public cue.
+- **Review your time.** Ask Buddy to show your time in apps and turn on **Count time in apps** to keep local totals per non-private app. Switch workspaces, pause or delete the history whenever you want.
 
 [Examples, limits and privacy controls](docs/features.md#mac-care-and-personal-time)
 
@@ -124,7 +124,7 @@ Ask for a Wikipedia picture, current web results, a page summary, a table or a c
 
 ![Buddy compares memory use and asks about a video export.](docs/demo-health.gif)
 
-Ask “Why is my Mac slow?” Buddy can check memory, swap, CPU load, disk space, temperature and busy apps. Review the card before letting it quit an app. With the debug log enabled, **Advanced → Health → View usage** shows Buddy’s own usage. Try “What did you use this week?” or “What changed in this version?”
+Ask “Why is my Mac slow?” Buddy can check memory, swap, CPU load, disk space, temperature and busy apps. Review the card before letting it quit an app. With the debug log enabled, **Settings → Advanced → View usage** shows Buddy’s own usage. Try “What did you use this week?” or “What changed in this version?”
 
 </details>
 

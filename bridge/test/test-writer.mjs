@@ -147,7 +147,7 @@ const ask = { character: "octopus", wanted: "wave", model: "sonnet" };
   const {writer,systems} = writerWith([good,good],"",["fail","ok"]);
   const held = await writer.write(ask);
   const different = await writer.write({...ask,lessons:"Use a different grip."});
-  check("changed guidance never resumes a held draft",held.blocked && different.tokens === 3100 && systems.length === 2);
+  check("changed guidance never resumes a held draft",held.blocked && different.tokens === 1300 && systems.length === 2);
   writer.close();
 }
 {
@@ -360,15 +360,15 @@ check("critic: its task holds the character and the user's limits", criticFor({ 
   check("critic: it sees the frames once, what was wanted and what is worn, with no tools, on the stronger model", r.script === good && shown.length === 1 && shown[0][0].type === "image" && shown[0][0].source.data.length > 500 && note.wanted === "wave" && note.shows === "waves an arm" && note.wearing[0] === "hat"
     && critics[0].tools.length === 0 && critics[0].model === "o" && critics[0].systemPrompt.includes("No food.") && typeof r.looked === "number"); writer.close(); }
 { const { writer } = writerWith([good, good], "", ["ok", "ok"]); const r = await writer.write(ask), second = await writer.write(ask);
-  check("cost: a scene tells what writing it and checking it spent, cached reads counted in full; the next in the same session only its own",
-    r.script === good && r.tokens === 3100 && r.criticTokens === 600 && second.tokens === 3100 && second.criticTokens === 600, { r, second }); writer.close(); }
+  check("cost: a scene tells what writing it and checking it spent, cached reads at a tenth, as the allowance counts; the next in the same session only its own",
+    r.script === good && r.tokens === 1300 && r.criticTokens === 600 && second.tokens === 1300 && second.criticTokens === 600, { r, second }); writer.close(); }
 { const { writer } = writerWith([good, good], "", ["broken: a second hat", "ok"]); const r = await writer.write(ask);
   check("a successful repair retains both visual verdicts", r.timing.review_pass === 1 &&
     r.timing.review_reject === 1 && r.timing.review_unseen === 0);
   check("writer usage includes the correction without counting critic tokens", r.timing.writer_cached === 4000 && r.timing.writer_output === 200);
-  check("cost: a scene mended once tells the sum of both tries, each counted once", r.script === good && r.tokens === 6200 && r.criticTokens === 1200, r); writer.close(); }
+  check("cost: a scene mended once tells the sum of both tries, each counted once", r.script === good && r.tokens === 2600 && r.criticTokens === 1200, r); writer.close(); }
 { const { writer } = writerWith([broken, "error"]); const r = await writer.write(ask);
-  check("cost: a scene whose writer failed still tells what it spent", r.none === true && r.tokens === 4100 && r.criticTokens === 0, r); writer.close(); }
+  check("cost: a scene whose writer failed still tells what it spent", r.none === true && r.tokens === 2300 && r.criticTokens === 0, r); writer.close(); }
 { const { writer, told, shown } = writerWith([good, good], "", ["broken: a second hat on top of the first", "ok"]); const r = await writer.write(ask);
   check("critic: a scene it stops is sent back once to be mended, with what is wrong", r.script === good && r.film && told.length === 2 && /a second hat/.test(told[1]) && shown.length === 2); writer.close(); }
 for (const verdict of ["ok", "broken: still disconnected", "fail"]) {

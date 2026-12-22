@@ -68,6 +68,7 @@
     "configDir": "~/.claude",
     "model": "claude-sonnet-5-5",
     "effort": "low", "compactAt": 70000,
+    "parallelJudge": true, "precomputeCompaction": true,
     "models": {
       "haiku": "claude-haiku-5-5",
       "sonnet": "claude-sonnet-5-5",

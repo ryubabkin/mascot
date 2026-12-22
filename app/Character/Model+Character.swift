@@ -153,7 +153,8 @@ import ServiceManagement
             : build != nil ? "builder at work" : inCallNow ? "a call" : presenting || sharedHolds ? (presenting ? "presenting" : "screen shared")
             : sceneWaiting.values.contains { now.timeIntervalSince($0.at) <= Stage.filmLate } ? "a film on its way"      // a kept scene's film on its way
             : !(base == .idle || (base == .pastime && pastime != nil)) ? "mood \(base.rawValue)" : nil
-        if let held { driftNote("held", why: held); if let active = pastime { boredom.history.ended(active.name, reason: "interrupted", now: now); endPastime() }; nextPastime = now.addingTimeInterval(driftRest); return }
+        // A mood of a moment (a walk, a pat) holds it too, but isn't logged: it would be most of the log.
+        if let held { if !held.hasPrefix("mood ") { driftNote("held", why: held) }; if let active = pastime { boredom.history.ended(active.name, reason: "interrupted", now: now); endPastime() }; nextPastime = now.addingTimeInterval(driftRest); return }
         if driftNoted.hasPrefix("held") { driftNote("free", why: "nothing holds it") }
         // The scene passing the time goes round its body; at the end of each round it goes on while its look's length for it
         // lasts (none given: until the next look), then its rest and another of the set. A change plays its exit first, so a
@@ -185,7 +186,6 @@ import ServiceManagement
                     var until = current.until
                     repeat { until = until.addingTimeInterval(stages.body); pastimeRound += 1 } while until <= now
                     pastime = (current.name, current.began, until)
-                    record(["event": "drift", "kind": "goes on", "scene": current.name, "round": pastimeRound])
                     return
                 }
                 pastimeNext = next

@@ -34,9 +34,9 @@ for (const f of ["Library/Voice models.md", "Library/Voice models old draft.md",
 const closed = [join(vault, "Personal/Money/Accounts")];
 writeFileSync(join(vault, "Library/Новий.md"), "x"); writeFileSync(join(vault, "Library/Їжак.md".normalize("NFD")), "x"); writeFileSync(join(vault, "Library/Café.md".normalize("NFD")), "x");
 check("notes: Ukrainian and accented names are found, however they are typed or stored",
-  findNotes(vault, "новий", closed).one?.endsWith(".md") && findNotes(vault, "Їжак", closed).one != null
-  && findNotes(vault, "café", closed).one != null && findNotes(vault, "cafe", closed).one != null);
-check("notes: an exact name wins, closed notes never match", findNotes(vault, "voice models", closed).one?.endsWith("Voice models.md") && findNotes(vault, "voice bank", closed).all.length === 0);
+  (await findNotes(vault, "новий", closed)).one?.endsWith(".md") && (await findNotes(vault, "Їжак", closed)).one != null
+  && (await findNotes(vault, "café", closed)).one != null && (await findNotes(vault, "cafe", closed)).one != null);
+check("notes: an exact name wins, closed notes never match", (await findNotes(vault, "voice models", closed)).one?.endsWith("Voice models.md") && (await findNotes(vault, "voice bank", closed)).all.length === 0);
 {
   check("system: sizes and battery read", bytes("896M") === 896 * 1024 ** 2 && bytes("7504K+") === 7504 * 1024 && bytes("1.5G") === 1.5 * 1024 ** 3
     && JSON.stringify(parseBattery("Now drawing from 'Battery Power'\n -InternalBattery-0 (id=1)\t42%; discharging; 3:12 remaining present: true")) === JSON.stringify({ percent: 42, onPower: false, state: "discharging", remaining: "3:12" }));

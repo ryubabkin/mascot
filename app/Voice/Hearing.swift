@@ -124,6 +124,7 @@ final class AudioMemory: Sendable {
     private var keeper: Process?, lifeline: Pipe?, port = 0
     private var starting: Task<Bool, Never>?
     private var used = Date()
+    private var spoken: String?      // "en" or "uk", as last heard
     private let session: URLSession = {
         let c = URLSessionConfiguration.ephemeral
         c.connectionProxyDictionary = [:]             // never through a proxy: the sound stays here
@@ -182,13 +183,14 @@ final class AudioMemory: Sendable {
         let began = Date()
         guard !Task.isCancelled, !SpeechQuality.stationary(wav), await ready(), !Task.isCancelled else { return .heard(nil) }
         do {
-            var attempts = 0
-            let result = try await SpeechQuality.decode(duration: Double(wav.count - 44) / 32000, prompt:prompt) { language,hints in
+            var attempts = 0, why = ""
+            let result = try await SpeechQuality.decode(duration: Double(wav.count - 44) / 32000, prompt:prompt, expected: spoken,
+                                                        again: { why = ", again: " + $0 }, spoken: { [weak self] in self?.spoken = $0 }) { language,hints in
                 attempts += 1
                 return try await self.ask(wav,language:language,prompt:hints)
             }
             used = Date()
-            EarsLog.note(String(format: "whisper: %d attempt(s) in %.2f s", attempts, Date().timeIntervalSince(began)))
+            EarsLog.note(String(format: "whisper: %d attempt(s) in %.2f s", attempts, Date().timeIntervalSince(began)) + why)
             return result
         } catch {
             if !Task.isCancelled { EarsLog.note("whisper: decoder unavailable"); stop() }

@@ -24,7 +24,7 @@ import Foundation
         let dir = ProcessInfo.processInfo.environment[dirVariable]
             ?? Bundle.main.object(forInfoDictionaryKey: dirKey) as? String
         guard let dir else { throw Failure("I don't know where my helper lives.") }
-        guard let node = Setup.program("node", key: "node") else { throw Failure("Node isn't installed (or isn't in a usual place: see Settings → Setup).") }
+        guard let node = Setup.program("node", key: "node") else { throw Failure("Node isn't installed (or isn't in a usual place: see docs/install.md).") }
         let p = Process(), input = Pipe(), output = Pipe()
         p.executableURL = URL(fileURLWithPath: node)
         p.arguments = [dir + "/" + script]

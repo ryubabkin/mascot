@@ -291,6 +291,7 @@ enum Desktops {
     var onImportance: (String, String) -> Void = { _, _ in }    // a note dragged to another height: id, importance
     private var settle: [String: Timer] = [:]
     private var placing = false                       // the app is moving a note itself, not the user
+    private var displaysChanged = Date.distantPast
     var places: [String: [Double]] = [:]                    // id -> x, y of the window, once dragged or placed (not private: tests)
     private var lastRead = Date.distantPast, today = ""
     var hasRead: Bool { lastRead != .distantPast }      // the board file has been read at least once
@@ -311,6 +312,7 @@ enum Desktops {
 
     func start() {
         NotificationCenter.default.addObserver(forName: .boardHere, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.moveHere() } }
+        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.displaysChanged = Date() } }
         // Arriving on the board's desktop: notes that couldn't be drawn elsewhere are made here.
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.wasShown = false; self?.refresh() }
@@ -435,7 +437,11 @@ enum Desktops {
             } else { note.panel.orderOut(nil) }
         }
         for card in cards {
-            if let note = notes[card.id], note.card == card, day == today { continue }
+            if let note = notes[card.id], note.card == card, day == today {
+                // Taken off the screen while it was shared: back, on the board's own desktop.
+                if here, Self.shown, carried[card.id] == nil, !note.panel.isVisible { note.panel.orderFront(nil) }
+                continue
+            }
             if notes[card.id] == nil && !here { continue }
             let old = notes[card.id]?.card
             let moved = old.map { $0.state != card.state } ?? false
@@ -450,9 +456,12 @@ enum Desktops {
             if moved || places[card.id] == nil {
                 let spot = card.spot(on: screen, size: Self.window)
                 places[card.id] = [spot.x, spot.y]
-            } else if raised, let at = places[card.id], BoardCard.importance(atMiddle: at[1] + Self.window.height / 2, on: screen) != card.importance {
-                // More or less important: up or down, staying where it is across.
-                places[card.id] = [at[0], BoardCard.height(card.importance, on: screen, size: Self.window, at: Double(card.seed % 1000) / 1000)]
+            } else if raised, let at = places[card.id] {
+                // More or less important: up or down on the display it is on, staying where it is across.
+                let own = Self.display(of: at, among: NSScreen.screens.map { ($0.frame, $0.visibleFrame) }) ?? screen
+                if BoardCard.importance(atMiddle: at[1] + Self.window.height / 2, on: own) != card.importance {
+                    places[card.id] = [at[0], BoardCard.height(card.importance, on: own, size: Self.window, at: Double(card.seed % 1000) / 1000)]
+                }
             }
             let at = places[card.id]!
             let frame = NSRect(x: at[0], y: at[1], width: Self.window.width, height: Self.window.height)
@@ -467,11 +476,17 @@ enum Desktops {
         savePlaces()
     }
 
+    // The usable part of the display a sticker's middle is on.
+    static func display(of at: [Double], among displays: [(frame: NSRect, usable: NSRect)]) -> NSRect? {
+        let r = rect(at), middle = NSPoint(x: r.midX, y: r.midY)
+        return (displays.first { $0.frame.contains(middle) } ?? displays.first { $0.frame.intersects(r) })?.usable
+    }
+
     // Is this part of the desktop in view: the board's desktop showing, and no other app's window over it?
     static func inView(_ frame: NSRect) -> Bool {
         guard let main = NSScreen.screens.first?.frame else { return false }
         let mine = ProcessInfo.processInfo.processIdentifier
-        let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        let windows = WindowList.rows()
         // Window bounds count from the top left of the main screen.
         let middle = CGPoint(x: frame.midX, y: main.maxY - frame.midY)
         return !windows.contains { w in
@@ -491,11 +506,11 @@ enum Desktops {
             MainActor.assumeIsolated {
                 // A delayed move from a removed or replaced panel is not a drag.
                 guard let self, let p, self.notes[id]?.panel === p, self.carried[id] == nil else { return }
-                self.places[id] = [p.frame.minX, p.frame.minY]; self.savePlaces()
-                // Dragged higher or lower: once it has settled, its importance follows.
+                self.places[id] = [p.frame.minX, p.frame.minY]
+                // Dragged higher or lower: once it has settled, its place is saved and its importance follows.
                 guard !self.placing else { return }
                 self.settle[id]?.invalidate()
-                self.settle[id] = Timer.scheduledTimer(withTimeInterval: 1.2, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.settled(id) } }
+                self.settle[id] = Timer.scheduledTimer(withTimeInterval: 1.2, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.savePlaces(); self?.settled(id) } }
             }
         }
         return p
@@ -503,6 +518,8 @@ enum Desktops {
 
     private func settled(_ id: String) {
         settle[id] = nil
+        // A display came or went: macOS moved the window, not the user.
+        guard Date().timeIntervalSince(displaysChanged) > 3 else { return }
         guard let note = notes[id], let screen = (note.panel.screen ?? NSScreen.main)?.visibleFrame else { return }
         let now = BoardCard.importance(atMiddle: note.panel.frame.midY, on: screen)
         guard now != note.card.importance else { return }
@@ -513,8 +530,7 @@ enum Desktops {
 
     private func savePlaces() {
         guard !Model.underTest, let data = try? JSONSerialization.data(withJSONObject: places) else { return }
-        try? FileManager.default.createDirectory(at: placesFile.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? data.write(to: placesFile, options: [.atomic])
+        Store.write(data, to: placesFile)
     }
 
     // A note drawn once, as a still picture the window shows.

@@ -33,12 +33,18 @@ import Foundation
         check("no immediate retry", writes == 1)
         m.applyLook(look, now: later)
         let twice = m.boredom
-        check("two attempts exhaust this week's opportunities", writes == 2 && twice.drawingDelay(later) == 6 * 86400)
+        check("a second attempt the next day", writes == 2 && twice.drawingDelay(later) == 86400)
         m.sceneArrived(id: first, success, now: later)
         check("stale writer cannot take the new opportunity", m.book.named("fold") == nil && m.reflection != nil)
         m.sceneArrived(id: m.performId, success, now: later)
-        check("only acceptance starts the full week and stays silent", m.boredom.lastDrawn == later &&
-              m.boredom.drawingDelay(later) == 7 * 86400 && m.book.named("fold")?.shown == 0 && m.performance == nil && m.text.isEmpty)
+        check("an accepted one stays silent, and the next can be a day later", m.boredom.lastDrawn == later &&
+              m.boredom.drawingDelay(later) == 86400 && m.book.named("fold")?.shown == 0 && m.performance == nil && m.text.isEmpty)
+        var looks = LooksToday()
+        looks.add(kinds: ["feed", "feed"], tokens: 9400, words: true, now: now); looks.add(kinds: ["feed", "calendar"], tokens: 2100, words: false, now: now)
+        check("today's looks are told as counts, by what woke them", looks.text(now: now) == "2, 11K tokens, 1 with words; woken by feed 2 (words 1), calendar 1 (words 0)")
+        let next = now.addingTimeInterval(86400 * 1.5), gone = looks.text(now: next) == nil
+        looks.add(kinds: ["own"], tokens: 1000, words: false, now: next)
+        check("a new day starts from nothing", gone && looks.looks == 1 && looks.kinds == ["own": 1])
         m.boredom = Boredom()
         m.applyLook(look, now: later)
         let lost = m.performId
@@ -245,7 +251,7 @@ import Foundation
                 m.watchAround(now: began.addingTimeInterval(4001 + Model.dizzyTime))
                 let shook = (m.aroundPending.map(\.text) + sent.compactMap { $0["change"] as? String }).joined(separator: "; ")      // sent, or waiting for a look
                 check("playing with an old idle scene does not teach disapproval", !shook.contains("the user shook you") && m.boredom.shakes.long == 0)
-                // A new scene drawn by its looks: at most once a week.
+                // A new scene drawn by its looks: at most once a day.
                 let n = Model(); n.testSend = { _ in }; n.reduceMotion = { false }
                 let later = n.startedAt.addingTimeInterval(60)
                 n.syncBoredom(); n.boredom.lastDrawn = later.addingTimeInterval(-3600)
@@ -253,9 +259,9 @@ import Foundation
                 let refused = n.sceneRefused
                 n.boredom.lastDrawn = later.addingTimeInterval(-8 * 24 * 3600)
                 n.applyLook(["id": n.aroundId, "kinds": ["own"], "scene": "new", "what": "a paper boat"], now: later.addingTimeInterval(1))
-                check("its looks draw a new scene at most once a week, and the state says when the next may be",
-                      refused?.contains("at most once a week") == true && n.boredom.drawingResult == .pending
-                      && n.scenesText(now: later.addingTimeInterval(2)).contains("your looks may draw a new one again in 23 h"))
+                check("its looks draw a new scene at most once a day, and the state says when the next may be",
+                      refused?.contains("at most once a day") == true && n.boredom.drawingResult == .pending
+                      && n.scenesText(now: later.addingTimeInterval(2)).contains("you may draw a new one again in 23 h"))
                 print("failures:", wrong); exit(wrong == 0 ? 0 : 1)
             }
             RunLoop.main.run()

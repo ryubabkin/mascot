@@ -8,6 +8,7 @@
 // - The Claude app: `claude --desktop` takes no first message, so one short headless turn starts the
 //   session with the brief (no tools, the user's settings only, no project hooks or servers), and
 //   `claude --resume <id> --desktop` opens it in the app.
+import { shellWord } from "./shared.mjs";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { chmodSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -22,8 +23,7 @@ export const briefLongest = 6000;
 // brief (which may carry words from a page the conversation read) is acted on before the user has looked.
 export const firstMessage = brief => `This work is handed over from my desktop assistant (Buddy); its brief follows. Reply in a line or two with what you understood, then wait for me: don't start yet.\n\n${brief}`;
 
-// A path as one shell word: in single quotes, each quote inside closed and opened again.
-export const shellWord = s => `'${String(s).replace(/'/g, `'\\''`)}'`;
+export { shellWord };
 
 export function terminalScript({ claude, folder, briefFile }) {
   return [

@@ -89,6 +89,7 @@ final class SoundShrinker: @unchecked Sendable {
     private var tap = AudioObjectID(0), device = AudioObjectID(0), proc: AudioDeviceIOProcID?
     private var poll: Timer?, playedAt = Date.distantPast, failedAt = Date.distantPast
     private var leftOut: Set<AudioObjectID> = []      // the process objects the tap leaves out
+    private var output = ""                           // the output device it was made with
 
     var capturing: Bool { proc != nil }
 
@@ -121,6 +122,7 @@ final class SoundShrinker: @unchecked Sendable {
         let left = Set(processes.filter { $0.pid == own || Self.isOwnVoice($0.bundle) || PrivateApps.covers($0.bundle, in: list) }.map(\.id))
         if processes.contains(where: { $0.playing && !left.contains($0.id) }) { playedAt = Date() }
         let wanted = Date().timeIntervalSince(playedAt) < Self.quietBeforeStop
+        if capturing, let now = Self.outputUID(), now != output { stopTap() }      // another output (headphones unplugged): the tap hung on the old one
         if capturing && left != leftOut {
             // An app never pictured began, or the list changed: what was kept may hold it, so it goes too.
             if !left.subtracting(leftOut).isEmpty { ring.clear() }
@@ -138,12 +140,10 @@ final class SoundShrinker: @unchecked Sendable {
         var format = AudioStreamBasicDescription()
         guard Self.get(tap, kAudioTapPropertyFormat, &format) == noErr, format.mSampleRate > 0, let avFormat = AVAudioFormat(streamDescription: &format),
               avFormat.commonFormat == .pcmFormatFloat32 else { AudioHardwareDestroyProcessTap(tap); return failed("format") }
-        var output = AudioObjectID(0), outputUID: CFString = "" as CFString
-        guard Self.get(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultOutputDevice, &output) == noErr,
-              Self.get(output, kAudioDevicePropertyDeviceUID, &outputUID) == noErr else { AudioHardwareDestroyProcessTap(tap); return failed("output") }
+        guard let outputUID = Self.outputUID() else { AudioHardwareDestroyProcessTap(tap); return failed("output") }
         let settings: [String: Any] = [kAudioAggregateDeviceNameKey: "Buddy hearing", kAudioAggregateDeviceUIDKey: UUID().uuidString,
-            kAudioAggregateDeviceMainSubDeviceKey: outputUID as String, kAudioAggregateDeviceIsPrivateKey: true, kAudioAggregateDeviceIsStackedKey: false,
-            kAudioAggregateDeviceTapAutoStartKey: true, kAudioAggregateDeviceSubDeviceListKey: [[kAudioSubDeviceUIDKey: outputUID as String]],
+            kAudioAggregateDeviceMainSubDeviceKey: outputUID, kAudioAggregateDeviceIsPrivateKey: true, kAudioAggregateDeviceIsStackedKey: false,
+            kAudioAggregateDeviceTapAutoStartKey: true, kAudioAggregateDeviceSubDeviceListKey: [[kAudioSubDeviceUIDKey: outputUID]],
             kAudioAggregateDeviceTapListKey: [[kAudioSubTapDriftCompensationKey: true, kAudioSubTapUIDKey: description.uuid.uuidString]]]
         var device = AudioObjectID(0)
         guard AudioHardwareCreateAggregateDevice(settings as CFDictionary, &device) == noErr else { AudioHardwareDestroyProcessTap(tap); return failed("device") }
@@ -163,7 +163,13 @@ final class SoundShrinker: @unchecked Sendable {
             if let proc { AudioDeviceDestroyIOProcID(device, proc) }
             AudioHardwareDestroyAggregateDevice(device); AudioHardwareDestroyProcessTap(tap); return failed("start")
         }
-        self.tap = tap; self.device = device; self.proc = proc; leftOut = left
+        self.tap = tap; self.device = device; self.proc = proc; leftOut = left; output = outputUID
+    }
+    private static func outputUID() -> String? {
+        var output = AudioObjectID(0), uid: CFString = "" as CFString
+        guard get(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultOutputDevice, &output) == noErr,
+              get(output, kAudioDevicePropertyDeviceUID, &uid) == noErr else { return nil }
+        return uid as String
     }
 
     private func failed(_ step: String) { failedAt = Date(); EarsLog.note("mac sound: couldn't start (\(step))") }
@@ -178,23 +184,24 @@ final class SoundShrinker: @unchecked Sendable {
     // The Mac's voices speak for the assistant in a process of their own.
     nonisolated static func isOwnVoice(_ bundle: String?) -> Bool { bundle?.hasPrefix("com.apple.speech.") == true }
 
-    // The processes Core Audio knows, with their bundle id and whether each is playing now.
-    static func processes() -> [(id: AudioObjectID, pid: pid_t, bundle: String?, playing: Bool)] {
+    // The processes Core Audio knows, with their bundle id and whether each is playing or recording now.
+    nonisolated static func processes() -> [(id: AudioObjectID, pid: pid_t, bundle: String?, playing: Bool, recording: Bool)] {
         var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyProcessObjectList, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
         var size: UInt32 = 0
         guard AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size) == noErr, size > 0 else { return [] }
         var ids = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
         guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &ids) == noErr else { return [] }
         return ids.map { id in
-            var pid: pid_t = 0, running: UInt32 = 0, bundle: CFString = "" as CFString
+            var pid: pid_t = 0, running: UInt32 = 0, recording: UInt32 = 0, bundle: CFString = "" as CFString
             _ = get(id, kAudioProcessPropertyPID, &pid)
             _ = get(id, kAudioProcessPropertyIsRunningOutput, &running)
+            _ = get(id, kAudioProcessPropertyIsRunningInput, &recording)
             let named = get(id, kAudioProcessPropertyBundleID, &bundle) == noErr && CFStringGetLength(bundle) > 0
-            return (id, pid, named ? bundle as String : nil, running != 0)
+            return (id, pid, named ? bundle as String : nil, running != 0, recording != 0)
         }
     }
 
-    private static func get<T>(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, _ value: inout T) -> OSStatus {
+    private nonisolated static func get<T>(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, _ value: inout T) -> OSStatus {
         var address = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
         var size = UInt32(MemoryLayout<T>.size)
         return AudioObjectGetPropertyData(object, &address, 0, nil, &size, &value)

@@ -113,8 +113,7 @@ struct CharacterPack: Equatable, Identifiable {
         return URL(fileURLWithPath: f, isDirectory: true)
     }
     static func setScripted(_ list: [[String: Any]]) {
-        try? FileManager.default.createDirectory(at: Setup.userFolder, withIntermediateDirectories: true)
-        if let data = try? JSONSerialization.data(withJSONObject: list) { try? data.write(to: scriptedFile, options: .atomic) }
+        if let data = try? JSONSerialization.data(withJSONObject: list) { Store.write(data, to: scriptedFile) }
         reload()
     }
     static func named(_ id: String) -> CharacterPack? { all.first { $0.id == id } }
@@ -139,8 +138,7 @@ struct CharacterPack: Equatable, Identifiable {
         _ = removed(id); var list = removedRead?.list ?? [:]
         var names = Set(list[id] ?? []); if out { names.insert(name) } else { names.remove(name) }
         list[id] = names.isEmpty ? nil : names.sorted()
-        try? FileManager.default.createDirectory(at: Setup.userFolder, withIntermediateDirectories: true)
-        if let data = try? JSONSerialization.data(withJSONObject: list, options: .sortedKeys) { try? data.write(to: removedFile, options: .atomic) }
+        if let data = try? JSONSerialization.data(withJSONObject: list, options: .sortedKeys) { Store.write(data, to: removedFile) }
         removedRead = (removedFile, list); cache = nil
         return true
     }

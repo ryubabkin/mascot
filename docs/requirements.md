@@ -119,7 +119,7 @@ These principles apply across features. The following checks bring together the 
 - **CHAR-058** · Buddy can move across the usable workspace for a purpose. It stays where an action finishes without wandering or automatically walking back.
 - **CHAR-062** · On a desktop switch Buddy walks in from the corresponding edge and stops just inside it.
 - <a id="char-064"></a>**CHAR-064** · By default, hide Buddy on all displays when sharing or recording is detected. Let the user show Buddy and its conversation for a demo with a persistent switch that applies immediately. In a visible demo, allow new drawings and direct speech according to voice and typed-speech preferences, including during calls. Keep earlier drawings, stickers, unsolicited messages and urgent alerts private in either mode.
-- <a id="char-066"></a>**CHAR-066** · With “Appear if urgent” enabled, urgent or requested alerts can bring Buddy back on a [private display](#char-064). Dismissing the alert restores the previous state. During quiet time, [due-task reminders](#char-145) stay on the card only.
+- <a id="char-066"></a>**CHAR-066** · With “Show urgent messages anyway” enabled, urgent or requested alerts can bring Buddy back on a [private display](#char-064). Dismissing the alert restores the previous state. During quiet time, [due-task reminders](#char-145) stay on the card only.
 - **CHAR-099** · A request to perform an action produces the visible act. Buddy describes its actual appearance and explains when a requested act is infeasible.
 - **CHAR-098** · Buddy can invent an unfamiliar activity while remaining visible and responsive. Creating a scene never holds up the answer.
 - **CHAR-103** · New activities visibly perform what they claim and suit the character.

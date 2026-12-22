@@ -1,5 +1,5 @@
 // Speech helper: Kokoro for English, Supertonic 3 or HolosTTS for Ukrainian. JSON lines on stdin/stdout.
-// In:  {"warm":"kokoro"|"supertonic"|"holos"}   {"id":1,"text":"...","engine":"kokoro","voice":"af_heart","speed":1}
+// In:  {"warm":"kokoro"|"supertonic"|"holos"}   {"id":1,"text":"...","engine":"kokoro","voice":"af_heart","speed":1,"first":true}  (first: it breaks the silence)
 //      {"cancel":7}  (drop everything up to id 7)
 // Out: {"ready":true}   {"id":1,"engine":"kokoro","voice":"af_heart","audio":"<a WAV, base64>"}   {"id":1,"error":"..."}
 // The sound is never written to a file: it goes to the app through the pipe.
@@ -60,20 +60,23 @@ const loaders = {
     const { loadTextToSpeech, loadVoiceStyle } = await import("./vendor/supertonic-helper.mjs");
     const model = voicePath("supertonic-3");
     const tts = await loadTextToSpeech(join(model, "onnx"));
+    // A phrase cancelled meanwhile stops at its next quality step, so the new one needn't wait for it.
+    const estimate = tts.vectorEstOrt.run.bind(tts.vectorEstOrt);
+    tts.vectorEstOrt.run = async (...a) => { await new Promise(setImmediate); if (speaking <= cancelled) throw new Error("cancelled"); return estimate(...a); };
     const styles = new Map();
     // Stress marks on words of two or more syllables make it read Ukrainian better:
     // the same stress data as HolosTTS, when it is there.
     const { stressFrom } = await import("./holos/stress-uk.mjs");
     const ort = await import("onnxruntime-node");
     const stressifier = await stressFrom(voicePath("stress"), ort, { monosyllables: false }).catch(() => null);
-    return async (text, voice, speed) => {
+    return async (text, voice, speed, first) => {
       if (!/^[FM][1-5]$/.test(voice)) throw new Error("Invalid Supertonic voice");
       const name = voice;
       if (!styles.has(name)) styles.set(name, loadVoiceStyle([join(model, "voice_styles", `${name}.json`)]));
       // English words in a Ukrainian sentence are spelled in Ukrainian letters by their sound (english-uk.mjs) and said in
       // the same Ukrainian voice: no switch to its English accent mid-sentence.
       const words = await ukrainianLetters(speakable(text)), said = stressifier ? await stressifier.stress(words) : words;
-      const { wav, duration } = await tts.call(supertonicQuestions(said, voice), "uk", styles.get(name), 8, 1.05 * speed);   // 1.05 is its natural pace
+      const { wav, duration } = await tts.call(supertonicQuestions(said, voice), "uk", styles.get(name), first ? firstSteps : 8, 1.05 * speed);   // 1.05 is its natural pace
       return { samples: Float32Array.from(wav.slice(0, Math.floor(tts.sampleRate * duration[0]))), rate: tts.sampleRate };
     };
   },
@@ -83,6 +86,8 @@ const loaders = {
     return async (text, voice, speed) => tts.speak(await ukrainianLetters(speakable(text)), voice, speed);
   },
 };
+// Quality steps of the piece that breaks the silence: two fewer than the rest, so it sounds about 0.12 s sooner.
+const firstSteps = 6;
 const engines = new Map();
 function engine(name) {
   if (!Object.hasOwn(loaders, name)) return Promise.reject(new Error("Unknown speech engine"));
@@ -106,9 +111,10 @@ function wav(samples, rate) {
   return out;
 }
 
-let cancelled = 0, chain = Promise.resolve();
-async function speak({ id, text, voice, engine: name, speed }) {
+let cancelled = 0, speaking = 0, chain = Promise.resolve();
+async function speak({ id, text, voice, engine: name, speed, first }) {
   if (id <= cancelled) return;
+  speaking = id;
   try {
     if (name === "spell-uk") {
       const prepared = await ukrainianLetters(speakable(text));
@@ -117,13 +123,13 @@ async function speak({ id, text, voice, engine: name, speed }) {
     }
     if (typeof voice !== "string" || !voice) throw new Error("Missing voice");
     const say = await engine(name);
-    const { samples, rate } = await say(text, voice, Number.isFinite(speed) ? Math.min(1.6, Math.max(0.7, speed)) : 1);   // the Settings choice; Supertonic gets 1 and the app plays it faster
+    const { samples, rate } = await say(text, voice, Number.isFinite(speed) ? Math.min(1.6, Math.max(0.7, speed)) : 1, first === true);   // the Settings choice; Supertonic gets 1 and the app plays it faster
     if (id <= cancelled) return;
     const trimmed = trimSilence(samples, rate);
     process.stderr.write(`trimmed ${((samples.length - trimmed.length) / rate).toFixed(2)} s of silence\n`);
     // The sound goes to the app through the pipe and is never a file: what is said stays in memory.
     await send({ id, engine: name, voice, audio: wav(trimmed, rate).toString("base64") });
-  } catch (e) { send({ id, error: String(e.message ?? e) }); }
+  } catch (e) { if (id > cancelled) send({ id, error: String(e.message ?? e) }); }
 }
 
 const lines = createInterface({ input: process.stdin });

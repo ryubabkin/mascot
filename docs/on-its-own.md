@@ -7,7 +7,7 @@ Buddy can [brief you in the morning](#morning-briefing), [watch a page](#watches
 - **In the morning**, Buddy answers your first request, then gives a topic at a time. Expect counts for tasks and stickers. You can interrupt, ask for details and continue.
 - **During the day**, Buddy can mention a particular task, sticker or calendar change by name. It can also group related news. It chooses when to speak or leave a message on screen.
 - **When you want quiet**, use a focus session, quiet hours or “Remind me less.” Calls and detected sharing hold ordinary unsolicited speech. [Alerts](#alerts) such as timers and urgent cards have their own rules.
-- **To see what you missed**, open **Settings → Follows → News queue**. Opening this view leaves the items waiting.
+- **To see what you missed**, open **Settings → News → Queue**. Opening this view leaves the items waiting.
 - **Between conversations**, Buddy can [choose an activity or make a scene](characters.md#new-scenes-and-how-it-learns). Its background work has a daily allowance. [Settings](configuration.md) explains what counts toward it.
 
 ## Learning and quiet drawing
@@ -44,11 +44,11 @@ A tired activity finishes its round. If the whole set is too tired, Buddy asks o
 
 - "Tell me when the download finishes": a watch on Downloads. It tells once and stops; a file watch ends after a day (a week at most). A file arriving in another folder takes a click to watch.
 - Up to 10 watches, each surviving a restart. A web page is followed instead ([Follows](#follows)).
-- "What are you watching?" lists them; "stop watching the download" (or the folder's name) ends one, "stop watching" ends all. **Settings → Features** lists them, each with **Stop watching**.
+- "What are you watching?" lists them; "stop watching the download" (or the folder's name) ends one, "stop watching" ends all. **Settings → News → Folders and pages it watches** lists them, each with **Remove**.
 
 ## Follows
 
-Ask it to follow something; a card shows the address (or the connector and what to watch for). Each follow stays until you stop it, in **Settings → Follows** or by asking, except a page, which ends at its date. Feeds have no limit: stop a noisy one by asking or in Settings. Pages, topics and follows through a connector share a limit of 200 (topics and connectors also have their own, below).
+Ask it to follow something; a card shows the address (or the connector and what to watch for). Each follow stays until you stop it, in **Settings → News** or by asking, except a page, which ends at its date. Feeds have no limit: stop a noisy one by asking or in Settings. Pages, topics and follows through a connector share a limit of 200 (topics and connectors also have their own, below).
 
 | Kind | How it is checked | Pace |
 |---|---|---|
@@ -86,7 +86,7 @@ The briefing and daytime updates share a list of waiting items. A newly discover
 
 **How much is kept.** New items join the back of their priority group. Waiting items survive restarts and a busy inbox. Real deadlines still apply. Unheard news stays pending until Buddy delivers it, you archive it or you unfollow the source. Unfollowing immediately removes pending updates from that source, including postponed items. Delivered items stay in the local inbox history for 48 hours from delivery, even when a single summary covers hundreds of them. The preview and page size limit how much Buddy reads at once. Ask “What else is waiting?” to catch up. Reading the list alone does not mark anything delivered.
 
-For weather updates, ask Buddy to save your city, for example “Use Lviv as my default weather city.” Review the city on the card and click to confirm. Enable **Weather** under **Settings → Briefing**. The same switch controls weather-aware scenes. Asking “Will it rain in Paris tomorrow?” leaves your default alone. You can still ask for a forecast with automatic weather off. Forecast changes can prompt a look during the day.
+For weather updates, ask Buddy to save your city, for example “Use Lviv as my default weather city.” Review the city on the card and click to confirm. Enable **Weather** under **Settings → News**. The same switch controls weather-aware scenes. Asking “Will it rain in Paris tomorrow?” leaves your default alone. You can still ask for a forecast with automatic weather off. Forecast changes can prompt a look during the day.
 
 ### Adapting to interruptions
 
@@ -98,7 +98,7 @@ With the quick judge on, the first eligible short follow-up can clarify whether 
 
 ### Inspecting the queue
 
-In **Settings → Follows → News queue**, expand a group to see what is waiting, when a postponed reminder becomes eligible again, or which items Buddy marked as delivered. Waiting items appear in queue order. Reading this view never acknowledges anything. **Expired** shows up to 20 unheard items by number, category and expiry time. **Recent looks** shows the last 12 background decisions or failures. A reply can be held before it reaches you, and a silent decision is a successful look.
+In **Settings → News → Queue**, expand a group to see what is waiting, when a postponed reminder becomes eligible again, or which items Buddy marked as delivered. Waiting items appear in queue order. Reading this view never acknowledges anything. **Expired** shows up to 20 unheard items by number, category and expiry time. **Recent looks** shows the last 12 background decisions or failures. A reply can be held before it reaches you, and a silent decision is a successful look.
 
 **Speaking** means playback is pending or active. **Spoken** means the audio finished. It cannot confirm you heard it. **Displayed** means the answer is waiting for your acknowledgment. Dismissing the message with a click, opening its link or addressing Buddy again acknowledges it. An automatic replacement, a stopped voice or an audio failure leaves the update waiting. If Buddy was interrupted halfway through a group, you may hear the whole group again. Opening Settings does not acknowledge a message.
 
@@ -106,7 +106,7 @@ When background looks fail, Buddy holds subsequent changes and sends them togeth
 
 ## Morning briefing
 
-Open **Settings → Briefing**. Turn on **When my day starts**, switch off anything you want to skip and drag topics into your preferred order. This is a once-a-day conversation on the cloud engine. You do not need to arrive at a fixed hour.
+Open **Settings → News**. Turn on **Morning briefing**, switch off anything you want to skip and drag topics into your preferred order. This is a once-a-day conversation on the cloud engine. You do not need to arrive at a fixed hour.
 
 Buddy gathers the slower information while you are at the Mac. If you press Fn or speak before the full queue is ready, Buddy keeps preparing it. Ask for the briefing during that time and Buddy tells you it is still preparing. Once ready it asks whether to start and waits for your answer. If everything is ready before your first interaction, the opening can accompany your first reply. Say “continue” to resume an interrupted briefing. Playback needs no separate approval card. If a call, quiet hours, focus or sharing intervenes, the briefing can wait.
 

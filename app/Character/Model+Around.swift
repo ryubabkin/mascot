@@ -123,8 +123,7 @@ import Foundation
         kept["wornSince"] = wornSince.mapValues { $0.timeIntervalSince1970 }
         if let off = tookOff { kept["tookOff"] = ["things": off.things, "at": off.at.timeIntervalSince1970, "afterShake": off.afterShake] }
         guard let data = try? JSONSerialization.data(withJSONObject: kept, options:.sortedKeys), data != lastBodyWrite || !FileManager.default.fileExists(atPath: Self.bodyFile.path) else { return }
-        try? FileManager.default.createDirectory(at: Setup.userFolder, withIntermediateDirectories: true)
-        if (try? data.write(to: Self.bodyFile, options: .atomic)) != nil { lastBodyWrite = data }
+        if Store.write(data, to: Self.bodyFile) { lastBodyWrite = data }
     }
     var keptBody: [String: Any]? {
         guard let data = try? Data(contentsOf: Self.bodyFile), let kept = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -266,7 +265,7 @@ import Foundation
             if spoken { decline("speaking", "a new scene is drawn only at a look with no words: with words, name one you have") }
             else if reflection != nil { decline("drawing", "already drawing") }
             else if let pause = reflectionPause { decline("unavailable", pause) }
-            else if delay > 0 { decline("cooldown", "your looks keep a new scene at most once a week, with limited attempts") }
+            else if delay > 0 { decline("cooldown", "you draw one of your own at most once a day") }
             else if book.full && !(retire.map(book.mayRetire) ?? false) {
                 decline("full", "your scenes are full (\(Sketchbook.most)): name one of your own made scenes that no moment uses, with retire=")
             } else if !mayGesture || urgentNow || what.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -679,8 +678,9 @@ import Foundation
         s.append(("your body", mood == .pastime ? "passing the time: \(pastime?.name ?? "idle")\(pastime.map { p in ", \(Self.minutesSaid(max(0, now.timeIntervalSince(p.began)) / 60)) so far\(driftLasts[p.name].map { " of \(Self.minutesSaid($0))" } ?? ", no length")\(pastimeExit != nil ? ", ending" : "")" } ?? "")" : "\(mood)"))
         // The set its then= keeps (a fresh session's record no longer names it).
         if let set = drift { s.append(("your then", set.isEmpty ? "rest" : set.map { n in (driftLasts[n].map { "\(n) \(Self.minutesSaid($0))" } ?? n) + (driftWhile[n].map { " while \($0)" } ?? "") }.joined(separator: ", ") + (driftRest > 0 ? ", rest \(Int(driftRest)) s between" : ""))) }
-        s.append(("boredom", (boredom.text(now: now) ?? "no scene above 10%") + "; it grows \(String(format: "%.1f", boredom.grow * 100))% a minute while a scene plays, and is gone \(Self.minutes(boredom.recover * 60)) after it stops; a scene at 100% stops, and plays again once below \(Int(Boredom.fresh * 100))%"))
-        if let touched = boredom.touchesText() { s.append(("the user's touches by scene", touched + " (strokes count up, shakes down, fading day by day)")) }
+        s.append(("boredom", (boredom.text(now: now) ?? "no scene above 10%") + "; grows \(String(format: "%.1f", boredom.grow * 100))% a minute, gone \(Self.minutes(boredom.recover * 60)) after"))
+        if let touched = boredom.touchesText() { s.append(("the user's touches by scene", touched)) }
+        if let looks = looksToday.text(now: now) { s.append(("looks today", looks)) }
         let when = DateFormatter(); when.locale = Locale(identifier: "en_US_POSIX"); when.dateFormat = "EEE d MMM HH:mm"
         if wearSource == "requested" || wearSource.hasPrefix("off:") || wornMaking?.source == "requested" { s.append(("wardrobe", "user choice, leave unchanged")) }
         s.append(("wearing", outfit.things.isEmpty ? "nothing" : outfit.things.map { t in t + (wornSince[t].map { " (since \(when.string(from: $0)))" } ?? "") }.joined(separator: ", ")))
@@ -713,8 +713,8 @@ import Foundation
         expireReflection(now: now)
         let nextDraw = boredom.drawingDelay(now)
         let availability = reflectionPause.map { "background drawing paused, " + $0 } ??
-            (nextDraw > 0 ? "your looks may draw a new one again in \(Self.minutes(nextDraw))" : "your looks may draw a new one now (at most one a week)")
-        return "\(book.made) of \(Sketchbook.most) made\(book.full ? " (full)" : ""); drew \(today) new by itself today; \(availability); a new one is drawn in the background, unseen until it plays, and kept whatever the user does meanwhile"
+            (nextDraw > 0 ? "you may draw a new one again in \(Self.minutes(nextDraw))" : "you may draw a new one now")
+        return "\(book.made) of \(Sketchbook.most) made\(book.full ? " (full)" : ""); drew \(today) new by yourself today; \(availability)"
             + (boredom.drawingResult.map { "; last background drawing: \($0.rawValue)" } ?? "")
             + (plays.isEmpty ? "" : "; times each made scene has played: \(plays)")
             + (cost > 0 ? "; the last one drawn cost \(cost) tokens" : "") + (sceneRefused.map { "; your last new scene was not begun: \($0)" } ?? "") + (letGoRefused.map { "; \($0)" } ?? "")
