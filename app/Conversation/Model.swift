@@ -440,7 +440,7 @@ import ServiceManagement
     var desktopScreens: () -> [Desktop.Screen] = { Desktop.screensNow() }
     var windowOwner: (Win) -> String? = { Desktop.owner($0) }
     var creatureFrame: () -> CGRect? = { nil }
-    // Where the pointer is, top-left origin as creatureFrame (its eyes follow it in idle).
+    // Where the pointer is, top-left origin as creatureFrame (its eyes follow it where they are free).
     var pointerAt: () -> CGPoint? = { let p = NSEvent.mouseLocation; return CGPoint(x: p.x, y: NSScreen.top - p.y) }
     var ownThings: () -> [(what: String, frames: [CGRect])] = { [] }
     var desktopNames: [String: Int] = [:]           // the window each name in the last answer meant, by its number

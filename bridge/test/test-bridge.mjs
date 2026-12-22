@@ -1249,9 +1249,11 @@ rmSync(dir, { recursive: true, force: true });
     waited.wait === true && waited.what === "juggles fire" && !("wait" in own) && !("wait" in named), { waited, own, named }); }
 { const { createAround, readLookNotes } = await import("../around.mjs"), { splitLook } = await import("../stage-filter.mjs");
   let a = splitLook('<stage silent="yes" scene="wave" then="Dancing, sleeping, new, dancing, reading" rest="0" look="12.5" learned="Likes quiet mornings. Shakes mean less."/>');
-  check("look: then, rest, look and learned are read; then keeps up to three known names", a.silent && a.scene === "wave" && JSON.stringify(a.then) === '["dancing","sleeping","reading"]' && a.rest === 0 && a.look === 12.5
+  check("look: then, rest, look and learned are read; then keeps each name once", a.silent && a.scene === "wave" && JSON.stringify(a.then) === '["dancing","sleeping","reading"]' && a.rest === 0 && a.look === 12.5
     && splitLook('<stage silent="yes" urgent="yes"/>').urgent === true && splitLook('<stage silent="yes" urgent="no"/>').urgent === undefined
     && splitLook('<stage silent="yes" then="sitting" rest="soon"/>').rest === undefined && splitLook('<stage silent="yes" then="sitting" rest="-5"/>').rest === undefined && splitLook('<stage silent="yes" then="sitting" rest="45"/>').rest === 45 && a.learned === "Likes quiet mornings. Shakes mean less.", a);
+  const wide = splitLook(`<stage silent="yes" then="${"abcdefghij".split("").map(c => `${c}scene 5`).join(", ")}"/>`);
+  check("look: a set holds up to eight scenes, each with its minutes", wide.then.length === 8 && wide.then.at(-1) === "hscene" && Object.keys(wide.lasts).length === 8, wide);
   const later = splitLook('<stage silent="yes" recheck="12" defer="busy"/>');
   check("look: a review is independent of speech, pace and a delivered item's cooldown",
     later.silent && later.recheck === 12 && later.deferReason === "busy" && !later.pace && !later.revisit &&
@@ -1279,10 +1281,10 @@ rmSync(dir, { recursive: true, force: true });
     && splitLook('<stage silent="yes" scene="new" what="a leap" retire="kite 2"/>').retire === undefined && splitLook('<stage silent="yes" scene="new" what="a leap" retire="a b c d e"/>').retire === undefined);
   const runs = splitLook('<stage silent="yes" then="book:5, Knitting, tea:x, book:2, sitting:2.7, cartwheel:1"/>');
   check("look: how long a then= scene goes on, in minutes, after its name (a space or a colon); the first length named counts, a name is kept once, a broken length is none",
-    JSON.stringify(runs.then) === '["book","knitting","tea"]' && JSON.stringify(runs.lasts) === '{"book":5}' && !("times" in runs), runs);
+    JSON.stringify(runs.then) === '["book","knitting","tea","sitting","cartwheel"]' && JSON.stringify(runs.lasts) === '{"book":5,"sitting":2.7,"cartwheel":1}' && !("times" in runs), runs);
   const timed = splitLook('<stage silent="yes" then="reading 20, Knitting 2.5, juggling, kite 0, coffee 99999"/>');
   check("look: lengths are minutes above 0, a day at most; a scene with none goes on until the next look; no length at all sends none",
-    JSON.stringify(timed.then) === '["reading","knitting","juggling"]' && JSON.stringify(timed.lasts) === '{"reading":20,"knitting":2.5}'
+    JSON.stringify(timed.then) === '["reading","knitting","juggling","kite","coffee"]' && JSON.stringify(timed.lasts) === '{"reading":20,"knitting":2.5,"coffee":1440}'
     && splitLook('<stage silent="yes" then="kite 0, coffee 99999"/>').lasts?.coffee === 1440 && splitLook('<stage silent="yes" then="kite 0, coffee 99999"/>').lasts?.kite === undefined
     && !("lasts" in splitLook('<stage silent="yes" then="sitting"/>')) && !("lasts" in splitLook('<stage silent="yes" then=""/>')), timed);
   const tied = splitLook('<stage silent="yes" then="dancing 30, knitting, sleeping" while="dancing sound, Knitting Quiet Hours, sleeping music, tea away, dancing away"/>');
@@ -1453,6 +1455,10 @@ rmSync(dir, { recursive: true, force: true });
   check("look: counts are dropped, the scenes it has kept", JSON.stringify(answers.at(-1)?.then) === '["dancing","waving"]' && !("times" in answers.at(-1)), answers.at(-1));
   reply = () => '<stage silent="yes" then="juggling:4, waving"/>'; await around.look(look(34, ["own"], "15:10 the time you chose to look again"));
   check("look: a scene it does not have is left out", JSON.stringify(answers.at(-1)?.then) === '["waving"]', answers.at(-1));
+  around.close();
+  around = made({ scenes: () => ["sleeping", "jumpRope"] }); answers.length = 0;
+  reply = () => '<stage silent="yes" scene="jumpRope" then="jumpRope 5, sleeping" while="jumpRope sound"/>'; await around.look(look(35, ["own"], "15:20 the time you chose to look again"));
+  check("look: a scene with a capital in its name is one it has, with its minutes and its tie", answers[0]?.dropped === 0 && answers[0].scene === "jumpRope" && JSON.stringify([answers[0].then, answers[0].lasts, answers[0].while]) === '[["jumpRope","sleeping"],{"jumpRope":5},{"jumpRope":"sound"}]', answers[0]);
   around.close();
   // No live key or API calls. Hold the judge until the look has already left.
   {

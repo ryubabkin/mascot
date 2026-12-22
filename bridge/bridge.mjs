@@ -700,7 +700,7 @@ export function createBridge(deliver, overrides = {}) {
   }
   // What it did by itself at its looks around since the last request, so the conversation can answer for it.
   const lookedText = looks => {
-    const lines = Array.isArray(looks) ? looks.filter(h => typeof h === "string" && h).slice(-6).map(h => "- " + h.slice(0, 460)) : [];
+    const lines = Array.isArray(looks) ? looks.filter(h => typeof h === "string" && h).slice(-6).map(h => "- " + h.slice(0, 700)) : [];
     return lines.length ? `(By yourself since the last request, at your looks around, with why you chose so; mention only if it matters or the user asks:\n${lines.join("\n")})\n\n` : "";
   };
   // What the app's gate held while nothing unasked could reach the user (quiet hours, a call, focus, presenting,

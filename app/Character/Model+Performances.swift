@@ -366,7 +366,7 @@ import ServiceManagement
             if let mouth = face.mouth { given["mouth"] = mouth.rawValue }
             if let sign = face.sign { given["sign"] = "\(sign)"; worn.append("sign") }
         }
-        if preparing == nil, given["eyes"] == nil, eyesFree(mood, scene: scene), let look = eyesToPointer() { given["eyes"] = look }
+        if preparing == nil, given["eyes"] == nil, eyesFree(mood, scene: scene), let look = eyesToPointer() { given["gaze"] = look }
         if pack.scripted != nil { worn = worn.filter(pack.wornScripts.contains) }
         let key = (["\(pack.id)/\(scene)"] + given.keys.sorted().map { "\($0)=\(given[$0]!)" } + worn).joined(separator: " ")
         // An exact source match can use the validated frames already on disk.
@@ -465,11 +465,11 @@ import ServiceManagement
         if let packet { filmCache.persist(packet, forKey:key) }
         else if Self.underTest { filmCache.write(key, raw) }
     }
-    // A prototype: in idle its eyes turn towards the pointer, as one of the eyes every character's scenes
+    // Its eyes turn towards the pointer, as one of the eyes every character's scenes
     // already have (left, right, up, down), so each way is a film drawn once and nothing runs live. Nil when the pointer
     // is close by (it looks out at the user), off in Settings, or it isn't on screen.
-    // Where its eyes are free to follow: standing idle, or a calm scene that says so (looksAround: sitting, waiting).
-    // Never while it is busy with something, or in a scene that does something with its eyes itself.
+    // Where its eyes are free to follow: standing idle, or a calm scene that says so (looksAround: sitting, coffee between sips).
+    // Never while it is busy with something, and in a frame where the scene sets its eyes itself (a sip of coffee), those stay (player-run.mjs).
     func eyesFree(_ mood: Mood, scene: String) -> Bool {
         if mood == .idle { return true }
         guard mood == .pastime else { return false }

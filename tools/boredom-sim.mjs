@@ -7,7 +7,7 @@
 //
 // The design (vault: "Why it knits, and boredom"):
 // - boredom per scene, 0..1: +grow a minute while it plays; once it stops, B(t) = B0 · (1 − (t/recover)²), 0 after recover;
-// - a look picks a set of up to three scenes; a scene at 100% hands over to the next fresh one of its set, and only a
+// - a look picks a set of scenes (three here, up to eight in the app); a scene at 100% hands over to the next fresh one of its set, and only a
 //   set used up brings a look;
 // - while=: a scene the look ties to a sensed fact (sound playing, the user away) tires 4 times slower while it holds;
 // - the user's strokes and shakes: per scene, a learned liking the looks see (fades 5% a day); once a day the growth

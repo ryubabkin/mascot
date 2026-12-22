@@ -149,13 +149,31 @@ import Foundation
                     b.pass("yoyo", seconds: 0, tied: false, now: t0); b.pass("tower", seconds: 0, tied: false, now: t0 + day); b.pass("coffee", seconds: 0, tied: false, now: coffeeAt)
                     let said = b.unplayed(["coffee", "kite", "juggling", "tower", "yoyo"], now: coffeeAt, calendar: c)
                     check("pastimes not played lately are told, never played first, then longest ago",
-                          empty == nil && said == "not once since this record began (3 days ago): juggling, kite; last played: yoyo 3 days ago, tower 2 days ago")
+                          empty == nil && ["juggling, kite", "kite, juggling"].contains { said == "not once since this record began (3 days ago): \($0); last played: yoyo 3 days ago, tower 2 days ago" })
+                    let orders = (0..<20).map { b.unplayed(["kite", "juggling", "book"], now: coffeeAt + Double($0) * day, calendar: c)?.components(separatedBy: "): ").last }
+                    check("those never played come in an order of the day: another on other days, the same all day",
+                          Set(orders).count > 1 && b.unplayed(["book", "kite", "juggling"], now: coffeeAt + 3600, calendar: c) == b.unplayed(["kite", "juggling", "book"], now: coffeeAt, calendar: c))
                     check("with all played today, nothing is told", b.unplayed(["coffee"], now: coffeeAt, calendar: c) == nil)
                     var old = Boredom(); old.scenes = ["kite": .init(level: 0.5, stopped: t0)]
                     var json = (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(old))) as? [String: Any] ?? [:]; json["lastPlayed"] = nil; json["playedSince"] = nil
                     var read = (try? JSONSerialization.data(withJSONObject: json)).flatMap { try? JSONDecoder().decode(Boredom.self, from: $0) }
                     read?.pass("coffee", seconds: 0, tied: false, now: t0 + day)
                     check("a character saved before this record opens, and keeps what it knew", read?.unplayed(["kite", "coffee"], now: t0 + day, calendar: c) == "last played: kite yesterday")
+                }
+                do {    // A scene whose own name has a capital: a look's answer comes in small letters, and the body plays it.
+                    giveTestPastimes()
+                    var listed = CharacterPack.listedCharacters()
+                    if let i = listed.firstIndex(where: { $0["id"] as? String == "octopus" }), var said = listed[i]["said"] as? [[String: Any]] { said.append(["name": "jumpRope", "about": "jumps a rope", "when": "", "seconds": 6]); listed[i]["said"] = said }
+                    CharacterPack.setScripted(listed)
+                    let j = Model(); j.testSend = { _ in }
+                    j.applyLook(["id": j.aroundId, "kinds": ["own"], "then": ["jumprope"], "lasts": ["jumprope": 5], "while": ["jumprope": "sound"]], now: t0)
+                    check("a scene with a capital in its name is found, with its minutes and its tie", j.drift == ["jumpRope"] && j.driftLasts == ["jumpRope": 5] && j.driftWhile == ["jumpRope": "sound"])
+                    j.drift = ["jumprope"]; j.keepBody()
+                    let again = Model(); again.testSend = { _ in }; again.restoreBody(now: t0)
+                    check("a scene kept in small letters comes back by its own name, and the log knows it", again.drift == ["jumpRope"] && again.logName("jumprope") == "jumpRope")
+                    again.driftWhile = [:]; again.nextPastime = t0; again.passTime(now: t0.addingTimeInterval(1))
+                    check("the body plays it", again.pastime?.name == "jumpRope")
+                    giveTestPastimes()
                 }
                 // The formula.
                 var b = Boredom()

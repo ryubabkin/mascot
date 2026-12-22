@@ -33,6 +33,11 @@ struct CharacterPack: Equatable, Identifiable {
     // Its pastimes: every scene it has that the app doesn't call by name. A new scene script is a new pastime.
     var pastimes: [SceneSaid] { said.values.filter { Mood(rawValue: $0.name) == nil && $0.seconds > 0 }.sorted { $0.name < $1.name } }
     func pastime(_ name: String) -> SceneSaid? { said[name].flatMap { Mood(rawValue: $0.name) == nil && $0.seconds > 0 ? $0 : nil } }
+    // A scene by the name the assistant wrote: its names arrive in small letters, a scene's own may have capitals (jumpRope).
+    func sceneName(_ written: String) -> String {
+        let n = written.lowercased()
+        return said[n] != nil ? n : said.keys.first { $0.lowercased() == n } ?? n
+    }
     var rawValue: String { id }
     var shown: String { Language.pick(name, nameUk) }
 

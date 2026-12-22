@@ -161,16 +161,19 @@ struct Boredom: Codable, Equatable {
         guard !tired.isEmpty else { return nil }
         return tired.map { "\($0.0) \(Int(($0.1 * 100).rounded()))%\($0.0 == playing ? " (playing)" : "")" }.joined(separator: ", ")
     }
-    // For its looks: the pastimes it has not played today, longest ago first. By whole days, so the line changes once a day
+    // For its looks: the pastimes it has not played today, longest ago first, those alike in an order of the day's own, so no name is always first. By whole days, so the line changes once a day
     // or when one of them plays. A fact only: without it, a scene it never thought of was nowhere in what it saw.
     func unplayed(_ names: [String], now: Date, calendar: Calendar = .current) -> String? {
         guard let since = playedSince else { return nil }
         func days(_ d: Date) -> Int { calendar.dateComponents([.day], from: calendar.startOfDay(for: d), to: calendar.startOfDay(for: now)).day ?? 0 }
         func ago(_ n: Int) -> String { n <= 0 ? "today" : n == 1 ? "yesterday" : "\(n) days ago" }
-        let never = names.filter { lastPlayed?[$0] == nil }.sorted()
+        let today = UInt64(max(0, calendar.startOfDay(for: now).timeIntervalSinceReferenceDate))
+        func rank(_ name: String) -> UInt64 { "\(today) \(name)".utf8.reduce(14_695_981_039_346_656_037) { ($0 ^ UInt64($1)) &* 1_099_511_628_211 } }
+        let names = names.sorted { rank($0) < rank($1) }
+        let never = names.filter { lastPlayed?[$0] == nil }
         var before: [(name: String, days: Int)] = []
-        for name in names.sorted() { if let at = lastPlayed?[name], days(at) > 0 { before.append((name, days(at))) } }
-        before.sort { a, b in a.days == b.days ? a.name < b.name : a.days > b.days }
+        for name in names { if let at = lastPlayed?[name], days(at) > 0 { before.append((name, days(at))) } }
+        before.sort { a, b in a.days == b.days ? rank(a.name) < rank(b.name) : a.days > b.days }
         var parts: [String] = []
         if !never.isEmpty { parts.append("not once since this record began (\(ago(days(since)))): " + never.joined(separator: ", ")) }
         if !before.isEmpty { parts.append("last played: " + before.map { "\($0.name) \(ago($0.days))" }.joined(separator: ", ")) }

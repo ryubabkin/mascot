@@ -132,7 +132,7 @@ import Foundation
     }
     func restoreBody(now: Date = Date()) {
         restoreWear(now: now)
-        guard drift == nil, let then = keptBody?["then"] as? [String] else { return }
+        guard drift == nil, let then = (keptBody?["then"] as? [String])?.map(CharacterPack.chosen.sceneName) else { return }
         drift = then; driftRest = (keptBody?["rest"] as? NSNumber)?.doubleValue ?? 0
         driftLasts = Self.lasts(keptBody?["lasts"], of: then)
         driftWhile = Self.ties(keptBody?["while"], of: then)
@@ -141,14 +141,14 @@ import Foundation
     static func ties(_ any: Any?, of then: [String]) -> [String: String] {
         let known = Setup.lists["ties"] as? [String] ?? []
         return (any as? [String: Any] ?? [:]).reduce(into: [:]) { out, t in
-            if then.contains(t.key.lowercased()), let fact = t.value as? String, known.contains(fact) { out[t.key.lowercased()] = fact }
+            if let name = then.first(where: { $0.lowercased() == t.key.lowercased() }), let fact = t.value as? String, known.contains(fact) { out[name] = fact }
         }
     }
     // How long each scene goes on, in minutes, as its look chose: only for scenes of its set, above 0.
     static func lasts(_ any: Any?, of then: [String]) -> [String: Double] {
         var out: [String: Double] = [:]
         for (name, value) in any as? [String: Any] ?? [:] {
-            if then.contains(name.lowercased()), let v = (value as? NSNumber)?.doubleValue, v.isFinite, v > 0 { out[name.lowercased()] = v }
+            if let own = then.first(where: { $0.lowercased() == name.lowercased() }), let v = (value as? NSNumber)?.doubleValue, v.isFinite, v > 0 { out[own] = v }
         }
         return out
     }
@@ -195,7 +195,7 @@ import Foundation
         var did: [String] = []
         let why = (m["why"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines), because = why.isEmpty ? "" : "(why: \(why)) "
         if let n = m["dropped"] as? Int, n > 0 { did.append("named \(n == 1 ? "a scene or a thing to wear" : "\(n) scenes or things to wear") you do not have, which were left out") }
-        if let then = (m["then"] as? [String])?.map({ $0.lowercased() }) {
+        if let then = (m["then"] as? [String])?.map(CharacterPack.chosen.sceneName) {
             let rest = (m["rest"] as? NSNumber)?.doubleValue ?? 0, changed = drift.map { Set($0) != Set(then) } ?? true
             syncBoredom()
             boredom.history.chose(then, now: now)
@@ -285,8 +285,9 @@ import Foundation
         else if !gesture.isEmpty {
             let why = playing ? "a scene playing" : mayGesture ? nil : waited ? "it waited for the user" : urgentNow ? (whyStill ?? "reduce motion") : whyStill ?? unaskedHold(now: now, moving: true) ?? "may not move"
             if why == nil, act(gesture, what: what, unasked: true, retire: book.full ? retire : nil, now: now) {
-                did.append("played your scene \"\(gesture)\"")
-                playedGesture = gesture
+                let own = CharacterPack.chosen.sceneName(gesture)
+                did.append("played your scene \"\(own)\"")
+                playedGesture = own
                 record(["event": "look applied", "kind": "gesture", "scene": logName(gesture)])
             } else { record(["event": "look applied", "kind": "no gesture", "scene": logName(gesture), "why": why ?? (gesture == "new" ? "nothing to draw" : "unknown scene")]) }
         }
@@ -391,7 +392,7 @@ import Foundation
     // For the log: a scene by its name when the character has it (a kept one's name is its own words), and a face by
     // the words it takes.
     func logName(_ s: String) -> String {
-        let n = s.lowercased()
+        let n = CharacterPack.chosen.sceneName(s)
         if n.isEmpty || n == "new" || CharacterPack.chosen.said[n] != nil || Mood(rawValue: n) != nil { return n }
         return book.named(n) != nil ? "kept" : "unknown"
     }

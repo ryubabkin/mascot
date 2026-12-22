@@ -8,6 +8,9 @@ tagged `v<version>`.
 ## Unreleased
 
 - Buddy knows which of its pastimes it has not played for a while, and more of them suit an ordinary day. It still chooses for itself.
+- Buddy names up to eight pastimes that fit the moment instead of three, and chance picks which comes next.
+- Its eyes also follow the pointer while it drinks coffee, between sips. A scene that sets its own eyes for a moment keeps them.
+- Fixed: Buddy could not choose the jumping rope or the paper plane as a pastime.
 - **How often it speaks up** shows the current pace without a Reset button: ask Buddy to speak up more or less often.
 - Adding or removing a holiday calendar in **Settings → Connections** shows at once. The page also lists the calendars Buddy reads for events: turn off the ones it should skip.
 

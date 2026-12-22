@@ -45,7 +45,7 @@ for (const [kind, change, now] of day) {
   await b({ type: "around", id, kinds: [kind], change, state: now, language: "en" });
   for (let waited = 0; waited < 120000 && !got.slice(before).some(m => m.type === "looked" && m.id === id); waited += 200) await new Promise(r => setTimeout(r, 200));
   const a = got.find(m => m.type === "looked" && m.id === id);
-  const shape = a && !a.none && (a.then === undefined || (Array.isArray(a.then) && a.then.length <= 3)) && (a.rest === undefined || (typeof a.rest === "number" && a.rest >= 0)) && (a.look === null || (typeof a.look === "number" && a.look >= 0));
+  const shape = a && !a.none && (a.then === undefined || (Array.isArray(a.then) && a.then.length <= 8)) && (a.rest === undefined || (typeof a.rest === "number" && a.rest >= 0)) && (a.look === null || (typeof a.look === "number" && a.look >= 0));
   check(`look ${id} (${kind}): answered with a well-formed stage line`, shape, { answer: a && { scene: a.scene, then: a.then, lasts: a.lasts, rest: a.rest, look: a.look, words: a.words, tokens: a.usage?.tokens, reason: a.reason, error: a.error } });
   if (kind === "pace") {
     const ids = a?.tell == null ? [] : [a.tell].flat();

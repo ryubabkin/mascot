@@ -97,6 +97,8 @@ vm.runInContext(`pose = (t, c, step) => {
   // Desktop tools hold frame zero. The normal blink also starts at zero.
   if (t === 0 && given.grip === 1 && c.blink == null) c.blink = false;
   if (given.eyes) c.eyes = given.eyes;
+  // Following the pointer: only where the scene leaves the eyes alone, so a sip keeps them shut.
+  else if (given.gaze && c.eyes == null && c.look == null && c.watch == null) c.eyes = given.gaze;
   if (given.mouth) c.mouth = given.mouth;
   // Freeze the scene's grip and all props. Only the character advances its feet.
   // Walk in place so a profile character never swaps the side holding the pen.

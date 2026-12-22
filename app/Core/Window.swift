@@ -38,7 +38,7 @@ struct CreatureArea: Shape {
     private(set) var mood: Mood?
     private var pack = CharacterPack.chosen
     private var face: Expression?           // a reply's expression shows, and goes, at once too
-    private var eyes: String?               // where its eyes follow the pointer in idle: a new way is drawn at once, not at the film's next frame
+    private var eyes: String?               // where its eyes follow the pointer: a new way is drawn at once, not at the film's next frame
     private var next = Date.distantPast
     private var round: Date?                // when the round of the scene passing the time ends: a new round, its exit, or the next scene is drawn at once
     private(set) var frames = 0             // for tests

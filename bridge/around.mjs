@@ -162,6 +162,9 @@ export function createAround({ query, options, system, inventory = () => null, p
     const things = worn(), out = [];
     if (a.wear?.length && things) { const kept = a.wear.filter(w => things.includes(w)); out.push(...a.wear.filter(w => !things.includes(w))); a = kept.length ? { ...a, wear: kept } : (({ wear, ...rest }) => rest)(a); }
     const names = scenes(); if (!names) { dropped = out; return a; }
+    // A stage line's names come in small letters; a scene goes by its own ("jumpRope").
+    const own = n => names.find(x => x.toLowerCase() === n) ?? n, keyed = o => Object.fromEntries(Object.entries(o).map(([n, v]) => [own(n), v]));
+    a = { ...a, ...(a.scene && { scene: own(a.scene) }), ...(a.then && { then: a.then.map(own) }), ...(a.lasts && { lasts: keyed(a.lasts) }), ...(a.while && { while: keyed(a.while) }) };
     const has = n => names.includes(n);
     if (a.scene && a.scene !== "new" && !has(a.scene)) { out.push(a.scene); a = { ...a, scene: "" }; }
     // A then= of only unknown names keeps what it had; then="" (rest) is its own choice and stays.

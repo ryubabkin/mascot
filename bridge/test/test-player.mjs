@@ -76,6 +76,10 @@ check("player: what a scene is told is plain numbers and short words only", (awa
 const juggling = await player.film("octopus", "juggling");
 { const sitting = await player.film("octopus", "sitting");      // its eyes may follow the pointer; busy scenes keep theirs (2026-12-17)
   check("player: a calm scene says its eyes are free (sitting); a busy one doesn't (juggling)", sitting.looksAround === true && juggling.looksAround === false); }
+{ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b), coffee = await player.film("octopus", "coffee"), aside = await player.film("octopus", "coffee", { gaze: "left" }), busy = await player.film("octopus", "juggling", { gaze: "left" }), at = s => Math.round(s * limits.fps);
+  check("player: drinking coffee, its eyes follow the pointer between sips and stay shut during one; a scene that watches something keeps its look",
+    coffee.looksAround === true && !same(coffee.frames[at(0.8)], aside.frames[at(0.8)]) && same(coffee.frames[at(2.4)], aside.frames[at(2.4)]) && same(busy.frames, juggling.frames)
+    && same((await player.film("octopus", "idle", { eyes: "happy", gaze: "left" })).frames, (await player.film("octopus", "idle", { eyes: "happy" })).frames)); }
 check("player: the creature is drawn every frame in its own colours", juggling.frames.every(f => f.some(c => c[5] === "#f07d6b") && f.some(c => c[5] === "#bf5440")));
 { const said = await player.describe("octopus"), of = n => said.find(s => s.name === n);
   check("player: every scene says what it shows, how long it is and when it fits, without being drawn", said.length === all.length && said.every(s => s.about && s.seconds >= 1 && s.seconds <= limits.seconds)

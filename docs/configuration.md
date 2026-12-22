@@ -33,7 +33,7 @@ Right-click the mascot. Ten pages in a sidebar. A control says what it does unde
 | Setting | What it does |
 |---|---|
 | Character (Octopus) | Octopus, Alpaca, or one you made or added ([characters.md](characters.md)), with a live preview. Each keeps its own name and voices |
-| Eyes follow the pointer (on) | While it stands by, it looks towards the pointer |
+| Eyes follow the pointer (on) | It looks towards the pointer while it stands by, sits, or holds its coffee between sips. Busy scenes keep their eyes on what they do |
 | Name (Buddy; Жучок) | The name in the language chosen in General; also how you call it ("Hey Buddy", «Жучку», «Привіт, Жучку») |
 | Personality | A short description of how it talks and behaves. **Reset personality** keeps names, voices and other changes. Shared instructions stay hidden |
 | Scenes and clothes | Built-in scenes, scenes it made and clothes it made: [what each list does](characters.md#the-scenes-tab) |

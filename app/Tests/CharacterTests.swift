@@ -112,14 +112,14 @@ import EventKit
                     check("yes and no: nodding and head-shake are the app's own scenes, so neither can be removed",
                           Mood(rawValue: "nodding") != nil && Mood(rawValue: "head-shake") != nil && !CharacterPack.mayRemove("nodding") && !CharacterPack.mayRemove("head-shake"))
                 }
-                do {    // A prototype: in idle its eyes turn towards the pointer, as a film of its own eyes
+                do {    // In idle its eyes turn towards the pointer, as a film of its own
                     var sent: [[String: Any]] = []; let e = Model(); e.testSend = { sent.append($0) }
                     e.creatureFrame = { CGRect(x: 500, y: 500, width: 160, height: 180) }
                     var at = CGPoint(x: 100, y: 590); e.pointerAt = { at }
                     let left = e.eyesToPointer(); at = CGPoint(x: 1200, y: 600); let right = e.eyesToPointer()
                     at = CGPoint(x: 580, y: 100); let up = e.eyesToPointer(); at = CGPoint(x: 590, y: 600); let close = e.eyesToPointer()
                     at = CGPoint(x: 100, y: 590); _ = e.filmShapes(for: .idle, at: Date())
-                    let asked = sent.contains { ($0["type"] as? String) == "film" && ($0["scene"] as? String) == "idle" && ($0["given"] as? [String: Any])?["eyes"] as? String == "left" }
+                    let asked = sent.contains { ($0["type"] as? String) == "film" && ($0["scene"] as? String) == "idle" && ($0["given"] as? [String: Any])?["gaze"] as? String == "left" && ($0["given"] as? [String: Any])?["eyes"] == nil }
                     UserDefaults.standard.set(false, forKey: "eyesFollow"); let off = e.eyesToPointer(); UserDefaults.standard.removeObject(forKey: "eyesFollow")
                     check("eyes: in idle they look towards the pointer (an idle film with those eyes); close by, or off in Settings, they don't",
                           left == "left" && right == "right" && up == "up" && close == nil && asked && off == nil)
@@ -258,7 +258,7 @@ import EventKit
                 do {   // Eyes follow in idle and in a calm scene that says so (sitting), never in a busy one or another mood.
                     let calm: [String: Any] = ["name": "sitting", "about": "", "when": "any", "fps": 15, "seconds": 4, "loop": true, "looksAround": true, "frames": (0..<60).map { _ in [["r", 0, 0, 1, 1, "#ffffff", 1]] }]
                     var busy = calm; busy["name"] = "juggling"; busy["looksAround"] = false
-                    let f = Model(); f.films["octopus/sitting"] = Film(calm); f.films["octopus/juggling eyes=left"] = Film(busy)
+                    let f = Model(); f.films["octopus/sitting"] = Film(calm); f.films["octopus/juggling gaze=left"] = Film(busy)
                     let parts = [f.eyesFree(.idle, scene: "idle"), f.eyesFree(.pastime, scene: "sitting"), !f.eyesFree(.pastime, scene: "juggling"), !f.eyesFree(.thinking, scene: "thinking"), !f.eyesFree(.pastime, scene: "kite")]
                     check("eyes: free in idle and in a calm scene (sitting); not while juggling, thinking or in a scene it hasn't got \(parts)", !parts.contains(false))
                 }

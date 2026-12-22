@@ -53,7 +53,7 @@ export function parseStage(attributes) {
     ...(keep === "yes" || keep === "no" ? { keep: keep === "yes" } : {}) };
 }
 
-// A look's answer (bridge/around.mjs): the same line, whole, with three more attributes. then: up to three
+// A look's answer (bridge/around.mjs): the same line, whole, with three more attributes. then: up to eight
 // scenes the body drifts among until the next look, each with how long it goes on in minutes (lasts); then="" rests; no then keeps what it had (undefined). look: when to
 // look again, in minutes, any number from 0; none (null) waits for the next change. learned: its own few sentences on
 // how this user takes it. why: its own few words on why it chose so, told to the conversation with the next request,
@@ -69,7 +69,7 @@ export function parseStage(attributes) {
 // A scene, face and new scene may come with silent="yes" here: silent only means no words.
 const long = (a, k, most) => new RegExp(`\\b${k}="([^"]*)"`).exec(a)?.[1]?.slice(0, most);
 export function parseLook(attributes) {
-  const scene = sceneOf(attributes), thenText = long(attributes, "then", 300), lookText = long(attributes, "look", 20), restText = long(attributes, "rest", 20), learnedText = long(attributes, "learned", 2000), why = plain((long(attributes, "why", 400) ?? "").replace(/[():]/g, " "), 200);      // no brackets: it is told inside one
+  const scene = sceneOf(attributes), thenText = long(attributes, "then", 500), lookText = long(attributes, "look", 20), restText = long(attributes, "rest", 20), learnedText = long(attributes, "learned", 2000), why = plain((long(attributes, "why", 400) ?? "").replace(/[():]/g, " "), 200);      // no brackets: it is told inside one
   // Each scene may carry how long it goes on, in minutes, after its name ("reading 20", "book:5"): the look's own choice.
   // None given: it goes on until the next look changes it. The first length named for a scene counts.
   const runs = thenText === undefined ? [] : thenText.split(",").map(t => {
@@ -77,7 +77,7 @@ export function parseLook(attributes) {
     return { name, minutes };
   }).filter(r => r.name && r.name !== "new");
   // Only an explicitly empty value means rest. An unusable nonempty list leaves the current plan alone.
-  const then = thenText === undefined || (thenText.trim() && !runs.length) ? undefined : [...new Set(runs.map(r => r.name))].slice(0, 3);
+  const then = thenText === undefined || (thenText.trim() && !runs.length) ? undefined : [...new Set(runs.map(r => r.name))].slice(0, 8);
   const lasts = {};
   for (const r of runs) if (then?.includes(r.name) && !(r.name in lasts) && Number.isFinite(r.minutes) && r.minutes > 0) lasts[r.name] = Math.min(r.minutes, 1440);
   const tied = {};
