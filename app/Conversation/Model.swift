@@ -214,8 +214,12 @@ import ServiceManagement
     var lastRemark: Date?, paceWokeAt: Date?
     var remarks: [Remark] = []
     @Published var attention = AttentionHistory()
+    var tellsRefused = 0        // looks in a row whose news couldn't be said (reviewQueue)
     var followFile: URL?
     var followsLooking: Set<UUID> = []
+    @Published var youtube: YouTubeList?                          // the subscriptions kept in step (YouTubeList.swift)
+    @Published var youtubeBusy = false
+    var youtubeKey: () -> String = { Model.underTest ? "" : YouTubeKey.read() }      // the self-tests never read the real one
     var feedValidators: [UUID: FeedValidator] = [:]
     var fetchFeed: (URLRequest) async throws -> (Data, URLResponse) = { try await Model.publicSession.data(for: $0) }
     var followLookup: (id: Int, follows: [UUID], at: Date)?      // the topics being looked up now (bridge/follow.mjs)
@@ -316,6 +320,7 @@ import ServiceManagement
     var reflection: (id: Int, began: Date)?
     var drawingUnasked: Set<Int> = []     // scenes being written that its looks began by themselves, by id
     var drawingWaited: Set<Int> = []      // new scenes the user asked to see (wait="yes"), by id: it shows it is at work on them
+    var tellRefused: String?              // why its last look's words weren't said, for its next looks (Queue.swift)
     var letGoRefused: String?             // why its last look couldn't let a scene go, for its next looks
     var sceneRefused: String?             // why its last look's new scene was not begun, for its next looks  // a scene its look named to let go for the new one being written, by id
     var setAside: [Int: Bool] = [:]       // scenes still being written that are no longer to be played, by id: whether asked for
@@ -746,7 +751,7 @@ import ServiceManagement
         watchFile = Setup.profile.file("watches.json")
         loadWatches()
         followFile = Setup.profile.file("follows.json"); factFile = Setup.profile.file("facts.json")
-        loadFollows(); loadFacts(); loadRemarks()
+        loadFollows(); loadYouTube(); loadFacts(); loadRemarks()
         wakeUpFile = Setup.profile.file("wakeups.json")
         loadWakeUps()
         Place.asked = { [weak self] in self?.record(["event": "service", "service": $0]) }

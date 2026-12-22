@@ -97,6 +97,19 @@ TypeSafe is a paid third-party API, billed by TypeSafe, apart from your Claude p
 
 What goes to TypeSafe is listed in [privacy.md](privacy.md#what-leaves-the-mac).
 
+### YouTube subscriptions
+
+Optional and free. Buddy reads your public subscriptions once a day and follows the same channels.
+
+1. In YouTube on a computer, click your picture, open **Settings → Privacy** and turn off **Keep all my subscriptions private**. Anyone can then see them, and your account shows in those channels' subscriber lists.
+2. In [Google Cloud](https://console.cloud.google.com), create a project, open **APIs & Services → Library** and enable **YouTube Data API v3**.
+3. In **APIs & Services → Credentials**, create an **API key**. Restrict it to **YouTube Data API v3**.
+4. In Buddy, open **Settings → Connections → YouTube** and click **Set up…** (or **Settings → Notifications → Add… → YouTube**), enter your handle (`@name`) and the key, and click **Read my subscriptions**. Buddy shows what it would add. Nothing changes until you click **Follow them**.
+
+If a reading fails or comes back empty, nothing is removed.
+
+Without a key, add channels one by one: **Settings → Notifications → Add… → Channel or site**, with the channel's address.
+
 ### HolosTTS, the Ukrainian voices
 
 Optional. `sh setup.sh --holos` adds nine preset Ukrainian voices from HolosTTS, run on ONNX Runtime (no Python at run time). Its stress data is built once from ukrainian-word-stress with Python 3.10 or newer, which you install yourself (python.org or `brew install python`; Apple's Command Line Tools bring 3.9), and a temporary install of its packages (about 1.3 GB, deleted after); Supertonic uses the same stress data. About 310 MB.
@@ -118,7 +131,7 @@ then quit Buddy and open it again. `setup.sh` installs any new packages and rebu
 
 ## Uninstalling
 
-1. If you saved a TypeSafe key, click **Delete** beside it in **Settings → Connections**: it is in your Keychain.
+1. If you saved a TypeSafe key, click **Delete** beside it in **Settings → Connections**. If you set up YouTube there, click **Disconnect**. Both keys are in your Keychain.
 2. If you installed the companion, turn off **Tell me when Claude Code needs me** in **Settings → Connections**. It takes its three hooks out of `~/.claude/settings.json`; nothing else there is changed.
 3. If you turned on **Start when I log in**, turn it off in **Settings → General**, or later remove Buddy in System Settings → General → Login Items.
 4. Quit Buddy (**Settings → General → Quit Buddy**).

@@ -2,34 +2,30 @@ import Foundation
 import Combine
 import Security
 
-// The key for the judge (TypeSafe's Jev), kept in the login Keychain, never in the defaults or a file.
-// It goes to the helper in memory with the switch ("judge" message); the helper sends it only to TypeSafe.
-enum JudgeKey {
-    static let service = "Buddy judge key", account = "typesafe"
-    private static func query(_ name: String = service) -> [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: name, kSecAttrAccount as String: account]
-    }
-    private static var query: [String: Any] { query() }
-    private static func read(_ name: String) -> String {
-        var q = query(name); q[kSecReturnData as String] = true; q[kSecMatchLimit as String] = kSecMatchLimitOne
-        var out: AnyObject?
-        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let data = out as? Data else { return "" }
-        return String(decoding: data, as: UTF8.self)
+// A key the user gave for an outside service, kept in the login Keychain, never in the defaults or a file.
+final class KeychainKey: @unchecked Sendable {
+    let service: String, account: String
+    init(service: String, account: String) { self.service = service; self.account = account }
+    private var query: [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account]
     }
     // A test copy never touches the login Keychain, which holds the user's real key (reading it made macOS ask, and a
     // self-test waited on that question): its key is kept in memory only.
     #if SELFTEST
-    nonisolated(unsafe) static var testKey = ""
+    var testKey = ""
     #endif
-    static func read() -> String {
+    func read() -> String {
         #if SELFTEST
         return testKey
         #else
-        return read(service)
+        var q = query; q[kSecReturnData as String] = true; q[kSecMatchLimit as String] = kSecMatchLimitOne
+        var out: AnyObject?
+        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let data = out as? Data else { return "" }
+        return String(decoding: data, as: UTF8.self)
         #endif
     }
-    static var saved: Bool { !read().isEmpty }
-    @discardableResult static func save(_ key: String) -> Bool {
+    var saved: Bool { !read().isEmpty }
+    @discardableResult func save(_ key: String) -> Bool {
         let clean = key.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty, clean.count <= 400 else { return false }
         #if SELFTEST
@@ -47,7 +43,7 @@ enum JudgeKey {
         }
         #endif
     }
-    static func delete() {
+    func delete() {
         #if SELFTEST
         testKey = ""
         #else
@@ -55,6 +51,10 @@ enum JudgeKey {
         #endif
     }
 }
+// The judge's (TypeSafe's Jev): it goes to the helper in memory with the switch ("judge" message), which sends it only to TypeSafe.
+let JudgeKey = KeychainKey(service: "Buddy judge key", account: "typesafe")
+// For reading the user's YouTube subscriptions (YouTubeList.swift): sent only to Google.
+let YouTubeKey = KeychainKey(service: "Buddy YouTube key", account: "youtube")
 
 // What Settings shows of it: the key being typed, and whether one is kept.
 final class JudgeForm: ObservableObject {

@@ -135,8 +135,7 @@ import ServiceManagement
         defer { if busy { usedSource = Self.describe(source, characters: found.count) } }
         if found.count > Clip.limit { clipboardProblem(Language.pick("That's too long for me (over 20,000 characters).", "Це задовгий текст (понад 20 000 символів).")); return }
         awake = true; awakeUntil = Date().addingTimeInterval(followUp)
-        let instruction = "Use the supplied text for this request. For translation, give the complete translation, preserving line breaks. Use the requested target language. If none is specified, translate Ukrainian into English and other languages into Ukrainian. For other tasks answer in the reply language unless asked otherwise."
-        deliverRequest(question + "\n" + instruction + "\n" + TextAction.dataBlock(found), canHold: false)
+        deliverRequest(question + "\n" + TextAction.ownWords + "\n" + TextAction.dataBlock(found), canHold: false)
     }
     func send(_ action: TextAction, target: String?, on found: String) {
         if action == .grammar { proofread(found); return }

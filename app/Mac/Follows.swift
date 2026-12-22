@@ -31,6 +31,8 @@ struct Follow: Codable, Identifiable, Equatable {
         seen = seen.map(fingerprint)
         fingerprinted = true
     }
+    var list: String?                // the outside list it came with (YouTubeList.swift); nil: the user's own
+    var fresh: Bool?                 // added from a list and not fetched yet: what its feed has at first is not news
     var failures = 0
     var news: [String] = []          // new entries not told yet: kept across a quit, told when the gate opens
     // A page: what to wait for (changes, appears, disappears), its words, how often it is fetched (minutes), until when;
@@ -141,7 +143,7 @@ enum Feed {
         if let d = ISO8601DateFormatter().date(from: text) { return d }
         let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         if let d = f.date(from: text) { return d }
-        for format in ["EEE, dd MMM yyyy HH:mm:ss Z", "EEE, d MMM yyyy HH:mm:ss Z", "EEE, dd MMM yyyy HH:mm:ss zzz", "dd MMM yyyy HH:mm:ss Z"] {
+        for format in ["EEE, dd MMM yyyy HH:mm:ss Z", "EEE, d MMM yyyy HH:mm:ss Z", "EEE, dd MMM yyyy HH:mm:ss zzz", "dd MMM yyyy HH:mm:ss Z", "dd MMM yyyy HH:mm Z"] {
             let r = DateFormatter(); r.locale = Locale(identifier: "en_US_POSIX"); r.dateFormat = format
             if let d = r.date(from: text) { return d }
         }
@@ -172,9 +174,10 @@ private final class FeedReader: NSObject, XMLParserDelegate {
             if depth == entryDepth {
                 let link = c["link"] ?? ""
                 let id = c["guid"] ?? c["id"] ?? (link.isEmpty ? c["title"] ?? "" : link)
-                if !id.isEmpty { entries.append(FeedEntry(id: String(id.prefix(300)), title: Feed.plain(c["title"] ?? ""), link: Feed.link(link), date: (c["published"] ?? c["pubDate"] ?? c["updated"] ?? c["date"]).flatMap(Feed.date))) }
+                if !id.isEmpty { entries.append(FeedEntry(id: String(id.prefix(300)), title: Feed.plain(c["title"] ?? c["description"] ?? c["summary"] ?? ""),      // a post (Mastodon, Bluesky) has only its words
+                                                           link: Feed.link(link), date: (c["published"] ?? c["pubDate"] ?? c["updated"] ?? c["date"]).flatMap(Feed.date))) }
                 current = nil
-            } else if depth == entryDepth + 1, Self.own(name), !value.isEmpty, ["title", "link", "guid", "id", "published", "pubDate", "updated", "date"].contains(local), c[local] == nil {
+            } else if depth == entryDepth + 1, Self.own(name), !value.isEmpty, ["title", "link", "guid", "id", "published", "pubDate", "updated", "date", "description", "summary"].contains(local), c[local] == nil {
                 c[local] = value; current = c
             }
         }

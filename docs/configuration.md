@@ -9,7 +9,7 @@ Every setting, the settings file, and where things are kept. Install and permiss
 | Choose English and Ukrainian voices | **Voice** |
 | Set quiet hours, reorder the morning, follow something, or find a missed reminder, feed or video | **Notifications** |
 | Switch a feature on: stickers, maps, weather, hide and seek, hearing the Mac | **Features** |
-| Connectors, the TypeSafe key, holiday calendars, Claude Code alerts | **Connections** |
+| Connectors, YouTube subscriptions, the TypeSafe key, holiday calendars, Claude Code alerts | **Connections** |
 | Control what Claude can see, or show Buddy in a presentation | **Privacy**, and [Privacy and safety](privacy.md) |
 
 ## Settings explained
@@ -60,7 +60,7 @@ Whisper, when installed, is always used: it understands both languages on this M
 | Show urgent messages anyway (on) | In quiet hours, a call or focus, what you asked to be told (a reminder, a meeting, a wake-up, a page it watches) and a macOS warning it finds urgent still appear, under a big "!", not spoken; one click closes it. Off: wake-ups, pages and its warnings wait until you next speak to it; reminders and meetings come in the usual way |
 | How often it speaks up (about every 15 min) | Learned from your reactions. A conversation leaves this clock alone. **Reset** starts again from 15 minutes |
 | Morning briefing (on) | [After your first words](on-its-own.md#morning-briefing) each day. Open **Topics** to drag topics by their handles, switch each on or off, and ask Buddy to add up to eight of your own. **Remove** deletes one of those |
-| Following | Each [follow](on-its-own.md#follows) and each folder watched: what it is, how often, when last checked, and "unreachable lately" or "failed lately" if so; **Remove** ends it. **Add…** takes a channel or site, a topic, something in a connector, or a folder. Channels, sites and folders use no tokens; topics and connectors do |
+| Following | Each [follow](on-its-own.md#follows) and each folder watched: what it is, how often, when last checked, and "unreachable lately" or "failed lately" if so; **Remove** ends it. **Add…** takes a channel or site (YouTube, Telegram, a blog), your YouTube subscriptions, a topic, something in a connector, or a folder. Channels, sites and folders use no tokens; topics and connectors do |
 | Waiting to be told | Why things wait and when the next chance comes. After a failure it says what is wrong and when it tries again; **Try now** ends that wait. **Tell me now** asks for what is waiting. Below: what waits, what was told and what expired. Opening it changes nothing |
 
 ### Features (Можливості)
@@ -86,6 +86,7 @@ One block for each thing it can do beyond talking: what it does, its options, an
 | Quick actions with TypeSafe (off) | The quick judge: simple requests are done in a fraction of a second, the face reacts at once, and a selection made while it isn't attending may wake it. Switched on without a key, it asks for one: kept in your Keychain, never in a file. See [what goes to TypeSafe](privacy.md#to-typesafe-only-with-the-quick-judge-on) and [how to get a key](install.md#the-quick-judge-typesafe-jev) |
 | TypeSafe key | There whenever a key is kept, with the switch on or off: **Replace…** or **Delete**, which also switches TypeSafe off |
 | Group related news (off) | With TypeSafe on: sends it the headlines of waiting news |
+| YouTube (off) | [Follows your public subscriptions](install.md#youtube-subscriptions): once a day it adds new channels and removes the ones you left. More than five gone at once wait for your click. A channel you **Remove** in **Notifications** stays off until **Follow again**. **Sync now** reads the list at once. **Disconnect** deletes the key and keeps the channels |
 | Holiday calendars (none) | **Add…** one of the calendars on this Mac, **Remove** it, or open Calendar to subscribe to another. Add only public holiday calendars (such as macOS's Holidays). On a holiday the name of that day's all-day event goes to Claude at its looks around, so it can dress for it. Needs Calendar access |
 | Tell me when Claude Code needs me (off) | The [companion](claude-code.md): adds three hooks to your Claude Code settings; off takes them out |
 
@@ -190,7 +191,7 @@ Profiles include installed packs, character customizations, generated scenes and
 | Animation cache | `~/Library/Caches/Buddy/Films/` |
 | Logs and daily usage totals | `~/Library/Logs/Buddy/` |
 | Board, daily notes and documents | In the configured notes folder or Obsidian vault |
-| The TypeSafe key | Your Keychain |
+| The TypeSafe key and the Google API key for YouTube | Your Keychain |
 | The conversation | Claude Code's session file under `~/.claude/projects/`, kept as Claude Code keeps it (its own clean-up removes it after `cleanupPeriodDays`, 30 days by default) |
 
 [All guides](README.md) · [Back to Buddy](../README.md)

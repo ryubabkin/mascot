@@ -48,14 +48,17 @@ A tired activity finishes its round. If the whole set is too tired, Buddy asks o
 
 ## Follows
 
-Ask it to follow something; a card shows the address (or the connector and what to watch for). You can also add one yourself: **Settings → Notifications → Following → Add…** takes a channel or site, a topic, something in a connector, or a folder. Your click there is the approval, so no card asks again. Each follow stays until you stop it, in **Settings → Notifications** or by asking, except a page, which ends at its date. Feeds have no limit: stop a noisy one by asking or in Settings. Pages, topics and follows through a connector share a limit of 200 (topics and connectors also have their own, below).
+Ask it to follow something; a card shows the address (or the connector and what to watch for). You can also add one yourself: **Settings → Notifications → Following → Add…** takes a channel or site, [all your YouTube subscriptions](install.md#youtube-subscriptions), a topic, something in a connector, or a folder. Paste any address: with no name given, it takes the channel's own. Your click there is the approval, so no card asks again. Each follow stays until you stop it, in **Settings → Notifications** or by asking, except a page, which ends at its date. Feeds have no limit: stop a noisy one by asking or in Settings. Pages, topics and follows through a connector share a limit of 200 (topics and connectors also have their own, below).
 
 | Kind | How it is checked | Pace |
 |---|---|---|
 | A feed (a channel, a blog, a newsletter, a releases page) | The app finds the feed that page names (on the page's own site, public https only) and reads it itself, with no tokens. What is new (titles, dates and links) is marked as other people's words | Hourly unless you asked otherwise |
+| A public Telegram channel (`t.me/name`) | The app reads the channel's public page itself, with no tokens or account. Private chats and invitation links don't work | Hourly unless you asked otherwise |
 | A topic with no feed (a launch date) | A small background session on Haiku that can only search the web and read public https pages, asked for neutral news (no politics, religion or sports unless the topic is about them). Up to 10 topics, never while you are talking to it. What it found before is not told again | Daily unless you asked otherwise; every 6 hours at most often |
 | Something through a connector you added (an X account, a GitHub repository's releases, mail from a given sender) | A small background session that may use only that connector's tools that read (by the connector's own claim), no other tools or connectors, up to 5 things a connector. Mail is listed, never opened or marked | Daily unless you asked otherwise; hourly at most often |
 | A web page itself ("tell me when tickets go on sale", "watch the status page") | The app fetches it at the pace you asked for, without cookies, and tells Claude when it changes or when given words appear or disappear. That shows under "!" even in quiet hours, a call or focus, like anything you asked to be told. A clock ticking on the page is not a change. Words that came or went end it; so do its end date (a week unless you asked, 30 days at most) and five failed fetches in a row, each said | Hourly unless you asked otherwise, every 15 minutes at most often |
+
+Reddit no longer serves feeds to apps, and X has no free one: for X use a connector, for Reddit a topic.
 
 Follows start with five topics, given once: AI news, cinema and shows, science and space, prizes and awards, records and curiosities. They are ordinary topics: stop any of them, and they are not given again.
 

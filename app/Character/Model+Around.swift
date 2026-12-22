@@ -242,7 +242,7 @@ import Foundation
         if let face = m["face"] as? String, !face.isEmpty, !busy, eventTurn == nil { show(face: face, now: now) }      // a reply under way keeps its own
         let scene = (m["scene"] as? String ?? "").lowercased(), what = m["what"] as? String ?? "", retire = m["retire"] as? String
         var playedGesture: String?
-        letGoRefused = nil      // told once, at the look after the one it was refused at
+        tellRefused = nil; letGoRefused = nil      // told once, at the look after the one it was refused at
         let spoken = !(m["words"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let playing = sceneNow(at: now) != nil || awaiting != nil || (askedMood.map { now < $0.until } ?? false)
         // Marked urgent at a look macOS's warning brought, with "Appear if urgent" on: it appears within the
@@ -308,6 +308,9 @@ import Foundation
         let items = lookItems(m["tell"], id: id, now: now)
         // A late or invalid selection must not repeat a delivered story, or borrow
         // the privileged path reserved for a macOS warning.
+        if m["tell"] != nil, items.isEmpty, !words.isEmpty {
+            tellRefused = Self.tellRule("your last words were not said and nothing counts as told")
+        }
         if m["tell"] != nil && (items.isEmpty || urgentNow || now < inboxPausedUntil || !daytime.isEmpty) { words = "" }
         let displayReason = Self.newsDisplayReason(requested: m["shown"] as? Bool == true, enabled: speaker.enabled, hasItems: !items.isEmpty)
         let shown = !urgentNow && displayReason != nil
@@ -667,7 +670,7 @@ import Foundation
             if !meetingActs.isEmpty { s.append(("last meetings said", meetingActs.suffix(3).map { "\($0.before) min before, clicked after \(Self.minutes(Double($0.clicked)))" }.joined(separator: "; "))) }
         }
         if let waiting = waitingText(now: now, selection:selection) { s.append(("waiting to be told", waiting)) }
-        s.append(("speaking up", paceText(now: now)))
+        s.append(("speaking up", paceText(now: now) + (tellRefused.map { "; \($0)" } ?? "")))
         if let evidence = attention.summary(sound: soundSince != nil, now: now) { s.append(("attention", evidence)) }
         syncBoredom()
         if let feedback = sceneLearning.summary(book.kept, now: now) { s.append(("recent scene feedback", feedback)) }

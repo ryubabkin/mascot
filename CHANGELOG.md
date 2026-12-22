@@ -7,6 +7,14 @@ tagged `v<version>`.
 
 ## Unreleased
 
+## 1.7.3 — 2026-12-22
+
+- Buddy can follow your YouTube subscriptions by itself: once a day it adds the channels you subscribed to and removes the ones you left. Set it up in **Settings → Connections → YouTube**, with public subscriptions and a free Google API key.
+- **Add…** is the one place for everything Buddy follows, your YouTube subscriptions included. Paste an address: it says what it recognises, takes the channel's own name, and explains why Reddit and X don't work.
+- Buddy can follow public Telegram channels, and tells Mastodon and Bluesky posts by their words.
+- Buddy can tell related news of any kind in one sentence, such as two calendar changes. Before, the app dropped such words without telling it, so news waited for hours. If words are dropped now, Buddy hears why and tries again.
+- Ask Buddy in your own words to translate or reword selected text, and you get only the new text, with its line breaks kept. Before, it could add "Here is the translation" or join the lines.
+
 ## 1.7.2 — 2026-12-22
 
 - Settings has ten pages, each with one subject: General, Character, Voice, Notifications, Features, Connections, Claude, Memory, Privacy and Advanced. Your choices stay as they were.

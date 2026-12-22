@@ -63,6 +63,7 @@ enum FollowProvider: Hashable {
         for f in follows where f.kind == .feed && !followsLooking.contains(f.id) && Self.followDue(f, now: now) {
             lookAtFeed(f, now: now)
         }
+        if let youtube, Self.youtubeDue(youtube, now: now) { syncYouTube(now: now) }
         lookUpTopics(now: now)
     }
 }

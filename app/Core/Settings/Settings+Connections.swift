@@ -46,6 +46,7 @@ extension SettingsView {
                 Toggle(isOn: $judgeFeedTitles) { label(Language.pick("Group related news", "Групувати пов’язані новини"), Language.pick("Sends headlines to TypeSafe.", "Надсилає заголовки до TypeSafe.")) }
             }
         } header: { Text("TypeSafe") }
+        youtubeSection
         // The names of today's all-day events in the chosen calendars go to its looks. Calendars are made in macOS's Calendar.
         Section {
             let all = model.macTools.eventCalendars(), chosen = Model.holidayCalendars

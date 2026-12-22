@@ -137,12 +137,14 @@ struct FeedValidator {
 }
 
 final class PublicRedirects: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    static let keyHeader = "X-Goog-Api-Key"      // YouTubeList.swift
     static func follows(_ url: URL?) -> Bool { url.flatMap { Watch.allowedPage($0.absoluteString) } != nil }
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest) async -> URLRequest? {
         guard Self.follows(request.url) else { return nil }
         var next = request
         next.setValue(nil, forHTTPHeaderField: "If-None-Match")
         next.setValue(nil, forHTTPHeaderField: "If-Modified-Since")
+        next.setValue(nil, forHTTPHeaderField: Self.keyHeader)      // the user's key goes to Google's own address only
         return next
     }
 }

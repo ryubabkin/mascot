@@ -1586,6 +1586,8 @@ extension SelfTests {
                       readRss?.map(\.id) == ["p2", "p1"] && readRss?.first?.title == "Second post" && readRss?.last?.title == "First post" && readRss?.first?.link == "https://example.com/2" && readRss?.first?.date != nil
                       && readAtom?.first?.id == "yt:video:abc" && readAtom?.first?.link == "https://www.youtube.com/watch?v=abc" && readAtom?.first?.date != nil
                       && Feed.entries("<html><body>hi</body></html>") == nil)
+                let wordy = Feed.entries("<rss><channel><title>Me</title><description>About</description><item><guid>a</guid><pubDate>18 Dec 2026 17:05 +0000</pubDate><description>&lt;p&gt;Only words&lt;/p&gt;</description></item><item><guid>b</guid><description>Long</description><title>Titled</title></item></channel></rss>")
+                check("follows: a post with no title is told by its words, a titled one by its title", wordy?.map(\.title) == ["Only words", "Titled"] && wordy?.first?.date != nil)
                 check("follows: a stranger's long title is cut", Feed.plain(String(repeating: "word ", count: 60)).count == Follow.titleLongest)
                 let page = URL(string: "https://example.com/blog")!
                 check("follows: the feed a page names for itself is found, relative or not; only public https",
@@ -1631,19 +1633,53 @@ extension SelfTests {
                     let kept = fo.follows; fo.follows = []; fo.readPage = false; fo.busy = false
                     let form = FollowForm(); form.start(fo)
                     form.address = " example.com/blog "; await form.add(fo)
-                    check("settings: a site typed without https is followed through its feed, named by its host, and the conversation has read nothing",
-                          !form.open && fo.follows.map(\.name) == ["example.com"] && fo.follows.first?.kind == .feed && fo.follows.first?.hours == 1 && !fo.readPage)
-                    form.start(fo); form.address = "example.com/blog"; await form.add(fo); let sameName = form.problem
-                    form.name = "Again"; await form.add(fo); let samePage = form.problem
-                    check("settings: the same name or site is refused, saying why", sameName.contains("example.com") && !samePage.isEmpty && samePage != sameName && !form.noFeed && fo.follows.count == 1)
+                    check("settings: a site typed without https is followed through its feed, and the conversation has read nothing",
+                          !form.open && fo.follows.count == 1 && fo.follows[0].name == (Feed.title(rss, at: URL(string: "https://example.com/feed.xml")!) ?? "example.com") && fo.follows.first?.kind == .feed && fo.follows.first?.hours == 1 && !fo.readPage)
+                    form.start(fo); form.address = "example.com/feed2.xml"; form.name = fo.follows[0].name; await form.add(fo); let sameName = form.problem
+                    form.start(fo); form.address = "example.com/blog"; await form.add(fo); let samePage = form.problem
+                    check("settings: the same name or site is refused, saying why", sameName.contains(fo.follows[0].name) && !samePage.isEmpty && samePage != sameName && !form.noFeed && fo.follows.count == 1)
+                    served["https://example.com/other"] = served["https://example.com/blog"]; form.start(fo); form.address = "example.com/other"; await form.add(fo)
+                    check("settings: another page of a feed followed already is on the list, not a site without news", form.problem == samePage && !form.noFeed && fo.follows.count == 1)
                     form.address = "http://example.com/x"; await form.add(fo); let insecure = !form.problem.isEmpty && !form.noFeed
                     form.address = "example.com/about"; form.name = "About"; await form.add(fo); let offered = form.noFeed && form.open && fo.follows.count == 1
                     await form.add(fo, changes: true)
                     check("settings: a site with no feed offers its changes, added only then", insecure && offered && !form.open && fo.follows.last?.kind == .page && fo.follows.last?.condition == "changes" && fo.follows.last?.minutes == 60)
                     form.start(fo); form.address = "example.com/nowhere"; await form.add(fo)
                     check("settings: a site out of reach says so, and offers nothing else", form.open && !form.noFeed && !form.problem.isEmpty)
-                    form.start(fo); form.address = "example.com/feed2.xml"; let late = Task { await form.add(fo) }; await Task.yield(); form.close(); await late.value
-                    check("settings: cancelled while the site is fetched, nothing is added", !form.open && !form.working && fo.follows.count == 2)
+                    form.start(fo); form.address = "example.com/feed2.xml"; let quick = fo.fetchRaw; fo.fetchRaw = { url in try? await Task.sleep(for: .milliseconds(80)); return try await quick(url) }
+                    let late = Task { await form.add(fo) }; try? await Task.sleep(for: .milliseconds(30)); let fetching = form.working; form.close(); await late.value; fo.fetchRaw = quick
+                    check("settings: cancelled while the site is fetched, nothing is added", fetching && !form.open && !form.working && fo.follows.count == 2)
+                    // What a pasted address turns out to be (FollowSource.swift).
+                    let source = { (a: String) in FollowSource.of(URL(string: a)!) }, posts = URL(string: "https://t.me/s/some_channel")!
+                    check("sources: a Telegram channel by any of its addresses; private chats, Reddit and X are known, another site isn't",
+                          ["https://t.me/some_channel", "https://t.me/s/some_channel", "https://telegram.me/some_channel/12"].allSatisfy { source($0) == .telegram(posts) }
+                          && ["https://t.me/+AbC", "https://t.me/joinchat/AbC", "https://t.me/c/1/2"].allSatisfy { source($0) == .telegramPrivate }
+                          && source("https://old.reddit.com/r/swift") == .reddit && source("https://x.com/a") == .x && source("https://example.com/x.com") == nil && source("https://blog.x.com/a") == nil && source("https://t.me/Some_Channel") == .telegram(posts))
+                    let post = { (n: Int, words: String) in "<div class=\"tgme_widget_message_wrap js-widget_message_wrap\"><div class=\"x\" data-post=\"some_channel/\(n)\"><div class=\"tgme_widget_message_text js-message_reply_text\">quoted</div>\(words)<time datetime=\"2026-12-2\(n)T10:00:00+00:00\"></time></div></div>" }
+                    let said = { (t: String) in "<div class=\"tgme_widget_message_text js-message_text\" dir=\"auto\">\(t)</div>" }
+                    let page = "<meta property=\"og:title\" content=\"Some &amp; Channel\">" + post(1, said("First<br/>line")) + post(2, said("<b>Hello</b>&#33; &amp; bye")) + post(3, "")
+                    let read = Feed.entries(page, at: posts) ?? []
+                    check("sources: a Telegram page is read as posts, newest first, with their words, links and dates",
+                          read.map(\.title) == ["a post without words", "Hello! & bye", "First line"] && read[1].link == "https://t.me/some_channel/2" && read[1].id == "some_channel/2" && read[1].date != nil
+                          && Feed.entries("<html></html>", at: posts) == nil)
+                    let had = fo.follows.count
+                    served[posts.absoluteString] = page; form.start(fo); form.address = "t.me/some_channel"; let known = form.recognised != nil && form.refusal == nil
+                    await form.add(fo)
+                    let channel = fo.follows.last
+                    check("sources: a Telegram channel is added under its own name, and its posts so far aren't news",
+                          known && !form.open && fo.follows.count == had + 1 && channel?.name == "Some & Channel" && channel?.source == posts.absoluteString && channel?.seen.count == 3)
+                    let number = fo.factNumber
+                    served[posts.absoluteString] = page + post(4, said("Fresh")); if let channel { fo.lookAtFeed(channel, now: Date()); await settle() }
+                    check("sources: its next post is news", fo.factNumber == number + 1 && fo.facts.last?.text.contains("Fresh") == true && fo.facts.last?.link == "https://t.me/some_channel/4")
+                    form.start(fo); form.address = "t.me/empty_channel"; served["https://t.me/s/empty_channel"] = "<html></html>"; await form.add(fo)
+                    check("sources: a channel with no public posts says so and offers nothing else", form.open && !form.problem.isEmpty && !form.noFeed)
+                    let asked = fetched.count
+                    form.start(fo); form.address = "reddit.com/r/swift"; let no = !form.full && form.refusal != nil; await form.add(fo)
+                    let told = await fo.addFollow(["name": "R", "url": "https://www.reddit.com/r/swift"])
+                    check("sources: Reddit is refused with a reason before anything is fetched, in the form and for the conversation", no && !told.0 && told.1.contains("Reddit") && fetched.count == asked)
+                    form.start(fo, .youtube); await form.add(fo)
+                    check("settings: YouTube's subscriptions have their own buttons in the same form", form.open && !form.full && form.problem.isEmpty); form.close()
+                    if let channel { _ = fo.stopFollowing([channel]) }
                     form.start(fo); form.kind = .topic; let empty = !form.full; form.topic = "new space missions"; await form.add(fo)
                     check("settings: a topic is named by its words and looked up daily", empty && fo.follows.last?.kind == .search && fo.follows.last?.name == "new space missions" && fo.follows.last?.hours == 24)
                     fo.follows = kept; fo.readPage = true; fo.busy = true
@@ -1724,6 +1760,82 @@ extension SelfTests {
                       FeedValidator(response, source: source)?.header == "If-Modified-Since" && FeedValidator(response, source: otherFeedURL) == nil
                       && redirected?.url == otherFeedURL && redirected?.value(forHTTPHeaderField: "If-None-Match") == nil
                       && redirected?.value(forHTTPHeaderField: "If-Modified-Since") == nil)
+                // The YouTube subscriptions (YouTubeList.swift), read from a pretend Google.
+                do {
+                    let id = { (n: Int) in "UC" + String(format: "%022d", n) }
+                    let yt = Model(); yt.testSend = { _ in }
+                    yt.followFile = folder.appending(path: "yt/follows.json"); yt.factFile = folder.appending(path: "yt/facts.json")
+                    try? FileManager.default.createDirectory(at: folder.appending(path: "yt"), withIntermediateDirectories: true)
+                    var subscribed = Array(1...60), hiddenFromList: Set<Int> = [], refusal: (Int, String)?, calls: [URLRequest] = [], feedBody = rss
+                    yt.youtubeKey = { "k" }
+                    yt.fetchFeed = { request in
+                        let url = request.url!, q = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+                        let ask = { (name: String) in q.first { $0.name == name }?.value }
+                        let answer = { (code: Int, text: String) in (Data(text.utf8), HTTPURLResponse(url: url, statusCode: code, httpVersion: nil, headerFields: nil)! as URLResponse) }
+                        guard url.host == "www.googleapis.com" else { return answer(200, feedBody) }
+                        calls.append(request)
+                        if let refusal { return answer(refusal.0, "{\"error\":{\"errors\":[{\"reason\":\"\(refusal.1)\"}]}}") }
+                        if url.path.hasSuffix("channels") { return answer(200, ask("forHandle") == "@me" ? "{\"items\":[{\"id\":\"\(id(999))\"}]}" : "{}") }
+                        let named = ask("forChannelId").map { Set($0.split(separator: ",").map(String.init)) }
+                        let all = subscribed.filter { n in named.map { $0.contains(id(n)) } ?? !hiddenFromList.contains(n) }
+                        let from = Int(ask("pageToken") ?? "") ?? 0, page = all.dropFirst(from).prefix(50)
+                        let items = page.map { "{\"snippet\":{\"title\":\"Channel \($0)\",\"resourceId\":{\"channelId\":\"\(id($0))\"}}}" }.joined(separator: ",")
+                        return answer(200, "{\"items\":[\(items)]" + (from + 50 < all.count ? ",\"nextPageToken\":\"\(from + 50)\"" : "") + "}")
+                    }
+                    check("YouTube: a handle, a channel's id or an address of either is taken, nothing else",
+                          YouTube.owner("me")?.value == "@me" && YouTube.owner("https://www.youtube.com/@me/videos")?.value == "@me" && YouTube.owner("youtube.com/channel/" + id(3))?.name == "id"
+                          && YouTube.owner("https://example.com/@me") == nil && YouTube.owner("https://www.youtube.com/watch?v=1") == nil && YouTube.owner("two words") == nil)
+                    // Followed by hand before: one that is in the list, one that isn't.
+                    var own = Follow(name: "Mine", kind: .feed, source: YouTube.feed(id(1))); own.seen = ["x"]; own.fingerprinted = true; own.checked = Date()
+                    yt.follows = [own, Follow(name: "Other", kind: .feed, source: YouTube.feed(id(500)), checked: Date()), Follow(name: "Blog", kind: .feed, source: "https://example.com/feed.xml", checked: Date())]
+                    guard case .success(let found) = await yt.findYouTube("@me", key: "k") else { check("YouTube: the public list is read", false); return }
+                    let changes = yt.youtubeChanges(found)
+                    check("YouTube: the first reading, of every page, changes nothing and says what would",
+                          found.channels.count == 60 && yt.youtube == nil && yt.follows.count == 3 && changes.new.count == 59 && changes.others == ["Other"])
+                    check("YouTube: the key goes in a header, never in an address, and not past a redirect", calls.allSatisfy { $0.value(forHTTPHeaderField: YouTube.keyHeader) == "k" && $0.url?.query?.contains("key=") == false })
+                    let passed = await PublicRedirects().urlSession(.shared, task: URLSession.shared.dataTask(with: source), willPerformHTTPRedirection: response, newRequest: { var r = calls[0]; r.url = otherFeedURL; return r }())
+                    check("YouTube: a redirect loses the key", passed != nil && passed?.value(forHTTPHeaderField: YouTube.keyHeader) == nil)
+                    var now = Date(); yt.connectYouTube(found, now: now)
+                    let listed = { yt.follows.filter { $0.list == YouTube.tag }.count }
+                    check("YouTube: a channel followed already joins with what it has seen; the others stay the user's own",
+                          listed() == 60 && yt.follows.count == 62 && yt.follows[0].id == own.id && yt.follows[0].seen == ["x"] && yt.follows[1].list == nil && yt.follows[2].list == nil)
+                    check("YouTube: channels added together aren't all fetched at once", yt.follows.filter { Model.followDue($0, now: now) }.count == 1 && yt.follows.filter { Model.followDue($0, now: now + 200) }.count >= 59)
+                    let one = yt.follows.first { $0.source == YouTube.feed(id(2)) }!, facts = yt.factNumber
+                    yt.lookAtFeed(one, now: now); await settle()
+                    let after = yt.follows.first { $0.id == one.id }!
+                    check("YouTube: an added channel's old videos aren't news", yt.factNumber == facts && after.fresh == nil && !after.seen.isEmpty)
+                    feedBody = rss.replacingOccurrences(of: "p2", with: "p3"); yt.lookAtFeed(after, now: now); await settle()
+                    check("YouTube: its next video is", yt.factNumber == facts + 1)
+                    let again = Model(); again.followFile = yt.followFile; again.loadFollows(); again.loadYouTube()
+                    check("YouTube: the list and its channels are kept", again.youtube == yt.youtube && again.follows.filter { $0.list == YouTube.tag }.count == 60)
+                    @MainActor func sync() async { now += 25 * 3600; yt.syncYouTube(now: now); await settle() }
+                    let has = { (n: Int) in yt.follows.contains { $0.source == YouTube.feed(id(n)) } }
+                    subscribed.removeAll { $0 == 5 }; subscribed.append(61); hiddenFromList = [7]
+                    await sync()
+                    check("YouTube: one left goes, one new comes, and one the list merely missed stays", !has(5) && has(61) && has(7) && listed() == 60)
+                    hiddenFromList = []
+                    _ = yt.stopFollowing(yt.follows.filter { $0.source == YouTube.feed(id(8)) }); await sync()
+                    check("YouTube: one the user removed here isn't added again", !has(8) && yt.youtube?.dropped == [id(8)])
+                    subscribed.removeAll { $0 == 8 }; await sync(); subscribed.append(8); await sync()
+                    check("YouTube: left and subscribed to again, it comes back", has(8) && yt.youtube?.dropped == [])
+                    let count = yt.follows.count, notices = yt.waitingNotices.count
+                    refusal = (403, "subscriptionForbidden"); await sync(); refusal = (500, "backendError"); await sync(); refusal = (403, "subscriptionForbidden"); await sync()
+                    check("YouTube: a private list removes nothing and is told once, also with a lost network between", yt.follows.count == count && yt.youtube?.problem == .hidden && yt.waitingNotices.count == notices + 1)
+                    refusal = nil; let all = subscribed; subscribed = []; await sync()
+                    check("YouTube: an empty list removes nothing", yt.follows.count == count && yt.youtube?.problem == .empty)
+                    subscribed = all.filter { $0 > 12 }; await sync(); let asked = yt.youtube?.gone.count ?? 0
+                    let told = yt.waitingNotices.count; await sync()
+                    check("YouTube: many gone at once wait for a click, asked once", yt.follows.count == count && asked > YouTube.mostGone && yt.waitingNotices.count == told && yt.youtube?.problem == nil)
+                    yt.youtubeGone(remove: true)
+                    check("YouTube: the click removes them, and they don't count as removed by hand", yt.follows.count == count - asked && yt.youtube?.gone == [] && yt.youtube?.dropped == [])
+                    subscribed = all.filter { $0 > 20 }; await sync(); let before = yt.follows.count; yt.youtubeGone(remove: false); await sync()
+                    check("YouTube: kept, they are the user's own", yt.follows.count == before && yt.youtube?.gone == [] && has(15))
+                    var l = yt.youtube!; l.tried = now
+                    let soon = Model.youtubeDue(l, now: now + 2 * 3600); l.problem = .network
+                    check("YouTube: read daily, and again in an hour when it couldn't be reached", !soon && Model.youtubeDue(l, now: now + 2 * 3600) && !Model.youtubeDue(l, now: now + 60))
+                    yt.disconnectYouTube(); let quiet = calls.count; await sync()
+                    check("YouTube: disconnected, the channels stay and nothing is asked", yt.follows.count == before && listed() == 0 && calls.count == quiet && !FileManager.default.fileExists(atPath: yt.youtubeFile!.path))
+                }
                 // A long feed: everything in it is known, so nothing old comes back as new.
                 let many = "<rss><channel>" + (1...400).map { "<item><title>N\($0)</title><guid>n\($0)</guid></item>" }.joined() + "</channel></rss>"
                 served["https://example.com/feed.xml"] = many; await tickFollows(2.5); fo.runFollows(now: ft); fo.eventTurn = nil

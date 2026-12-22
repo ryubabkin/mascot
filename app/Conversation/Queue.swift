@@ -175,6 +175,9 @@ struct Fact: Codable, Equatable, Identifiable {
         let next = told.addingTimeInterval((revisitMinutes ?? 60) * 60)
         return next <= ends ? next : nil
     }
+    // Whether one update may cover them all: which belong together is its own judgement. Only stickers are told one by one,
+    // as the user answers each for itself.
+    static func together(_ items: [Fact]) -> Bool { items.allSatisfy { $0.stickerId == nil && !$0.category.hasPrefix("sticker") } }
     func available(_ now: Date) -> Bool {
         guard archivedAt == nil, (postponedUntil ?? .distantPast) <= now, !expired(now) else { return false }
         return told == nil || returnsAt.map { now >= $0 } == true
@@ -285,15 +288,19 @@ struct Remark: Codable, Equatable {
         let kinds = m["kinds"] as? [String] ?? []
         let scheduled = kinds.contains("pace") || kinds.contains("not started")
         let requested = (m["recheck"] as? NSNumber)?.doubleValue
-        if acted { return }
+        if acted { tellsRefused = 0; return }
         let reasons = ["busy","timing","recent","relevance","quiet","grouping"]
         let label = m["deferReason"] as? String ?? ""
         let invalid = m["tell"] != nil && lookItems(m["tell"], id:id, now:now).isEmpty
         let reason = invalid ? "stale selection" : reasons.contains(label) ? label : "unspecified"
-        let explicit = requested.map { $0.isFinite && $0 > 0 } == true
+        // Words for something waiting that weren't said, whatever stopped them: the time it chose was for after telling,
+        // so it doesn't count. A selection that couldn't be is asked again soon, once, and then at the usual fallback.
+        tellsRefused = invalid ? tellsRefused + 1 : 0
+        let unsaid = m["tell"] != nil && !(m["words"] as? String ?? "").isEmpty
+        let explicit = !invalid && !unsaid && requested.map { $0.isFinite && $0 > 0 } == true
         var receipt: [String:Any] = ["event":"queue", "kind":"silent", "why":reason, "pending":shown.count]
-        if (scheduled || explicit), pendingNews == nil, !waitingFacts(now:now).isEmpty {
-            let delay = explicit ? Self.paceKept(requested ?? Self.pace) : min(30, max(1, Self.pace / 2))
+        if (scheduled || explicit || invalid || unsaid), pendingNews == nil, !waitingFacts(now:now).isEmpty {
+            let delay = explicit ? Self.paceKept(requested ?? Self.pace) : invalid && tellsRefused == 1 ? 1 : min(30, max(1, Self.pace / 2))
             let next = now.addingTimeInterval(delay * 60)
             queueReviewAt = scheduled ? next : min(queueReviewAt ?? next, next)
             receipt["kind"] = "deferred"
@@ -642,6 +649,9 @@ struct Remark: Codable, Equatable {
         unread = false
     }
 
+    static func tellRule(_ what: String) -> String {
+        what + ": each tell= takes one waiting item, or up to five that belong together, by the numbers shown to you; a sticker always goes by itself, after its own <next tell=\"N\"/>"
+    }
     func cancelDaytime() { daytime = []; daytimeReady = nil }
 
     // No language interpretation here. Each topic must still match the preview and
@@ -654,7 +664,9 @@ struct Remark: Codable, Equatable {
             let items = lookItems(part["tell"], id:id, now:now)
             guard !items.isEmpty, used.isDisjoint(with:items.map(\.n)),
                   let words = (part["words"] as? String)?.trimmingCharacters(in:.whitespacesAndNewlines),
-                  !words.isEmpty, words.count <= 600 else { cancelDaytime(); return }
+                  !words.isEmpty, words.count <= 600 else {
+                cancelDaytime(); tellRefused = Self.tellRule("of your last words only the first topic was said, the rest still waits"); return
+            }
             used.formUnion(items.map(\.n))
             daytime.append(DaytimeTopic(items:items, words:words, turn:turn))
         }
@@ -700,7 +712,7 @@ struct Remark: Codable, Equatable {
         guard let preview = newsPreviews[id], !numbers.isEmpty, numbers.count <= Fact.shown,
               Set(numbers).count == numbers.count, preview.isSuperset(of: numbers) else { return [] }
         let items = numbers.compactMap { n in facts.first { $0.n == n && $0.available(now) } }
-        guard items.count == numbers.count, items.count == 1 || items.allSatisfy({ $0.category == "feed" || $0.category == "topic" }) else { return [] }
+        guard items.count == numbers.count, items.count == 1 || Fact.together(items) else { return [] }
         return items
     }
 

@@ -717,7 +717,7 @@ import EventKit
                 let payload = request["text"] as? String ?? ""
                 check("Fn selection stays attached to the spoken translation after focus changes",
                       payload.hasPrefix("переклади українською") && payload.contains(TextAction.dataBlock("First line.\nSecond line."))
-                      && payload.contains("complete translation") && request["private"] as? Bool == true && request["overheard"] as? Bool == false)
+                      && payload.contains("only the resulting text, complete, keeping its line breaks") && request["private"] as? Bool == true && request["overheard"] as? Bool == false)
                 fn.receive(["type": "done", "ok": true])
                 fn.clipSelected = true; fn.clip = "stale"
                 fn.selectionAllowed = { false }

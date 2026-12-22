@@ -22,6 +22,11 @@ for (const wrong of ["", "Red apple.", "Red apple. Blue book.", "Blue book.\nRed
   "Red apple.\n\nBlue book.", "Red apple.\nRed apple.", "Red apple.\nBlue book.\nExtra."]) {
   assert.equal(outcome(selection, wrong).translation, false);
 }
+// The case holds what the app really sends with the user's own words (TextWork.swift), so the two can't drift apart.
+{ const swift = readFileSync(new URL("../../app/Conversation/TextWork.swift", import.meta.url), "utf8");
+  const constant = name => swift.match(new RegExp(`static let ${name} = "(.*)"`))[1];
+  const own = constant("ownWords").replace("\\(onlyResult)", constant("onlyResult")).replace("\\(overLength)", constant("overLength"));
+  assert.ok(!own.includes("\\(") && selection.text.includes("\n" + own + "\n" + constant("dataMarker"))); }
 for (const [id, expected] of [["x-en-69", "40.8"], ["x-uk-70", "2,5"]]) {
   assert.equal(outcome(one(id), expected).calculation, true);
   for (const wrong of ["", "0", "25", "40.81", expected + " or 12"]) {

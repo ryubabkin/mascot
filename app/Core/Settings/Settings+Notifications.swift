@@ -40,8 +40,11 @@ extension SettingsView {
             } label: {
                 label(Language.pick("Tell me what's new", "Розповідати про нове"), Language.pick("Channels, sites and folders use no tokens. Topics and connectors do.", "Канали, сайти й папки не витрачають токенів, а теми й конектори витрачають."))
             }
-            ForEach(model.follows) { f in
-                LabeledContent { Button(Language.pick("Remove", "Прибрати")) { _ = model.stopFollowing([f]) } } label: { label(f.name, Self.followDetail(f)) }
+            // The YouTube subscriptions kept in step (Settings+YouTube.swift) are one row, opened to see them.
+            let listed = model.youtube == nil ? [] : model.follows.filter { $0.list == YouTube.tag }
+            ForEach(model.follows.filter { f in !listed.contains { $0.id == f.id } }) { followRow($0) }
+            if !listed.isEmpty {
+                fold("YouTube subscriptions · \(listed.count)", "Підписки YouTube · \(listed.count)", key: "youtubeFollows") { ForEach(listed) { followRow($0) } }
             }
             ForEach(model.watches) { w in
                 LabeledContent { Button(Language.pick("Remove", "Прибрати")) { model.stopWatch(w.id) } } label: { label(w.title, Language.pick("Tells you once", "Повідомить один раз")) }
@@ -60,6 +63,9 @@ extension SettingsView {
                 }
             }
         } header: { Text(Language.pick("Waiting to be told", "Чекає, щоб розповісти")) }
+    }
+    private func followRow(_ f: Follow) -> some View {
+        LabeledContent { Button(Language.pick("Remove", "Прибрати")) { _ = model.stopFollowing([f]) } } label: { label(f.name, Self.followDetail(f)) }
     }
     private func hourPicker(_ hour: Binding<Int>) -> some View {
         Picker("", selection: hour) { ForEach(0..<24, id: \.self) { Text(String(format: "%02d:00", $0)).tag($0) } }.labelsHidden().frame(width: 80)

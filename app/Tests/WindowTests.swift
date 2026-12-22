@@ -209,6 +209,22 @@ import EventKit
                     check("TypeSafe: the first key switches it on, a replaced one leaves the switch as it was", first && !form.kept(on: false) && form.kept(on: true) && !form.asking)
                     JudgeKey.testKey = before; UserDefaults.standard.removeObject(forKey: "judge"); m.testSend = { _ in }
                 }
+                // YouTube: cancelled, the form keeps nothing; connected, the page shows it.
+                do {
+                    let before = YouTubeKey.testKey, fetch = m.fetchFeed, kept = m.follows, file = m.followFile; YouTubeKey.testKey = ""; m.followFile = nil
+                    m.fetchFeed = { r in (Data("{\"error\":{\"errors\":[{\"reason\":\"subscriptionForbidden\"}]}}".utf8), HTTPURLResponse(url: r.url!, statusCode: 403, httpVersion: nil, headerFields: nil)!) }
+                    let form = YouTubeForm(); form.handle = "@me"; form.key = "k"; await form.find(m)
+                    let said = form.problem == .hidden && form.found == nil && m.youtube == nil && YouTubeKey.testKey.isEmpty
+                    form.clear()
+                    check("YouTube: a refused reading says why, and nothing is kept", said && form.key.isEmpty && YouTubeKey.testKey.isEmpty)
+                    let ids = (1...8).map { "UC" + String(format: "%022d", $0) }
+                    m.follows = ids.map { var f = Follow(name: "Channel \($0.suffix(1))", kind: .feed, source: YouTube.feed($0)); f.list = YouTube.tag; return f }
+                    m.youtube = YouTubeList(handle: "@me", channel: ids[0], dropped: [ids[1]], gone: Array(ids[2...]), checked: Date(), tried: Date(), problem: .service)
+                    open(.connections); await pause(); picture(w, "youtube"); let connected = pageFits()
+                    open(.notifications, folds: "youtubeFollows"); await pause(); picture(w, "youtube-follows")
+                    check("YouTube: connected, it fits both pages", connected && pageFits())
+                    m.youtube = nil; m.follows = kept; m.fetchFeed = fetch; m.followFile = file; YouTubeKey.testKey = before
+                }
                 // Holiday calendars: a list added to and taken from, kept as ids, a line each.
                 do {
                     let kept = UserDefaults.standard.string(forKey: "holidayCalendars"); UserDefaults.standard.set("", forKey: "holidayCalendars")
@@ -218,7 +234,7 @@ import EventKit
                     check("holiday calendars: added once, and removed", two == ["a", "b"] && Model.holidayCalendars == ["a"])
                     UserDefaults.standard.set(kept, forKey: "holidayCalendars")
                 }
-                for f in [FollowForm.Kind.site, .topic, .folder] {
+                for f in [FollowForm.Kind.site, .youtube, .topic, .folder] {
                     let form = FollowForm(); form.start(m); form.kind = f; if f == .site { form.problem = "…"; form.noFeed = true }
                     let host = NSHostingView(rootView: FollowSheet(form: form, model: m)); host.frame.size = host.fittingSize
                     let sheet = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false); sheet.isReleasedWhenClosed = false

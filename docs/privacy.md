@@ -126,6 +126,7 @@ For the first eligible short follow-up within two minutes of a voluntary update,
 | Today's date | Wikipedia ("on this day") | The morning briefing, with "This day" on |
 | Your city | Apple's map search, then Open-Meteo | For a requested forecast. For the briefing and half-hourly scene checks only with Weather enabled and a saved city |
 | The feeds you follow (no cookies, nothing of yours) | Those feeds' sites | At each follow's pace |
+| Your YouTube handle or channel ID, the IDs of channels missing from the list, and your Google API key | YouTube's API (Google) | When you set up **YouTube** in **Settings → Connections**, then once a day (hourly while it can't be reached) and when you click **Sync now** or **Follow again** |
 | The address of a page it follows (fetched without cookies) | That page's site | At the pace you asked for |
 | What a connector's tool is given | That connector's service | Each connector call, after its card or **Always (it says it only reads)** |
 

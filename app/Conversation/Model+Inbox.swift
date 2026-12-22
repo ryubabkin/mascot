@@ -126,7 +126,8 @@ extension Fact {
         return ok
     }
 
-    func stopFollowing(_ removed: [Follow]) -> Bool {
+    // synced: they left the list they came with, rather than being stopped by the user.
+    func stopFollowing(_ removed: [Follow], synced: Bool = false) -> Bool {
         let ids = Set(removed.map(\.id))
         let remaining = follows.filter { !ids.contains($0.id) }
         let next = facts.filter { fact in
@@ -142,6 +143,7 @@ extension Fact {
         let original = follows
         follows = remaining
         guard followsChanged() else { follows = original; return false }
+        if !synced { youtubeDropped(removed) }
         if next.count != facts.count {
             let removed = Set(facts.map(\.n)).subtracting(next.map(\.n))
             facts = next
