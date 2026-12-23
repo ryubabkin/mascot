@@ -5,7 +5,7 @@ What changed in each version, in plain words, newest first. The version is in `V
 Work not yet released goes under "Unreleased" and gets its number at the release commit, which is
 tagged `v<version>`.
 
-## Unreleased
+## 1.7.6 — 2026-12-23
 
 - Buddy dresses for the weather again, by its own choice: an umbrella in the rain, a hat in the cold. What you ask it to wear, or to take off, still comes first.
 
