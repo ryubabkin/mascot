@@ -79,6 +79,7 @@ import ServiceManagement
     var queueDeliveredAt: Date?, queueReviewAt: Date?
     var newsLead: (look:Int, number:Int)?
     var newsLastPreview: [Int: Int] = [:]
+    var newsLots: [Int: [Int]] = [:]      // the calendar changes a shown number stood for (Queue.swift, showed)
     var newsPreviews: [Int: Set<Int>] = [:]
     var plan = PlanMonitor()
     var waitingNotices: [Notice] = []

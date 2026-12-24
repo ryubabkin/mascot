@@ -635,9 +635,10 @@ extension SelfTests {
                 do {
                     // The user's decision: 90 days of raw lines, older days summarised a line a day (numbers only), then removed.
                     let agedFile = folder.appending(path: "aged.jsonl"), aged = UsageLog(file: agedFile), day = 86_400.0
+                    let old = Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: t - 100 * day)!      // noon: a minute later is the same day at any hour and season
                     try? FileManager.default.removeItem(at: agedFile); try? FileManager.default.removeItem(at: aged.daysFile)
-                    aged.add(["event": "done", "ok": true, "first_ms": 900, "ms": 2000, "input": 10, "output": 5], now: t - 100 * day)
-                    aged.add(["event": "done", "ok": false, "first_ms": 1500, "ms": 4000, "input": 20], now: t - 100 * day + 60)
+                    aged.add(["event": "done", "ok": true, "first_ms": 900, "ms": 2000, "input": 10, "output": 5], now: old)
+                    aged.add(["event": "done", "ok": false, "first_ms": 1500, "ms": 4000, "input": 20], now: old + 60)
                     aged.add(["event": "tool", "tool": "WebSearch"], now: t - 95 * day)
                     aged.add(["event": "done", "ok": true, "ms": 100], now: t - 10 * day)
                     aged.add(["event": "request"], now: t)
@@ -2582,28 +2583,68 @@ extension SelfTests {
         let top = (40...44).map { sample($0,"task",1) }
         check("queue: high-priority events keep every slot",m.previewNews(top + all).map(\.n) == top.map(\.n))
         do {
-            // A calendar just added: six events at once, and twenty feeds behind them.
+            // A calendar just added: six events at once, one thing to tell, and twenty feeds behind it.
             let q = Model(); q.testSend = { _ in }; q.userPresent = { true }
-            q.facts = (1...6).map { sample($0,"calendar",900 - Double($0)) } + (7...26).map { sample($0,"feed",Double($0)*500,"Channel \($0)") }
+            let noon = { (days: Double) in now.addingTimeInterval(days * 86_400) }
+            q.facts = (1...6).map { var f = sample($0,"calendar",900 - Double($0)); f.until = noon(Double($0)); f.key = "calendar|e\($0)|1"; return f }
+                + (7...26).map { sample($0,"feed",Double($0)*500,"Channel \($0)") }
+            let one = q.waitingFacts(now:now).filter { $0.category == "calendar" }
+            check("queue: calendar changes wait as one item, with their number, the first and the last",
+                  one.map(\.n) == [6] && q.waitingFacts(now:now).count == 21 && one[0].text == "6 events added or changed, the first on \(Model.dayAndTime.string(from: noon(1))), the last on \(Model.dayAndTime.string(from: noon(6)))")
+            check("queue: one that has started leaves the lot; a single one is told as before",
+                  q.waitingFacts(now:noon(4.5)).first { $0.category == "calendar" }?.text.hasPrefix("2 events") == true && q.waitingFacts(now:noon(5.5)).first { $0.category == "calendar" } == q.facts[5])
+            do {
+                let t = Model(); t.testSend = { _ in }; t.userPresent = { true }; t.facts = q.facts
+                t.newsPreviews[1] = [6]; t.newsLastPreview[6] = 1; _ = t.factsList(now:now)
+                var late = sample(27,"calendar",0); late.until = noon(9); t.facts.append(late)      // comes in after the look was shown #6
+                let put = t.followsTool(["action":"postpone","items":[6],"minutes":30]).0, away = !t.waitingFacts(now:now).contains { $0.n == 6 } && t.facts.filter { $0.postponedUntil != nil }.count == 6
+                let back = t.followsTool(["action":"resume","items":[6]]).0
+                check("queue: the lot is put off and brought back as one", put && away && back && t.facts.allSatisfy { $0.postponedUntil == nil })
+                do {
+                    // Seven shown under #27, six of them earlier under #6: each number keeps to its own.
+                    let p = Model(); p.testSend = { _ in }; p.facts = t.facts; p.newsLots = [6: Array(1...6), 27: [1,2,3,4,5,6,27]]
+                    let day = p.followsTool(["action":"postpone","items":[6],"minutes":1440]).0, short = p.followsTool(["action":"postpone","items":[27],"minutes":10]).0
+                    let apart = p.facts.filter { $0.n <= 6 }.allSatisfy { $0.postponedUntil! > Date().addingTimeInterval(80_000) } && p.facts.last!.postponedUntil! < Date().addingTimeInterval(700)
+                    p.newsLots = [:]      // the app was started again
+                    let resumed = p.followsTool(["action":"resume","items":[6]]).0
+                    check("queue: a lot put off isn't moved by another's number, and comes back whole after a restart",
+                          day && short && apart && resumed && p.facts.filter { $0.postponedUntil != nil }.map(\.n) == [27])
+                }
+                do {
+                    // Put off until a time that has passed: with what came since, one lot again.
+                    let p = Model(); p.testSend = { _ in }; p.facts = t.facts
+                    for i in p.facts.indices where p.facts[i].n <= 6 { p.facts[i].postponedUntil = now.addingTimeInterval(-60) }
+                    let lot = p.waitingFacts(now:now).first { $0.category == "calendar" }; _ = p.factsList(now:now)
+                    // While it is being told, the newest one's event is taken from the calendar.
+                    p.facts.removeAll { $0.n == 27 }
+                    let left = p.waitingFact(27,now:now), told = p.recordDelivery(NewsDelivery(numbers:[27],fromLook:true),.spoken,now:now)
+                    check("queue: a delay run out joins the rest, and a lot whose newest is gone is still told whole",
+                          lot?.lot == [1,2,3,4,5,6,27] && left?.text.hasPrefix("6 events") == true && told.count == 1 && p.facts.filter { $0.told != nil }.map(\.n) == Array(1...6))
+                }
+                let item = t.lookItems(6,id:1,now:now)
+                _ = t.recordDelivery(NewsDelivery(numbers:[6],fromLook:true),.interrupted,now:now)
+                let still = t.facts.allSatisfy { $0.told == nil }
+                let done = t.recordDelivery(NewsDelivery(numbers:[6],fromLook:true),.spoken,now:now)
+                check("queue: telling the lot covers all of it at once, never one that came in meanwhile",
+                      item.count == 1 && item[0].text.hasPrefix("6 events") && t.daytimeWords("Some events.",item:item[0]) == "Some events." && still && done.count == 1
+                      && t.facts.filter { $0.told != nil }.map(\.n) == Array(1...6) && t.waitingFacts(now:now).filter { $0.category == "calendar" }.map(\.n) == [27]
+                      && t.newsSnapshot(now:now).delivered.count == 1 && t.lookItems(6,id:1,now:now).isEmpty)
+            }
             var lots: [Set<Int>] = []
             for _ in 0..<8 {
                 q.aroundId += 1
                 let lot = Set(q.previewNews(q.waitingFacts(now:now)).map(\.n)); lots.append(lot)
                 q.newsPreviews[q.aroundId] = lot; for n in lot { q.newsLastPreview[n] = q.aroundId }
             }
-            let events = Set(1...6), shown = lots.reduce(into: Set<Int>()) { $0.formUnion($1) }
-            check("queue: many calendar changes leave places for the rest, and each still has its turn",
-                  lots.allSatisfy { $0.count == 5 && $0.intersection(events).count <= 3 } && events.isSubset(of: shown) && shown.count > 9)
+            let shown = lots.reduce(into: Set<Int>()) { $0.formUnion($1) }
             let last = lots.last!, earlier = shown.subtracting(last).sorted(), both = [last.min()!, earlier[0]]
             check("queue: what an earlier look was shown can be told while it waits, one or several",
                   q.lookItems(earlier[0],id:q.aroundId,now:now).count == 1 && q.lookItems(both,id:q.aroundId,now:now).map(\.n) == both)
             q.lookFloor = q.aroundId
             check("queue: what only an earlier session was shown can't be told", q.chosenItems(earlier[0],id:q.aroundId,now:now).refused == "never shown" && q.lookItems(last.min()!,id:q.aroundId,now:now).count == 1)
             q.lookFloor = 0
-            let mails = Model(); mails.facts = (1...20).map { sample($0,"calendar",900) } + (21...23).map { sample($0,"mail",100,"Mail") }
-            check("queue: other things are seen at once beside twenty calendar changes", mails.previewNews(mails.waitingFacts(now:now)).filter { $0.category == "mail" }.count == 3)
             q.facts[q.facts.firstIndex { $0.n == earlier[0] }!].told = now
-            let never = Set(1...26).subtracting(shown).min()!
+            let never = Set(7...26).subtracting(shown).min()!
             check("queue: a refusal says why, in a fixed label",
                   [q.chosenItems(both,id:q.aroundId,now:now).refused, q.chosenItems(never,id:q.aroundId,now:now).refused, q.chosenItems([1,1],id:q.aroundId,now:now).refused,
                    q.chosenItems(1,id:999,now:now).refused, q.chosenItems(last.min()!,id:q.aroundId,now:now).refused]

@@ -207,19 +207,23 @@ import Foundation
             }
             if let raw = args["items"] {
                 guard let ids = raw as? [Int], (1...10).contains(ids.count), Set(ids).count == ids.count else { return (false,"Invalid selection.") }
+                let lots = ids.map { Set(members($0, now: now)) }
                 let indices = facts.indices.filter { index in
                     let f = facts[index]
-                    return ids.contains(f.n) && !f.expired(now) && f.archivedAt == nil &&
+                    return lots.contains { $0.contains(f.n) } && !f.expired(now) && f.archivedAt == nil &&
                         (f.told == nil || f.recurs) && (f.stickerId == nil || Self.stickersToClaude) &&
                         (action != "archive" || f.category == "feed" || f.category == "topic")
                 }
-                guard indices.count == ids.count else { return (false,"Refresh the inbox. Only feed and topic items can be archived.") }
+                guard lots.allSatisfy({ lot in indices.contains { lot.contains(facts[$0].n) } }) else { return (false,"Refresh the inbox. Only feed and topic items can be archived.") }
                 var next = facts
                 for index in indices {
                     if action == "archive" { next[index].archivedAt = now }
                     next[index].postponedUntil = until
                 }
                 guard commitInbox(next) else { return (false, "Could not save inbox changes. Check disk space and retry.") }
+                // Put off or brought back under one number, they no longer belong to another that was shown with them.
+                let moved = Set(indices.map { facts[$0].n })
+                for (n, its) in newsLots where !ids.contains(n) { newsLots[n] = its.filter { !moved.contains($0) } }
             } else {
                 guard action != "archive" else { return (false,"Specify the news IDs.") }
                 inboxPausedUntil = until ?? .distantPast
@@ -230,7 +234,8 @@ import Foundation
         case "deferred":
             guard !presenting && !sharedHolds else { return (false,"Inbox hidden.") }
             let now = Date()
-            let paused = facts.filter { ($0.postponedUntil ?? .distantPast) > now && !$0.expired(now) && ($0.stickerId == nil || Self.stickersToClaude) }
+            let paused = putOff(now: now)
+            showed(paused)
             return (true, "Postponed IDs and minutes left: " + paused.prefix(20).map { "#\($0.n) \(Self.minutes($0.postponedUntil!.timeIntervalSince(now)))" }.joined(separator:", "))
         case "digest", "news":
             guard !presenting && !sharedHolds else { return (false, "News is hidden during screen sharing.") }

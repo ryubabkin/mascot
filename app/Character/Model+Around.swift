@@ -628,7 +628,7 @@ import Foundation
         if !often.isEmpty { fields.append(("how often these come", often)) }
         let lines = Self.packedLines(fields), state = lines.joined(separator: "; ")
         if let line = fields.first(where: { $0.key == "waiting to be told" }), state.contains("waiting to be told: " + line.value) {
-            newsPreviews[aroundId] = Set(preview.map(\.n))
+            newsPreviews[aroundId] = Set(preview.map(\.n)); showed(preview)
             let live = Set(facts.map(\.n))
             newsLastPreview = newsLastPreview.filter { live.contains($0.key) }
             for item in preview { newsLastPreview[item.n] = aroundId }

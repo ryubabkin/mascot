@@ -293,19 +293,19 @@ extension SelfTests {
             pairs.facts = [Fact(n: 1, category: "calendar", source: "Calendar", text: "Moved", added: now), Fact(n: 2, category: "calendar", source: "Calendar", text: "Added", added: now),
                            Fact(n: 3, category: "sticker due", source: "Board", text: "Call", added: now)]
             pairs.watchAround(now: now); let look = pairs.aroundId
-            check("two calendar changes can be told together, a sticker goes by itself",
-                  pairs.lookItems([1, 2], id: look, now: now).count == 2 && pairs.lookItems([1, 3], id: look, now: now).isEmpty && pairs.lookItems(3, id: look, now: now).count == 1)
-            let refused: [String: Any] = ["id": look, "words": "A move and a call.", "tell": [1, 3], "recheck": 120, "kinds": ["pace"]]
+            check("two calendar changes are one item to tell, a sticker goes by itself",
+                  pairs.lookItems(2, id: look, now: now).map(\.text) == ["2 events added or changed"] && pairs.waitingFacts(now: now).count == 2 && pairs.lookItems([2, 3], id: look, now: now).isEmpty && pairs.lookItems(3, id: look, now: now).count == 1)
+            let refused: [String: Any] = ["id": look, "words": "A move and a call.", "tell": [2, 3], "recheck": 120, "kinds": ["pace"]]
             pairs.applyLook(refused, now: now)
             check("words that couldn't be said count as nothing: it hears why, and is asked again in a minute, not at the time it chose for after",
                   pairs.pendingNews == nil && pairs.facts.allSatisfy { $0.told == nil } && String(describing: pairs.aroundState(now: now)).contains("were not said") && pairs.queueReviewAt == now.addingTimeInterval(60))
             pairs.reviewQueue(after: refused, now: now, acted: false)
             let usual = now.addingTimeInterval(min(30, max(1, Model.pace / 2)) * 60)
             check("refused again, it waits the usual while", pairs.queueReviewAt == usual && usual > now.addingTimeInterval(60))
-            pairs.queueReviewAt = nil; pairs.reviewQueue(after: ["id": look, "words": "Two changes.", "tell": [1, 2], "recheck": 120, "kinds": ["pace"]], now: now, acted: false)
+            pairs.queueReviewAt = nil; pairs.reviewQueue(after: ["id": look, "words": "Two changes.", "tell": 2, "recheck": 120, "kinds": ["pace"]], now: now, acted: false)
             check("a good choice whose words something else held back doesn't wait out that time either", pairs.queueReviewAt == usual && pairs.tellsRefused == 0)
-            pairs.applyLook(["id": look, "words": "Two changes in the calendar.", "tell": [1, 2], "shown": true], now: now)
-            let shown = pairs.pendingNews?.numbers == [1, 2]; pairs.clicked()
+            pairs.applyLook(["id": look, "words": "Two changes in the calendar.", "tell": 2, "shown": true], now: now)
+            let shown = pairs.pendingNews?.numbers == [2]; pairs.clicked()
             check("two calendar changes shown and clicked are both told, the sticker still waits",
                   shown && pairs.facts.filter { $0.told != nil }.map(\.n) == [1, 2])
         }
