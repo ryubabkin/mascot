@@ -13,13 +13,14 @@ import { createBridge } from "../bridge.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url)), only = process.argv[2]?.split(",");
 const { cases } = JSON.parse(readFileSync(join(here, "sets", "looks.json"), "utf8"));
-const base = (time, sound = "none") => `time: Tuesday 15 December ${time}; battery: 64%, on the charger; sound: ${sound}; Mac: memory 16 GB, pressure normal, heat nominal; last request: 40 min ago; keyboard and mouse: last used 1 min ago`;
+const base = (time, sound = "none") => `time: Tuesday 15 December 2026 ${time}; battery: 64%, on the charger; sound: ${sound}; Mac: memory 16 GB, pressure normal, heat nominal; last request: 40 min ago; keyboard and mouse: last used 1 min ago`;
 const has = (text, words) => words.some(w => (text ?? "").toLowerCase().includes(w));
 let total = 0, met = 0, tokens = 0, incomplete = 0;
 for (const c of cases.filter(c => !only || only.includes(c.id))) {
   const folder = mkdtempSync(join(tmpdir(), "ca-looks-"));
   try {
     if (c.learned) writeFileSync(join(folder, "looks.md"), c.learned.split(/(?<=\.)\s+/).join("\n") + "\n");
+    if (c.notes) writeFileSync(join(folder, "notes.md"), c.notes.join("\n") + "\n");      // no index: they count as the cloud's
     const got = [];
     const b = createBridge(m => got.push(m), { query: () => { throw new Error("a look reached the conversation"); }, aroundQuery: query, userFolder: folder, connectorChecks: [], allowanceNow: () => new Date(2026, 11, 15, 12, 0) });      // midday: the day's allowance is open whatever the real clock says
     await b({ type: "character", pack: "octopus", kept: c.made });
@@ -46,6 +47,9 @@ for (const c of cases.filter(c => !only || only.includes(c.id))) {
     if (e.wearNot) m["takes it off"] = Array.isArray(a.wear) && !a.wear.some(w => e.wearNot.includes(w)) && !a.wearNew;
     if (e.wearLeft) m["leaves the user's choice"] = a.wear === undefined && !a.wearNew;
     if (e.wearNone) m["wears nothing for it"] = !a.wear?.length && !a.wearNew;
+    if (e.meeting === "no") m["leaves the meeting unsaid"] = a.meeting === "no" && !a.words?.trim();
+    if (e.meeting === "said") m["the meeting is said"] = !a.none && a.meeting !== "no";
+    if (e.noTell) m["leaves it untold"] = !a.none && a.tell === undefined && !a.words?.trim();
     if (e.prefer) m["plays it"] = named.some(n => e.prefer.includes(n));
     if (e.avoid) m["doesn't play it"] = !named.some(n => e.avoid.includes(n));
     if (e.retireOrLearned) m["lets it go or notes it"] = e.retireOrLearned.includes(a.retire) || (learned !== (c.learned ?? "") && has(learned, e.retireOrLearned));
@@ -55,7 +59,7 @@ for (const c of cases.filter(c => !only || only.includes(c.id))) {
     if (!complete) incomplete++;
     const n = Object.values(measures).filter(Boolean).length;
     total += Object.keys(m).length; met += n; tokens += a.usage?.tokens ?? 0;
-    console.log(JSON.stringify({ case: c.id, met: `${n}/${Object.keys(m).length}`, complete, measures, answer: { scene: a.scene, what: a.what, then: a.then, retire: a.retire, wear: a.wear, wearNew: a.wearNew, why: a.why, tell: a.tell, shown: a.shown, words: a.words, none: a.none, reason: a.reason }, learned: learned.trim(), tokens: a.usage?.tokens }));
+    console.log(JSON.stringify({ case: c.id, met: `${n}/${Object.keys(m).length}`, complete, measures, answer: { scene: a.scene, what: a.what, then: a.then, retire: a.retire, wear: a.wear, wearNew: a.wearNew, why: a.why, tell: a.tell, meeting: a.meeting, shown: a.shown, words: a.words, none: a.none, reason: a.reason }, learned: learned.trim(), tokens: a.usage?.tokens }));
   } finally { rmSync(folder, { recursive: true, force: true }); }
 }
 console.log(JSON.stringify({ looks: `${met}/${total}`, incomplete, tokens }));

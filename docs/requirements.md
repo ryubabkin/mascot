@@ -156,7 +156,7 @@ These principles apply across features. The following checks bring together the 
 - **TOOL-057** · Give current, hourly and multi-day weather for the user's own location or another named place, including small towns. Clarify ambiguous locations.
 - **TOOL-060** · Warn about significant weather changes while the user can still prepare.
 - **TOOL-061** · Read calendars and reminders, answer questions about dates and availability, and create events and reminders with the intended title, date and time.
-- **TOOL-062** · Reading authorized calendar information needs no repeated confirmation. Show the event or reminder details for approval before creating an event or reminder.
+- **TOOL-062** · Reading authorized calendar information needs no repeated confirmation. Creating an event or reminder the user asked for needs none either, unless they switched that off, the words were only overheard, Buddy acts in a turn of its own, or a web page was read in the same request; then show its details for approval.
 - **TOOL-065** · Open installed applications, links, files, notes and Shortcuts on request.
 - **TOOL-067** · Explain likely causes of slow performance from the Mac's actual workload, memory, temperature, storage and power state. Distinguish observations from guesses.
 - **TOOL-068** · Quitting an app or process requires explicit approval for the named target. Buddy cannot quit itself or essential system services this way.

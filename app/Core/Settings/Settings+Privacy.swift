@@ -39,12 +39,22 @@ extension SettingsView {
             }
         } header: { Text(Language.pick("Screen and sound", "Екран і звук")) }
         Section {
-            ForEach(picks.freed, id: \.self) { tool in
+            ownActionSwitches
+            ForEach(picks.freed.filter(Connectors.isConnectorTool), id: \.self) { tool in
                 LabeledContent(Connectors.label(tool)) { Button(Language.pick("Ask again", "Знову питати")) { picks.askAgain(tool) } }
             }
-            if picks.freed.isEmpty { status(Language.pick("None. “Always” on a card adds one.", "Немає. Додає кнопка «Завжди» на картці.")) }
+            status(ownActionsNote)
         } header: { Text(Language.pick("Allowed without asking", "Дозволено без запиту")) }
         footer: { privacyLink }
         .onAppear { picks.refresh() }
+    }
+    // Its own actions, each with a switch: here, and on General until the user has seen them once.
+    var ownActionSwitches: some View {
+        ForEach(Connectors.ownActions, id: \.self) { tool in
+            Toggle(Connectors.ownActionName(tool), isOn: Binding(get: { picks.freed.contains(tool) }, set: { $0 ? picks.free(tool) : picks.askAgain(tool) }))
+        }
+    }
+    var ownActionsNote: String {
+        Language.pick("It still asks after reading a web page, when it only overheard you, or when you had not asked for anything.", "Після читання вебсторінки, для випадково почутих слів або якщо ви нічого не просили, усе одно буде запит.")
     }
 }

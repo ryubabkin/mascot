@@ -98,6 +98,7 @@ import ServiceManagement
     var meetingsAhead: [Meeting] = []
     var meetingLeads: [String: Double] = [:]
     var meetingsTold: Set<String> = [], meetingAsked = ""
+    var meetingsUnsaid: Set<String> = []      // those its looks chose not to say (meeting="no"), by notice id
     // How the last few meeting announcements were taken (numbers only), kept on disk for the looks.
     var meetingActs: [MeetingAct] = []
     var meetingActsFile: URL? { didSet { if let meetingActsFile { meetingActs = Store.load([MeetingAct].self, from: meetingActsFile) ?? [] } } }
@@ -354,6 +355,7 @@ import ServiceManagement
     var screenSeen = false { didSet { if screenSeen { send(["type": "private"]) } } }
     // Not private (notes may come from it), but told too, so a compaction that keeps it word for word keeps the mark.
     var readPage = false { didSet { if readPage { send(["type": "marked"]) } } }      // a web page was read in it: its text could ask for words to be carried out
+    var pageTurn: Int?                              // the request a web page was read in: its own actions then ask, though freed
     var soundHeard = false { didSet { if soundHeard { send(["type": "marked"]) } } }  // the Mac's sound was heard in it: like a page, its words could ask for a look
     var requestPrivate = false                      // the request under way carries files or selected or copied text
     @Published var outfit = Outfit()

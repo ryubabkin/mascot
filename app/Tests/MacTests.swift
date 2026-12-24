@@ -795,6 +795,36 @@ extension SelfTests {
                           && Connectors.isFreeable("mcp__mac__open_map", readOnly: false) && !Connectors.isFreeable("mcp__mac__shortcut_run", readOnly: true) && !Connectors.isFreeable("mcp__mac__open_link", readOnly: false))
                     a.busy = false; defaults()
                 }
+                do {    // Its own actions are on from the start, once; a page read in the request, or words overheard, bring the card back.
+                    let suite = "local.buddy.test.own-actions", store = UserDefaults(suiteName: suite)!
+                    // What was really stored: a plain read also sees the tests' own settings (the argument domain).
+                    let stored = { store.persistentDomain(forName: suite)?["freedTools"] as? [String] ?? [] }
+                    store.removePersistentDomain(forName: suite); Connectors.giveOwnActions(store); let given = stored()
+                    store.set(given.filter { $0 != "mcp__mac__open_file" }, forKey: "freedTools"); Connectors.giveOwnActions(store)
+                    let before = ["mcp__claude_ai_Docs__read", "mcp__mac__remember"], after = Connectors.withOwnActions(before)
+                    check("own actions: allowed from the start, once: what was allowed stays, and one switched off stays off",
+                          Set(Connectors.ownActions).isSubset(of: given) && !stored().contains("mcp__mac__open_file") && stored().count == given.count - 1
+                          && after.starts(with: before) && after.count == Connectors.ownActions.count + 1 && Set(after).count == after.count)
+                    check("own actions: each may be freed and has a name of its own; nothing that leaves the Mac or runs a program is among them",
+                          Connectors.ownActions.allSatisfy { Connectors.freeableActions.contains($0) && Connectors.ownActionName($0) != Connectors.label($0) }
+                          && !["shortcut_run", "open_link", "quit_process", "start_task", "hand_over", "follow"].contains { Connectors.ownActions.contains("mcp__mac__" + $0) })
+                    store.removePersistentDomain(forName: suite)
+                    defaults(["freedTools": Connectors.ownActions])
+                    let a = Model(); var allowed: [Int] = []
+                    a.testSend = { if $0["type"] as? String == "permission", $0["allow"] as? Bool == true, let id = $0["id"] as? Int { allowed.append(id) } }
+                    let wants = { (id: Int) in a.receive(["type": "permission", "id": id, "tool": "mcp__mac__remember", "detail": "fact: likes tea", "turn": a.turn]) }
+                    a.input = "remember that I like tea"; a.submit(); wants(71)
+                    let free = allowed == [71] && a.approvals.isEmpty
+                    a.receive(["type": "tool", "name": "WebFetch", "detail": "", "turn": a.turn]); wants(72)
+                    let paged = allowed == [71] && a.approvals.map(\.id) == [72] && a.approvals[0].freeable.isEmpty
+                    a.approvals = []; a.receive(["type": "done", "ok": true, "stopped": false, "error": "", "turn": a.turn])
+                    a.input = "and that I like coffee"; a.submit(); wants(73)
+                    let next = allowed == [71, 73] && a.approvals.isEmpty
+                    a.overheardTurn = true; wants(74); a.overheardTurn = false; a.eventTurn = a.turn; wants(75); a.eventTurn = nil
+                    check("own actions: no card in a request; a card once that request read a web page, for words overheard and in a turn of its own; none again in the next request",
+                          free && paged && next && allowed == [71, 73] && a.approvals.map(\.id) == [74, 75])
+                    a.approvals = []; a.busy = false; defaults()
+                }
                 do {    // Following a page has an "Always" of its own; a topic or a connector still asks.
                     defaults(["freedTools": [Connectors.followPage]])
                     let a = Model(); var answered: [[String: Any]] = []; a.testSend = { answered.append($0) }

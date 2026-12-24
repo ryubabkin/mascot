@@ -118,7 +118,7 @@ One block for each thing it can do beyond talking: what it does, its options, an
 | Archive | Folders [searched only when you ask](features.md#search-and-organise-documents) |
 | Hide while sharing the screen (on) | On all displays during detected sharing or recording. Off, viewers see new replies, cards, typed input and drawings. Direct replies can be spoken during a demo call if speech is on. Earlier drawings, stickers and alerts stay hidden. Disabled when macOS cannot detect capture |
 | Apps it never sees or hears | Apps whose windows a look leaves out, whose buttons are never read and whose sound is never kept. Starts with password managers, Keychain and private messages. **Remove**, or **Add an open app** |
-| Allowed without asking | What an **Always** on a card allowed, each with **Ask again** |
+| Allowed without asking (on) | A switch for each of its [own small actions](privacy.md#without-a-click), and the connector tools an **Always** on a card allowed, each with **Ask again** |
 
 ### Advanced (Додатково)
 
@@ -131,7 +131,7 @@ One block for each thing it can do beyond talking: what it does, its options, an
 | Settings file | **Show** reveals `Configuration/config.json` in the data folder ([below](#the-settings-file)). A change there starts a new conversation, once the request or builder task under way has ended. A file that doesn't parse is never written over: Settings says so in red, and the assistant doesn't start until it is corrected |
 | Personal folder | **Show** opens the portable part of the data folder, `Personal/` |
 
-**Always on, with no switch:** acting things out with its body; meetings and reminders said when due, with their titles; a slow answer kept until seen when it judges so; a card waiting mentioned once; the selected text when you say "this" (with Accessibility); a look at the screen when you ask (with Screen Recording); stickers on the desktop.
+**Always on, with no switch:** acting things out with its body; reminders said when due and meetings when its look chooses, with their titles; a slow answer kept until seen when it judges so; a card waiting mentioned once; the selected text when you say "this" (with Accessibility); a look at the screen when you ask (with Screen Recording); stickers on the desktop.
 
 Your Claude Code rules are not a setting: when `~/.claude/settings.json` exists, its deny and ask rules, sandbox settings and hooks apply on top of the assistant's own (its allow rules ask here). If that file can't be read, it goes on without them and tells you once.
 

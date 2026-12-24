@@ -148,14 +148,17 @@ import ServiceManagement
         meetingsAhead = meetings.filter { $0.start > now }.sorted { $0.start < $1.start }
         let ahead = Set(meetingsAhead.map(Notices.noticeId))
         meetingLeads = meetingLeads.filter { ahead.contains($0.key) }; meetingsTold.formIntersection(ahead)
+        // One left unsaid stays so past its start, when it would still be due (lateMeeting); a moved one has a new id.
         // Marked seen once shown, not when it starts waiting: one held (focus, a busy turn) is still told after a relaunch.
-        let due = Notices.due(meetings: meetings, reminders: reminders, now: now, lead: lead, leads: meetingLeads, seen: Set(seenNotices.keys).union(waitingNotices.map(\.id)))
+        let due = Notices.due(meetings: meetings, reminders: reminders, now: now, lead: lead, leads: meetingLeads, seen: Set(seenNotices.keys).union(waitingNotices.map(\.id)).union(meetingsUnsaid))
         waitingNotices += due
     }
-    // The next meeting not yet said, within the hour.
+    // The next meeting not yet said, within the hour. One its looks chose not to say gives way to another they have not
+    // been asked about, so two at the same time are each their choice.
     func nextMeeting(now: Date) -> Meeting? {
         let said = Set(seenNotices.keys).union(waitingNotices.map(\.id)).union(notices.map(\.id))
-        return meetingsAhead.first { $0.start > now && $0.start.timeIntervalSince(now) <= Notices.meetingHorizon && !said.contains(Notices.noticeId($0)) }
+        let near = meetingsAhead.filter { $0.start > now && $0.start.timeIntervalSince(now) <= Notices.meetingHorizon && !said.contains(Notices.noticeId($0)) }
+        return near.first { !meetingsUnsaid.contains(Notices.noticeId($0)) } ?? near.first
     }
     static let meetingActsKept = 5
     func tookMeeting(said: Date, starts: Date, clicked: Date) {

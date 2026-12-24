@@ -34,6 +34,7 @@ import Foundation
         giveDefaultTopics()
         movePageWatches()
         Connectors.carryWatchAlways()
+        Connectors.giveOwnActions()
     }
     // Page watches of earlier builds become page follows, once, with how each page was. Watches stay for files.
     func movePageWatches() {

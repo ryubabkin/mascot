@@ -66,7 +66,7 @@ During the day, Buddy can name a specific event, task or sticker, group related 
 |---|---|
 | ![Buddy finds a free half hour between two meetings.](docs/demo-calendar.gif) | ![An hourly forecast suggests when to take a walk.](docs/demo-weather.gif) |
 
-- Create a calendar event or reminder after checking the date and time on its card. Ask about a changed meeting or what’s overdue.
+- Create a calendar event or reminder by asking for it. Ask about a changed meeting or what’s overdue.
 - Follow channels, feeds, release pages, topics and connected services. Ask “Any new videos?” then “Open the second one.”
 - For a one-time event, try “Tell me when the download finishes.” Ask “What are you watching?” to review active watches.
 

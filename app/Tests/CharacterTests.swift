@@ -437,7 +437,7 @@ import EventKit
                     feel(12 * 60)
                     check("status: sound as minutes of output, without the app", w.status(now: at)["sound"] == "output running for 12 min")
                     let around = w.aroundText(now: at)
-                    check("around: the whole state, with the app's name, the Mac's line and the body; its own voice is no sound", around.hasPrefix("time: Thursday 10 June 23:12; battery: 15 percent, on battery, macOS warns the battery is low; sound: output from Music running for 12 min, content unknown (output alone does not establish music);")
+                    check("around: the whole state, with the app's name, the Mac's line and the body; its own voice is no sound", around.hasPrefix("time: Thursday 10 June 2027 23:12; battery: 15 percent, on battery, macOS warns the battery is low; sound: output from Music running for 12 min, content unknown (output alone does not establish music);")
                           && around.contains("Mac: memory 31.3 of 64.0 GB used, pressure normal, swap 0.5 GB; processor 12 percent busy") && around.contains("last request: none since the app started") && around.contains("your body: "))
                     check("status: never the Mac's line, the app's name or macOS's warning", !w.status(now: at).values.contains { $0.contains("Music") || $0.contains("memory") || $0.contains("processor") || $0.contains("warns") })
                     sounding = []; feel(10); sounding = [A(bundle: "com.apple.Music", playing: true, recording: false)]; feel()

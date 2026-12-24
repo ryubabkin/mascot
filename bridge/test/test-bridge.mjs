@@ -64,6 +64,7 @@ const check = (name, pass, extra = {}) => { if (!pass) failures++; console.log(J
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
 import { planCases } from "./plan-cases.mjs";
+import { saveNotes, deleteNote } from "../notes.mjs";
 await planCases(check, createBridge);
 {
   const append = changedNotes(["one", "two"], ["one", "two", "three"]);
@@ -1301,7 +1302,7 @@ rmSync(dir, { recursive: true, force: true });
   check("look: no then keeps what it had; no line is no answer", splitLook('<stage silent="yes"/>').then === undefined && splitLook("Just words.") === null);
   check("look: remind is yes or nothing", splitLook('<stage silent="yes" remind="yes"/>').remind === true && splitLook('<stage silent="yes" remind="no"/>').remind === undefined);
   check("look: meeting is minutes before the next meeting, from 0; none or a wrong one is none", splitLook('<stage silent="yes" meeting="12"/>').meeting === 12 && splitLook('<stage silent="yes" meeting="0"/>').meeting === 0
-    && splitLook('<stage silent="yes" meeting="soon"/>').meeting === undefined && splitLook('<stage silent="yes" meeting="-3"/>').meeting === undefined && splitLook('<stage silent="yes"/>').meeting === undefined);
+    && splitLook('<stage silent="yes" meeting="soon"/>').meeting === undefined && splitLook('<stage silent="yes" meeting="No"/>').meeting === "no" && splitLook('<stage silent="yes" meeting="-3"/>').meeting === undefined && splitLook('<stage silent="yes"/>').meeting === undefined);
   check("look: skip names kinds of change, plain and once each; none is none",
     JSON.stringify(splitLook('<stage silent="yes" look="40" skip="Sound, charger,sound, 12, low power mode"/>').skip) === '["sound","charger","low power mode"]'
     && splitLook('<stage silent="yes" skip=""/>').skip === undefined && splitLook('<stage silent="yes"/>').skip === undefined);
@@ -1499,6 +1500,17 @@ rmSync(dir, { recursive: true, force: true });
     !meetingFirst.includes("Current scenes") && !meetingAgain.includes("Current clothing") && !systems.at(-1).includes("## Meetings") && !systems.at(-1).includes("## A card waiting") && !systems.at(-1).includes("urgent=") && !systems.at(-1).includes("<!--")
     && meetingFirst.includes("## Meetings") && !meetingFirst.includes("## A card waiting") && !meetingAgain.includes("## Meetings") && prompts.at(-1).text.includes("urgent=\"yes\""),
     { first: meetingFirst.slice(-300), again: meetingAgain.slice(-200) });
+  // What it was asked to remember holds for its looks: the cloud's notes only, and a changed list starts a fresh session.
+  const noted = m => ({ type: "around", id: m, kinds: ["own"], change: "15:14 the time you chose to look again", state: "time: Tuesday 15:14", language: "en" });
+  const hadNotes = systems.at(-1).includes("## Your notes about the user"), sessionsBefore = systems.length;
+  saveNotes(folder, "cloud", ["The user is on vacation until 4 January."], true); saveNotes(folder, "local", ["A line of the local model."], true);
+  await b(noted(74)); await wait(30); const withNote = systems.at(-1), notedAt = systems.length;
+  await b(noted(75)); await wait(30); const kept = systems.length === notedAt;
+  deleteNote(folder, "The user is on vacation until 4 January."); await b(noted(76)); await wait(30);
+  check("look: the cloud's notes about the user are in its instructions, never the local model's; a deleted one is gone with its session",
+    !hadNotes && notedAt === sessionsBefore + 1 && withNote.includes("- The user is on vacation until 4 January.") && !withNote.includes("local model") && kept
+    && systems.length === notedAt + 1 && !systems.at(-1).includes("vacation"), { sessionsBefore, notedAt, now: systems.length });
+  for (const f of ["notes.md", "note-origins.json", ".memory-writes"]) rmSync(join(folder, f), { recursive: true, force: true });
   await b({ type: "engine", engine: "local" }); got.length = 0;
   await b({ type: "around", id: 8, kinds: ["sound"], change: "15:01 sound output started", state: "time" }); await wait(20);
   check("look: on the local engine, none", got.some(m => m.type === "looked" && m.id === 8 && m.none && m.reason === "local"), got);
@@ -1747,12 +1759,12 @@ rmSync(dir, { recursive: true, force: true });
     check("judge's group: switching the judge on starts a fitting session for the next request; the same switch again doesn't", made === 2, { made }); }
   // "Allow for the session" never covers the door: the same answer given to the tool called directly does (the control).
   await run({ answers: sure, texts: ["x"], sessionReply: true, onOptions: async (o, out) => {
-    const values = { action: "take", moment: "greeting" }, rule = name => ({ suggestions: [{ type: "addRules", behavior: "allow", rules: [{ toolName: name }], destination: "localSettings" }] });
-    const direct = await o.canUseTool("mcp__mac__repertoire_change", values, rule("mcp__mac__repertoire_change"));
-    const n = out.filter(m => m.type === "permission").length, door = await o.canUseTool("mcp__mac__use_tool", { name: "repertoire_change", values }, rule("mcp__mac__use_tool"));
+    const values = {}, rule = name => ({ suggestions: [{ type: "addRules", behavior: "allow", rules: [{ toolName: name }], destination: "localSettings" }] });
+    const direct = await o.canUseTool("mcp__mac__shortcuts_list", values, rule("mcp__mac__shortcuts_list"));
+    const n = out.filter(m => m.type === "permission").length, door = await o.canUseTool("mcp__mac__use_tool", { name: "shortcuts_list", values }, rule("mcp__mac__use_tool"));
     const card = out.filter(m => m.type === "permission").slice(n)[0];
     check("judge's group: an answer of 'for the session' allows the door once, never for the session (a direct call takes it)",
-      direct.updatedPermissions?.length === 1 && door.behavior === "allow" && !door.updatedPermissions && card?.tool === "mcp__mac__repertoire_change" && !card.sessionRule, { direct, door, card });
+      direct.updatedPermissions?.length === 1 && door.behavior === "allow" && !door.updatedPermissions && card?.tool === "mcp__mac__shortcuts_list" && !card.sessionRule, { direct, door, card });
   } });
   // The managed settings' drop-in folder holds too.
   { const managed = mkdtempSync(join(tmpdir(), "ca-managed-")); mkdirSync(join(managed, "managed-settings.d"));

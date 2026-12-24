@@ -82,7 +82,7 @@ When preparing a scene, Buddy can find examples by name, description or the occa
 - **Taking one out:** every scene it makes stays. Say you don't like it (or let it judge from how you react) and the conversation takes it out with its reason. It then rewrites its drawing notes ("when an action needs my eye, the tool goes at my eye"), which the writer reads before the next scene.
 - **Your style and limits:** a file of style notes in the data folder (up to 3,000 characters; Settings has no box for it; its name is in [configuration.md](configuration.md#where-things-are-kept)): how scenes should look and what they must never show ("pastel colours; no food; nothing with text"). A rule said aloud ("no scenes with food") is added there after a click on a card that shows the wording.
 - **New scenes by itself:** it draws a new scene only for a reason (something it keeps lacking a scene for, or a moment worth marking), never at random, and never announces it. It keeps 60 made scenes; when full, a new one lets one of its own go (one no moment uses).
-- **Moments:** a scene it made can be given to a goodbye, a celebration or a timer ending ("use the ski run for goodbyes"), after a click. One in use can't be taken out. "What can you do?" lists its activities and scenes.
+- **Moments:** a scene it made can be given to a goodbye, a celebration or a timer ending ("use the ski run for goodbyes"). One in use can't be taken out. "What can you do?" lists its activities and scenes.
 - **Every character** nods "yes" and shakes its head "no" (required scenes, never removable). The alpaca has no arms (it nods, bows its neck, carries things in its mouth), wears its own hat, sunglasses, umbrella and signs, and has no pastimes.
 
 <a id="the-scenes-tab"></a>

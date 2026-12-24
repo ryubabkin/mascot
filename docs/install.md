@@ -46,7 +46,7 @@ Ukrainian dictation is Apple's: macOS offers its download the first time Ukraini
 open Buddy.app
 ```
 
-The app is **Buddy**; its data folder is `~/Library/Application Support/Buddy/`. On a first launch (no settings file yet) it says where it keeps notes and opens **Settings → General**, whose first section, **macOS must allow**, is there while any permission is missing.
+The app is **Buddy**; its data folder is `~/Library/Application Support/Buddy/`. On a first launch (no settings file yet) it says where it keeps notes and opens **Settings → General**, whose first section, **macOS must allow**, is there while any permission is missing. **Allowed without asking** lists its [own small actions](privacy.md#without-a-click), all on; **Done** puts the list away, and it stays under **Privacy**.
 
 ## Keep permissions across rebuilds (once)
 

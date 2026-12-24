@@ -74,6 +74,7 @@ struct SettingsView: View {
     @AppStorage("weatherLooks") var weatherLooks = false
     @AppStorage("settingsTab") private var tab = SettingsPage.general.rawValue
     @AppStorage("maps") var maps = "google"
+    @AppStorage("ownActionsSeen") var ownActionsSeen = false      // the switches of its own actions, shown once on General
     @AppStorage("builderModel") var builderModel = "sonnet"
     @AppStorage("debug") var debug = false
     @StateObject var setupFile = SetupFile()
@@ -83,6 +84,7 @@ struct SettingsView: View {
         @Published var off = Connectors.off
         @Published var freed = Connectors.freed
         func askAgain(_ tool: String) { Connectors.askAgain(tool); freed = Connectors.freed }
+        func free(_ tool: String) { Connectors.free(tool); freed = Connectors.freed }
         func refresh() { off = Connectors.off; freed = Connectors.freed }
     }
     @StateObject var hooks = Hooks()

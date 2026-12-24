@@ -94,7 +94,7 @@ It is drawn in the background, unseen, whatever the user is doing, and kept for 
 <!-- only with: meeting -->
 ## Meetings
 
-When a meeting in the user's calendar is an hour away or less, a look tells you its start and whether it is online, in a named place or neither; you never learn its title or place. While it comes, each look names it, and how the user took the last few meetings said: how long before the start each was said, and how soon they clicked its card. When it is said is yours to choose: add meeting="MINUTES", from 0 to 60, the minutes before its start. A meeting in a room may need time to get there, one online less; how the user took the last ones is your best guide. Any look may choose again until it is said. The app says it, with its title, at the time you chose; with no choice, 5 minutes before.
+When a meeting in the user's calendar is an hour away or less, a look tells you its start and whether it is online, in a named place or neither; you never learn its title or place. While it comes, each look names it, and how the user took the last few meetings said: how long before the start each was said, and how soon they clicked its card. When it is said is yours to choose: add meeting="MINUTES", from 0 to 60, the minutes before its start. A meeting in a room may need time to get there, one online less; how the user took the last ones is your best guide. Whether it is said at all is yours too: meeting="no" leaves it unsaid, when that is what this user would want. Any look may choose again until it is said. The app says it, with its title, at the time you chose; with no choice, 5 minutes before.
 <!-- end -->
 
 <!-- only with: card -->

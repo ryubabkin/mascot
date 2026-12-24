@@ -459,10 +459,11 @@ extension Model {
             send(["type": "permission", "id": id, "allow": true, "session": false])
             return
         }
-        // One of the assistant's own actions the user allowed with "Always": from now on without a card,
-        // also after something private was read (the card said so). Only in the conversation itself.
+        // One of the assistant's own actions the user lets it do (on from the start, switched in Settings): without a card,
+        // also after something private was read. Only in a request of the user's, not in a turn of its own,
+        // for words perhaps not meant for it, nor in a request that read a web page: its text could have asked for it.
         let freeKey = Connectors.freeKey(string("tool"), page: flag("page"))
-        if Connectors.freeableActions.contains(freeKey) && Connectors.freed.contains(freeKey) && busy && !flag("builder") && !flag("subagent") {
+        if Connectors.freeableActions.contains(freeKey) && Connectors.freed.contains(freeKey) && busy && eventTurn != turn && !overheardTurn && pageTurn != turn && !flag("builder") && !flag("subagent") {
             send(["type": "permission", "id": id, "allow": true, "session": false])
             record(["event": "approval", "tool": Self.label(string("tool")), "allowed": true, "auto": true])
             return
@@ -563,7 +564,7 @@ extension Model {
                                               "Останні \(Int((pendingSound?.seconds ?? 30).rounded())) с звуку самого Mac, записані Whisper на цьому Mac. Далі йдуть лише слова.") }
         approvals.append(Approval(id: id, tool: Self.label(string("tool")), detail: detail, sessionRule: string("sessionRule"),
                                   subagent: flag("subagent"), unsandboxed: flag("unsandboxed"), builder: flag("builder"), taskId: string("taskId"), project: string("project"),
-                                  freeable: !flag("builder") && !flag("subagent") && Connectors.isFreeable(freeKey, readOnly: flag("readOnly")) ? freeKey : "",
+                                  freeable: !flag("builder") && !flag("subagent") && Connectors.isFreeable(freeKey, readOnly: flag("readOnly")) && !(Connectors.freeableActions.contains(freeKey) && Connectors.freed.contains(freeKey)) ? freeKey : "",
                                   preview: string("tool") == "mcp__mac__look_at_screen" ? pendingLook?.preview : nil,
                                   choices: ((m["choices"] as? [String]) ?? []).filter { ["terminal", "app"].contains($0) }))
         // The command itself is never read aloud: it has to be read on the card.

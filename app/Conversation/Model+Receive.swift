@@ -207,6 +207,7 @@ extension Model {
             heldRequest = nil
             heldUnasked = []; lookDone = []; hidingNews = []; lookStranger = false
             lookAnswer = nil; lookFloor = aroundId + 1
+            meetingsTold.subtract(meetingsUnsaid); meetingsUnsaid = []      // perhaps left unsaid for the note now gone: asked again
             if !busy { speaker.stop(); clearAnswer(); lastRequest = ""; lastFiles = [] }
             startedFresh = Self.clock() + ", memory deletion"
             memoryTidy = .idle

@@ -58,7 +58,7 @@ export function parseStage(attributes) {
 // look again, in minutes, any number from 0; none (null) waits for the next change. learned: its own few sentences on
 // how this user takes it. why: its own few words on why it chose so, told to the conversation with the next request,
 // never logged. skip: kinds of change ("sound", "charger") that should not wake it before its next look; the app keeps
-// them for that look. meeting: how many minutes before the next meeting's start it is said (the app keeps the borders).
+// them for that look. meeting: how many minutes before the next meeting's start it is said (the app keeps the borders), or "no": not said.
 // remind: remind the user now of a card waiting for their answer. wear: the things it has on from now, by name
 // (wear="" for none); none said keeps what it has. wear="new" with wearwhat="…" asks for a thing to wear it does not
 // have yet: wearNew, its few words; the rest of wear= is worn meanwhile, or, with nothing else, what it has.
@@ -106,7 +106,7 @@ export function parseLook(attributes) {
     ...(attr(attributes, "urgent") === "yes" ? { urgent: true } : {}), ...(attr(attributes, "voice") === "no" ? { shown: true } : {}), ...(learnedText !== undefined ? { learned: plain(learnedText, 2000) } : {}),      // read whole here; the stated border is lookNotesMost (around.mjs), which tells the look when it is over
     ...(Number.isFinite(recheck) && recheck > 0 ? { recheck: Math.max(1, Math.min(1440, recheck)) } : {}),
     ...(["busy","timing","recent","relevance","quiet","grouping"].includes(deferReason) ? { deferReason } : {}),
-    ...(why ? { why } : {}), ...(skip.length ? { skip } : {}), ...(Number.isFinite(hear) && hear >= 0 ? { hear: Math.min(hear, 3600) } : {}), ...(Number.isFinite(meeting) && meeting >= 0 ? { meeting } : {}), ...(attr(attributes, "remind") === "yes" ? { remind: true } : {}), ...(tell ? { tell } : ids.length ? { tell: ids } : {}), ...(tell && Number.isFinite(revisit) && revisit > 0 ? { revisit: Math.max(5, Math.min(60, revisit)) } : {}), ...(Number.isFinite(pace) && pace > 0 ? { pace: Math.min(pace, 24 * 60) } : {}), ...wardrobe(attributes) };
+    ...(why ? { why } : {}), ...(skip.length ? { skip } : {}), ...(Number.isFinite(hear) && hear >= 0 ? { hear: Math.min(hear, 3600) } : {}), ...(meetingText?.trim().toLowerCase() === "no" ? { meeting: "no" } : Number.isFinite(meeting) && meeting >= 0 ? { meeting } : {}), ...(attr(attributes, "remind") === "yes" ? { remind: true } : {}), ...(tell ? { tell } : ids.length ? { tell: ids } : {}), ...(tell && Number.isFinite(revisit) && revisit > 0 ? { revisit: Math.max(5, Math.min(60, revisit)) } : {}), ...(Number.isFinite(pace) && pace > 0 ? { pace: Math.min(pace, 24 * 60) } : {}), ...wardrobe(attributes) };
 }
 // The answer split into its line and the words after it; null when it does not begin with the line.
 export function splitLook(text) {

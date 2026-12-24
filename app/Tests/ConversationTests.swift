@@ -355,6 +355,30 @@ import EventKit
                     other.take([room], [], now: t0.addingTimeInterval(2400 - 6 * 60), lead: Notices.meetingLead); let none = other.waitingNotices.isEmpty
                     other.take([room], [], now: t0.addingTimeInterval(2400 - 5 * 60), lead: Notices.meetingLead)
                     check("meeting: with no choice made, 5 minutes before", none && other.waitingNotices.count == 1)
+                    // Whether to say it is its look's choice too; another at the same time is a choice of its own.
+                    let q = Model(); var asked: [[String: Any]] = []; q.testSend = { if $0["type"] as? String == "around" { asked.append($0) } }
+                    let s0 = q.startedAt.addingTimeInterval(60), start = s0.addingTimeInterval(2400)
+                    let one = Meeting(id: "q1", title: "Budget", start: start, place: ""), two = Meeting(id: "q2", title: "Hiring", start: start, place: "")
+                    q.take([one, two], [], now: s0, lead: Notices.meetingLead); q.watchAround(now: s0)
+                    let firstAsked = q.meetingAsked
+                    q.applyLook(["type": "looked", "id": q.aroundId, "kinds": ["meeting"], "meeting": "no"], now: s0)
+                    q.watchAround(now: s0.addingTimeInterval(30))
+                    check("meeting: one its look leaves unsaid gives way to another at the same time, asked about by itself",
+                          q.meetingsUnsaid == [firstAsked] && !firstAsked.isEmpty && q.meetingAsked != firstAsked && (asked.last?["kinds"] as? [String])?.contains("meeting") == true)
+                    q.take([one, two], [], now: start.addingTimeInterval(-60), lead: Notices.meetingLead)
+                    check("meeting: the one left unsaid is not announced; the other, with no choice made, is", q.waitingNotices.map(\.id) == [q.meetingAsked])
+                    q.take([one, two], [], now: start.addingTimeInterval(1), lead: Notices.meetingLead)
+                    check("meeting: one left unsaid is not announced at its start either", !q.waitingNotices.contains { $0.id == firstAsked })
+                    q.receive(["type": "memory_deleted", "ok": true])
+                    check("meeting: a deleted note lets its looks choose again about one left unsaid", q.meetingsUnsaid.isEmpty && !q.meetingsTold.contains(firstAsked))
+                    let r = Model(); var state = ""; r.testSend = { if $0["type"] as? String == "around" { state = $0["state"] as? String ?? "" } }
+                    let r0 = r.startedAt.addingTimeInterval(60), only = Meeting(id: "r1", title: "Budget", start: r0.addingTimeInterval(2400), place: "")
+                    r.take([only], [], now: r0, lead: Notices.meetingLead); r.watchAround(now: r0)
+                    r.applyLook(["type": "looked", "id": r.aroundId, "kinds": ["meeting"], "meeting": "no"], now: r0)
+                    r.touched("stroked"); r.watchAround(now: r0.addingTimeInterval(30)); let toldNo = state.contains("you chose not to say it")
+                    r.applyLook(["type": "looked", "id": r.aroundId, "kinds": ["stroked"], "meeting": 10], now: r0.addingTimeInterval(30))
+                    r.take([only], [], now: r0.addingTimeInterval(2400 - 600), lead: Notices.meetingLead)
+                    check("meeting: its choice not to say it is in its state, and a later look may still choose a time", toldNo && r.meetingsUnsaid.isEmpty && r.waitingNotices.count == 1)
                 }
                 UserDefaults.standard.setVolatileDomain(base.merging(["dueAlerts": false]) { $1 }, forName: UserDefaults.argumentDomain)
                 m.notify(now: at.addingTimeInterval(100)); check("switched off, the calendar isn't read", asked == 2)

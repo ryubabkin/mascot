@@ -39,6 +39,29 @@ enum Connectors {
     static let followPage = "mcp__mac__follow_page"
     static let freeableActions: Set<String> = ["mcp__mac__open_map", "mcp__mac__look_up", "mcp__mac__open_file", "mcp__mac__watch_start", "mcp__mac__reminder_create",
         "mcp__mac__calendar_create_event", "mcp__mac__remember", "mcp__mac__repertoire_change", "mcp__mac__move_note", followPage]
+    // Those the user can switch in Settings (a map and a look-up never ask in a request: Stage.freeOut). They are on from
+    // the start (the user's choice: docs/decisions.md), given once, so one switched off stays off.
+    static let ownActions = ["mcp__mac__remember", "mcp__mac__reminder_create", "mcp__mac__calendar_create_event", "mcp__mac__open_file",
+        "mcp__mac__move_note", "mcp__mac__watch_start", followPage, "mcp__mac__repertoire_change"]
+    static func giveOwnActions(_ store: UserDefaults = .standard) {
+        guard !store.bool(forKey: "ownActionsGiven") else { return }
+        store.set(true, forKey: "ownActionsGiven")
+        store.set(withOwnActions(store.stringArray(forKey: "freedTools") ?? []), forKey: "freedTools")
+    }
+    static func withOwnActions(_ freed: [String]) -> [String] { freed + ownActions.filter { !freed.contains($0) } }
+    static func ownActionName(_ tool: String) -> String {
+        switch tool {
+        case "mcp__mac__remember": return Language.pick("Remember something about you", "Запам'ятати щось про вас")
+        case "mcp__mac__reminder_create": return Language.pick("Create reminders", "Створювати нагадування")
+        case "mcp__mac__calendar_create_event": return Language.pick("Create calendar events", "Створювати події в календарі")
+        case "mcp__mac__open_file": return Language.pick("Open files and folders", "Відкривати файли й папки")
+        case "mcp__mac__move_note": return Language.pick("Move and rename notes", "Переміщувати й перейменовувати нотатки")
+        case "mcp__mac__watch_start": return Language.pick("Watch a folder for new files", "Стежити за новими файлами в папці")
+        case followPage: return Language.pick("Follow a web page", "Стежити за вебсторінкою")
+        case "mcp__mac__repertoire_change": return Language.pick("Choose scenes for its moments", "Обирати сцени для своїх моментів")
+        default: return label(tool)
+        }
+    }
     // What "Always" is kept under for a card: a follow of a page by its own key, any other by the tool's name.
     static func freeKey(_ tool: String, page: Bool) -> String { tool == "mcp__mac__follow" && page ? followPage : tool }
     // Pages were watched with watch_start before 1.5: "Always" given to it goes on for following pages, once.

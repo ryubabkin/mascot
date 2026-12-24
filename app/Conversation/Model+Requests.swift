@@ -7,7 +7,7 @@ extension Model {
         if name == Self.listenTool { soundHeard = true }
         if name == "mcp__mac__look_at_screen" || name == Self.listenTool { screenSeen = true }
         else if !Stage.harmlessTools.contains(name) { privateTalk = true }
-        if name == "WebFetch" { readPage = true }
+        if name == "WebFetch" { readPage = true; pageTurn = turn }
     }
     func holdCard(_ m: [String: Any]) {
         heldCards.append(m)

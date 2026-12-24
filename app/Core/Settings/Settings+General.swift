@@ -11,6 +11,16 @@ extension SettingsView {
                 }
             } header: { Text(Language.pick("macOS must allow", "macOS має дозволити")) }
         }
+        // Once, among the first choices; from then on under Privacy.
+        if !ownActionsSeen {
+            Section {
+                ownActionSwitches
+                status(ownActionsNote)
+                Button(Language.pick("Done", "Готово")) { ownActionsSeen = true }
+            } header: { Text(Language.pick("Allowed without asking", "Дозволено без запиту")) }
+            footer: { Text(Language.pick("Later: Privacy.", "Згодом: Приватність.")) }
+            .onAppear { picks.refresh() }
+        }
         Section {
             Picker(selection: Binding(get: { Language.code }, set: { model.setLanguage($0) })) {
                 Text("English").tag("en")

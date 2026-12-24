@@ -221,8 +221,17 @@ import Foundation
         defer { if !did.isEmpty { lookTold(because + did.joined(separator: "; "), now: now) } }
         // When to say the next meeting, of those it was told about: its own choice, within the borders (Notices).
         // Only the newest look was asked about the meeting meetingAsked names: an older one's meeting= is for another.
+        // "no" leaves it unsaid; a later look may still choose a time.
+        if (m["id"] as? Int) == aroundId, m["meeting"] as? String == "no",
+           let next = meetingsAhead.first(where: { Notices.noticeId($0) == meetingAsked }), next.start > now {
+            if meetingsUnsaid.insert(meetingAsked).inserted {
+                did.append("chose not to say the meeting at \(Self.hourMinute.string(from: next.start))")
+                record(["event": "look applied", "kind": "meeting", "why": "unsaid"])
+            }
+        }
         if (m["id"] as? Int) == aroundId, let minutes = (m["meeting"] as? NSNumber)?.doubleValue, minutes.isFinite, minutes >= 0,
            let next = meetingsAhead.first(where: { Notices.noticeId($0) == meetingAsked }), next.start > now {
+            meetingsUnsaid.remove(meetingAsked)
             meetingLeads[meetingAsked] = min(Notices.meetingHorizon, minutes * 60)
             did.append("chose to say the meeting at \(Self.hourMinute.string(from: next.start)) \(Int(minutes.rounded())) min before it starts")
             record(["event": "look applied", "kind": "meeting", "minutes": Int(minutes.rounded())])
@@ -645,7 +654,7 @@ import Foundation
     // The whole state, in order. `call` and `sound` say what the app senses; `body` how it carries on now.
     func aroundState(now: Date, selection: ([Fact],[Fact])? = nil) -> [(key: String, value: String)] {
         var s: [(key: String, value: String)] = []
-        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "EEEE d MMMM HH:mm"
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "EEEE d MMMM yyyy HH:mm"      // the year too: its notes name dates
         let q = Self.quietHours
         s.append(("time", f.string(from: now) + (Self.inQuietHours(now, from: q.from, to: q.to) ? " (quiet hours)" : "")))
         s.append(("battery", macState.batteryText + macState.warningText))
@@ -667,7 +676,7 @@ import Foundation
                       + (cardWaits.isEmpty ? "" : "; the last cards: " + cardWaits.suffix(3).joined(separator: "; "))))
         }
         if let next = nextMeeting(now: now) {
-            let chosen = meetingLeads[Notices.noticeId(next)].map { "you chose to say it \(Int(($0 / 60).rounded())) min before" } ?? "no time chosen: it is said \(Int(Notices.meetingLead / 60)) min before"
+            let chosen = meetingsUnsaid.contains(Notices.noticeId(next)) ? "you chose not to say it" : meetingLeads[Notices.noticeId(next)].map { "you chose to say it \(Int(($0 / 60).rounded())) min before" } ?? "no time chosen: it is said \(Int(Notices.meetingLead / 60)) min before"
             s.append(("next meeting", "at \(Self.hourMinute.string(from: next.start)), in \(Self.minutes(next.start.timeIntervalSince(now))), \(next.placeKind); \(chosen)"))
             if !meetingActs.isEmpty { s.append(("last meetings said", meetingActs.suffix(3).map { "\($0.before) min before, clicked after \(Self.minutes(Double($0.clicked)))" }.joined(separator: "; "))) }
         }

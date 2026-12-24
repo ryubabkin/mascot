@@ -32,7 +32,7 @@ A tired activity finishes its round. If the whole set is too tired, Buddy asks o
 
 ## Alerts
 
-- **Meetings:** when a meeting is an hour away or less, its look around chooses when to say it (0 to 60 minutes before the start), learned from how soon you clicked the last ones; 5 minutes before when no look around can be had. The app says it with its title.
+- **Meetings:** when a meeting is an hour away or less, its look around chooses whether and when to say it (0 to 60 minutes before the start), from its notes about you and how soon you clicked the last ones; 5 minutes before when it made no choice. The app says it with its title.
 - **Reminders** with a time are said when due.
 - **A slow answer** stays until seen, and **a card waiting** is mentioned once (see [features.md](features.md#what-to-expect-when-you-talk)).
 - It waits while it is listening, working, talking or playing.
@@ -48,7 +48,7 @@ A tired activity finishes its round. If the whole set is too tired, Buddy asks o
 
 ## Follows
 
-Ask it to follow something; a card shows the address (or the connector and what to watch for). You can also add one yourself: **Settings → Notifications → Following → Add…** takes a channel or site, [all your YouTube subscriptions](install.md#youtube-subscriptions), a topic, something in a connector, or a folder. Paste any address: with no name given, it takes the channel's own. Your click there is the approval, so no card asks again. Each follow stays until you stop it, in **Settings → Notifications** or by asking, except a page, which ends at its date. Feeds have no limit: stop a noisy one by asking or in Settings. Pages, topics and follows through a connector share a limit of 200 (topics and connectors also have their own, below).
+Ask it to follow something; a page needs no click unless you [switched that off](privacy.md#without-a-click); for anything else a card shows the address, the topic, or the connector and what to watch for. You can also add one yourself: **Settings → Notifications → Following → Add…** takes a channel or site, [all your YouTube subscriptions](install.md#youtube-subscriptions), a topic, something in a connector, or a folder. Paste any address: with no name given, it takes the channel's own. Your click there is the approval, so no card asks again. Each follow stays until you stop it, in **Settings → Notifications** or by asking, except a page, which ends at its date. Feeds have no limit: stop a noisy one by asking or in Settings. Pages, topics and follows through a connector share a limit of 200 (topics and connectors also have their own, below).
 
 | Kind | How it is checked | Pace |
 |---|---|---|

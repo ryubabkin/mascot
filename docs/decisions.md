@@ -14,7 +14,15 @@ The [daytime queue](on-its-own.md#what-waits-to-be-told-and-its-pace) tracks ind
 
 ## Every change to your things takes a click
 
-Changing your files, sending a message, or running a command outside its sandbox asks on screen, and voice never approves: a misheard word must not be able to do anything. A few things run without a click because they only touch its own things (its stickers, timers, its own folder in your notes) or a Mac control you can undo; [privacy.md](privacy.md) lists them. Three tools that only show or look things up (`open_map`, `WebSearch`, `look_up`) also run without one, as web search does in Claude Code. They once asked after anything private had been read, but in one conversation that lives on that meant asking for nearly every search; a search's words may now carry private text to the search provider without a click.
+Changing your files, sending a message, or running a command outside its sandbox asks on screen (except its [own small actions](#its-own-small-actions-are-allowed-from-the-start)), and voice never approves: a misheard word must not be able to do anything. A few things run without a click because they only touch its own things (its stickers, timers, its own folder in your notes) or a Mac control you can undo; [privacy.md](privacy.md) lists them. Three tools that only show or look things up (`open_map`, `WebSearch`, `look_up`) also run without one, as web search does in Claude Code. They once asked after anything private had been read, but in one conversation that lives on that meant asking for nearly every search; a search's words may now carry private text to the search provider without a click.
+
+## Its own small actions are allowed from the start
+
+Asking Buddy to remember something and then being asked whether it may was a click with no choice in it. So the actions that stay among your own things and can be undone (`ownActions` in `app/Mac/Connectors.swift`) are allowed from the start, shown on the first launch and switched in Settings. The price is that a misheard request can write a note or an event. Three cases keep the card, because the words may not be yours: a web page read in the same request, overheard speech, and a turn of its own.
+
+## Whether to announce a meeting is Buddy's choice
+
+Its looks chose only when to say a meeting, so "don't mention meetings while I'm on vacation" could be remembered and still not be followed. A switch with an end date would have covered that one case. Instead its looks read its notes about you and may leave a meeting unsaid (`meeting="no"`). The announcement 5 minutes before stays for when no choice was made.
 
 ## What it does, shows and says stay together
 

@@ -92,7 +92,7 @@ Which of these take a click, and when, is in [privacy.md](privacy.md#what-asks-f
 | Timers | "Set a pasta timer for 10 minutes", add time, cancel, list. A countdown shows above the mascot; at the end a sound, speech and a card, the chime repeating every few seconds for up to a minute until you click or call it. Timers survive a restart |
 | Focus | "Let's focus": a work session followed by a short break. The mascot stays quiet with the minutes left; reminders, screenshot offers and slow-answer sounds wait for the break; meetings and approvals don't |
 | Mac controls | Volume, mute, play, pause, next, previous, dark mode |
-| Calendar and reminders | "What's on tomorrow?", "remind me to call the bank on Friday at 10", "add a meeting". Creating shows a card with the title, day and time. Nobody is invited |
+| Calendar and reminders | "What's on tomorrow?", "remind me to call the bank on Friday at 10", "add a meeting". Creating needs no click unless you [switched that off](privacy.md#without-a-click). Nobody is invited |
 | Weather | Now, the coming hours (an hourly chart) and each day up to a week ahead, for the city it knows from its notes (it asks once if it doesn't). A village with its region ("Hallstatt, Upper Austria") is found by Apple's map search. Beyond a week it searches the web |
 | Who or what is … | A Wikipedia summary and photo, shown at once |
 | Web | Search for anything current (rates, news, prices), with dates checked; read a page |

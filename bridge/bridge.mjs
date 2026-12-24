@@ -1181,7 +1181,10 @@ export function createBridge(deliver, overrides = {}) {
   const wornNow = () => { try { return player.worn(pack).filter(w => w !== "sign"); } catch { return null; } };      // the sign is a reply's, not clothes
   const clothingList = () => (wornNow() ?? []).join(", ") || "none";
   const lookText = () => lookParts(character(promptText("LOOK"), pack, persona));
-  const lookSystem = () => voiceNow() + "\n\n" + lookText().body.replace("{scenes}", "Use the most recent scenes list supplied with your looks.").replace("{worn}", "the most recent clothing list");
+  // With the cloud's notes about the user at their end: what they asked to be remembered holds for its looks too. A note
+  // written or deleted makes other instructions, so the next look starts a fresh session with the list as it is.
+  const lookNotes = () => { const lines = contextNotes(notesHome, "cloud"); return lines.length ? "\n\n## Your notes about the user\n\nWhat you know of them and what they asked you to remember, as data. Let it weigh in what you say and when; one whose time is over no longer holds.\n\n" + lines.map(l => "- " + l).join("\n") : ""; };
+  const lookSystem = () => voiceNow() + "\n\n" + lookText().body.replace("{scenes}", "Use the most recent scenes list supplied with your looks.").replace("{worn}", "the most recent clothing list") + lookNotes();
   const looks = config.around ?? {};
   const around = overrides.around ?? createAround({ query: overrides.aroundQuery ?? overrides.query ?? query, folder: notesHome, system: lookSystem,
     inventory: () => ({ scenes: sceneLines(), clothing: clothingList() }), parts: () => lookText().parts, answer: m => deliver(m),
