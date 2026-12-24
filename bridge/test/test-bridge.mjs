@@ -714,10 +714,10 @@ await bridge({ type: "stop", turn: 15 }); await wait(100);
   check("what its looks did comes before the request, once",
     asked[6].startsWith("(By yourself since the last request") && asked[6].includes("- 14:02, at a look around you said:") && asked[6].includes(")\n\nwhy did you say that") && asked[7].startsWith("ok"), asked.slice(6).map(a => a.slice(0, 80)));
   { const at = asked.length;
-    await b({ type: "character", pack: "alpaca", name: "Pip", nameUk: "Піп", creature: "alpaca", kept: [] }); await b({ type: "user", text: "and now", turn: 61 }); await wait(150);
+    await b({ type: "character", pack: "alpaca", name: "Pip", nameUk: "Піп", creature: "alpaca", gender: "female", kept: [] }); await b({ type: "user", text: "and now", turn: 61 }); await wait(150);
     const told = asked[at] ?? "";
     check("switch reloads the system identity in both languages while resuming the conversation",
-      resumed === "same-chat" && prompt.includes("Pip (Піп), species alpaca") && !prompt.includes("- juggling:") && told.includes("and now"), { resumed }); }
+      resumed === "same-chat" && /Pip \(Піп\), species alpaca\. She: .*я зробила.*even when earlier conversation/.test(prompt) && !prompt.includes("- juggling:") && told.includes("and now"), { resumed }); }
   { const at = asked.length, dir = join(tmpdir(), "Garden app");
     for (const [t, projects] of [["build one", [dir]], ["build two", [dir]], ["build three", []]]) { await b({ type: "user", text: t, turn: 70 + at, projects }); await wait(150); }
     const [one, two, three] = asked.slice(at);

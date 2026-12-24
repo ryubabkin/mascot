@@ -11,6 +11,14 @@ tagged `v<version>`.
 - Reading goes the reader's way. A character facing you has its left on your right, so its eyes, the page and the hand that turns it now go from your right to your left and back. The guides and the check for new characters say the same; a character beside a book that stands open to you still reads as you would.
 - Every scene was looked through. Hands now hold what they work with: the biscuit is dunked by the hand above the cup, blocks are lifted onto the tower, the trowel reaches the hand, the coffee cup reaches the mouth, balls land in the hands, and the skipping rope passes over the head and under the feet. The paper plane flies away instead of vanishing, confetti falls to the ground, the castle and snowman grow, and a finished castle, flower, snowman or catch gets a smile.
 - Scenes that go round no longer jerk where they start again. A gesture no longer begins with a blink. The octopus's mouth sits on its body, clear of its legs. Sleeping breathes, and working has a turning cog.
+- Buddy tells you what it saw on your screen even when you switch desktops while it looks. Before, only the marks could no longer be drawn, but the whole answer was lost and it said it couldn't see the screen.
+- Stickers no longer go missing with two screens: they show whenever their desktop does, whichever screen you work on, and come back after a shared screen. While they are out of sight (a shared screen, another desktop), Buddy knows it and no longer says they are there.
+- Switching desktops on one screen no longer stops a drawing on the other.
+- An ordinary answer that took a while has no "Got it" button any more. It waits while you're away and goes by itself once you've had time to read it. Only what needs your decision asks for a click.
+- Every character rubs a drawing out line by line. One whose pencil couldn't be taken from its hand used to wipe it all at once.
+- While it is still drawing, Buddy speaks of the picture as under way, not as if you could already see it.
+- He or she always follows the chosen voice, also when you change character in the middle of a conversation.
+- The morning briefing comes once a day. One cut short before its last topic used to come again after a restart, even in the evening.
 
 ## 1.7.7 — 2026-12-24
 

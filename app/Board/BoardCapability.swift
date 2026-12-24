@@ -22,6 +22,7 @@ enum StickerOutcome {
 @MainActor final class BoardCapability {
     var cards: () -> [BoardCard] = { [] }
     var ready: () -> Bool = { true }
+    var unseen: () -> String? = { nil }     // why the stickers are not on the screen now
     var frame: (String) -> NSRect? = { _ in nil }
     var refresh: (() -> Void)?
     var perform: ((String, String, Double?, @escaping (StickerOutcome) -> Void) -> Void)?

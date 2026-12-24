@@ -764,6 +764,21 @@ extension SelfTests {
             await waitForIdle()
             measure.cancel()
             check("a new wipe resumes at the remaining endpoint and releases the hand", board.showing.isEmpty && error < 0.01 && m.heldTool == nil)
+            // A character whose pencil can't be taken out of its hand erases along the strokes all the same, with the pencil.
+            board.clear(); m.films[key] = Film(sample)
+            board.add([line], on: display, front: nil)
+            let drawn = board.marks[0].id
+            board.begin(id: drawn); board.finishTracing([drawn])
+            var lengths = [Double]()
+            let shrinking = board.$marks.sink { marks in
+                if let first = marks.first, first.gone == nil, let p = first.progress, p < 1, p > 0, m.heldTool?.pose != nil { lengths.append(p) }
+            }
+            _ = m.wipeScreen(act: ("none", 0))
+            await waitForIdle()
+            shrinking.cancel()
+            check("any pencil erases line by line, never the whole drawing at once",
+                  lengths.count > 3 && lengths == lengths.sorted(by: >) && board.showing.isEmpty && m.heldTool == nil)
+            m.films[key] = Film(detachable)
             m.wipeMarks = nil
             board.clear()
             m.drawMarks = { runner.draw($0, replacing: $1, scene: $2, seconds: $3, begin: $4) }
@@ -807,8 +822,8 @@ extension SelfTests {
             let m = Model(), board = m.whiteboard
             m.testSend = { _ in }; m.reduceMotion = { false }; m.arrivedAt = .distantPast
             board.displays = { [(UInt32(1), display), (UInt32(2), second)] }
-            var space: UInt64 = 1
-            board.spaceMap = { [1: space, 2: 2] }
+            var space: UInt64 = 1, beside: UInt64 = 2
+            board.spaceMap = { [1: space, 2: beside] }
             let line = Mark(kind: .line, points: [CGPoint(x: 0.02, y: 0.35), CGPoint(x: 0.62, y: 0.5)])
             let tip = CGPoint(x: 76, y: 70)
             board.add([line], on: display, front: nil)
@@ -877,6 +892,20 @@ extension SelfTests {
             while !runner.idle && Date() < deadline { try? await Task.sleep(for: .milliseconds(16)) }
             check("actual tracing alternates its feet while travelling right", steps.contains(2) && steps.contains(3))
             check("rehearsed contact stays exact through release", worst < 0.01 && samples > 10 && board.marks.first?.progress == 1 && m.tracingPose == nil && m.heldTool == nil)
+            // The user's case: it draws on one screen while they switch desktops on the other.
+            m.bodyDisplays = { runner.displaysInUse }; m.spacesSeen = board.spaceMap()
+            board.clear(); m.drawOnScreen([line], on: display, act: ("none", 0))
+            let begun = Date() + 5
+            while (board.marks.first?.progress ?? 0) < 0.2 && Date() < begun { try? await Task.sleep(for: .milliseconds(10)) }
+            let half = board.marks.first?.progress ?? 0, body = m.bodyRevision, ink = board.geometryRevision, used = runner.displaysInUse
+            beside = 7; m.desktopChanged()
+            let body2 = m.bodyRevision
+            let untouched = body2 == body && board.geometryRevision == ink && m.heldTool != nil
+            while !runner.idle && Date() < begun { try? await Task.sleep(for: .milliseconds(16)) }
+            m.desktopChanged(screens: true)
+            check("screens rearranged end what stood on them, with the desktops the same", m.bodyRevision == body2 + 1 && board.geometryRevision == ink + 1)
+            check("a desktop switched on another screen doesn't stop the drawing",
+                  half > 0 && half < 1 && used == [1] && untouched && board.marks.first?.progress == 1)
             board.clear(); m.drawOnScreen([line], on: display, act: ("none", 0))
             let beforeSwitch = feet
             space = 3; m.desktopChanged()

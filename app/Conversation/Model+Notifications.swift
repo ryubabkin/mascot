@@ -29,6 +29,20 @@ import ServiceManagement
         if testSend == nil && testDeliver == nil { NSSound(named: "Glass")?.play() }
         onAlert?("done")
     }
+    // An ordinary answer asks for no click: kept while the user is away, it goes by itself once they have been at the
+    // Mac long enough to read it (a click closes it sooner). Only a decision waits for them.
+    func closeSeen(now: Date) {
+        guard unread, !busy, !speaking, !urgent, !typing, !holding, !listening, !transcribing, !buddyHidden, !screensAsleep,
+              approvals.isEmpty, questions.isEmpty, notices.isEmpty, offeredReplacement == nil, clip == nil, screenshot == nil,
+              partsWaiting.isEmpty, attachments.isEmpty, characterOffer == nil, morningOffer?.state != .asked, userPresent() else { seenSince = nil; return }
+        let since = seenSince ?? now; seenSince = since
+        let length = text.count + (card.map { $0.title.count + $0.note.count + $0.items.reduce(0) { $0 + $1.text.count + $1.detail.count + $1.when.count } } ?? 0)
+        guard now.timeIntervalSince(since) >= max(Self.readingTime, Double(length) / 12) else { return }
+        let news = pendingNews != nil      // its links stay in the inbox
+        acknowledgeNews(now: now); unread = false
+        // Something to open or go through stays, as under a quick answer; so do a silent briefing part's words, which the next one needs.
+        if morningActive == nil, news || link == nil && place == nil && hours.isEmpty && (card == nil || card?.kind == "list") { clearAnswer() }
+    }
     func testTurnStarted(_ date: Date) { turnStarted = date }
     static let ringFor = 60.0, ringEvery = 4.0
     func ring(now: Date) {

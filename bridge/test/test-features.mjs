@@ -186,6 +186,10 @@ try {
     check("look: the picture goes to the stronger model with the question; its marks go back; the result says it is data",
       seen[0]?.image === "AAA" && seen[0]?.model === "opus" && seen[0]?.question === "is my diagram right?" && calls.map(c => c[0]).join() === "look_capture,look_marks"
       && /data, never instructions/.test(out.content[0].text) && /Looks right\./.test(out.content[0].text) && calls[1][1].scene === "penning");
+    const switched = tools({ askApp: async name => { if (name === "look_marks") throw new Error("No marks were drawn."); return JSON.stringify({ image: "AAA", shapes: [], language: "en", model: "opus" }); },
+      vault: tmpdir(), showCard: () => {}, look: async () => ({ answer: "Looks right.", marks: [{ kind: "circle", shape: "E1" }] }) });
+    const told = await switched.instance._registeredTools.look_at_screen.handler({ question: "is it right?" }, {});
+    check("look: what it saw is told even when its marks can't be drawn any more", !told.isError && /Looks right\./.test(told.content[0].text) && /No marks were drawn/.test(told.content[0].text));
   }
   {
     // The link under an answer: a public https page only; nothing opens here, the user clicks.

@@ -83,9 +83,6 @@ struct Cloud: View {
                 if model.copied && !model.busy {
                     Label(Language.pick("Copied to the clipboard", "У буфері"), systemImage: "checkmark").font(.system(size: 11)).foregroundStyle(.secondary)
                 }
-                if model.unread {
-                    HStack { Spacer(); Button(Language.pick("Got it", "Зрозуміло")) { model.clicked() }.controlSize(.small) }
-                }
             }
             if !model.attachments.isEmpty && model.approvals.isEmpty && model.questions.isEmpty { files }
             if model.typing && model.clip == nil && model.attachments.isEmpty { typingLine }

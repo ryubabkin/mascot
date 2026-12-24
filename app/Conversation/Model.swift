@@ -61,9 +61,11 @@ import ServiceManagement
     @Published var notices: [Notice] = []       // announced meetings and reminders, until acknowledged
     @Published var unread = false {             // a slow answer stays until it has been seen
         didSet {
+            seenSince = nil
             if oldValue && !unread, let at = keptAt { keptSeen = Array((keptSeen + [max(0, Int(Date().timeIntervalSince(at)))]).suffix(5)); keptAt = nil }
         }
     }
+    var seenSince: Date?                       // since when the user has been at the Mac with it on screen
     // Whether the reply's stage line asked to keep it until seen (nil: it didn't say); when the last kept one was kept,
     // and how many seconds the last few took to be seen: told with each request, for its judgement.
     var keepMarked: Bool?, keptAt: Date?, keptSeen: [Int] = []
@@ -570,7 +572,10 @@ import ServiceManagement
     var screenAllowed: () -> Bool = { ScreenLook.allowed }
     var windowReview: Int?
     var pendingLook: Look?          // taken for its approval card; sent only after the click, then dropped
-    var desktopRevision = 0
+    var desktopRevision = 0         // any screen's desktop switched: a picture is of what was there before
+    var bodyRevision = 0            // only a screen it stands, walks or draws on
+    var spacesSeen: [UInt32: UInt64] = [:]
+    var bodyDisplays: () -> Set<UInt32>? = { nil }      // the screens its body is busy on (Errands.swift); nil: can't be told
     var lookCalledOff = false       // Esc during the visible look before a picture
     var escHeard: () -> Bool = { Model.underTest || AXIsProcessTrusted() }      // a key watch needs Accessibility access
     static let lookSign = 0.5       // how long it visibly looks before the picture is taken

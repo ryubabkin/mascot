@@ -269,8 +269,23 @@ enum Desktops {
         return nil
     }
 
-    // May the board be drawn now? Only on a normal desktop, and on its own one while that still exists.
-    static func boardMayAppear(saved: String?, active: Space?, all: [Space]) -> Bool {
+    // The desktop each screen shows now.
+    static var showing: [Space] { Array(onScreens.values) }
+    // By the screen's identifier ("MAIN" when all screens share one list).
+    static var onScreens: [String: Space] {
+        var out: [String: Space] = [:]
+        for d in CGSCopyManagedDisplaySpaces(CGSMainConnectionID()) as? [[String: Any]] ?? [] {
+            guard let name = (d["Display Identifier"] as? String)?.uppercased(), let now = d["Current Space"] as? [String: Any], let uuid = now["uuid"] as? String else { continue }
+            out[name] = Space(uuid: uuid, normal: (now["type"] as? Int ?? 0) == 0)
+        }
+        return out
+    }
+    static func on(_ screen: NSScreen?, among all: [String: Space]) -> Space? { all[name(of: screen) ?? ""] ?? all["MAIN"] }
+
+    // May the board be drawn now? Only on a normal desktop, and on its own one while that still exists: with a desktop
+    // per screen, whichever screen shows it, not only the one the user works on ("active").
+    static func boardMayAppear(saved: String?, active: Space?, showing: [Space] = [], all: [Space]) -> Bool {
+        if let saved, showing.contains(where: { $0.uuid == saved && $0.normal }) { return true }
         guard let active else { return true }               // can't tell: draw where we are
         guard active.normal else { return false }           // never in a full-screen app's space
         guard let saved, all.contains(where: { $0.uuid == saved && $0.normal }) else { return true }
@@ -296,6 +311,7 @@ enum Desktops {
     private var lastRead = Date.distantPast, today = ""
     var hasRead: Bool { lastRead != .distantPast }      // the board file has been read at least once
     var wasShown = false
+    private var held = false                          // some notes wait for a full-screen app to leave their screen
     private var timer: Timer?
     private let placesFile = Setup.profile.file("board-places.json")
 
@@ -307,7 +323,14 @@ enum Desktops {
         get { UserDefaults.standard.string(forKey: "boardSpace") }
         set { if !Model.underTest { UserDefaults.standard.set(newValue, forKey: "boardSpace") } }
     }
-    private var onHome: Bool { onHomeNow?() ?? Desktops.boardMayAppear(saved: home, active: Desktops.active, all: Desktops.all) }
+    private var onHome: Bool { onHomeNow?() ?? Desktops.boardMayAppear(saved: home, active: Desktops.active, showing: Desktops.showing, all: Desktops.all) }
+    private var homeExists: Bool { home.map { saved in Desktops.all.contains { $0.uuid == saved && $0.normal } } ?? false }
+    // Why the stickers can't be seen on the screen now, for what Buddy says of them; nil: they can.
+    var unseen: String? {
+        if Self.presenting { return "off the screen while it is shared; they come back by themselves after" }
+        if !Self.shown { return "not shown: switched off in Settings" }
+        return onHome ? nil : "on another desktop than the ones showing now"
+    }
     var onHomeNow: (() -> Bool)?        // tests: the desktop showing may be anyone's (a full-screen app's)
 
     func start() {
@@ -342,9 +365,12 @@ enum Desktops {
             guard let text = try? String(contentsOf: file, encoding: .utf8) else { return }
             lastRead = changed; cards = BoardCard.parse(text)
         }
-        guard Self.shown else { if wasShown { show([], today: day, prune: false) }; wasShown = false; return }
-        guard fresh || day != today || !wasShown else { return }
-        wasShown = true
+        guard Self.shown else { if wasShown || !notes.isEmpty && !Self.presenting { show([], today: day, prune: false) }; wasShown = false; return }
+        guard fresh || day != today || !wasShown || held else { return }
+        // Away from its desktop nothing can be put back: it counts as shown only once it is, and is tried again until then.
+        let here = onHome
+        guard fresh || day != today || here else { return }
+        wasShown = here
         show(cards, today: day)
     }
 
@@ -416,11 +442,16 @@ enum Desktops {
     // "prune": forget the places of cards no longer on the board; not when the board is only hidden.
     func show(_ cards: [BoardCard], today day: String, prune: Bool = true) {
         let ids = Set(cards.map(\.id))
-        let screen = NSScreen.main?.visibleFrame ?? .zero
+        // New notes go to the screen that shows the board's desktop; the user may be working on another one.
+        let desks = Model.underTest ? [:] : Desktops.onScreens, homeNow = home
+        let screen = (NSScreen.screens.first { homeNow != nil && Desktops.on($0, among: desks)?.uuid == homeNow } ?? NSScreen.main)?.visibleFrame ?? .zero
+        // A window made or shown again joins what its screen shows now: never a full-screen app's space.
+        func free(_ r: NSRect) -> Bool { Desktops.on(NSScreen.screens.first { $0.frame.contains(NSPoint(x: r.midX, y: r.midY)) }, among: desks)?.normal ?? true }
+        held = false
         before = before.filter { Date().timeIntervalSince($0.value.at) < Self.claimFor }
         // A new note's window joins the desktop showing when it is made: only on the board's own.
         let here = onHome
-        if here, notes.isEmpty || home == nil, let active = Desktops.active, active.normal { home = active.uuid }
+        if here, home == nil || notes.isEmpty && !homeExists, let active = Desktops.active, active.normal { home = active.uuid }
         // Taken off the board (not only hidden with it): where it was is kept, for an act there.
         if gone.count > 20 { gone = [:] }
         let titles = Set(cards.map(\.title))
@@ -439,10 +470,11 @@ enum Desktops {
         for card in cards {
             if let note = notes[card.id], note.card == card, day == today {
                 // Taken off the screen while it was shared: back, on the board's own desktop.
-                if here, Self.shown, carried[card.id] == nil, !note.panel.isVisible { note.panel.orderFront(nil) }
+                if here, Self.shown, carried[card.id] == nil, !note.panel.isVisible { if free(note.panel.frame) { note.panel.orderFront(nil) } else { held = true } }
                 continue
             }
             if notes[card.id] == nil && !here { continue }
+            if notes[card.id] == nil, let at = places[card.id], !free(Self.rect(at)) { held = true; continue }
             let old = notes[card.id]?.card
             let moved = old.map { $0.state != card.state } ?? false
             let raised = old.map { $0.importance != card.importance } ?? false

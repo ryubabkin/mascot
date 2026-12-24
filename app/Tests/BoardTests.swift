@@ -295,6 +295,14 @@ import EventKit
                 check("and when it is back, nothing has moved", wall.cards.map(\.id) == ["aaaa1", "bbbb2"] && wall.places.count == 2)
                 wall.wasShown = true; wall.refresh(now: now.addingTimeInterval(9))
                 check("hiding the board forgets no places", wall.places.count == 2 && !wall.wasShown)
+                // After a shared screen, away from the board's desktop: not counted as shown, and back without a desktop switch.
+                let homeWas = wall.onHomeNow; UserDefaults.standard.setVolatileDomain(["boardShown": true], forName: UserDefaults.argumentDomain)
+                wall.onHomeNow = { false }; wall.refresh(now: now.addingTimeInterval(10)); let notYet = !wall.wasShown && wall.unseen != nil
+                wall.onHomeNow = { true }; wall.refresh(now: now.addingTimeInterval(12))
+                check("stickers come back once their desktop shows, and are known to be out of sight until then", notYet && wall.wasShown && wall.unseen == nil)
+                BoardWall.presenting = true; wall.hideForSharing(); let whileShared = wall.unseen?.contains("shared") == true; BoardWall.presenting = false
+                check("while the screen is shared it knows the stickers are hidden", whileShared)
+                wall.onHomeNow = homeWas
                 try? FileManager.default.removeItem(at: file)
                 let numbered = BoardCard.parse("## New\n\n- [ ] Fix issue #12 today #high #4 ^abcd12\n").first
                 let coloured = BoardCard.parse("## New\n\n- [ ] Seeds #colour/green #3 ^abcd13\n- [ ] Odd #colour/tartan ^abcd14\n").map(\.colour)

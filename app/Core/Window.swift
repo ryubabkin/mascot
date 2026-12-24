@@ -522,6 +522,8 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
         // is noticed sooner by asking which desktop is showing, 40 times a second: the mascot goes
         // invisible at once and comes back arriving.
         lastSpace = Desktops.activeID; lastSpaces = Desktops.spaces()
+        model.spacesSeen = model.whiteboard.spaceMap()
+        model.bodyDisplays = { [unowned self] in errands?.displaysInUse }
         watchMouse()
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
@@ -539,7 +541,7 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
             if now != self.lastSpace {
                 self.lastSpace = now
                 // Only a switch on its own screen moves it; one on another screen leaves it be (nil: can't tell, so it follows).
-                let spaces = Desktops.spaces(), screen = Desktops.name(of: self.panel.screen), changed = Desktops.changed(from: self.lastSpaces, to: spaces, on: screen)
+                let spaces = Desktops.spaces(), screen = Desktops.name(of: self.standsOn), changed = Desktops.changed(from: self.lastSpaces, to: spaces, on: screen)
                 let step = Desktops.step(from: self.lastSpaces, to: spaces, on: screen)
                 self.lastSpaces = spaces
                 if changed != false { self.followToDesktop(step: step) }
@@ -551,6 +553,7 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
         model.openTool = { [unowned self] tool, file in tools.show(tool, model, file: file) }
         model.boardCapability.cards = { [unowned self] in board.cards }
         model.boardCapability.ready = { [unowned self] in board.hasRead }
+        model.boardCapability.unseen = { [unowned self] in board.unseen }
         board.onImportance = { [unowned self] id, importance in model.setBoardImportance(id, importance) }
         board.faded = { [unowned self] card in model.boardMemory.faded(card, now: Date()) }
         model.boardMemoryFile = Setup.profile.file("board-reminders.json")      // the old coach's file: its notes' memory reads on
@@ -643,7 +646,7 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
     private var screensWere: [UInt32: NSRect] = [:]
     func screensChanged() {
         model.watchSharing(now: Date())
-        model.desktopChanged()
+        model.desktopChanged(screens: true)
         errands?.resumeDrawing()
         model.endChase(); model.stopHiding()
         let now = Self.displays, was = anchor
@@ -748,8 +751,10 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
 
     // Puts the creature and its cloud where the mascot stays exactly where it is, on the layer of its screen. The
     // layer itself moves only when the creature goes to another screen.
+    // While tracing its feet may be below the edge of the screen it draws on.
+    var standsOn: NSScreen? { model.tracingDisplay.flatMap { frame in NSScreen.screens.first { $0.frame == frame } } ?? Self.screen(nearest: anchor) }
     func place() {
-        let display = model.tracingDisplay.flatMap { frame in NSScreen.screens.first { $0.frame == frame } } ?? Self.screen(nearest: anchor)
+        let display = standsOn
         let screen = display?.visibleFrame ?? .zero, whole = display?.frame ?? .zero
         let half = (cloudWidth + margin) / 2
         let side: HorizontalAlignment = anchor.x + half > screen.maxX ? .trailing : anchor.x - half < screen.minX ? .leading : .center

@@ -7,11 +7,21 @@ import AppKit
 import SwiftUI
 
 @MainActor extension Model {
-    func desktopChanged() {
+    // "screens": the screens themselves changed (size, place, one gone), so nothing stands where it stood.
+    func desktopChanged(screens: Bool = false) {
         slides?.pause(clear: true)
         desktopRevision += 1
-        lookShown = nil; pendingLook = nil
-        whiteboard.desktopChanged()
+        // Each screen has its own desktops: one switched beside it touches neither its walk nor its ink nor a look there.
+        let now = whiteboard.spaceMap(), changed = screens ? nil : Whiteboard.switched(from: spacesSeen, to: now)
+        spacesSeen = now
+        if let changed, let used = bodyDisplays(), used.isDisjoint(with: changed) {} else { bodyRevision += 1 }
+        let stands = { [whiteboard] (look: Look?) -> Bool in
+            guard let changed, let look, let id = whiteboard.displays().first(where: { $0.frame == look.display })?.id else { return false }
+            return !changed.contains(id)
+        }
+        if !stands(lookShown) { lookShown = nil }
+        if !stands(pendingLook) { pendingLook = nil }
+        whiteboard.desktopChanged(on: changed)
     }
 }
 
@@ -189,10 +199,17 @@ struct Mark: Equatable {
         return activeSpaces[id] == space
     }
     private(set) var geometryRevision = 0
-    func desktopChanged() {
-        geometryRevision += 1
+    // The screens whose desktop is another one now; nil when it can't be told.
+    static func switched(from before: [UInt32: UInt64], to now: [UInt32: UInt64]) -> Set<UInt32>? {
+        guard !before.isEmpty, !now.isEmpty else { return nil }
+        return Set(before.keys).union(now.keys).filter { before[$0] == nil || before[$0] != now[$0] }
+    }
+    // "on": the screens switched (nil: unknown, so any). Ink on the others goes on growing.
+    func desktopChanged(on changed: Set<UInt32>? = nil) {
+        let touched = changed.map { ids in marks.contains { $0.displayID.map(ids.contains) ?? true } } ?? true
+        if touched { geometryRevision += 1 }
         guard !marks.isEmpty else { return }
-        detach()
+        if touched { detach() }
         activeSpaces = spaceMap()
         show()
     }

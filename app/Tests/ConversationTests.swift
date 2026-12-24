@@ -390,6 +390,17 @@ import EventKit
                 check("and stays after the conversation ends", !m.awake && m.text == "The report is ready." && m.showsCloud)
                 m.clicked(); check("until it is clicked away; how soon it was seen goes with the next request", !m.unread && m.text.isEmpty && m.keptSeen.count == 1
                                    && (m.status(now: Date())["kept answers seen"] ?? "").hasPrefix("the last were seen after"))
+                m.input = "third long job"; m.submit(); m.testTurnStarted(Date().addingTimeInterval(-25))
+                m.receive(["type": "delta", "text": "The picture is ready."]); m.receive(["type": "done", "ok": true, "stopped": false, "error": ""])
+                let present = m.userPresent, seen = Date(); m.speaking = false
+                m.userPresent = { false }; m.closeSeen(now: seen); m.closeSeen(now: seen.addingTimeInterval(600)); let waited = m.unread && !m.text.isEmpty
+                m.userPresent = { true }; m.closeSeen(now: seen.addingTimeInterval(601)); let toRead = m.unread
+                m.closeSeen(now: seen.addingTimeInterval(601 + Model.readingTime + 1))
+                check("an ordinary answer needs no click: it waits while the user is away and goes once they could read it", waited && toRead && !m.unread && m.text.isEmpty)
+                m.text = "Here is the page."; m.link = URL(string: "https://example.com"); m.unread = true
+                m.closeSeen(now: seen); m.closeSeen(now: seen.addingTimeInterval(60))
+                check("one with something to open stays, without waiting for a click", !m.unread && !m.text.isEmpty && m.link != nil); m.clearAnswer(); m.link = nil
+                m.userPresent = present
                 said = []; m.input = "another long job"; m.submit(); m.testTurnStarted(Date().addingTimeInterval(-25))
                 m.receive(["type": "stage", "scene": "", "face": "", "end": false, "keep": false])
                 m.receive(["type": "delta", "text": "Volume is down."]); m.receive(["type": "done", "ok": true, "stopped": false, "error": ""])

@@ -449,6 +449,7 @@ extension Model {
             }.joined(separator: "; ")
             }
         } else if boardMemory.quiet(on: now) { s["sticker reminders"] = "quiet for the rest of today, the user asked" }
+        if !cards.isEmpty, Self.stickersToClaude, let why = boardCapability.unseen() { s["stickers on the screen"] = why }
         if !inkBroken.isEmpty { s["drawing cut off"] = inkBroken }
         let drawing = whiteboard.hidden ? [] : whiteboard.showing
         if !drawing.isEmpty {
@@ -646,6 +647,7 @@ extension Model {
             dropSpokenAnswer()
         }
         expireSimpleReply(now: now)
+        closeSeen(now: now)
         if let p = performance, now.timeIntervalSince(performedSince) >= p.duration { performance = nil }    // over: nothing more to look at
         if let later = sceneLater {      // the scene that had to wait: now, if it is free in time
             if now > later.until {

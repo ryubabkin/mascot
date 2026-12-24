@@ -38,7 +38,7 @@ For a quiet overview of the day, choose your [briefing topics](on-its-own.md#mor
 - **Words before a tool are spoken when the tool starts** ("Let me look that up"), not saved up for the end.
 - **A reply can come in parts:** each part is shown and said after the previous one ends. Speaking to it stops the rest.
 - **Before a click is needed,** it says in one short sentence exactly what it is about to do, so the card makes sense. Things that need no click it just does.
-- **A slow answer** (over 20 seconds) stays on screen with a chime until you've seen it, unless the reply itself marked it as not worth waiting for.
+- **A slow answer** (over 20 seconds) comes with a chime and waits on screen while you're away, unless the reply itself marked it as not worth waiting for. Once you've been at the Mac long enough to read it, it goes by itself; a click closes it sooner. Only what needs a decision from you has buttons.
 - **While it works** for you (a request, a scene you asked for, Whisper writing down your words), its thinking scene plays, whatever tool it uses.
 - **Words not meant for it** (you talking to someone else, the television) get silence; it keeps listening. Whether a conversation is over is its own judgement; ending, it plays its goodbye.
 - **A card left waiting** (an approval, a question, an offer):

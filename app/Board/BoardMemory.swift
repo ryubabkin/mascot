@@ -18,6 +18,7 @@ struct BoardMemory: Codable, Equatable {
     var memory: [String: NoteMemory] = [:]
     var quietDay = ""
     var morningDay = ""                 // the day the morning briefing came
+    var morningOpened: String?          // the day its opening was given: not again that day, also after a restart in the middle
     var lastPresent: Date?              // the user last seen at the Mac (to five minutes), for when their day starts
     var dayStarted: String?             // the day the user's day started, when, and when they were last at the Mac before
     var dayStartedAt: Date?, awaySince: Date?

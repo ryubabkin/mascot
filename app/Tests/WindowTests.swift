@@ -750,7 +750,7 @@ import EventKit
                 arrivals.forEach { $0() }
                 m.settleInk(now: Date())
                 let early = [3, 31].map { inkReply($0)?["text"] as? String ?? "" }
-                check("as its ink begins to show the conversation goes on, told that it is not finished", early.allSatisfy { $0.hasPrefix("You are drawing now") && $0.contains("not finished yet") } && m.inkRequests.count == 2)
+                check("as its ink begins to show the conversation goes on, told that it is not finished", early.allSatisfy { $0.hasPrefix("You are drawing now") && $0.contains("not there yet") } && m.inkRequests.count == 2)
                 m.settleInk(now: Date().addingTimeInterval(60))
                 check("each batch has one receipt, partial results named in it, and is forgotten once drawn",
                       sent.filter { $0["type"] as? String == "app_result" && [3, 31].contains($0["id"] as? Int ?? 0) }.count == 2 &&
@@ -949,6 +949,16 @@ import EventKit
                       && abs((ring2?.points[0].x ?? 0) - 0.388) < 0.001 && abs((ring2?.points[1].y ?? 0) - 0.162) < 0.001 && l.lookShown == nil)
                 l.receive(["type": "done", "ok": true, "stopped": false, "error": "", "turn": l.turn])
                 l.whiteboard.clear()
+                // A desktop switched on another screen while it looks takes nothing from the look; on its own, its marks.
+                var shows: [UInt32: UInt64] = [1: 1, 2: 1]
+                let beside = l.whiteboard.displays, spacesWere = l.whiteboard.spaceMap
+                l.whiteboard.displays = { [(UInt32(1), NSRect(x: 0, y: 0, width: 1000, height: 800)), (UInt32(2), NSRect(x: 1000, y: 0, width: 1000, height: 800))] }
+                l.whiteboard.spaceMap = { shows }; l.spacesSeen = shows
+                l.lookShown = Look(jpeg: Data(), preview: NSImage(), display: NSRect(x: 0, y: 0, width: 1000, height: 800), shapes: [], rects: [:], window: nil, app: "x")
+                shows[2] = 9; l.desktopChanged(); let lookStays = l.lookShown != nil
+                shows[1] = 9; l.desktopChanged()
+                check("look: another screen's desktop switch leaves it be, its own ends it", lookStays && l.lookShown == nil)
+                l.whiteboard.displays = beside; l.whiteboard.spaceMap = spacesWere; l.spacesSeen = [:]
 
                 said = []; l.input = "look again"; l.submit(); l.eventTurn = l.turn
                 l.receive(["type": "permission", "id": 31, "tool": "mcp__mac__look_at_screen", "detail": "question: x", "sessionRule": "", "turn": l.turn])

@@ -158,12 +158,14 @@ struct MorningPart {
     // Remember the key press even if gathering finishes during transcription.
     func markEarlyMorning(now: Date) {
         let day = BoardMemory.dayKey(now)
-        guard engine == "cloud", preference("boardMorning", true), Self.briefingTopics.contains(where: \.on), boardMemory.morningDay != day,
-              morningRunDay != day, morningOffer?.day != day,
+        guard engine == "cloud", preference("boardMorning", true), Self.briefingTopics.contains(where: \.on), !morningGiven(day), morningOffer?.day != day,
               boardMemory.dayStarted == day || Self.dayStarts(after: boardMemory.lastPresent, now: now, quiet: Self.quietHours),
               briefingGathering || morningHeld?.day != day else { return }
         morningOffer = (day, .waiting)
     }
+
+    // Told that day, or begun: it is never gathered or offered a second time.
+    func morningGiven(_ day: String) -> Bool { [boardMemory.morningDay, boardMemory.morningOpened, morningRunDay].contains(day) }
 
     private func completeMorning(_ day: String) {
         morningOffer = nil; morningRunDay = nil; morningPaused = false
@@ -173,7 +175,7 @@ struct MorningPart {
     private func openedMorning(_ day: String) {
         traceOpening(); morningHeld = nil; morningOffer = nil
         if morningQueue.isEmpty { completeMorning(day) }
-        else { morningRunDay = day }
+        else { morningRunDay = day; boardMemory.morningOpened = day; saveBoardMemory() }
     }
 
     func watchMorning(now: Date, boardReady: Bool) {
@@ -231,7 +233,7 @@ struct MorningPart {
         return (new.day, new.thisDay ?? old.thisDay, weather.0, weather.1, counted)
     }
     func morningDue(now: Date, boardReady: Bool) -> Bool {
-        preference("boardMorning", true) && boardReady && morningRunDay != BoardMemory.dayKey(now) && boardMemory.morningDay != BoardMemory.dayKey(now)
+        preference("boardMorning", true) && boardReady && !morningGiven(BoardMemory.dayKey(now))
             && boardMemory.dayStarted == BoardMemory.dayKey(now) && userPresent()
     }
     // The briefing opens the user's day. Until it is told (or found nothing to tell), it is still ahead,
@@ -245,12 +247,11 @@ struct MorningPart {
             || boardMemory.lastPresent.map { Self.dayStarts(after: $0, now: now, quiet: Self.quietHours) } ?? false
         if (morningRunDay == today || boardMemory.morningDay == today) && morningHeld == nil && !morningPaused && (!morningQueue.isEmpty || morningActive != nil) { return true }
         return engine == "cloud" && preference("boardMorning", true) && Self.briefingTopics.contains(where: \.on) && dayOn
-            && (boardCapability.ready() || !Self.stickersToClaude) && morningRunDay != today && (boardMemory.morningDay != today || morningHeld?.day == today)
+            && (boardCapability.ready() || !Self.stickersToClaude) && (!morningGiven(today) || morningHeld?.day == today && morningRunDay != today)
     }
     func briefingComing(now: Date) -> String? {
         let today = BoardMemory.dayKey(now)
-        guard engine == "cloud", preference("boardMorning", true), boardMemory.morningDay != today,
-              morningRunDay != today, briefingTurn == nil, !requestPrivate, !overheardNext else { return nil }
+        guard engine == "cloud", preference("boardMorning", true), !morningGiven(today), briefingTurn == nil, !requestPrivate, !overheardNext else { return nil }
         if morningOffer?.day == today && morningOffer?.state == .asked {
             return "The app asked to start the full briefing. On consent call briefing resume. On cancellation use end. No preview."
         }
@@ -400,11 +401,10 @@ struct MorningPart {
     func morningBriefing(now: Date) async {
         let today = BoardMemory.dayKey(now)
         let facts = await briefingFacts(now: now, early: briefingEarly?.day == today ? briefingEarly : nil)
-        guard boardMemory.morningDay != today, morningRunDay != today, preference("boardMorning", true) else { return }
+        guard !morningGiven(today), preference("boardMorning", true) else { return }
         // Nothing yet, but only because something could not be read: the day stays open for the next try.
         if facts.isEmpty, !spokeToday, briefingMissing { morningQueue.removeAll(); morningHeld = nil; return }
         if facts.isEmpty { morningQueue.removeAll(); morningHeld = nil; completeMorning(today); record(["event": "briefing", "kind": "nothing to tell"]); return }
-        // Only a completed or explicitly dismissed run closes the day. A lost queue is gathered again.
         if morningHeld?.day != today { record(["event": "briefing", "kind": "gathered", "count": facts.count]) }
         morningPaused = false; morningActive = nil
         morningQueue = numberedParts(facts)

@@ -1065,7 +1065,7 @@ extension SelfTests {
                 unread.boardMemory.observe(notes, now: day(-9, 0)); let remembered = unread.boardMemory
                 unread.watchBoard(now: day(0, 0))
                 check("board: a board not read yet (the vault not there yet) leaves the stickers' memory as it was", unread.boardMemory.memory == remembered.memory && !remembered.memory.isEmpty)
-                b.eventTurn = nil; b.boardMemory.morningDay = ""; b.userPresent = { false }; await morning(b, day(1, 1))
+                b.eventTurn = nil; b.boardMemory.morningDay = ""; b.boardMemory.morningOpened = nil; b.userPresent = { false }; await morning(b, day(1, 1))
                 check("board: only when the user is at the Mac", boardTold.filter { $0["type"] as? String == "event" }.count == 2)
                 b.userPresent = { true }
                 // Items 38 and 46: gathered once the day started, before the user's first words; told only after them (their words may start the day), told
@@ -1189,6 +1189,11 @@ extension SelfTests {
                     full.morningHeld = (today, "Opening")
                     full.morningQueue = (2...21).map { MorningPart(topic: "This day", text: "Part \($0)") }
                     full.briefingSent(now: lateNow)
+                    // Restarted in the middle: what was begun that day is not gathered or offered again.
+                    let after = Model(); after.engine = "cloud"; after.testSend = { _ in }; after.userPresent = { true }
+                    after.boardMemory = full.boardMemory; after.boardMemory.dayStarted = today
+                    check("a briefing begun today is not given again after a restart",
+                          full.boardMemory.morningOpened == today && !after.morningDue(now: lateNow, boardReady: true) && !after.briefingAhead(now: lateNow) && after.briefingComing(now: lateNow) == nil)
                     var ordered = full.boardMemory.morningDay != today
                     for slot in 2...21 {
                         full.advanceMorning(now: lateNow)
@@ -1253,7 +1258,7 @@ extension SelfTests {
                 UserDefaults.standard.removeObject(forKey: "briefingTopics")
                 var thisDayAsked: Date?; quiet.onThisDay = { thisDayAsked = $0; return nil }
                 await morning(quiet, day(3, 0)); let noWeather = prepared(quiet)
-                quiet.eventTurn = nil; quiet.morningRunDay = nil; quiet.boardMemory.morningDay = ""
+                quiet.eventTurn = nil; quiet.morningRunDay = nil; quiet.boardMemory.morningDay = ""; quiet.boardMemory.morningOpened = nil;
                 UserDefaults.standard.setVolatileDomain(["weatherLooks": true], forName: UserDefaults.argumentDomain)
                 do {
                     let probe = Model()
@@ -1297,7 +1302,7 @@ extension SelfTests {
                 let builtInKept = !quiet.briefingTool(["action": "remove", "name": "Stickers"]).0 && !quiet.briefingTool(["action": "add", "name": "Weather", "about": "x"]).0
                 Model.briefingTopics = Model.movedTopic(Model.briefingTopics, id: Model.briefingTopics.last!.id, to: "reminders")
                 let listed = quiet.briefingTool(["action": "list"]).1
-                quiet.eventTurn = nil; quiet.morningRunDay = nil; quiet.boardMemory.morningDay = ""
+                quiet.eventTurn = nil; quiet.morningRunDay = nil; quiet.boardMemory.morningDay = ""; quiet.boardMemory.morningOpened = nil;
                 await morning(quiet, day(3, 0)); let ordered = prepared(quiet)
                 let removed = quiet.briefingTool(["action": "remove", "name": "GitHub"]).0 && Model.briefingTopics.allSatisfy { !$0.own }
                 for i in 0..<Model.ownTopicsKept { _ = quiet.briefingTool(["action": "add", "name": "t\(i)", "about": "x"]) }
@@ -1322,7 +1327,7 @@ extension SelfTests {
                 _ = quiet.briefingTool(["action": "add", "name": "Stuck mail", "about": "stuck", "connector": "claude.ai Gmail"]); Model.countLongest = 0.3
                 _ = quiet.briefingTool(["action": "add", "name": "Issues", "about": "open issues", "connector": "GitHub"]); defaults(["connectorsOff": ["GitHub"]])
                 let mailListed = quiet.briefingTool(["action": "list"]).1
-                quiet.eventTurn = nil; quiet.morningRunDay = nil; quiet.boardMemory.morningDay = ""
+                quiet.eventTurn = nil; quiet.morningRunDay = nil; quiet.boardMemory.morningDay = ""; quiet.boardMemory.morningOpened = nil;
                 await morning(quiet, day(3, 0)); let mailFacts = prepared(quiet); defaults()
                 let states = Model.briefingTopics.map { ($0.name, quiet.preparation[$0.id]) }
                 check("briefing: timeout differs from failure and success",
@@ -1410,7 +1415,7 @@ extension SelfTests {
                         demo.receive(["turn": demo.turn, "type": "done", "ok": true])
                         demo.advanceMorning(now: midday)
                         demo.morningRunDay = BoardMemory.dayKey(midday)
-                        demo.boardMemory.morningDay = ""
+                        demo.boardMemory.morningDay = ""; demo.boardMemory.morningOpened = nil;
                         demo.receive(["turn": demo.turn, "type": "done", "ok": true])
                         demo.advanceMorning(now: midday)
                         check("a silent final topic closes the run", demo.morningRunDay == nil && demo.boardMemory.morningDay == BoardMemory.dayKey(midday))
@@ -1418,7 +1423,7 @@ extension SelfTests {
                     }
                 }
                 // It waits for the board to be read.
-                quiet.eventTurn = nil; quiet.morningRunDay = nil; quiet.boardMemory.morningDay = ""; quiet.engine = "local"; let gatheredBefore = gathered
+                quiet.eventTurn = nil; quiet.morningRunDay = nil; quiet.boardMemory.morningDay = ""; quiet.boardMemory.morningOpened = nil; quiet.engine = "local"; let gatheredBefore = gathered
                 quiet.engine = "cloud"
                 check("briefing: not gathered before the board is read (no calendar read, no weather asked)",
                       gathered == gatheredBefore && quiet.boardMemory.morningDay == "" && !quiet.morningDue(now: day(3, 0), boardReady: false) && quiet.morningDue(now: day(3, 0), boardReady: true))
@@ -1441,7 +1446,7 @@ extension SelfTests {
                 let fresh = Model(); fresh.boardMemory.morningDay = "2026-12-01"; fresh.userPresent = { true }; fresh.noteDayStart(now: day(5, 0))
                 let updated = fresh.boardMemory.dayStarted == nil && fresh.boardMemory.lastPresent == day(5, 0)
                 check("day start: after an update with no presence kept, today is under way, not starting", updated)
-                b.eventTurn = nil; b.boardMemory.morningDay = ""; await morning(b, day(3, 1))
+                b.eventTurn = nil; b.boardMemory.morningDay = ""; b.boardMemory.morningOpened = nil; await morning(b, day(3, 1))
                 check("board: the morning briefing can be switched off", boardTold.filter { $0["type"] as? String == "event" }.count == 2)
                 defaults()
                 let arriving = Model(); let later = arriving.startedAt.addingTimeInterval(30)
@@ -1490,6 +1495,7 @@ extension SelfTests {
                 check("board: drawn only on its own desktop, never in a full-screen app, and anywhere normal if its desktop is gone",
                       Desktops.boardMayAppear(saved: "A", active: desk, all: [desk, other, full]) && !Desktops.boardMayAppear(saved: "A", active: other, all: [desk, other, full])
                       && !Desktops.boardMayAppear(saved: "A", active: full, all: [desk, full]) && !Desktops.boardMayAppear(saved: nil, active: full, all: [desk, full])
+                      && Desktops.boardMayAppear(saved: "A", active: other, showing: [other, desk], all: [desk, other]) && !Desktops.boardMayAppear(saved: "A", active: other, showing: [other, full], all: [desk, other, full])
                       && Desktops.boardMayAppear(saved: "gone", active: other, all: [desk, other]) && Desktops.boardMayAppear(saved: nil, active: nil, all: []))
                 check("board: an older card with indented lines is still read", BoardCard.parse("## New\n- [ ] Old ^aaaa11\n    a comment\n").first?.comment == "a comment")
                 check("board: a card added in Obsidian without an id still gets a steady one", BoardCard.parse("## New\n- [ ] Plain\n").first?.id == BoardCard.parse("## New\n- [ ] Plain\n").first?.id)

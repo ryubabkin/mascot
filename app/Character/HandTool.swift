@@ -67,6 +67,11 @@ extension Film {
         let outside = tip.x < 0 ? hand.box.minX : hand.box.maxX
         return (body, CGPoint(x: (outside - 8) * 9, y: 102 - y * 9))
     }
+    // What it points and erases with: the bare hand, or where no pencil can be taken out of the picture (a character
+    // draws it its own way), the pencil as it holds it, at the pencil's own point.
+    @MainActor var workingHand: (body: [Shape], point: CGPoint)? {
+        pointingHand ?? contactTip.map { (frames[0], $0) }
+    }
 }
 
 // The first four stride frames are two alternating steps looking left, then right.
@@ -106,10 +111,10 @@ struct DrawingSteps {
             ($0.kind == .rect || $0.kind == .oval) && $0.box.width <= 1 && $0.box.height <= 1 &&
             abs($0.box.midX - point.x) < 0.05 && abs($0.box.midY - point.y) < 0.05
         }), poses.allSatisfy({ $0.contains(nib) }) else { return nil }
-        if !erasing { return Array(poses) }
-        // Erasing is only available for the removable pencil recognised by pointingHand.
+        // Without a pencil pointingHand can take out, it erases with the pencil in its hand (workingHand).
+        if !erasing || grip.pointingHand == nil { return Array(poses) }
         let pencil = grip.frames[0].suffix(6)
-        guard grip.pointingHand != nil, poses.allSatisfy({ $0.count > 6 && $0.suffix(6).elementsEqual(pencil) }) else { return nil }
+        guard poses.allSatisfy({ $0.count > 6 && $0.suffix(6).elementsEqual(pencil) }) else { return nil }
         return poses.map { Array($0.dropLast(6)) }
     }
 }
@@ -129,12 +134,12 @@ struct HeldTool {
     @MainActor init(_ kind: HandTool, model: Model) {
         self.kind = kind
         owner = CharacterPack.chosen.id
-        revision = model.desktopRevision
+        revision = model.bodyRevision
         outfit = model.outfit
         left = kind.pocket(owner)
     }
 
     @MainActor func fits(_ model: Model) -> Bool {
-        revision == model.desktopRevision && outfit == model.outfit && owner == CharacterPack.chosen.id && !model.buddyHidden
+        revision == model.bodyRevision && outfit == model.outfit && owner == CharacterPack.chosen.id && !model.buddyHidden
     }
 }

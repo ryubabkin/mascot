@@ -668,7 +668,7 @@ export function createBridge(deliver, overrides = {}) {
   function selfText(later, p, scenes) {
     const start = character(p.rules + "\n\n" + p.character, pack, persona) + p.setup +
       "\n\nYour current character is " + fillOf(persona).name + " (" + fillOf(persona).nameUk + "), species " + fillOf(persona).creature +
-      ". Use the identity and body above even when earlier conversation or notes describe a different character.";
+      ". " + fillOf(persona).gender + " Use the identity and body above even when earlier conversation or notes describe a different character, or have you speak as the other of he and she.";
     if (!p.body) return start;
     return start + "\n\n" + character(p.body, pack, persona).replace("{scenes}", "See the current scenes list below.").replace("{worn}", "the current clothing list below") + later +
       "\n\n## Current scenes\n" + scenes + "\n\n## Current clothing\n" + clothingList();

@@ -96,6 +96,28 @@ import Combine
     }
 
     var idle: Bool { !running }          // no walk or act under way
+    private var acting: Act?             // the act under way
+    // The screens a switch of desktop would take the ground from: where it stands (while tracing, the screen drawn
+    // on: its feet may be below that one's edge), and where its acts take it.
+    var displaysInUse: Set<UInt32>? {
+        let board = model.whiteboard, all = board.displays()
+        func display(_ p: NSPoint) -> UInt32? {
+            all.min { a, b in Self.far(p, a.frame) < Self.far(p, b.frame) }?.id
+        }
+        let acts = (running ? acting.map { [$0] } ?? [] : []) + queue + line.flatMap(\.acts)
+        var ids = Set<UInt32>()
+        let own = model.tracingDisplay.flatMap { frame in all.first { $0.frame == frame }?.id } ?? display(anchor())
+        guard let own else { return nil }
+        ids.insert(own)
+        for act in acts {
+            let inked = board.marks.filter { act.strokes.contains($0.id) }.compactMap(\.displayID)
+            if inked.isEmpty { display(act.at).map { _ = ids.insert($0) } } else { ids.formUnion(inked) }
+        }
+        return ids
+    }
+    private static func far(_ p: NSPoint, _ r: NSRect) -> Double {
+        hypot(max(r.minX - p.x, 0, p.x - r.maxX), max(r.minY - p.y, 0, p.y - r.maxY))
+    }
     private var interrupted: Bool { model.hiding != nil || model.chase != nil || model.dragging || model.leftAt != nil }
     // Why it stays where it is now, by name: nil, it may act. Not over a performance the conversation chose: the change just shows.
     // "asked": a movement the assistant asked for (`move`) in answer to the user, who is there even with the keys untouched.
@@ -157,7 +179,7 @@ import Combine
         }
         var answered = false
         func reply(_ success: Bool) { if !answered { answered = true; done(success) } }
-        let job = PointJob(aim: aim, display: display, revision: model.desktopRevision,
+        let job = PointJob(aim: aim, display: display, revision: model.bodyRevision,
                            stillThere: stillThere, reached: { reply(true) })
         _ = model.pencilFilm()     // Prepare the grip during travel.
         let act = Act(pointing: job, at: aim.at, scene: "none", seconds: min(10, max(0.5, seconds)))
@@ -175,14 +197,14 @@ import Combine
         func active() -> Bool {
             !stopped && !interrupted && generation == errand && !model.reduceMotion() &&
             !model.whiteboard.hidden && model.heldTool?.fits(model) == true &&
-            job.revision == model.desktopRevision
+            job.revision == model.bodyRevision
         }
         guard active(), anchor() == job.aim.at, await job.stillThere(), active() else { return }
         let deadline = Date().addingTimeInterval(0.35)
         while model.pencilFilm() == nil && Date() < deadline && active() {
             try? await Task.sleep(for: .milliseconds(16))
         }
-        guard active(), anchor() == job.aim.at, model.shows(.penning), let hand = model.pencilFilm()?.pointingHand,
+        guard active(), anchor() == job.aim.at, model.shows(.penning), let hand = model.pencilFilm()?.workingHand,
               hand.point.x != 0, var tool = model.heldTool else { return }
         let aim = job.aim, stance = aim.stance(for: hand.point)
         tool.left = aim.mirrored != (hand.point.x < 0)
@@ -193,7 +215,7 @@ import Combine
         model.heldTool = tool
         defer {
             putAway()
-            if !interrupted && generation == errand && job.revision == model.desktopRevision { move(aim.at) }
+            if !interrupted && generation == errand && job.revision == model.bodyRevision { move(aim.at) }
         }
         // Near a display edge, lean into contact from the walkable area.
         func lean(_ step: Int) {
@@ -277,7 +299,7 @@ import Combine
         let ink = marks.filter { ($0.progress ?? 0) > 0 }
         // Walk separately to each mark so crossing displays uses the normal route.
         // A stopped wipe leaves a shorter stroke, never a drawing to auto-resume.
-        if !ink.isEmpty, let hand = model.pencilFilm()?.pointingHand, hand.point.x != 0,
+        if !ink.isEmpty, let hand = model.pencilFilm()?.workingHand, hand.point.x != 0,
            marks.allSatisfy({ $0.progress != nil || $0.since == nil }) {
             var acts: [Act] = []
             for mark in ink {
@@ -303,7 +325,7 @@ import Combine
             board.cancelUnstarted(ids)
             return "Queued a hand wipe along the existing strokes."
         }
-        // Legacy films without a detachable pencil retain the arrival-based wipe.
+        // No drawing film at all, or one with no point: the ink goes as it arrives.
         let act = Act(at: point, scene: scene, seconds: seconds, arrived: arrived)
         guard go([act], change: true) else { return nil }
         return "Wipe queued for arrival. " + told(act)
@@ -385,9 +407,10 @@ import Combine
                 if queue.isEmpty { continue }
             }
             let act = queue.removeFirst(), errand = generation
+            acting = act
             if model.reduceMotion() && joinable { break }
             if !act.strokes.isEmpty, !act.strokes.allSatisfy({ model.whiteboard.live($0) != nil }) { continue }
-            let revision = model.desktopRevision
+            let revision = model.bodyRevision
             if !act.requiresCleared.isEmpty && model.whiteboard.marks.contains(where: {
                 act.requiresCleared.contains($0.id) && $0.gone == nil && ($0.progress ?? 0) > 0
             }) { queue = []; continue }
@@ -407,10 +430,10 @@ import Combine
                 }
                 for point in path {
                     await walk(to: point, carrying: act.carrying, errand: errand)
-                    if stopped || interrupted || generation != errand || revision != model.desktopRevision { break }
+                    if stopped || interrupted || generation != errand || revision != model.bodyRevision { break }
                 }
             } else { await walk(to: act.at, errand: errand) }
-            if (revision != model.desktopRevision || (joinable && model.reduceMotion())) && generation == errand { queue = []; continue }
+            if (revision != model.bodyRevision || (joinable && model.reduceMotion())) && generation == errand { queue = []; continue }
             guard errand == generation else { continue }                                    // a newer errand: on to it
             if interrupted || stopped { break }
             if queue.isEmpty && arrived != nil { model.errandMood = nil; settle(true); continue }
@@ -455,7 +478,7 @@ import Combine
             }
             if let writing = act.writing {
                 await write(writing, errand: errand, revision: revision)
-                guard generation == errand, revision == model.desktopRevision, !stopped, !interrupted else { continue }
+                guard generation == errand, revision == model.bodyRevision, !stopped, !interrupted else { continue }
                 if act.scene == "penning" { continue }
             }
             if queue.isEmpty { await play(act.scene, for: act.seconds, errand: errand) }
@@ -476,7 +499,7 @@ import Combine
     private func trace(_ act: Act, film: Film, errand: Int) async {
         var contact: ContactCheck? = UsageLog.enabled ? ContactCheck() : nil
         defer { if let report = contact?.report(act.erasing ? .erase : .pencil) { model.record(report) } }
-        let hand = act.erasing ? film.pointingHand : nil
+        let hand = act.erasing ? film.workingHand : nil
         guard !act.erasing || hand != nil else { return }
         let tip = hand?.point ?? film.drawingTip, board = model.whiteboard, ids = Set(act.strokes)
         let plans = act.strokes.compactMap { board.stroke($0, tip: tip) }
@@ -596,7 +619,7 @@ import Combine
         let offset = left ? -tip.x : tip.x
         let y = max(display.minY, frame.midY - tip.y)
         func active() -> Bool {
-            !interrupted && !stopped && generation == errand && revision == model.desktopRevision &&
+            !interrupted && !stopped && generation == errand && revision == model.bodyRevision &&
             !model.reduceMotion() && writing.frame() == frame && model.heldTool?.fits(model) == true
         }
         model.heldTool = HeldTool(.pencil, model: model)
@@ -644,7 +667,7 @@ import Combine
     private func walk(to target: NSPoint, carrying: ((NSPoint, Int) -> Void)? = nil, errand: Int) async {
         let start = anchor(), distance = hypot(target.x - start.x, target.y - start.y)
         guard !interrupted, !stopped, generation == errand else { return }
-        let revision = model.desktopRevision
+        let revision = model.bodyRevision
         // Turning mid-carry teleports the note to the opposite hand.
         let direction = target.x == start.x ? model.walkDir : (target.x < start.x ? -1 : 1)
         if carrying == nil { model.walkDir = direction }
@@ -662,7 +685,7 @@ import Combine
         while !interrupted && !stopped {
             let t = min(1, Date().timeIntervalSince(began) / duration)
             let eased = t < 0.5 ? 2 * t * t : 1 - pow(-2 * t + 2, 2) / 2
-            if errand != generation || revision != model.desktopRevision || model.heldTool?.fits(model) == false || (joinable && model.reduceMotion()) { break }          // a newer act: it turns there from where it is (or where that act put it)
+            if errand != generation || revision != model.bodyRevision || model.heldTool?.fits(model) == false || (joinable && model.reduceMotion()) { break }          // a newer act: it turns there from where it is (or where that act put it)
             move(NSPoint(x: start.x + (target.x - start.x) * eased, y: start.y + (target.y - start.y) * eased))
             carrying?(anchor(), model.walkDir)
             if t >= 1 { break }

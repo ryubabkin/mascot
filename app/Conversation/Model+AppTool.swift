@@ -34,7 +34,7 @@ extension Model {
                 if !job.answered, !job.temporary, !whiteboard.hidden, added.contains(where: { $0.map { $0.inked && whiteboard.visible($0) } == true }) {
                     job.answered = true
                     let seconds = added.compactMap { $0 }.filter { !$0.complete(at: now) }.reduce(0) { $0 + $1.mark.traceTime(in: $1.display.size) }
-                    send(["type": "app_result", "id": job.id, "ok": true, "text": "You are drawing now, \(added.count) marks, about \(max(1, Int(seconds.rounded()))) s.\(job.note) Explain it while you draw, or say nothing more. It is not finished yet; another movement would interrupt it."])
+                    send(["type": "app_result", "id": job.id, "ok": true, "text": "You are drawing now, \(added.count) marks, about \(max(1, Int(seconds.rounded()))) s.\(job.note) The picture is not there yet: as you speak the user sees only its first strokes, so tell of what you are drawing as still on its way, or say nothing more. Another movement would interrupt it."])
                 }
                 inkRequests.append(job)
                 continue
@@ -362,7 +362,7 @@ extension Model {
 
     // the look's marks, put exactly on the shapes they name
     private func lookMarksTool(_ id: Int, _ args: [String: Any]) {
-        guard busy, let look = lookShown else { answer(id, false, "The look is over."); return }
+        guard busy, let look = lookShown else { answer(id, false, "No marks were drawn: the desktop switched or the request ended after the picture was taken."); return }
         lookShown = nil
         let marks = Look.resolve(args["marks"] as? [Any] ?? [], rects: look.rects)
         guard !marks.isEmpty else { answer(id, true, "No mark could be drawn."); return }
