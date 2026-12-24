@@ -82,42 +82,42 @@ draw returns left and right {x, y} (the top middle of each arm tip, where a held
 
 MOODS (the creature's part). t time, a seconds since the mood began, p = a / the pastime's length, s = floor(t*3), SIT = drop 0.9 with legs "stand" while p < 0.08 or p > 0.92, otherwise drop 1.8 with legs "sit" (kick from a). Not named: rest values.
 idle: rest.
-sleeping: leftArm 4, rightArm 4, eyes "closed", legMotion "curl".
+sleeping: drop t%3 < 1.5 ? 0.25 : 0, leftArm 4, rightArm 4, eyes "closed", legMotion "curl".
 listening: leftArm 2, rightArm 2, eyes "alert", legMotion "curl".
 thinking: look [floor(s/3)%2==0 ? 0.5 : -0.5, -0.8], legMotion "twitch".
 talking: bob s%2==0 ? 1/3 : 0, legMotion "seaweed".
 asking: rightArm s%2==0 ? 0 : 1, legMotion "wave".
 error: eyes "cross", legMotion "twitch".
 working: leftArm s%2==0 ? 3 : 4, rightArm s%2==0 ? 4 : 3, legMotion "still".
-reading: leftArm 4, rightArm 4, hold 3.3, look [floor(t*4)%4*0.3-0.45, 0.3], legMotion "still".
+reading: leftArm 4, rightArm 4, hold 3.3, look across each line from its own left to its right (0.8 to -0.8), 0.45 down, legMotion "still".
 searching: rightArm 2.5, legMotion "still".
 writing: leftArm 4+(s%2==0 ? 0.5 : 0), rightArm 4+(s%2==0 ? 0 : 0.5), hold 3, look [0, 0.3], legMotion "still".
-browsing: legs "none".
+browsing: legs "none", drop 1 and the cloud's drift.
 celebrating: legs "cheer", hop [0, 0.7, 1, 0.7][floor(t*8)%4], leftArm 1, rightArm 1, eyes "happy".
 appearing: sink max(0, 1-a/0.7), legMotion "still"; from a 0.7 rightArm floor(a*8)%2==0 ? 0 : 1.5.
 leaving: legMotion "still"; while a < 0.6 rightArm floor(a*8)%2==0 ? 0 : 1.5; sink clamp((a-0.6)/0.5, 0, 1).
 hiding: sink min(1, a/0.8), legMotion "still".
 running (look -1 left, 1 right; k = floor(t*9)%2==0): legs "walk", dir look, bob k ? 0.5 : 0, reach k ? 0.9 : 0.2, leftArm k ? 2 : 4, rightArm k ? 4 : 2, look [look*0.9, 0], blink false.
-butterfly: watch the butterfly's point, legMotion "seaweed".
+butterfly: watch the butterfly's point, mouth "smile" while it sits on its head, legMotion "seaweed".
 sitting: SIT, leftArm 4.5, rightArm 4.5, legMotion "still".
 exercising (squat = floor(a*2)%2==1): squat ? drop 1, leftArm 4, rightArm 4 : leftArm 0.5, rightArm 0.5; legMotion "twitch".
-coffee (sip = floor(a/1.6)%2==1): sip ? rightArm 3.7, holdRight 3.7, eyes "closed" : rightArm 4.2; legMotion "curlTwitch".
-juggling: leftArm floor(a*5)%2==0 ? 3 : 4, rightArm floor(a*5)%2==0 ? 4 : 3, watch [8+sin(a*4.2)*4, -3], legMotion "twitch".
-fishing: drop 0.6, rightArm p > 0.78 ? 1 : 3.5, watch p > 0.78 ? [13, -2] : [17, 8], legMotion "twitch".
-paperPlane: rightArm p < 0.12 ? 1.5 : p < 0.2 ? 3.5 : p > 0.9 ? 1 : 3, watch the plane's point ([-2, -6] once it is gone), legMotion "seaweed".
-book: SIT, leftArm 4.3, rightArm (floor(a/2.2)%2==1 and a%2.2 < 0.5) ? 3.3 : 4.3, hold 3.3, watch floor(a/3.1)%3==2 ? [8, -1] : [8, 7], legMotion "still".
-bubbles: rightArm a%2 < 0.8 ? 2.2 : 3, watch [6, -3], legMotion "seaweed".
+coffee (sip = floor(a/1.6)%2==1): sip ? rightArm 3.7, holdRight 5.2, eyes "closed" : rightArm 4.2; legMotion "curlTwitch".
+juggling: each arm 2.4, 3 as a ball lands in it, watch [8+sin(a*4.2)*4, -3], legMotion "twitch".
+fishing: drop 0.6, rightArm p > 0.78 ? 1 : 3.5, watch [17, 8], and from p 0.78 eyes "happy", mouth "smile"; legMotion "twitch".
+paperPlane: rightArm p < 0.12 ? 1 : p < 0.2 ? 2.8 : p < 0.3 or p > 0.88 ? 1 : 3, watch the plane's point ([-2, -6] once it is gone), legMotion "seaweed".
+book: SIT, rightArm 4.3, leftArm while a page turns ? 3.3 : 4.3, hold 3.3, watch along each line from its own left to its right ([13, 7] to [3, 7]), then the turning page, legMotion "still".
+bubbles: leftArm and mouth a%1.75 < 0.7 ? 2.2 and "o" : 3 and "none", watch [6, -3], legMotion "seaweed".
 knitting: SIT, leftArm 4.2+(floor(a*4)%2==0 ? 0.3 : 0), rightArm 4.2+(floor(a*4)%2==0 ? 0 : 0.3), hold 3.2, eyes floor(a/3)%3==2 ? "closed" : "open", legMotion "still".
-stargazing: SIT, leftArm 4.4, rightArm 0.62 < p < 0.8 ? 0.6 : 4.4, eyes "gaze", look [0.55 < p < 0.8 ? 0.6 : 0, 0], legMotion "still".
-tower: rightArm a%1.4 < 0.5 ? 1.6 : 3, watch [16, 5], legMotion "twitch".
+stargazing: SIT, leftArm 4.4, rightArm 0.62 < p < 0.8 ? 0.6 : 4.4, eyes "gaze", look after the shooting star, legMotion "still".
+tower: rightArm at the height of the stack while it carries a block, else 3, watch the top of the stack, legMotion "twitch"; toppled: eyes "startled", mouth "o".
 drawing: leftArm p > 0.75 ? 0.8 : 4, rightArm p > 0.75 ? 0.8 : 3.6+(floor(a*6)%2==0 ? 0.3 : 0), watch p > 0.75 ? [8, -2] : [6, 7], legMotion "curl".
-snowman: leftArm p > 0.85 ? 1 : 3, rightArm floor(a*2)%2==0 ? 3.6 : 4.2, watch [16, 5], legMotion "twitch".
-kite: rightArm 0.8+sin(a*2)*0.3, watch [15, -6], legMotion "seaweed".
-glasses: rightArm (p < 0.15 or p > 0.85) ? 1.4 : 3.2+(p > 0.35 ? sin(a*10)*0.4 : 0), leftArm 0.35 < p < 0.85 ? 3.2 : 3, legMotion "curl".
-tea: rightArm 4.2, leftArm 0.3 < p < 0.62 ? 3.4 : 2.6, legMotion "curlTwitch"; while 0.62 < p < 0.8 eyes "startled", mouth "gasp".
-gardening: rightArm p < 0.35 ? 3.6+(floor(a*4)%2==0 ? 0.6 : 0) : 3, watch [16, 5], legMotion "twitch".
+snowman: leftArm p > 0.85 ? 1 : 3, rightArm floor(a*2)%2==0 ? 3.6 : 4.2, watch [16, 5], from p 0.85 eyes "happy", mouth "smile"; legMotion "twitch".
+kite: leftArm 0.8+sin(a*2.1)*0.3, watch [1, -6], legMotion "seaweed".
+glasses: rightArm (p < 0.15 or p > 0.85) ? 1.4 : 3.2+(p > 0.35 ? sin(a*10)*0.4 : 0), leftArm 0.35 < p < 0.85 ? 3.2 : 3, mouth 0.2 < p < 0.35 ? "o" : "none", legMotion "curl".
+tea: rightArm dunking ? 4.5 : 3.3, watch the cup, legMotion "curlTwitch"; while 0.62 < p < 0.8 eyes "startled", mouth "gasp".
+gardening: rightArm p < 0.35 ? 3.6+(floor(a*4)%2==0 ? 0.6 : 0) : p < 0.45 ? 3.6 : 3, watch [16, 7], from p 0.85 eyes "happy", mouth "smile"; legMotion "twitch".
 puddle: legs "jump", jumpTop 1.4, hop sin(k*PI)*1.4 with k = (a%0.9)/0.9, leftArm 2, rightArm 2.
-sandcastle: rightArm floor(a*2.5)%2==0 ? 3.8 : 4.4, watch [16, 5], legMotion "twitch".
+sandcastle: rightArm floor(a*2.5)%2==0 ? 3.8 : 4.4, watch [16, 6], from p 0.9 rightArm 1.4, eyes "happy", mouth "smile"; legMotion "twitch".
 yoyo: rightArm a%1.4 < 0.15 ? 2.2 : 2.6, watch [15.6, 2+abs(sin(a*PI/1.4))*5], legMotion "seaweed".
 jumpRope: legs "jump", jumpTop 0.9, hop sin(k*PI)*0.9 with k = (a%0.6)/0.6, leftArm 3.2, rightArm 3.2.
 yawning: leftArm and rightArm 0.8 < a < 2.6 ? 0.5 : 3, eyes "yawning", mouth "yawn", yawn a / the yawn's length, legMotion "curl".
@@ -234,21 +234,21 @@ an expression (in idle, talking, thinking): its eyes by name ("open" with blinkS
         }
       }
     }
-    // mouth
+    // mouth: inside the body, whose lower edge is y 6
     const m = c.mouth ?? "none";
-    if (m === "smile") { E(6.5, 5, 0.6, 0.6); E(7.1, 5.5, 1.8, 0.6); E(8.9, 5, 0.6, 0.6); }
-    if (m === "grin") { E(5.6, 5, 0.6, 0.6); E(6.2, 5.5, 3.6, 0.8); E(9.8, 5, 0.6, 0.6); }
-    if (m === "open") E(7, 4.6, 2, 1.7);
-    if (m === "o") E(7.4, 4.8, 1.2, 1.2);
-    if (m === "frown") { E(6.5, 5.8, 0.6, 0.6); E(7.1, 5.2, 1.8, 0.6); E(8.9, 5.8, 0.6, 0.6); }
-    if (m === "gasp") E(7.3, 5, 1.4, 1.2);
+    if (m === "smile") { E(6.5, 4.2, 0.6, 0.6); E(7.1, 4.7, 1.8, 0.6); E(8.9, 4.2, 0.6, 0.6); }
+    if (m === "grin") { E(5.6, 4.2, 0.6, 0.6); E(6.2, 4.7, 3.6, 0.8); E(9.8, 4.2, 0.6, 0.6); }
+    if (m === "open") E(7, 3.8, 2, 1.7);
+    if (m === "o") E(7.4, 4.0, 1.2, 1.2);
+    if (m === "frown") { E(6.5, 5.0, 0.6, 0.6); E(7.1, 4.4, 1.8, 0.6); E(8.9, 5.0, 0.6, 0.6); }
+    if (m === "gasp") E(7.3, 4.2, 1.4, 1.2);
     if (m === "yawn") {
       const open = Math.max(0.3, Math.sin(clamp(c.yawn ?? 0.5, 0, 1) * Math.PI) * 2.2);
-      E(6.9, 4.2, 2.2, open);
-      if (open > 1.5) px(7.4, 4.2 + open - 0.7, 1.2, 0.6, TONGUE);
+      E(6.9, 3.4, 2.2, open);
+      if (open > 1.5) px(7.4, 3.4 + open - 0.7, 1.2, 0.6, TONGUE);
     }
     hands.top = { x: 8 + sway, y: TOP - lift + shift };            // the middle of the top of its head
-    hands.mouth = { x: 8 + sway, y: 5.3 - lift + shift };
+    hands.mouth = { x: 8 + sway, y: 4.5 - lift + shift };
     return hands;
   }
 };

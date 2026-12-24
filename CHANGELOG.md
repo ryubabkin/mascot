@@ -5,6 +5,13 @@ What changed in each version, in plain words, newest first. The version is in `V
 Work not yet released goes under "Unreleased" and gets its number at the release commit, which is
 tagged `v<version>`.
 
+## Unreleased
+
+- Buddy carries on with what it was doing after something passing: walking to another desktop, a stroke, a click, a remark or a card. It goes on for the time it had left. Before, each of these made it pick another activity. A shake still ends it, and its looks may still choose something else.
+- Reading goes the reader's way. A character facing you has its left on your right, so its eyes, the page and the hand that turns it now go from your right to your left and back. The guides and the check for new characters say the same; a character beside a book that stands open to you still reads as you would.
+- Every scene was looked through. Hands now hold what they work with: the biscuit is dunked by the hand above the cup, blocks are lifted onto the tower, the trowel reaches the hand, the coffee cup reaches the mouth, balls land in the hands, and the skipping rope passes over the head and under the feet. The paper plane flies away instead of vanishing, confetti falls to the ground, the castle and snowman grow, and a finished castle, flower, snowman or catch gets a smile.
+- Scenes that go round no longer jerk where they start again. A gesture no longer begins with a blink. The octopus's mouth sits on its body, clear of its legs. Sleeping breathes, and working has a turning cog.
+
 ## 1.7.7 — 2026-12-24
 
 - Buddy no longer asks before its own small actions: remembering something, creating a reminder or calendar event, opening a file, moving a note, watching a folder, following a page, choosing a scene for one of its moments. This is on from the start, also after an update. Each has a switch, shown once in **Settings → General** and kept in **Settings → Privacy**. The card still comes when Buddy read a web page in the same request, only overheard you, or acts when you had not asked for anything.

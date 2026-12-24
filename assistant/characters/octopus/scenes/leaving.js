@@ -13,7 +13,8 @@ scene = {
     creature({
       sink: sunk,
       leftArm: waving ? (up ? 0 : 1.5) : 3,
-      legMotion: "still"
+      legMotion: "still",
+      blink: false
     });
   }
 };

@@ -1,6 +1,6 @@
 // Dizzy: the octopus sways side to side in whole steps, its arms swing in opposite directions, its eyes spin, and three yellow stars circle above its head.
 scene = {
-  seconds: 12,
+  seconds: Math.PI * 2,      // whole turns of everything that swings, so the loop has no seam
   loop: true,
   about: "Head spinning: it sways, its arms swing in turns, its eyes go round, and three stars circle above.",
   covers: ["eyes", "hand"],

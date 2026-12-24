@@ -1972,6 +1972,35 @@ import EventKit
                     check("in debug, a hold is logged once with its cause (not the mood it brings), and so is its end and a rest", said == ["rests:no look chose scenes yet", "held:cloud open", "held:screen shared", "free:nothing holds it", "plays:kite"])
                     try? FileManager.default.removeItem(at: hLog.file)
                 }
+                do {    // Cut short by a passing thing, it goes on with what it was doing
+                    let r = Model(); r.testSend = { _ in }; r.reduceMotion = { false }
+                    let t = r.startedAt.addingTimeInterval(Model.arrivalTime + 1)
+                    r.applyLook(["id": r.aroundId, "kinds": ["own"], "then": ["kite", "coffee", "juggling"], "lasts": ["kite": 2, "coffee": 2, "juggling": 2], "rest": 0], now: t)
+                    r.passTime(now: t)
+                    let first = r.pastime?.name ?? ""; var same = !first.isEmpty, at = t
+                    for _ in 0..<6 {      // six desktops, one after another
+                        at += 5; r.arrivedAt = at; r.passTime(now: at); same = same && r.pastime == nil
+                        at += Model.arrivalTime + 0.1; r.passTime(now: at); same = same && r.pastime?.name == first
+                    }
+                    check("going on: after each walk to another desktop it carries on with the same scene", same)
+                    let had = r.pastimeBefore
+                    let told = r.boredom.history.summary(for: r.drift, now: at) ?? ""
+                    check("going on: told to its looks as one start, not a stop", told.contains("latest starts: \(first)") && !told.contains("\(first), \(first)") && !told.contains("last stop"))
+                    var end = at; while r.pastime?.name == first, r.pastimeNext == nil, end < at + 200 { end += 0.1; r.passTime(now: end) }
+                    check("going on: for what is left of its length, not from the start", had >= 29 && end.timeIntervalSince(at) < 120 - had + 15)
+                    var u = end; while (r.pastime == nil || r.pastimeNext != nil), u < end + 30 { u += 0.1; r.passTime(now: u) }
+                    let stroked = r.pastime?.name ?? ""; r.petted(now: u + 1); u += 1 + Model.pettedTime + 0.1; r.passTime(now: u)
+                    let afterStroke = r.pastime?.name == stroked && !stroked.isEmpty
+                    r.eventTurn = nil; r.busy = false; r.arrivedAt = u + 0.5; r.passTime(now: u + 0.5); let walked = r.pastimePaused?.name == stroked
+                    r.applyLook(["id": r.aroundId, "kinds": ["own"], "then": [String](), "rest": 0], now: u + 0.6)
+                    let given = walked && r.pastimePaused == nil; r.applyLook(["id": r.aroundId, "kinds": ["own"], "then": ["kite", "coffee", "juggling"], "rest": 0], now: u + 0.7)
+                    check("going on: not after its look chose to rest", given)
+                    r.shaken(now: u + 1); let shook = r.pastimePaused == nil
+                    r.dizzyUntil = .distantPast; r.pettedUntil = .distantPast; r.nextPastime = u; r.passTime(now: u + 10); let now = r.pastime?.name ?? ""
+                    r.arrivedAt = u + 11; r.passTime(now: u + 11); r.drift = [first == now ? stroked : first].filter { $0 != now }
+                    r.passTime(now: u + 11 + Model.arrivalTime + 0.1)
+                    check("going on: after a stroke too; not after a shake, nor when its look's set no longer has it", afterStroke && shook && !now.isEmpty && r.pastime?.name != now)
+                }
                 do {    // Scenes in stages, going round for as long as its look chose
                     var asked: [[String: Any]] = []
                     let r = Model(); r.testSend = { asked.append($0) }; r.reduceMotion = { false }

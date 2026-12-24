@@ -6,13 +6,14 @@ scene = {
   covers: ["hand"],
   occasions: "daytime, best with wind; a wish for fresh air; a weekend or a day off",
   draw(t, k, d, creature, given) {
+    const w = t * Math.PI * 2 / 9;      // whole swings in the 9 s, so it can go round
     const hand = creature({
-      leftArm: 0.8 + Math.sin(t * 2) * 0.3,
+      leftArm: 0.8 + Math.sin(w * 3) * 0.3,
       watch: [1, -6],
       legMotion: "seaweed"
     }).left;
-    const ax = 2.5 + Math.sin(t * 1.3) * 1.2;
-    const ay = -7 + Math.sin(t * 2.1) * 0.6;
+    const ax = 2.5 + Math.sin(w * 2) * 1.2;
+    const ay = -7 + Math.sin(w * 3) * 0.6;
     // string: quadratic curve from the hand to the kite's bottom
     const p0 = [hand.x, hand.y], c = [-0.5, -3], p2 = [ax, ay + 1.6];
     const pts = [];
@@ -34,7 +35,7 @@ scene = {
     // tail
     const cols = ["#ffcc00", "#007aff", "#34c759"];
     for (let i = 0; i < 3; i++) {
-      d.px(ax - 0.2 + Math.sin(t * 4 + i) * 0.3, ay + 1.8 + i * 0.6, 0.4, 0.3, cols[i]);
+      d.px(ax - 0.2 + Math.sin(w * 6 + i) * 0.3, ay + 1.8 + i * 0.6, 0.4, 0.3, cols[i]);
     }
   }
 };

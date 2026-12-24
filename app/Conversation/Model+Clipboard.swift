@@ -189,7 +189,7 @@ import ServiceManagement
         if screenshots == nil { screenshots = ScreenshotWatch(folder: screenshotFolder, since: now); return }
         guard now.timeIntervalSince(lastLook) >= 1, !busy, !holdingAlerts, hiding == nil, chase == nil, attachments.isEmpty, clip == nil, leftAt == nil else { return }
         lastLook = now
-        if let path = screenshots?.newOne() { screenshot = path; screenshotUntil = now.addingTimeInterval(30); recentShot = path; recentShotUntil = now.addingTimeInterval(90); shotSeen = now; pastime = nil; notice("screenshot", "The user just took a screenshot. You have not seen it.", now: now) }
+        if let path = screenshots?.newOne() { screenshot = path; screenshotUntil = now.addingTimeInterval(30); recentShot = path; recentShotUntil = now.addingTimeInterval(90); shotSeen = now; pausePastime(now: now); notice("screenshot", "The user just took a screenshot. You have not seen it.", now: now) }
     }
     func takeScreenshot() {
         guard let path = screenshot else { return }

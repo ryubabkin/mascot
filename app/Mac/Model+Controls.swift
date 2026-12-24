@@ -6,7 +6,7 @@ import ServiceManagement
 // Part of the Model (Model.swift), kept with the rest of its area.
 @MainActor extension Model {
     @discardableResult func startFocus(minutes: Int = Focus.usual, now: Date = Date()) -> String {
-        pastime = nil; screenshot = nil
+        pausePastime(now: Date()); screenshot = nil
         countdowns.removeAll { $0.kind != nil }
         countdowns.append(Countdown(name: Language.pick("focus", "зосередження"), ends: now.addingTimeInterval(Double(minutes) * 60), seconds: minutes * 60, kind: "focus"))
         countdowns.sort { $0.ends < $1.ends }; countdownsChanged()

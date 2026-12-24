@@ -5,6 +5,6 @@ scene = {
   about: "shakes its head no",
   draw(t, k, d, creature, given) {
     const on = t > 0.25 && t < 1.75, side = Math.floor((t - 0.25) / 0.25) % 2 === 0 ? -1 : 1;
-    creature(on ? { neck: 0.4, sway: side * 0.7, ears: "down", look: [side * 0.8, 0], mouth: "frown", blink: false } : {});
+    creature(on ? { neck: 0.4, sway: side * 0.7, ears: "down", look: [side * 0.8, 0], mouth: "frown", blink: false } : { blink: false });
   }
 };

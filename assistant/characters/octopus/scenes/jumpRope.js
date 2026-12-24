@@ -1,7 +1,7 @@
 // jumpRope: the octopus skips on the spot, tucking its legs in each hop (0.6 s a beat), arms at 3.2, while a purple rope turns round it. The back half of the turn is drawn behind the body and the front half in front.
 
 scene = {
-  seconds: 7,
+  seconds: 7.2,      // twelve whole turns
   loop: false,
   about: "The octopus jumps rope: a hop every 0.6 s with a purple rope turning over its head, in front and under its feet.",
   covers: ["hand"],
@@ -14,7 +14,7 @@ scene = {
     const angle = kk * 2 * Math.PI;
     const front = Math.sin(angle) >= 0;
     const hands = 4;
-    const middle = 4.5 - 6.8 * Math.cos(angle);
+    const middle = 3.3 - 6.05 * Math.cos(angle);      // clear over the head, then along the ground under the feet
     const ropeColour = "#8c59bf";
     const rope = () => {
       const y0 = hands - hop;

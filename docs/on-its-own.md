@@ -28,7 +28,7 @@ The report separates unseen scenes, those shown once, those shown repeatedly and
 
 Buddy chooses its own activities. Each look can see the last five starts, approximate play time for the four most played activities in the past two hours, and how often it chose the same set over what span. A quick burst of looks can repeat a choice without adding play time. These facts stay with each character’s fatigue record and help it decide whether to continue, change activities or rest.
 
-A tired activity finishes its round. If the whole set is too tired, Buddy asks once for a new choice. It can also wait. The next look sees which scenes need more rest and an estimate in minutes. Reordering the same scenes does not trigger another request. There is no rotation schedule.
+Something passing, such as a walk to another desktop, a stroke, a remark or a card, only pauses an activity: Buddy goes on with it for the time it had left, unless its look has chosen a set without it. A shake ends it. A tired activity finishes its round. If the whole set is too tired, Buddy asks once for a new choice. It can also wait. The next look sees which scenes need more rest and an estimate in minutes. Reordering the same scenes does not trigger another request. There is no rotation schedule.
 
 ## Alerts
 

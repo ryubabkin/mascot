@@ -24,6 +24,8 @@ const standing = `scene = { name: "standing", about: "stands as it is", when: "a
 
 // Check gaze independently of eye count, shape and colour. A reading line
 // advances in steps, then resets quickly. A smooth page return is not a line.
+// Directions are the reader's own. With the book in front of its body it faces us, so its left is
+// screen right; beside a book that stands open to us it reads as we would.
 function checkReading({ gaze, frames }) {
   const xs = gaze.filter((x,i) => x !== gaze[i-1]);
   let backwards = 0, forwards = 0;
@@ -32,12 +34,10 @@ function checkReading({ gaze, frames }) {
     if (a > b && b > c && reset >= a) backwards++;
     if (a < b && b < c && reset <= a) forwards++;
   }
-  if (backwards >= 2 && backwards > forwards)
-    throw Error("Scan each line from screen left to right, then reset quickly.");
-
   // Match a spread and a sheet pivoting between its two pages. Other
   // drawing styles (or a note with no turn) are left to the visual review.
-  let previous;
+  let previous, spineAt;
+  const turns = [];
   for (const frame of frames) {
     const paper = frame.filter(r => r[0] === "r" && r[4] >= 1);
     const pairs = new Map();
@@ -51,14 +51,22 @@ function checkReading({ gaze, frames }) {
       const spine = (other+x+w)/2;
       for (const r of paper) {
         if (r[5] !== colour || r[4] !== h || r[3] >= w || Math.abs(r[2]-y) > h/2) continue;
-        if (Math.abs(r[1]-spine) < 0.02) current = {key, side:1};
-        if (Math.abs(r[1]+r[3]-spine) < 0.02) current = {key, side:-1};
+        if (Math.abs(r[1]-spine) < 0.02) current = {key, spine, side:1};
+        if (Math.abs(r[1]+r[3]-spine) < 0.02) current = {key, spine, side:-1};
       }
     }
-    if (previous?.side === -1 && current?.side === 1 && previous.key === current.key)
-      throw Error("Turn the page from screen right to left around the spine.");
+    if (current) spineAt = current.spine;
+    if (previous && current && previous.key === current.key && previous.side !== current.side) turns.push(current.side);
     previous = current;
   }
+  // No turning page to tell by: a gaze that stays on one side is on something beside it, and either way may be right.
+  if (spineAt == null && (Math.min(...gaze) >= 0 || Math.max(...gaze) <= 0)) return;
+  const facing = spineAt == null || Math.abs(spineAt - 8) <= 4;
+  const [right, wrong] = facing ? [backwards, forwards] : [forwards, backwards];
+  if (wrong >= 2 && wrong > right)
+    throw Error(facing ? "It faces us, so each line goes from screen right to left, then resets quickly." : "It reads beside us, so each line goes from screen left to right, then resets quickly.");
+  if (turns.includes(facing ? -1 : 1))
+    throw Error(facing ? "It faces us, so the page turns from screen left to right around the spine." : "It reads beside us, so the page turns from screen right to left around the spine.");
 }
 
 // Compare actual rendered pixels, so changing only metadata or invisible shapes

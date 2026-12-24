@@ -5,6 +5,6 @@ scene = {
   about: "nods yes",
   draw(t, k, d, creature, given) {
     const on = t > 0.2 && t < 1.9, down = on && (t - 0.2) % 0.56 < 0.28;
-    creature(on ? { neck: down ? 1.2 : 0, ears: "perk", eyes: down ? "open" : "happy", look: [0, down ? 0.6 : 0], mouth: "smile", blink: false } : {});
+    creature(on ? { neck: down ? 1.2 : 0, ears: "perk", eyes: down ? "open" : "happy", look: [0, down ? 0.6 : 0], mouth: "smile", blink: false } : { blink: false });
   }
 };

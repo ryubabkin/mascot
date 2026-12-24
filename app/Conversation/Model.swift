@@ -620,6 +620,10 @@ import ServiceManagement
     // began (a change came); what comes after it ("look": its look chose other scenes; "rest": its length is over, so its
     // rest, then another). How long each goes on is its look's choice (driftLasts, minutes).
     var pastimeRound = 0, pastimeExit: Date?, pastimeNext: String?
+    // One cut short by a passing thing (a walk to another desktop, a stroke, a remark, a card): its name and how long it had
+    // gone on. It is taken up again once nothing holds the body, for what is left of its length, while its look's set has it.
+    // pastimeBefore: how long the one playing had gone on before it was cut short.
+    var pastimePaused: (name: String, played: Double)?, pastimeBefore = 0.0
     var driftNoted = ""      // the drift's last logged state, so a state is logged once when it begins
     var lookNoted = "", soundNoted = false      // states as last logged, so each is logged once, when it begins
 

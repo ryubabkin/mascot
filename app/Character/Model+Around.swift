@@ -205,6 +205,8 @@ import Foundation
                 let named = then.map { n in (lasts[n].map { "\(n) for \(Self.minutesSaid($0))" } ?? n) + (ties[n].map { " (tied to \($0))" } ?? "") }
                 did.append(then.isEmpty ? "chose to rest" : "chose to carry on with \(named.joined(separator: ", "))\(newRest > 0 ? ", resting \(Int(newRest.rounded())) s between" : "")")
             }
+            // One cut short goes on only in a set that still has it; a length chosen anew is played in full.
+            if let paused = pastimePaused { pastimePaused = !then.contains(paused.name) ? nil : lasts[paused.name] != driftLasts[paused.name] ? (paused.name, 0) : paused }
             drift = then; driftRest = newRest; driftLasts = lasts; driftWhile = ties; keepBody()
             if changed { boredLooked = false }      // a new set: tired out in its turn, it asks again
             if changed {                                            // a new set takes over; the same set keeps its pace
@@ -540,7 +542,7 @@ import Foundation
         // A wake is kept for then (after sleep the network often comes back a few seconds after the first sense).
         if !possible {
             lookNote("looks off", why: engine != "cloud" ? "local engine" : !online ? "offline" : "helper not running")
-            drift = nil; lookAnswer = nil; lookSkips = []; lookHearAfter = nil      // with no mind to choose, the body rests
+            drift = nil; pastimePaused = nil; lookAnswer = nil; lookSkips = []; lookHearAfter = nil      // with no mind to choose, the body rests
             aroundPending = (aroundPending + stamped(changes, now)).filter { $0.kind == "woke" }.suffix(1)
             if let next = nextLook, now >= next { nextLook = nil }
             return
@@ -689,7 +691,7 @@ import Foundation
         if let blocked = boredom.unavailable(drift ?? [], now: now) { s.append(("recovery", blocked)) }
         s.append(("your scenes", scenesText(now: now)))
         let mood = mood(at: now)
-        s.append(("your body", mood == .pastime ? "passing the time: \(pastime?.name ?? "idle")\(pastime.map { p in ", \(Self.minutesSaid(max(0, now.timeIntervalSince(p.began)) / 60)) so far\(driftLasts[p.name].map { " of \(Self.minutesSaid($0))" } ?? ", no length")\(pastimeExit != nil ? ", ending" : "")" } ?? "")" : "\(mood)"))
+        s.append(("your body", mood == .pastime ? "passing the time: \(pastime?.name ?? "idle")\(pastime.map { p in ", \(Self.minutesSaid((pastimeBefore + max(0, now.timeIntervalSince(p.began))) / 60)) so far\(driftLasts[p.name].map { " of \(Self.minutesSaid($0))" } ?? ", no length")\(pastimeExit != nil ? ", ending" : "")" } ?? "")" : "\(mood)"))
         // The set its then= keeps (a fresh session's record no longer names it).
         if let set = drift { s.append(("your then", set.isEmpty ? "rest" : set.map { n in (driftLasts[n].map { "\(n) \(Self.minutesSaid($0))" } ?? n) + (driftWhile[n].map { " while \($0)" } ?? "") }.joined(separator: ", ") + (driftRest > 0 ? ", rest \(Int(driftRest)) s between" : ""))) }
         s.append(("boredom", (boredom.text(now: now) ?? "no scene above 10%") + "; grows \(String(format: "%.1f", boredom.grow * 100))% a minute, gone \(Self.minutes(boredom.recover * 60)) after"))

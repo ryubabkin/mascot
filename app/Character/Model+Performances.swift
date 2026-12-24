@@ -294,7 +294,7 @@ import ServiceManagement
         if reactable ?? counts { lastPerformance = (what, now.addingTimeInterval(what.duration)) }
         if let mood = what.mood { askedMood = (mood, what.name, now, now.addingTimeInterval(what.duration)); performance = nil }
         else { askedMood = nil; performance = what; performedSince = now }
-        pastime = nil
+        pausePastime(now: now)
     }
     // Whether the chosen character can show this mood: one made as scripts has the scenes it was given, the others have all.
     func shows(_ mood: Mood) -> Bool { mood == .pastime ? pastimeNow != nil : CharacterPack.chosen.scripted.map { $0.contains(mood.rawValue) } ?? true }

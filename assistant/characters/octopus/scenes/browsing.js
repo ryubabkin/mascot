@@ -8,7 +8,8 @@ scene = {
     const step = Math.floor(t * 3);
     const drift = Math.floor(t * 2) % 2 === 0 ? 0 : 0.25;
 
-    creature({ legs: "none" });
+    // It rides the cloud: down in it, and up and down with it.
+    creature({ legs: "none", drop: 1 + drift });
 
     const cloud = [
       [2.2, 7.2, 11.6, 1.6],

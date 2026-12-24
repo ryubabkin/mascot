@@ -9,22 +9,25 @@ scene = {
   draw(t, k, d, creature, given) {
     const p = k;
     const on = p < 0.15 || p > 0.85;
+    // off its eyes and down to its belly, and back up, in a few steps
+    const off = Math.round(Math.min(1, Math.max(0, Math.min((p - 0.12) / 0.08, (0.88 - p) / 0.08))) * 4) / 4;
     creature({
       rightArm: on ? 1.4 : 3.2 + (p > 0.35 ? Math.sin(t * 10) * 0.4 : 0),
       leftArm: (p > 0.35 && p < 0.85) ? 3.2 : 3,
+      mouth: p > 0.2 && p < 0.35 ? "o" : "none",
       legMotion: "curl"
     });
     const frame = "#332926";
     const lens = "#171721";
     const atX = 3.0;
-    const atY = on ? 1.7 : 4.6;
+    const atY = d.between(1.7, 4.6, off);
     const misted = p > 0.2 && p < 0.5 && !on;
     for (const x of [atX, atX + 6.6]) {
       d.px(x, atY, 3.4, 2, misted ? "#737885" : lens);
       d.px(x + 0.5, atY + 0.4, 0.9, 0.4, "#ffffff", misted ? 0.3 : 0.7);
     }
     d.px(atX + 3.4, atY + 0.4, 3.2, 0.45, frame);
-    if (on) {
+    if (off === 0) {
       d.px(2, atY + 0.4, 1, 0.45, frame);
       d.px(13, atY + 0.4, 1, 0.45, frame);
     }

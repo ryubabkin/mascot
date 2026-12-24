@@ -80,4 +80,8 @@ Since 1.6.2 each note records which model wrote it, and cloud conversations see 
 
 Going on with it would save its first request after a restart (about 10,000 tokens each time). It would need the session on disk, and only the conversation and the builder's last task may be there: what is around the user is seen and forgotten. It gets its recent observations and learned notes instead.
 
+## Reading goes the reader's way
+
+1.6.14 had every character read from screen left to right, so that the eyes moved as ours do. With the book on its lap and its face to us that looked mirrored: its eyes and pages went against its own left and right. Since then a reader facing us goes from screen right to left and turns its page to screen right; one beside a book that stands open to us, like the alpaca, still goes our way. `sketch.mjs` tells them apart by where the book's spine is.
+
 [All guides](README.md) · [Back to Buddy](../README.md)

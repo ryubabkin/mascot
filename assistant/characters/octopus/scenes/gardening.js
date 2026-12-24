@@ -9,18 +9,18 @@ scene = {
     const p = k;
     const dig = Math.floor(t * 4) % 2 === 0 ? 0.6 : 0;
     creature({
-      rightArm: p < 0.35 ? 3.6 + dig : 3,
-      watch: [16, 5],
+      rightArm: p < 0.35 ? 3.6 + dig : p < 0.45 ? 3.6 : 3,
+      ...(p > 0.85 ? { eyes: "happy", mouth: "smile" } : { watch: [16, 7] }),
       legMotion: "twitch"
     });
     const soil = "#734d33", leaf = "#59b359", frame = "#332926", gray = "#8e8e93";
     d.px(14.4, 8.6, 3, 0.6, soil);
     if (p < 0.35) {
-      d.px(15.2, 6.2 + dig, 0.4, 1.4, frame);
+      d.px(15.2, 5.4 + dig, 0.4, 2.2, frame);      // the handle, from its hand
       d.px(14.9, 7.6 + dig, 1, 0.7, gray);
     }
     if (p > 0.38 && p < 0.45) {
-      d.px(15.7, 7.4 + (p - 0.38) * 14, 0.35, 0.35, soil);
+      d.px(15.7, 5.6 + (p - 0.38) / 0.07 * 2.8, 0.35, 0.35, leaf);      // the seed, from its hand to the soil
     }
     if (p > 0.45) {
       const grow = Math.min(1, (p - 0.45) / 0.4);

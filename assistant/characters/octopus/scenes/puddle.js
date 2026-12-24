@@ -1,6 +1,6 @@
 // Puddle: it hops on the spot with arms raised, a puddle lies under its feet, a splash flies up on each landing, and rain falls.
 scene = {
-  seconds: 7,
+  seconds: 7.2,      // eight whole jumps
   when: "rain",
   loop: false,
   about: "Jumping in a puddle: a splash on each landing, with rain falling.",
@@ -30,7 +30,7 @@ scene = {
     }
 
     for (let i = 0; i < 6; i++) {
-      const fall = (t * 7 + i * 2.3) % 10;
+      const fall = (t * 50 / 7.2 + i * 2.3) % 10;
       d.px(((i * 3) % 17) - 0.5, -2 + fall, 0.25, 0.7, blue);
     }
   }

@@ -127,7 +127,7 @@ import Foundation
             made.minutes = max(Follow.fewestPageMinutes, min(1440, (args["minutes"] as? NSNumber)?.intValue ?? Follow.usualPageMinutes))
             let days = max(1, min(Follow.longestPageDays, (args["days"] as? NSNumber)?.intValue ?? Follow.usualPageDays))
             made.ends = Date().addingTimeInterval(Double(days) * 86_400)
-            follows.append(made); followsChanged(); if !typed { pastime = nil }
+            follows.append(made); followsChanged(); if !typed { pausePastime(now: Date()) }
             return (true, "Following \(made.pageTitle): fetched every \(made.pageMinutes) min for \(days) days, the first time now; you get an event naming the page, never its text.")
         }
         let via = string("connector")

@@ -11,7 +11,7 @@ scene = {
     creature({
       drop: 0.6,
       rightArm: pulled ? 1 : 3.5,
-      watch: pulled ? [13, -2] : [17, 8],
+      ...(pulled ? { eyes: "happy", mouth: "smile" } : { watch: [17, 8] }),
       legMotion: "twitch"
     });
 

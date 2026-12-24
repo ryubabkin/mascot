@@ -15,7 +15,7 @@ scene = {
       legMotion: "seaweed"
     });
     for (let i = 0; i < 2; i++) {
-      const rise = (t * 1.7 + i * 1.5) % 3;
+      const rise = (t * 1.75 + i * 1.5) % 3;
       const px = i === 0 ? 20 + rise * 3 : 142 - rise * 3;
       const cx = (px - 8) / 9 + sway;
       const cy = (-4 - rise * 12) / 9;

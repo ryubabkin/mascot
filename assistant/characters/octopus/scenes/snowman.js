@@ -12,7 +12,7 @@ scene = {
     creature({
       leftArm: k > 0.85 ? 1 : 3,
       rightArm: d.step(t, 2) % 2 === 0 ? 3.6 : 4.2,
-      watch: [16, 5],
+      ...(k > 0.85 ? { eyes: "happy", mouth: "smile" } : { watch: [16, 5] }),
       legMotion: "twitch"
     });
 
@@ -20,9 +20,13 @@ scene = {
       const r = d.between(0.4, 2.4, (k - 0.05) / 0.3);
       d.oval(16.2 - r / 2, 9 - r, r, r, snow);
     }
-    if (k > 0.4) d.oval(15.3, 5.1, 1.8, 1.8, snow);
+    // each ball grows where it is patted on, standing on the one below
+    if (k > 0.38) { const r = d.between(0.4, 1.8, (k - 0.38) / 0.1); d.oval(16.2 - r / 2, 6.9 - r, r, r, snow); }
     if (k > 0.6) {
-      d.oval(15.55, 3.8, 1.3, 1.3, snow);
+      const r = d.between(0.3, 1.3, (k - 0.6) / 0.08);
+      d.oval(16.2 - r / 2, 5.1 - r, r, r, snow);
+    }
+    if (k > 0.7) {
       d.px(15.9, 4.2, 0.2, 0.2, frame);
       d.px(16.4, 4.2, 0.2, 0.2, frame);
     }

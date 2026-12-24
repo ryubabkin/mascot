@@ -6,10 +6,10 @@ scene = {
   covers: ["eyes", "hand"],
   draw(t, k, d, creature, given) {
     const beat = t % 4;
-    // Follow each visible line from left to right, then follow the turning sheet.
+    // It faces us, so its left is our right: each line goes from screen right to screen left, then the eyes follow the page.
     const phase = (beat - 3.2) / 0.8;
     const line = Math.floor(beat / 1.6) * 0.5 + (Math.floor(beat * 5) % 4) / 7;
-    const scan = phase >= 0 ? 0.8 * Math.cos(phase * Math.PI) : -0.8 + 1.6 * line;
+    const scan = phase >= 0 ? -0.8 * Math.cos(phase * Math.PI) : 0.8 - 1.6 * line;
     const frame = "#332927", paper = "#faf5e6", gray = "#8e8e93", limb = "#bf5440";
     creature({
       leftArm: 4,
@@ -31,10 +31,10 @@ scene = {
       d.px(8.7, 5.6 + row * 0.75, 2.8, 0.25, gray);
     }
     // a page turning
-    // Hinge at the spine. The visible page folds from screen right to screen left.
+    // Hinge at the spine. The page goes from its right to its left: for us, from screen left to screen right.
     if (phase > 0 && phase < 1) {
       const spine = 8, lift = Math.sin(phase * Math.PI);
-      const span = 3.8 * Math.cos(phase * Math.PI);
+      const span = -3.8 * Math.cos(phase * Math.PI);
       const start = spine + Math.min(0, span), width = Math.max(0.18, Math.abs(span));
       const top = 5 - 0.55 * lift;
       d.px(start, top, width, 3, paper);

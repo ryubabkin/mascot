@@ -9,7 +9,8 @@ scene = {
       const kk = a / 10;
       const lx = 7.2 + Math.sin(a * 1.5) * 6.8;
       const ly = -3.4 + Math.sin(a * 3.1) * 1.9 + Math.sin(a * 9) * 0.25;
-      if (kk < 0.55) return { x: lx, y: ly };
+      const come = Math.min(1, a / 1.2);      // it flies in from the left
+      if (kk < 0.55) return { x: d.between(-5, lx, come), y: d.between(-8, ly, come) };
       const fx = 7.2 + Math.sin(0.55 * 10 * 1.5) * 6.8;
       const fy = -3.4 + Math.sin(0.55 * 10 * 3.1) * 1.9;
       if (kk < 0.65) return { x: d.between(fx, 7.2, (kk - 0.55) / 0.1), y: d.between(fy, -1.2, (kk - 0.55) / 0.1) };
@@ -18,7 +19,7 @@ scene = {
     };
 
     const at = flutter(t);
-    creature({ watch: [at.x, at.y], legMotion: "seaweed" });
+    creature({ watch: [at.x, at.y], legMotion: "seaweed", mouth: k >= 0.65 && k < 0.82 ? "smile" : "none" });
 
     const open = Math.floor(t * 7) % 2 === 0;
     const wing = "#5c9ef5", spot = "#fad159", frame = "#332926";

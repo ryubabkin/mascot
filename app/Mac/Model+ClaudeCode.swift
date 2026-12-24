@@ -55,7 +55,7 @@ import ServiceManagement
         case "started":
             guard builds.count < 2, !builds.contains(where: { $0.id == id }) else { return }
             builds.append(Build(id: id, project: project, model: m["model"] as? String ?? "", since: now))
-            pastime = nil
+            pausePastime(now: Date())
         case "step":
             guard let index = builds.firstIndex(where: { $0.id == id }) else { return }
             builds[index].step = String((m["step"] as? String ?? "").prefix(100))

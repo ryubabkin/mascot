@@ -27,7 +27,7 @@ extension Model {
     // One click on the mascot does the obvious thing: stop, close the cloud, go to sleep or wake up.
     func clicked() {
         defer { releaseKeyboard?() }
-        pastime = nil
+        pausePastime(now: Date())
         if heldRequest != nil { heldRequest = nil; clearAnswer(); return }      // a request on hold is called off
         if reportOpen && !busy && approvals.isEmpty && questions.isEmpty && notices.isEmpty { reportOpen = false; return }
         if chase != nil { endChase(); return }

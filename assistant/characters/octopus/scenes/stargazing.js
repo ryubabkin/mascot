@@ -1,4 +1,4 @@
-// Stargazing (10 s): it sits on the ground, gazing up at twinkling stars. A shooting star streaks across at about 55-70%, and its right arm points up from 62% to 80%, with the eyes turned to follow from 55% to 80%. It stands up a little (drop 0.9) at the start and end.
+// Stargazing (10 s): it sits on the ground, gazing up at twinkling stars. A shooting star streaks across at about 55-70%, and its right arm points up from 62% to 80%, with the eyes following it across. It stands up a little (drop 0.9) at the start and end.
 scene = {
   seconds: 10,
   when: "night",
@@ -18,7 +18,7 @@ scene = {
       leftArm: 4.4,
       rightArm: (p > 0.62 && p < 0.8) ? 0.6 : 4.4,
       eyes: "gaze",
-      look: [(p > 0.55 && p < 0.8) ? 0.6 : 0, 0],
+      look: [p > 0.55 && p < 0.7 ? (9 - (p - 0.55) / 0.15 * 14) / 8 : 0, 0],      // after the shooting star,
       legMotion: "still"
     });
     const stars = [[1, -5], [5, -6.5], [9.5, -5.6], [13.5, -6.8], [16, -4.4], [3, -3.2]];

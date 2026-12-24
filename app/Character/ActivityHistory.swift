@@ -44,6 +44,11 @@ struct ActivityHistory: Codable, Equatable {
         endedAt = now
     }
 
+    // Cut short and taken up again: the same start going on, so nothing stopped.
+    mutating func resumed(_ name: String) {
+        if ending == name + " interrupted" { ending = ""; endedAt = nil }
+    }
+
     // Attribute each sense interval to its ending minute. Sleep gaps are excluded by senseBoredom.
     mutating func played(_ name: String, seconds: Double, now: Date) {
         guard seconds > 0 else { return }

@@ -8,7 +8,8 @@ scene = {
     d.oval((16 + 50 * sunk) / 9, 9 - 3 / 9, (112 - 100 * sunk) / 9, 8 / 9, "#000000", 0.16);
     creature({
       sink: sunk,
-      legMotion: "still"
+      legMotion: "still",
+      blink: false
     });
   }
 };

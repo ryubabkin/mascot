@@ -6,25 +6,22 @@ scene = {
   covers: ["hand"],
   occasions: "a playful, idle moment; something just sent off or finished; a trip ahead",
   draw(t, k, d, creature, given) {
-    const between = (a, b, q) => a + (b - a) * Math.min(1, Math.max(0, q));
-    const plane = (q) => {
-      if (q < 0.2) return { x: 15.2, y: 1.6 };
-      const f = (q - 0.2) / 0.65;
-      if (f > 1) return null;
-      const a = f * Math.PI * 2;
-      return { x: between(14, 1, f * 1.1) + Math.sin(a) * 5, y: -3 - Math.sin(a) * 0.5 - (1 - Math.cos(a)) * 2 };
+    // Thrown at 20%: up and over in one loop to the right, then away to the left and out of sight.
+    const flying = q => {
+      const f = (q - 0.2) / 0.68, a = f * Math.PI * 2;
+      return f > 1 ? null : { x: 15 - 27 * f + Math.sin(a) * 7 * (1 - f), y: d.between(1.6, -3, f / 0.2) - (1 - Math.cos(a)) * 1.6 - 2.5 * f * f };
     };
-    const at = plane(k);
-    const target = at ? [at.x, at.y] : [-2, -6];
-    creature({
-      rightArm: k < 0.12 ? 1.5 : k < 0.2 ? 3.5 : k > 0.9 ? 1 : 3,
-      watch: target,
+    const thrown = k >= 0.2, wind = k >= 0.12 && !thrown, seen = thrown ? flying(k) : { x: 15, y: 1 };
+    const hand = creature({
+      rightArm: wind ? 2.8 : k < 0.3 ? 1 : k > 0.88 ? 1 : 3,      // it draws back, throws, and waves it off at the end
+      watch: seen ? [seen.x, seen.y] : [-2, -6],
       legMotion: "seaweed"
-    });
+    }).right;
+    const at = thrown ? seen : { x: hand.x + 0.4, y: hand.y - 0.2 };
     if (at) {
       let leftward = false;
-      if (k >= 0.2) {
-        const nx = plane(k + 0.01);
+      if (thrown) {
+        const nx = flying(k + 0.01);
         leftward = (nx ? nx.x : at.x - 1) < at.x;
       }
       const n = leftward ? -1 : 1;

@@ -110,7 +110,7 @@ import ServiceManagement
         if engine == "cloud", online, !screensAsleep, waitingNotices.isEmpty, notices.isEmpty,
            plan.pending, !holdingAlerts, urgentBorder(now: now) == nil, userPresent(),
            let card = plan.take(now) {
-            pastime = nil
+            pausePastime(now: now)
             notices.append(card); noticeShownAt[card.id] = now
             alert(card.title, ukrainian: Language.isUkrainian)
             return
@@ -123,7 +123,7 @@ import ServiceManagement
         guard let first = waitingNotices.firstIndex(where: { (now >= shakeUntil || $0.id.hasPrefix("timer|")) && !($0.id.hasPrefix("build|") && (reportOpen || notices.contains { $0.id.hasPrefix("build|") })) && !(holdingAlerts && (($0.id.hasPrefix("reminder|") && !urgentAppears) || $0.id.hasPrefix("companion|done"))) }) else { return }
         var next = waitingNotices.remove(at: first).current(at: now)
         next.urgent = Self.askedFor.contains(where: next.id.hasPrefix) && urgentAppears && urgentBorder(now: now) != nil
-        pastime = nil
+        pausePastime(now: now)
         notices.append(next); noticeShownAt[next.id] = now
         if next.id.hasPrefix("reminder|") || next.id.hasPrefix("meeting|") {
             seenNotices[next.id] = now; seenNotices = seenNotices.filter { now.timeIntervalSince($0.value) < 2 * 86_400 }; saveSeen()

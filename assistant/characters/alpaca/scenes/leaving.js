@@ -6,6 +6,6 @@ scene = {
   draw(t, k, d, creature, given) {
     const sunk = Math.max(0, Math.min(1, (t - 0.6) / 0.5));
     d.oval((16 + 50 * sunk) / 9, 9 - 3 / 9, (112 - 100 * sunk) / 9, 8 / 9, "#000000", 0.16);
-    creature({ sink: sunk, neck: t < 0.6 && Math.floor(t * 6) % 2 === 1 ? 1 : 0, ears: t < 0.6 ? "perk" : "up" });
+    creature({ sink: sunk, neck: t < 0.6 && Math.floor(t * 6) % 2 === 1 ? 1 : 0, ears: t < 0.6 ? "perk" : "up", blink: false });
   }
 };

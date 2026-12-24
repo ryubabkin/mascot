@@ -57,7 +57,7 @@ import ServiceManagement
         guard countdowns.count < Countdown.most else { return (false, Language.pick("That's too many timers already.", "Таймерів уже забагато.")) }
         let name = Countdown.cleanName(name)
         countdowns.append(Countdown(name: name, ends: now.addingTimeInterval(Double(seconds)), seconds: seconds))
-        countdownsChanged(); pastime = nil
+        countdownsChanged(); pausePastime(now: Date())
         let length = Countdown.words(seconds)
         return (true, name.isEmpty ? Language.pick("Timer set for \(length).", "Таймер на \(length).")
                                    : Language.pick("\(name.prefix(1).uppercased() + name.dropFirst()) timer set for \(length).", "Таймер «\(name)» на \(length)."))

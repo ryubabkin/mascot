@@ -106,7 +106,7 @@ vm.runInContext(`pose = (t, c, step) => {
     c.legs = "walk"; c.dir = 0; c.travelStep = step % 2; c.blink = false;
     c.watch = null; c.eyes = "open"; c.look = [step < 2 ? -0.9 : 0.9, 0];
   }
-  ${reviewReading ? "if (__readingGaze.length < 180) __readingGaze.push(c.watch?.[0] ?? c.look?.[0] ?? null);" : ""}
+  ${reviewReading ? "if (__readingGaze.length < 180) __readingGaze.push(c.watch ? c.watch[0] - 8 : c.look?.[0] ?? null);" : ""}
   const bodyTime = step == null ? t : (step % 2) * 0.13;
   const p = Object.assign({}, character.draw(d, bodyTime, c));
   // over: the top of whatever is on its head, where a sign floats and thinking dots rise; its head's top until a hat

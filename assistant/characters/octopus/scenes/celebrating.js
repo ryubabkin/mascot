@@ -1,4 +1,4 @@
-// Celebrating: the octopus jumps for joy, hopping 0, 0.7, 1, 0.7 units eight steps a second with its legs tucked and kicking. Both arms are raised, the eyes are happy arches, and 14 pieces of confetti in six colours fall over and over in front of it.
+// Celebrating: the octopus jumps for joy, hopping 0, 0.7, 1, 0.7 units eight steps a second with its legs tucked and kicking. Both arms are raised, the eyes are happy arches, and 22 pieces of confetti in six colours fall to the ground around it.
 scene = {
   seconds: 6,
   loop: false,
@@ -15,9 +15,9 @@ scene = {
       eyes: "happy"
     });
     const colours = ["#ff9500", "#007aff", "#ff2d55", "#34c759", "#ffcc00", "#af52de"];
-    for (let i = 0; i < 14; i++) {
-      const fall = (t * (2.2 + (i % 3) * 0.6) + i * 1.7) % 6;
-      d.px(0.4 + ((i * 7) % 15), -4 + fall, 0.55, 0.55, colours[i % colours.length]);
+    for (let i = 0; i < 22; i++) {
+      const fall = (t * (2.2 + (i % 3) * 0.6) + i * 1.7) % 13.4;      // down to the ground
+      d.px(0.4 + ((i * 7) % 15), -5 + fall, 0.55, 0.55, colours[i % colours.length]);
     }
   }
 };
