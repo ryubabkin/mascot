@@ -5,7 +5,7 @@ What changed in each version, in plain words, newest first. The version is in `V
 Work not yet released goes under "Unreleased" and gets its number at the release commit, which is
 tagged `v<version>`.
 
-## Unreleased
+## 1.7.7 — 2026-12-24
 
 - Buddy no longer asks before its own small actions: remembering something, creating a reminder or calendar event, opening a file, moving a note, watching a folder, following a page, choosing a scene for one of its moments. This is on from the start, also after an update. Each has a switch, shown once in **Settings → General** and kept in **Settings → Privacy**. The card still comes when Buddy read a web page in the same request, only overheard you, or acts when you had not asked for anything.
 - What you ask Buddy to remember now also counts when it decides on its own whether to speak up.
