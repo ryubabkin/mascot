@@ -2579,8 +2579,36 @@ extension SelfTests {
               m.lookItems(nomination,id:1,now:now).isEmpty && m.pendingNews == nil)
         m.receive(["type":"queue_lead","id":0,"number":32])
         check("queue: late nominations cannot replace the current choice",m.newsLead?.number == nomination)
-        let top = (40...44).map { sample($0,"calendar",1) }
+        let top = (40...44).map { sample($0,"task",1) }
         check("queue: high-priority events keep every slot",m.previewNews(top + all).map(\.n) == top.map(\.n))
+        do {
+            // A calendar just added: six events at once, and twenty feeds behind them.
+            let q = Model(); q.testSend = { _ in }; q.userPresent = { true }
+            q.facts = (1...6).map { sample($0,"calendar",900 - Double($0)) } + (7...26).map { sample($0,"feed",Double($0)*500,"Channel \($0)") }
+            var lots: [Set<Int>] = []
+            for _ in 0..<8 {
+                q.aroundId += 1
+                let lot = Set(q.previewNews(q.waitingFacts(now:now)).map(\.n)); lots.append(lot)
+                q.newsPreviews[q.aroundId] = lot; for n in lot { q.newsLastPreview[n] = q.aroundId }
+            }
+            let events = Set(1...6), shown = lots.reduce(into: Set<Int>()) { $0.formUnion($1) }
+            check("queue: many calendar changes leave places for the rest, and each still has its turn",
+                  lots.allSatisfy { $0.count == 5 && $0.intersection(events).count <= 3 } && events.isSubset(of: shown) && shown.count > 9)
+            let last = lots.last!, earlier = shown.subtracting(last).sorted(), both = [last.min()!, earlier[0]]
+            check("queue: what an earlier look was shown can be told while it waits, one or several",
+                  q.lookItems(earlier[0],id:q.aroundId,now:now).count == 1 && q.lookItems(both,id:q.aroundId,now:now).map(\.n) == both)
+            q.lookFloor = q.aroundId
+            check("queue: what only an earlier session was shown can't be told", q.chosenItems(earlier[0],id:q.aroundId,now:now).refused == "never shown" && q.lookItems(last.min()!,id:q.aroundId,now:now).count == 1)
+            q.lookFloor = 0
+            let mails = Model(); mails.facts = (1...20).map { sample($0,"calendar",900) } + (21...23).map { sample($0,"mail",100,"Mail") }
+            check("queue: other things are seen at once beside twenty calendar changes", mails.previewNews(mails.waitingFacts(now:now)).filter { $0.category == "mail" }.count == 3)
+            q.facts[q.facts.firstIndex { $0.n == earlier[0] }!].told = now
+            let never = Set(1...26).subtracting(shown).min()!
+            check("queue: a refusal says why, in a fixed label",
+                  [q.chosenItems(both,id:q.aroundId,now:now).refused, q.chosenItems(never,id:q.aroundId,now:now).refused, q.chosenItems([1,1],id:q.aroundId,now:now).refused,
+                   q.chosenItems(1,id:999,now:now).refused, q.chosenItems(last.min()!,id:q.aroundId,now:now).refused]
+                  == ["no longer waiting","never shown","malformed","nothing shown",nil])
+        }
         var near = sample(45,"topic",1)
         near.until = now.addingTimeInterval(30)
         check("queue: imminent expiry can surface an otherwise hidden topic",m.previewNews(all+[near]).contains { $0.n == 45 })

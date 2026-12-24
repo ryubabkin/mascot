@@ -7,6 +7,9 @@ tagged `v<version>`.
 
 ## Unreleased
 
+- News no longer gets stuck when many calendar changes wait. Buddy can tell anything it was shown while it still waits; before, choosing something from a moment ago lost everything it was about to say. Calendar changes also leave places for other news.
+- Asked for all your news, Buddy no longer says there is nothing new while some still waits.
+
 ## 1.7.8 — 2026-12-24
 
 - Buddy carries on with what it was doing after something passing: walking to another desktop, a stroke, a click, a remark or a card. It goes on for the time it had left. Before, each of these made it pick another activity. A shake still ends it, and its looks may still choose something else.

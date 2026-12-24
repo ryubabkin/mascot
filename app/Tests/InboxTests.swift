@@ -227,6 +227,17 @@ extension SelfTests {
         check("inbox: only acknowledged IDs stay delivered after restart",
               after.facts.filter { $0.delivery == .acknowledged }.map(\.n) == batch.numbers &&
               after.waitingFacts(now:now).count == 93)
+        do {
+            let list = Model()
+            list.facts = (1...23).map { Fact(n:$0,category:"feed",source:"Test",text:"item \($0)",added:now) }
+            func shown(_ page: Int) -> [Int] { let text = list.factsList(now:now,page:page).components(separatedBy:"Told lately:")[0]; return (1...23).filter { text.contains("#\($0) ") } }
+            let second = shown(2)
+            for n in second { list.facts[list.facts.firstIndex { $0.n == n }!].told = now }
+            check("inbox: the page after a told one still finds what waits, never \"nothing waits\"",
+                  second == Array(11...20) && shown(3) == Array(1...10) && shown(2) == [21,22,23] && list.feedDigest(now:now,page:3).contains("#1,"))
+            for i in list.facts.indices { list.facts[i].told = now }
+            check("inbox: with everything told, nothing waits on any page", shown(1).isEmpty && list.factsList(now:now,page:2).contains("Told lately:"))
+        }
         let crowd = Model()
         let waiting = (1...20).map { Fact(n:$0,category:$0 <= 8 ? "task" : "feed",source:"Test",text:"same",added:now) }
         for i in 1...21 {
