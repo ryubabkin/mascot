@@ -7,6 +7,11 @@ tagged `v<version>`.
 
 ## Unreleased
 
+- Buddy goes to the stickers it changes again. Standing a point below the edge of the screen, it found no way to any of them and changed them from where it stood. A sticker across the edge of a screen is written with the pencil too, along the part in view.
+- Stickers are sharp again on a Retina screen beside an ordinary one. They were drawn for the screen you were working on, not the one they are on.
+- Asked for a scene its body plainly can't do, Buddy says so at once in its own words: an alpaca has no hands to hold a guitar and strum it. This is rare: what it can do its own way, such as holding a hammer in its mouth, it still draws.
+- Asking for a new scene works again and is faster. Most requests ran out of their 90 seconds, because Claude planned for too long before it drew; it now draws in about half a minute. When a hand misses what it holds, Claude is told where it goes wrong through the whole scene and may mend it twice.
+
 ## 1.7.9 — 2026-12-25
 
 - News no longer gets stuck when many calendar changes wait. Buddy can tell anything it was shown while it still waits; before, choosing something from a moment ago lost everything it was about to say.

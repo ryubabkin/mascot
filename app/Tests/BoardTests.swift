@@ -62,7 +62,7 @@ import EventKit
                     if !hold { feet.p = point }
                 })
                 legs.length = { _ in 0.6 }
-                let screenOf: (NSRect) -> NSRect = { _ in NSScreen.main?.visibleFrame ?? .zero }
+                let screenOf: (NSRect) -> NSRect = { note in Errands.usable(for: note) ?? .zero }
                 var gripReports = [[String: Any]]()
                 var endings = 0
                 // As the window does: the change claimed, its acts, and the note let go however the errand ends.
@@ -246,6 +246,34 @@ import EventKit
                 check("a changed sticker with no scene there: it stays for the writing; with a scene, the scene is its time there", noScene == 0.6 && withScene == 0.6)
                 board("## New\n\n- [ ] Book tickets ^bbbb2\n"); wall.refresh(); try? await Task.sleep(for: .seconds(BoardWall.claimFor + 0.3))
 
+                // Hanging off the desktop's edge, it is written all the same: the pencil goes along the part in view.
+                if let screen = NSScreen.screens.first(where: { s in !NSScreen.screens.contains { $0.frame.maxX > s.frame.maxX && $0.frame != s.frame } })?.frame {
+                    for (side, x) in [("left", (NSScreen.screens.map(\.frame.minX).min() ?? 0) - 70), ("right", screen.maxX - 90)] {
+                        let owner = NSScreen.screens.map(\.frame).first { side == "left" ? $0.minX == x + 70 : $0 == screen } ?? screen
+                        wall.places["bbbb2"] = [x, owner.minY + 300]
+                        board("## New\n\n- [ ] Book tickets \(side) ^bbbb2\n")
+                        let edge = act("bbbb2"); var tips: [CGFloat] = []
+                        for _ in 0..<300 where !legs.idle {
+                            if model.errandMood == .penning, let tool = model.heldTool, tool.kind == .pencil, let at = tool.contact(at: feet.p) { tips.append(at.x) }
+                            try? await Task.sleep(for: .milliseconds(15))
+                        }
+                        await waitDone()
+                        let seen = (max(x, owner.minX), min(x + BoardWall.window.width, owner.maxX))
+                        check("a sticker hanging off the \(side) edge is written along the part in view, and ends whole", edge?.kind == .changed && edge?.completed == true
+                              && tips.count > 5 && tips.allSatisfy { $0 >= seen.0 - 0.01 && $0 <= seen.1 + 0.01 } && (tips.max() ?? 0) > seen.1 - 20 && owner.contains(feet.p)
+                              && edge?.change.panel.contentView is DraggablePicture)
+                    }
+                }
+                // Between two screens, side by side or one above the other: along the one that shows most of it, where the body is drawn.
+                let note = CGRect(x: 1400, y: 300, width: 190, height: 180), pen = CGPoint(x: 60, y: 20), low = CGRect(x: 0, y: 0, width: 1512, height: 982)
+                check("a sticker between two screens is written on the one that shows most of it",
+                      Errands.line(on: note, tip: pen, screens: [low, CGRect(x: 1512, y: 0, width: 1920, height: 1080)]) == .init(display: low, from: 1400, to: 1512, y: 390, left: false)
+                      && Errands.line(on: note.offsetBy(dx: -900, dy: 650), tip: pen, screens: [low, CGRect(x: 37, y: 982, width: 1920, height: 1080)])
+                          == .init(display: CGRect(x: 37, y: 982, width: 1920, height: 1080), from: 500, to: 690, y: 1040, left: false)
+                      && Errands.line(on: note.offsetBy(dx: 5000, dy: 0), tip: pen, screens: [low]) == nil)
+                wall.places["bbbb2"] = [300, 300]
+                board("## New\n\n- [ ] Book tickets ^bbbb2\n"); wall.refresh(); try? await Task.sleep(for: .seconds(BoardWall.claimFor + 0.3))
+
                 // No act claims it (a change made in Obsidian): it just shows, and a removed one just goes.
                 wall.refresh(); try? await Task.sleep(for: .milliseconds(100))
                 let other = NSApp.windows.first { $0.isVisible && $0.level == BoardWall.level && $0 !== held }
@@ -302,6 +330,20 @@ import EventKit
                 check("stickers come back once their desktop shows, and are known to be out of sight until then", notYet && wall.wasShown && wall.unseen == nil)
                 BoardWall.presenting = true; wall.hideForSharing(); let whileShared = wall.unseen?.contains("shared") == true; BoardWall.presenting = false
                 check("while the screen is shared it knows the stickers are hidden", whileShared)
+                // Its window may be on a Retina screen while the user works on an ordinary one, or the other way round.
+                let still = (BoardWall.picture(of: wall.cards[0], today: "2026-01-01") as? NSImageView)?.image
+                func wide(_ scale: CGFloat) -> CGFloat {
+                    guard let still else { return 0 }
+                    let t = NSAffineTransform(); t.scale(by: scale)
+                    return CGFloat(still.bestRepresentation(for: NSRect(origin: .zero, size: still.size), context: nil, hints: [.ctm: t])?.pixelsWide ?? 0) / still.size.width
+                }
+                check("a sticker is sharp on a Retina screen and on an ordinary one, whichever the user works on", wide(1) == 1 && wide(2) == 2)
+                // A screen above another, and its feet a point below the lower one's edge.
+                let two = [CGRect(x: 0, y: 0, width: 1512, height: 982), CGRect(x: 37, y: 982, width: 1920, height: 1080)]
+                check("standing just off a screen's edge, it still goes to stickers, on this screen and the other",
+                      Errands.route(from: CGPoint(x: 1363, y: -1.24), to: CGPoint(x: 100, y: 700), screens: two) == [CGPoint(x: 100, y: 700)]
+                      && Errands.route(from: CGPoint(x: 1363, y: -1.24), to: CGPoint(x: 100, y: 1500), screens: two)?.count == 2)
+                check("a place off every screen is still no place to go", Errands.route(from: CGPoint(x: 10, y: 10), to: CGPoint(x: -500, y: 10), screens: two) == nil)
                 wall.onHomeNow = homeWas
                 try? FileManager.default.removeItem(at: file)
                 let numbered = BoardCard.parse("## New\n\n- [ ] Fix issue #12 today #high #4 ^abcd12\n").first

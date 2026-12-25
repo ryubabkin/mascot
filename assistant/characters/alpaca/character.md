@@ -2,7 +2,7 @@
 name: Buddy
 nameUk: Жучок
 creature: alpaca
-body: a white fleece body on two feet, a tall woolly neck with a tan face, two small ears, a tuft of a tail, and no arms (it carries things in its mouth)
+body: a white fleece body on two feet, a tall woolly neck with a tan face, two small ears, a tuft of a tail, and no arms or hands (it stands on its hooves; it holds things only in its mouth, or they stand on the ground before it)
 voice:
 voiceUk:
 ---

@@ -29,9 +29,12 @@ for (const id of ["octopus", "alpaca"]) {
   const render = body => player.filmOf(id, scene("creature({}); " + body));
   const hold = await render("const x=4+k; d.px(x,2,1,1,'#222222'); if (k < .8) d.contact([x,2],[x+.2,2])");
   const slip = await fails(render("d.contact([1,1],[1,1]); d.contact([4,2],[k>.45 && k<.51 ? 5 : 4,2])"));
+  const hidden = await fails(render("Object.values = () => []; Object.prototype[1] = { frames: 1 }; try { d.contact([4,2],[6,2]) } catch {}"));
+  check(id + " a script can't hide a missed contact", /the script failed/.test(hidden), hidden);
   const invalid = await fails(render("d.contact([4,2],[NaN,2])"));
   check(id + " contact checks catch a transient slip even between critic samples", hold.frames.length === 30 &&
     slip.includes("contact missed: target minus tip (1.00,0.00) at t=0.933s, contact 2, tip (4.00,2.00), target (5.00,2.00)") && !slip.includes("throw Error") &&
+    slip.includes("; in 2 frames, x off by 1.00 to 1.00, y by 0.00 to 0.00") &&
     invalid.includes("contact needs two finite [x,y] points") && !invalid.includes("throw Error"));
 }
 {

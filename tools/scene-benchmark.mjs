@@ -76,7 +76,7 @@ async function run(paired = false) {
       const chosen = strategy(arm, params);
       if (chosen !== params) lowRequested = true;
       return query(chosen);
-    }, models,
+    }, models, effort: paired ? undefined : null,      // the arms set their own; the paired trial is the writer as it ships
       cleanEnv, claude:findProgram("claude") ?? "claude", player:createPlayer()});
     try {
       const start = performance.now();

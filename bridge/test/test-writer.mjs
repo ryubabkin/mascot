@@ -371,6 +371,15 @@ check("critic: its task holds the character and the user's limits", criticFor({ 
   check("cost: a scene whose writer failed still tells what it spent", r.none === true && r.tokens === 2300 && r.criticTokens === 0, r); writer.close(); }
 { const { writer, told, shown } = writerWith([good, good], "", ["broken: a second hat on top of the first", "ok"]); const r = await writer.write(ask);
   check("critic: a scene it stops is sent back once to be mended, with what is wrong", r.script === good && r.film && told.length === 2 && /a second hat/.test(told[1]) && shown.length === 2); writer.close(); }
+{ const a = writerWith([broken, broken, good], "", ["ok"]), r = await a.writer.write(ask), b = writerWith([broken, broken, broken, good]), gone = await b.writer.write(ask);
+  check("a script that fails is mended twice at most, before any review", r.script === good && r.timing.repairs === 2 && a.shown.length === 1 && !gone.script && b.told.length === 3 && b.shown.length === 0, { r: r.timing, told: b.told.length });
+  check("a second repair is given the script as it stands", !("script" in JSON.parse(a.told[1])) && JSON.parse(a.told[2]).script === broken);
+  a.writer.close(); b.writer.close(); }
+{ const a = writerWith([good, broken, good], "", ["broken: missed contact", "ok"]), r = await a.writer.write(ask), b = writerWith([good, broken, good, good], "", ["broken: missed contact", "broken: again"]), gone = await b.writer.write(ask);
+  check("a mended picture that doesn't run is mended too; the picture itself only once", r.script === good && r.timing.repairs === 2 && a.shown.length === 2 && !gone.script && b.told.length === 3 && b.shown.length === 2, { r: r.timing, told: b.told.length });
+  a.writer.close(); b.writer.close(); }
+{ const seen = [], w = createWriter({ query: p => { seen.push(p.options); throw new Error("no"); }, claude: "claude", cleanEnv: () => ({}), models: { sonnet: "s" }, player });
+  await w.write(ask).catch(() => {}); check("a scene is written at low effort", seen[0]?.effort === "low", { effort: seen[0]?.effort }); w.close(); }
 for (const verdict of ["ok", "broken: still disconnected", "fail"]) {
   const fixed = good.replace("tail wave", "fixed wave");
   const {writer, told, shown} = writerWith([broken, good, fixed], "", ["broken: missed contact", verdict]);
@@ -380,10 +389,6 @@ for (const verdict of ["ok", "broken: still disconnected", "fail"]) {
     (verdict === "ok" ? r.script === fixed && r.film && r.timing.review_pass === 1 : !r.film && !r.script));
   writer.close();
 }
-{ const {writer, told} = writerWith([good, broken, good], "", ["broken: missed contact", "ok"]);
-  const r = await writer.write(ask);
-  check("a visual repair that fails to render ends the attempt", !r.film && told.length === 2);
-  writer.close(); }
 for (const same of [true, false]) {
   const { writer, told, shown } = writerWith([good, good, good], "", ["broken: frozen", "broken: grip slips", "ok"]);
   const blocked = await writer.write(ask);

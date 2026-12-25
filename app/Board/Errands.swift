@@ -16,6 +16,8 @@ import Combine
         guard [start.x, start.y, end.x, end.y].allSatisfy({ $0.isFinite }) else { return nil }
         if screens.isEmpty { return Model.underTest ? [end] : nil }
         var pending = screens.indices.filter { screens[$0].insetBy(dx: -0.01, dy: -0.01).contains(start) }.map { ($0, [CGPoint]()) }
+        // Its feet can be past an edge (dropped low, leaning to a drawing): it sets off from the nearest screen.
+        if pending.isEmpty, let near = screens.indices.min(by: { far(start, screens[$0]) < far(start, screens[$1]) }) { pending = [(near, [])] }
         var visited = Set(pending.map { $0.0 })
         while !pending.isEmpty {
             let (i, path) = pending.removeFirst(), screen = screens[i]
@@ -115,7 +117,7 @@ import Combine
         }
         return ids
     }
-    private static func far(_ p: NSPoint, _ r: NSRect) -> Double {
+    nonisolated private static func far(_ p: NSPoint, _ r: NSRect) -> Double {
         hypot(max(r.minX - p.x, 0, p.x - r.maxX), max(r.minY - p.y, 0, p.y - r.maxY))
     }
     private var interrupted: Bool { model.hiding != nil || model.chase != nil || model.dragging || model.leftAt != nil }
@@ -610,21 +612,37 @@ import Combine
         }
     }
 
+    // The line a sticker is written along, where it can be seen: at the note's middle on the screen that shows most of it, from
+    // the note's left to its right, or to that screen's edge: the body is drawn on one screen at a time.
+    struct WritingLine: Equatable { let display: CGRect, from: CGFloat, to: CGFloat, y: CGFloat, left: Bool }
+    nonisolated static func line(on note: CGRect, tip: CGPoint, screens: [CGRect]) -> WritingLine? {
+        guard let display = most(of: note, among: screens) else { return nil }
+        let y = min(display.maxY, max(display.minY, note.midY))
+        let from = max(note.minX, display.minX), to = min(note.maxX, display.maxX)
+        // Mirrored where its body would stand past the edge.
+        return WritingLine(display: display, from: from, to: to, y: y, left: from - tip.x < display.minX || to - tip.x > display.maxX)
+    }
+    // The screen that shows most of a sticker; nil when none shows any of it.
+    nonisolated static func most(of note: CGRect, among screens: [CGRect]) -> CGRect? {
+        func area(_ s: CGRect) -> CGFloat { let seen = s.intersection(note); return seen.isNull ? 0 : seen.width * seen.height }
+        return screens.max { area($0) < area($1) }.flatMap { area($0) > 0 ? $0 : nil }
+    }
+
     // Move one visible pencil across the actual panel. The clip reads the
     // resulting grip position, including mirroring at the left edge.
     private func write(_ writing: Writing, errand: Int, revision: Int) async {
         guard let frame = writing.frame(), let film = model.pencilFilm(), let tip = film.contactTip,
-              model.shows(.penning), let display = NSScreen.screens.first(where: { $0.frame.contains(frame) })?.frame else { return }
-        let left = frame.minX - tip.x < display.minX || frame.maxX - tip.x > display.maxX
+              model.shows(.penning), let line = Self.line(on: frame, tip: tip, screens: NSScreen.screens.map(\.frame)) else { return }
+        let left = line.left, display = line.display, width = line.to - line.from
         let offset = left ? -tip.x : tip.x
-        let y = max(display.minY, frame.midY - tip.y)
+        let y = max(display.minY, line.y - tip.y)
         func active() -> Bool {
             !interrupted && !stopped && generation == errand && revision == model.bodyRevision &&
             !model.reduceMotion() && writing.frame() == frame && model.heldTool?.fits(model) == true
         }
         model.heldTool = HeldTool(.pencil, model: model)
         defer { putAway() }
-        await walk(to: CGPoint(x: frame.minX - offset, y: y), errand: errand)
+        await walk(to: CGPoint(x: line.from - offset, y: y), errand: errand)
         guard active(), var tool = model.heldTool else { return }
         tool.left = left; tool.display = display; tool.pose = film.frames[0]; tool.tip = tip
         model.heldTool = tool; model.errandMood = .penning
@@ -637,15 +655,16 @@ import Combine
             progress = min(1, progress + min(0.05, now - last) / max(0.5, writing.seconds))
             last = now
             let before = anchor()
-            move(CGPoint(x: frame.minX + progress * frame.width - offset, y: y))
+            move(CGPoint(x: line.from + progress * width - offset, y: y))
             guard active() else { return }
             gait.follow(model, grip: film, from: before, to: anchor(), mirrored: left, erasing: false)
             let reached = anchor().x + offset
             contact?.sample(CGPoint(x: reached, y: anchor().y + tip.y),
-                            CGPoint(x: frame.minX + frame.width * progress, y: frame.midY))
+                            CGPoint(x: line.from + width * progress, y: y + tip.y))
+            // Past the screen's edge the pencil can't be seen: that part is there once it gets to the edge.
+            if abs(reached - line.to) < 0.01 { writing.reveal(frame.maxX); break }
             writing.reveal(reached)
-            if abs(reached - frame.maxX) < 0.01 { break }
-            progress = max(0, min(1, (reached - frame.minX) / frame.width))
+            progress = max(0, min(1, (reached - line.from) / width))
             try? await Task.sleep(for: .milliseconds(33))
         }
     }
@@ -700,8 +719,13 @@ import Combine
         let x = left - 80 >= screen.minX ? left : min(right, screen.maxX - 80)
         return NSPoint(x: x, y: max(screen.minY, note.minY + 6))
     }
+    // The part of a sticker's screen (the one that shows most of it) clear of the Dock and the menu bar.
+    static func usable(for note: NSRect) -> NSRect? {
+        let on = most(of: note, among: NSScreen.screens.map(\.frame))
+        return NSScreen.screens.first { $0.frame == on }?.visibleFrame
+    }
     // Beside a sticker, on the screen it is on.
     static func beside(_ note: NSRect) -> NSPoint {
-        beside(note, on: (NSScreen.screens.first { $0.frame.intersects(note) } ?? NSScreen.main)?.visibleFrame ?? note)
+        beside(note, on: usable(for: note) ?? NSScreen.main?.visibleFrame ?? note)
     }
 }

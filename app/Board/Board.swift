@@ -565,10 +565,15 @@ enum Desktops {
         Store.write(data, to: placesFile)
     }
 
-    // A note drawn once, as a still picture the window shows.
+    // A note drawn once, as a still picture the window shows: for an ordinary screen and for a Retina one, and macOS takes
+    // the one its window's screen needs. The user may be working on the other screen, or drag it there.
     static func picture(of card: BoardCard, today: String, faded: Bool = false) -> NSView {
-        let r = ImageRenderer(content: StickyNote(card: card, today: today).opacity(faded ? 0.5 : 1)); r.scale = NSScreen.main?.backingScaleFactor ?? 2
-        guard let image = r.nsImage else { return NSHostingView(rootView: StickyNote(card: card, today: today)) }
+        let r = ImageRenderer(content: StickyNote(card: card, today: today).opacity(faded ? 0.5 : 1))
+        r.scale = 1; let plain = r.cgImage
+        r.scale = 2; let fine = r.cgImage
+        guard let plain, let fine else { return NSHostingView(rootView: StickyNote(card: card, today: today)) }
+        let size = NSSize(width: plain.width, height: plain.height), image = NSImage(size: size)
+        for one in [plain, fine] { let rep = NSBitmapImageRep(cgImage: one); rep.size = size; image.addRepresentation(rep) }
         let view = DraggablePicture(image: image); view.imageScaling = .scaleAxesIndependently
         return view
     }

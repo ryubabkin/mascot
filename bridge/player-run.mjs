@@ -32,9 +32,10 @@ if (describe) {
 const box = vm.createContext(Object.create(null), { codeGeneration: { strings: false, wasm: false } });
 vm.runInContext(`"use strict";
 var character = null, scene = null, worn = null, worns = [], given = null, pose = null, strictWorn = false;
-const { d, __frame } = (() => {
+const { d, __frame, __missed } = (() => {
   const perFrame = ${Math.max(1, Math.min(2000, Math.round(+perFrame) || 400))};
   const cmds = []; let shade = 1, secondsIntoScene = 0, contactNumber = 0;
+  const misses = Object.create(null), values = Object.values;      // by contact, over the whole film: the writer mends them all at once
   const num = v => (Number.isFinite(+v) ? +v : 0);
   const add = c => { if (cmds.length < perFrame) cmds.push(c); };
   const d = {
@@ -50,10 +51,13 @@ const { d, __frame } = (() => {
       if (!coords.every(Number.isFinite)) throw Error("contact needs two finite [x,y] points");
       contactNumber++;
       const dx = coords[2] - coords[0], dy = coords[3] - coords[1];
-      if (Math.hypot(dx,dy) > 0.5) throw Error("contact missed: target minus tip (" + dx.toFixed(2) + "," + dy.toFixed(2) +
+      if (Math.hypot(dx,dy) <= 0.5) return;
+      const miss = misses[contactNumber] ??= { frames: 0, x: [dx, dx], y: [dy, dy], first: "target minus tip (" + dx.toFixed(2) + "," + dy.toFixed(2) +
         ") at t=" + secondsIntoScene.toFixed(3) + "s, contact " + contactNumber +
         ", tip (" + coords[0].toFixed(2) + "," + coords[1].toFixed(2) +
-        "), target (" + coords[2].toFixed(2) + "," + coords[3].toFixed(2) + ")");
+        "), target (" + coords[2].toFixed(2) + "," + coords[3].toFixed(2) + ")" };
+      miss.frames++;
+      miss.x = [Math.min(miss.x[0], dx), Math.max(miss.x[1], dx)]; miss.y = [Math.min(miss.y[0], dy), Math.max(miss.y[1], dy)];
     },
     shadow: k => { shade = Math.max(0, Math.min(1, num(k))); },
     step: (t, perSecond) => Math.floor(num(t) * num(perSecond)),
@@ -61,7 +65,9 @@ const { d, __frame } = (() => {
   };
   // One frame: what the scene drew at this moment, as text.
   const frame = (t, k, step) => { cmds.length = 0; shade = 1; secondsIntoScene = t; contactNumber = 0; scene.draw(t, k, d, c => pose(t, c, step), given); return JSON.stringify([["s", shade], ...cmds]); };
-  return { d, __frame: frame };
+  const range = v => v.map(n => n.toFixed(2)).join(" to ");
+  const missed = () => values(misses).slice(0, 3).map(m => "contact missed: " + m.first + (m.frames > 1 ? "; in " + m.frames + " frames, x off by " + range(m.x) + ", y by " + range(m.y) : "")).join(". Also ");
+  return { d, __frame: frame, __missed: missed };
 })();`, box);
 // Only text and numbers cross back: a value of another kind is the script's own object, and is not touched here.
 const text = (code, ms = 200) => { try { const v = vm.runInContext(code, box, { timeout: ms }); return typeof v === "string" ? v : ""; } catch { return ""; } };
@@ -128,6 +134,10 @@ for (let i = 0; i < Math.round(seconds * fps); i++) {
   if (typeof frame !== "string") throw new Error("a frame is not text");
   frames.push(frame);
 }
+// Not through words(): a script that breaks the report must not pass for one with no misses.
+const missed = vm.runInContext("__missed()", box, { timeout: 200 });
+if (typeof missed !== "string") throw new Error("the contact check failed");
+if (missed) throw new Error(missed);
 // Stages: seconds of entry at the start and of exit at the end; what is between is the body that goes round.
 const stage = part => +text(`String(+(scene.stages && scene.stages.${part}) || 0)`) || 0;
 const penTip = [0, 1].map(i => Number(text("String(scene.penTip?.[" + i + "])") || "NaN"));

@@ -476,7 +476,7 @@ final class ClickThroughHost<V: View>: NSHostingView<V> {
                 return reply(.outOfView)
             }
             // The note itself is carried and written: see StickerCarry.
-            let carry = StickerCarry(id: id, change: change, board: board, screen: { note in NSScreen.screens.first { $0.frame.intersects(note) }?.visibleFrame ?? .zero },
+            let carry = StickerCarry(id: id, change: change, board: board, screen: { note in Errands.usable(for: note) ?? .zero },
                                      stands: { [unowned self] in (anchor, model.walkDir) })
             if UsageLog.enabled { carry.onContact = { [weak self] in self?.model.record($0) } }
             guard let errands, errands.whyStays(asked: false, change: true) == nil else {

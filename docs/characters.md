@@ -18,6 +18,7 @@ Choose the [English and Ukrainian voices](configuration.md#voice-голос) sep
   - The wake phrase and its instructions follow the name.
   - A name given in one language is used in the other until you give one there.
   - Each character keeps its own name and voices.
+- **What its body can do:** asked for a new scene that takes parts it doesn't have, such as two hands to play a guitar, a character says so instead of drawing it. Buddy judges this from the `body` line in `character.md`, so name there what it holds things with. There is no list of forbidden scenes.
 - **Changing characters** starts a new conversation, so the new one doesn't take the last one's words for its own. What Buddy remembers about you, your instructions, stickers, timers and waiting news are shared by all of them. The conversation that ends is first read once more for what it taught Buddy about you ([notes about you](privacy.md#notes-about-you)); one in which something private was read isn't.
 - **Personality.** Under **Settings → Character → Personality**, describe how your character speaks and behaves in up to 500 characters. **Reset personality** keeps its name and voice. The shared instructions and outfit descriptions stay outside the editor.
 - **The octopus** is dry-witted, warm underneath, now and then put out (shaken, the same question three times, 3 a.m., a flat battery), and grumbles in one aside and helps anyway. He or she follows the chosen voice.
@@ -63,7 +64,7 @@ A look around is a short glance its own session takes at what is going on, and i
 
 ## New scenes, and how it learns
 
-Buddy can use up to two examples from its library, including older scenes that match your request. When the critic spots a problem, the artist gets the rejected animation frames and feedback for one repair. These images come from the animation renderer. They contain no desktop capture. The repaired scene must pass review before playback.
+Buddy can use up to two examples from its library, including older scenes that match your request. A script that fails, or a hand that misses what it holds, goes back at most twice with its misses through the whole scene (up to three grips). When the critic spots a problem, the artist gets the rejected animation frames and feedback for one repair. These images come from the animation renderer. They contain no desktop capture. The repaired scene must pass review before playback.
 
 The critic gets up to six frames and, for a single animation, up to four comparisons of visible patches of colour. This helps it see a small shift beside a much larger movement. The comparisons are clues. Two patches can share a colour and size yet belong to different objects. Buddy still chooses its own gestures, style and staging. Costume checks across different activities skip the comparisons.
 

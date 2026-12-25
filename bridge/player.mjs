@@ -69,7 +69,7 @@ function run(input, { node = process.execPath, ms = limits.ms } = {}) {
     child.stderr.on("data", b => { if (err.length < 2000) err += b; });
     child.on("error", e => finish(e));
     child.on("close", code => {
-      if (code !== 0) return finish(new Error("the script failed: " + (err.split("\n").find(l => /^(?:[A-Za-z]+)?Error(?: \[\w+\])?:/.test(l)) ?? `exit ${code}`).slice(0, 200)));
+      if (code !== 0) return finish(new Error("the script failed: " + (err.split("\n").find(l => /^(?:[A-Za-z]+)?Error(?: \[\w+\])?:/.test(l)) ?? `exit ${code}`).slice(0, 600)));
       try { finish(null, JSON.parse(out)); } catch (e) { finish(e); }
     });
     child.stdin.on("error", () => {});
