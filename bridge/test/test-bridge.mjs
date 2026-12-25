@@ -675,7 +675,9 @@ await bridge({ type: "stop", turn: 15 }); await wait(100);
 // never the line itself; the instructions name every scene the character has and every scene the user kept.
 {
   let prompt = "", resumed; const asked = [];
+  const partings = []; let parted = async () => "";      // the one question to a conversation another character ends
   const scripted = ({ options, prompt: input }) => {
+    if (typeof input === "string") { partings.push({ options, input }); return (async function* () { yield { type: "result", subtype: "success", result: await parted() }; })(); }
     prompt = options.systemPrompt.append; resumed = options.resume; const results = []; let finish;
     const text = t => ({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text: t } } });
     (async () => { for await (const sent of input) { asked.push(String(sent.message.content)); results.push({ type: "stream_event", event: { type: "content_block_start", content_block: { type: "text" } } }, text('<stage scene="cheer" fa'), text('ce="happy" end="yes"/>\nSee'), text(" you!"),
@@ -716,8 +718,45 @@ await bridge({ type: "stop", turn: 15 }); await wait(100);
   { const at = asked.length;
     await b({ type: "character", pack: "alpaca", name: "Pip", nameUk: "Піп", creature: "alpaca", gender: "female", kept: [] }); await b({ type: "user", text: "and now", turn: 61 }); await wait(150);
     const told = asked[at] ?? "";
-    check("switch reloads the system identity in both languages while resuming the conversation",
-      resumed === "same-chat" && /Pip \(Піп\), species alpaca\. She: .*я зробила.*even when earlier conversation/.test(prompt) && !prompt.includes("- juggling:") && told.includes("and now"), { resumed }); }
+    check("another character has the system identity in both languages and begins a conversation of its own",
+      !resumed && asked[at - 1] !== undefined && /Pip \(Піп\), species alpaca\. She: .*я зробила.*even when earlier conversation/.test(prompt) && !prompt.includes("- juggling:") && told.includes("and now"), { resumed }); }
+  // Kept over a restart: the same character goes on, another one doesn't, whenever it was chosen; the notes stay.
+  { const home = mkdtempSync(join(tmpdir(), "ca-pack-")), stateFile = join(home, "state.json"), saved = () => JSON.parse(readFileSync(stateFile, "utf8"));
+    const start = () => createBridge(() => {}, { query: scripted, player, stateFile, userFolder: home, connectorChecks: [] });
+    const ask = async (h, pack, chosen) => { await h({ type: "character", pack, chosen, name: "Buddy", kept: [] }); await h({ type: "user", text: "hi", turn: 1 }); await wait(150); return resumed; };
+    const first = await ask(start(), "alpaca"), again = await ask(start(), "alpaca"), other = await ask(start(), "octopus"), then = await ask(start(), "octopus");
+    const old = saved(); delete old.pack; writeFileSync(stateFile, JSON.stringify(old));
+    const before = await ask(start(), "octopus");
+    const shownAs = await ask(start(), "octopus", "pooh"), back = await ask(start(), "pooh", "pooh");
+    check("a chosen character that can't be shown for a while keeps its conversation", !shownAs && back === "same-chat" && saved().pack === "pooh", { shownAs, back });
+    check("a character's conversation goes on after a restart, never under another one; a state of an older version goes on once",
+      !first && again === "same-chat" && !other && then === "same-chat" && before === "same-chat", { first, again, other, then, before });
+    // What the ended conversation taught it is noted down, beside the new one.
+    const file = join(home, "notes.md"), notes = () => existsSync(file) ? readFileSync(file, "utf8") : "", out = [];
+    const h = createBridge(m => out.push(m), { query: scripted, player, stateFile, userFolder: home, connectorChecks: [] });
+    const say = async (pack, extra = {}) => { await h({ type: "character", pack, name: "Buddy", kept: [] }); await h({ type: "user", text: "hi", turn: 1, ...extra }); await wait(150); };
+    await say("pooh"); partings.length = 0; parted = async () => "NOTES:\n- Likes tea.\nPlans a trip in May.";
+    await say("alpaca"); const [p] = partings;
+    check("character switch: the ended conversation is asked once for its notes, as a copy with no tools and nothing on disk, and they are saved",
+      partings.length === 1 && p.options.resume === "same-chat" && p.options.forkSession === true && p.options.persistSession === false && p.options.tools.length === 0 && !resumed
+      && /starts with the line NOTES:/.test(p.input) && p.input.includes("personal privacy boundaries") && notes().includes("Likes tea.") && out.some(m => m.type === "noted" && m.added.length === 2), { n: partings.length, notes: notes() });
+    await say("alpaca"); check("character switch: the same character asks for nothing", partings.length === 1);
+    let answer; parted = () => new Promise(r => (answer = r));
+    await say("pooh"); saveNotes(home, "cloud", ["Has a cat."], true); answer("NOTES:\nLikes green tea."); await wait(50);
+    check("character switch: a line written meanwhile stays; the old ones are replaced", notes().includes("Has a cat.") && notes().includes("Likes green tea.") && !notes().includes("Plans a trip"), notes());
+    await say("alpaca"); await h({ type: "memory_delete", line: "Likes green tea." }); answer("NOTES:\nLikes green tea.\nHas a dog."); await wait(50);
+    check("character switch: with a note deleted meanwhile, nothing is taken", !notes().includes("green tea") && !notes().includes("dog"), notes());
+    parted = async () => "NOTES:\nEarns a salary."; await say("alpaca"); await h({ type: "private" }); const n = partings.length; await say("pooh");
+    check("character switch: a conversation that read something private isn't asked", partings.length === n && !notes().includes("salary"));
+    parted = async () => { throw new Error("offline"); }; await say("alpaca"); const kept = notes(); parted = async () => "NOTES:"; await say("pooh"); const after = notes(), asked2 = partings.length;
+    check("character switch: no answer, or an empty one, leaves the notes as they were", asked2 === n + 2 && after === kept && kept.includes("Has a cat."), after);
+    saveNotes(home, "cloud", ["Likes jam."]);
+    parted = () => new Promise(r => (answer = r)); await say("alpaca"); const had = notes(); saveNotes(home, "cloud", ["Has a grey cat."]); const tidied = notes(); answer("NOTES:\nHas a dog."); await wait(50);
+    check("character switch: with the notes tidied meanwhile, the answer to the older list isn't taken", had !== tidied && notes() === tidied, { had, tidied, now: notes() });
+    parted = async () => ""; const show = async chosen => { await h({ type: "character", pack: "octopus", chosen, name: "Buddy", kept: [] }); resumed = "unset"; await h({ type: "user", text: "hi", turn: 1 }); await wait(150); };
+    await show("ghost"); await show("octopus");
+    check("character switch: the stand-in, then chosen itself, begins its own conversation too", resumed === undefined, { resumed });
+    rmSync(home, { recursive: true, force: true }); }
   { const at = asked.length, dir = join(tmpdir(), "Garden app");
     for (const [t, projects] of [["build one", [dir]], ["build two", [dir]], ["build three", []]]) { await b({ type: "user", text: t, turn: 70 + at, projects }); await wait(150); }
     const [one, two, three] = asked.slice(at);
@@ -1542,6 +1581,12 @@ rmSync(dir, { recursive: true, force: true });
     await h4({ type: "user", text: "will it hail later", turn: 1 }); await wait(80);
     await h4({ type: "around", id: 1, kinds: ["spoke"], change: "16:40 the user spoke with you", state: "time" }); await wait(40);
     check("look: a private conversation stays private when the helper restarts and resumes it", JSON.parse(readFileSync(kept, "utf8")).private === true && !prompts.at(-1).text.includes("will it hail"), prompts.at(-1)?.text);
+    const h5 = createBridge(() => {}, { query: says, aroundQuery: fake, userFolder: folder, instructions: "test", connectorChecks: [], allowanceNow: () => new Date(2026, 11, 8, 12, 0) });
+    await h5({ type: "character", pack: "octopus", name: "Buddy", kept: [] }); await h5({ type: "user", text: "will it thaw", turn: 1 }); await wait(80);
+    await h5({ type: "around", id: 1, kinds: ["sound"], change: "16:50 music", state: "time" }); await wait(40);
+    await h5({ type: "user", text: "will it thaw", turn: 2 }); await wait(80); await h5({ type: "character", pack: "alpaca", name: "Buddy", kept: [] });
+    await h5({ type: "around", id: 2, kinds: ["sound"], change: "16:55 music", state: "time" }); await wait(40);
+    check("look: another character's first look has neither the last one's words nor its record", prompts.at(-1).text.includes("16:55 music") && !prompts.at(-1).text.includes("will it thaw") && !prompts.at(-1).text.includes("as a record"), prompts.at(-1)?.text);
     check("look: nothing of what was said is on disk", !readdirSync(folder).some(f => readFileSync(join(folder, f), "utf8").includes("will it rain"))); }
   rmSync(folder, { recursive: true, force: true }); }
 

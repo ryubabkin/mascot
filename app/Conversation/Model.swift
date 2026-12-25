@@ -690,8 +690,8 @@ import ServiceManagement
         guard testSend == nil, !bridge.running else { return }
         try bridge.start()
         send(["type": "engine", "engine": engine])
+        send(["type": "model", "model": UserDefaults.standard.string(forKey: "conversationModel") ?? "sonnet"])      // first: a changed character asks with it
         sendPersona()                                                         // its name, body and he or she, for the instructions
-        send(["type": "model", "model": UserDefaults.standard.string(forKey: "conversationModel") ?? "sonnet"])
         send(["type": "advisor", "model": UserDefaults.standard.string(forKey: "conversationAdvisor") ?? "off"])
         send(["type": "looks", "on": UserDefaults.standard.bool(forKey: "lookAtScreen")])
         send(["type": "hears", "on": UserDefaults.standard.bool(forKey: "hearMac")])

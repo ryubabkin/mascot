@@ -30,7 +30,7 @@ import { createLooker } from "./looker.mjs";
 import { createConnectorChecker, createFollower } from "./follow.mjs";
 import { createAllowance } from "./allowance.mjs";
 import { top, createJev, quickQuestions, quickDecision, faceQuestion, faceDecision, wakeQuestion, wakeState, wakeDecision, quickSure as defaultSure, groupQuestion, groupDecision, readQuestions, readSure } from "./jev.mjs";
-import { createTidier } from "./tidy.mjs";
+import { askParting, createTidier } from "./tidy.mjs";
 import { createLineWriter, occasions, fingerprint as linesFor, readLines, saveLines } from "./lines.mjs";
 import { connectorList, offRules } from "./connectors.mjs";
 import { stampLog } from "./log.mjs";
@@ -358,6 +358,7 @@ export function createBridge(deliver, overrides = {}) {
   let hearsOn = false;                       // Settings, hearing what the Mac plays when asked: off by default
   const notesHome = overrides.userFolder ?? userFolder;
   let generation = memoryGeneration(notesHome);
+  let talkPack = null;                       // whose conversation this is: another character starts its own
   if (stateFile) {
     try {
       const saved = JSON.parse(readFileSync(stateFile, "utf8"));
@@ -366,6 +367,7 @@ export function createBridge(deliver, overrides = {}) {
         previousBuilderAccess = saved.builderSeparated !== true;
         engine = saved.engine; resumeId = saved.resumeId; restored = true; talkPrivate = saved.private === true; doorGiven = saved.doorGiven === true;
         notesClosed = saved.notesClosed ?? talkPrivate;      // a state saved before this mark existed: the stricter one
+        talkPack = typeof saved.pack === "string" ? saved.pack : null;      // not known in a state saved before: it goes on
         if (talkPrivate) privateSince = 0;      // when it was read isn't known: as if just now
       }
     } catch { /* no saved conversation */ }
@@ -376,7 +378,7 @@ export function createBridge(deliver, overrides = {}) {
   function save() {
     if (!stateFile) return;
     try {
-      writeSafely(stateFile, JSON.stringify({ engine, resumeId, generation, builderSeparated: !previousBuilderAccess, private: talkPrivate, notesClosed, doorGiven }));
+      writeSafely(stateFile, JSON.stringify({ engine, resumeId, generation, builderSeparated: !previousBuilderAccess, private: talkPrivate, notesClosed, doorGiven, pack: talkPack ?? undefined }));
     } catch (e) { process.stderr.write(`could not save the conversation state: ${e.message}\n`); }
   }
 
@@ -1219,6 +1221,23 @@ export function createBridge(deliver, overrides = {}) {
     if (added?.length) deliver({ type: "noted", added });
   }
 
+  // The conversation of a character that was changed for another: what it learned about the user is noted down beside the
+  // new one, by the rules above. One at a time. A note deleted in Settings meanwhile must not come back: nothing is taken.
+  let parting = Promise.resolve();
+  function noteParting(resume, of, model) {
+    const deleted = memoryGeneration(notesHome), current = () => memoryGeneration(notesHome) === deleted;
+    parting = parting.then(async () => {
+      if (!current()) return;
+      const before = notesFor(notesHome, of), { env, model: its } = engineSetup(of, model);
+      const answer = await askParting({ query: overrides.query ?? query, claude, cleanEnv: () => env, env: { ...env }, model: its, cwd: workdir, resume, notes: before });
+      // Lines written while it answered stay; with the list tidied meanwhile, an answer to the older one is of no use.
+      const now = notesFor(notesHome, of);
+      if (!current() || before.some(l => !now.includes(l))) return;
+      const added = notesFrom(answer, notesHome, of, now.filter(l => !before.includes(l)));
+      if (added?.length) deliver({ type: "noted", added });
+    }).catch(() => process.stderr.write("notes: nothing taken from the last character's conversation\n"));
+  }
+
   // Load the local model ahead of the first question.
   function preload() {
     const { model } = engineSetup("local");
@@ -1788,12 +1807,18 @@ export function createBridge(deliver, overrides = {}) {
       const next = { name: clean(m.name, ""), nameUk: clean(m.nameUk, ""), gender: m.gender === "female" ? "female" : "male", creature: m.creature, body: m.body,
         kept: (Array.isArray(m.kept) ? m.kept : []).slice(0, 60).filter(k => /^[a-z][a-z0-9' -]{0,29}$/.test(k?.name ?? "")).map(k => ({ name: k.name, about: plainWords(k.about, 160), occasions: plainWords(k.occasions, 160) })),
         removed: (Array.isArray(m.removed) ? m.removed : []).slice(0, 100) };     // only compared with the scenes' own names
-      // Resume the same history with a new system prompt. A one-turn correction
-      // alone leaves the prior character's identity in the system instructions.
-      if (m.pack !== pack) {
+      const shut = session?.private || notesClosed;
+      // Goes by the one the user chose ("chosen"): one that can't be shown for now, with the default in its place, keeps its own.
+      const whose = typeof m.chosen === "string" && /^[a-z0-9-]{1,30}$/.test(m.chosen) ? m.chosen : m.pack;
+      const another = talkPack !== null && talkPack !== whose;
+      if (m.pack !== pack || another) {
         drop();
         around.close();
       }
+      // Another character doesn't go on with the last one's conversation: it would take that one's body, he or she and
+      // words for its own. What is remembered about the user stays: notes and instructions are files, shared by all.
+      if (another) { if (resumeId && !shut) noteParting(resumeId, engine, chosenModel); forget(); restored = false; around.forgetExchanges?.(); }
+      if (talkPack !== whose) { talkPack = whose; save(); }
       pack = m.pack; persona = next; kept = next.kept;
     } else if (m.type === "wake_judge" && Number.isInteger(m.id)) {
       judgeWake(m);

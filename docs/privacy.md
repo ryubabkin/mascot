@@ -158,6 +158,7 @@ Buddy tries to remember what matters to you, including recurring shared jokes an
 
 - **One list** of short sentences in its own words, about what will matter again: plans with roughly when, people and who they are to you, how you like it to answer, remind and behave, what you asked it to remember. At most 40 lines of 200 characters, in a file in the data folder.
 - **Written at each compaction** of the conversation ([how compaction works](features.md#the-conversation-and-its-length)): the model can update notes from its own engine. Notes the local model wrote, and lines edited by hand since, stay out of cloud conversations and cloud cleanup; notes from before 1.6.2 count as cloud, as they already went there.
+- **Also when you change characters:** the conversation that ends is asked once for these notes, by a copy of it with no tools that isn't saved. The answer takes a few seconds and is dropped if you delete a note meanwhile.
 - **Never from a [private conversation](#private-conversation)**, until a compaction after the private read is past its last turns, also after a restart.
 - **"Remember that …"** adds a line at once, without a click unless you switched that off.
 - **Cloud notes are tidied** once a day at most after a quiet period, or at once with **Settings → Memory → Tidy now…**, which shows the result and saves it only when you press Save. Local notes are never sent to be tidied.

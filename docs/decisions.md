@@ -42,7 +42,7 @@ The conversation is a Claude Code session through the Agent SDK, using your own 
 
 ## One conversation that lives on
 
-There is no new conversation after quiet minutes or a restart: it goes on, as in Claude Code, and Claude Code compacts it when it grows. Its notes about you (`notes.md`) are written at each compaction, so what matters survives.
+There is no new conversation after quiet minutes or a restart: it goes on, as in Claude Code, and Claude Code compacts it when it grows. Its notes about you (`notes.md`) are written at each compaction, and when another character ends the conversation, so what matters survives.
 
 ### Forgetting a personal note
 

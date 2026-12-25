@@ -28,7 +28,7 @@ import Foundation
     func sendPersona() {
         let pack = CharacterPack.chosen
         send(["type": "characters"])      // which characters of the user's own making there are
-        send(["type": "character", "pack": pack.id, "creature": pack.creature, "body": pack.bodyText, "name": Persona.name, "nameUk": Persona.nameUk, "gender": Persona.gender,
+        send(["type": "character", "pack": pack.id, "chosen": CharacterText.chosenId, "creature": pack.creature, "body": pack.bodyText, "name": Persona.name, "nameUk": Persona.nameUk, "gender": Persona.gender,
               "kept": book.kept.map { ["name": $0.name, "about": $0.about, "occasions": $0.occasions] },      // the new scenes it may name in its stage line
               "removed": CharacterPack.removed(pack.id).filter(CharacterPack.mayRemove).sorted()])      // its own scenes taken out in Settings: not offered
     }
@@ -49,6 +49,11 @@ import Foundation
         sceneWaiting.removeAll(); drift = nil; pastime = nil; pastimePaused = nil; performance = nil; sceneLater = nil; lookAnswer = nil; lookFloor = aroundId + 1      // a look still out answers for the old one
         try? FileManager.default.removeItem(at: Self.bodyFile)
         if askedMood?.mood == .pastime { askedMood = nil }
+        // It begins a conversation of its own (the helper ends the last one's at sendPersona); what is remembered stays.
+        endNonverbal(); lookDone = []
+        forgetContext(); startedFresh = Self.clock() + ", another character"
+        if busy && requestPrivate { privateTalk = true }      // a private request still on its way starts the new one
+        clearAnswer(); modelName = ""
         voiceChanged()
     }
     // Another voice chosen: only its model stays in memory, it says hello in it, and he or she follows.

@@ -10,6 +10,7 @@ tagged `v<version>`.
 - News no longer gets stuck when many calendar changes wait. Buddy can tell anything it was shown while it still waits; before, choosing something from a moment ago lost everything it was about to say.
 - Calendar changes that wait are one item, such as "6 events added or changed", with the first and the last date, and are told in one go. Adding a calendar no longer fills the list.
 - Asked for all your news, Buddy no longer says there is nothing new while some still waits.
+- Changing characters starts a new conversation. The new one used to go on with the last one's and could take itself for it. What Buddy remembers about you stays shared, and it first notes down what it learned in the conversation that ends (one more request to Claude), unless something private was read in it.
 
 ## 1.7.8 — 2026-12-24
 

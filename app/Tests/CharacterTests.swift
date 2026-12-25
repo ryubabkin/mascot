@@ -67,6 +67,15 @@ import EventKit
                     m.characterChanged()
                     check("character switch: the old character's pastime, drift and asked scene are dropped", m.drift == nil && m.pastime == nil && m.askedMood == nil && m.performance == nil
                           && !FileManager.default.fileExists(atPath: Model.bodyFile.path))
+                    let c = Model(); c.testSend = { _ in }
+                    c.text = "I shook my wool."; c.lookDone = ["you said something"]; c.privateTalk = true; c.typed = "a draft"; c.heldUnasked = ["a sticker came due"]
+                    c.facts = [Fact(n: 1, category: "feed", source: "Blog", text: "A post", added: Date())]
+                    c.characterChanged()
+                    check("character switch: the conversation starts anew; news, held reminders and what is being typed stay",
+                          c.text.isEmpty && c.lookDone.isEmpty && !c.privateTalk && c.startedFresh.contains("another character")
+                          && c.typed == "a draft" && c.heldUnasked.count == 1 && c.facts.count == 1)
+                    c.busy = true; c.requestPrivate = true; c.characterChanged()
+                    check("character switch: a private request under way keeps the new conversation private", c.privateTalk)
                 }
                 // A start of the app clears the day's count of look tokens.
                 do {

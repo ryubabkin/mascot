@@ -21,7 +21,7 @@ extension SettingsView {
             LabeledContent {
                 Button(Language.pick("Start", "Почати")) { model.newChat() }.disabled(model.busy)
             } label: {
-                label(Language.pick("New conversation", "Нова розмова"), Language.pick("Otherwise the same one goes on, also after a restart.", "Інакше триває та сама, також після перезапуску."))
+                label(Language.pick("New conversation", "Нова розмова"), Language.pick("Otherwise the same one goes on, also after a restart. Another character begins its own.", "Інакше триває та сама, також після перезапуску. Інший персонаж починає свою."))
             }
             advisorPicker($conversationAdvisor, main: conversationModel, fold: "conversationMore")
                 .onChange(of: conversationAdvisor) { _, new in model.send(["type": "advisor", "model": new]) }

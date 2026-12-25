@@ -151,11 +151,12 @@ export function deleteNote(home, line) {
   return true;
 }
 
-export function notesFrom(summary, notesHome, engine) {
+// also: lines written since the summary was asked for; they stay.
+export function notesFrom(summary, notesHome, engine, also = []) {
   const block = String(summary ?? "").split(/^\s*NOTES:\s*$/m)[1]?.split(/<\/summary>/)[0];
   if (block === undefined) { process.stderr.write("notes: the compaction's summary had no NOTES: block (its instructions may not have reached it)\n"); return null; }
   const lines = cleanNotes(block);
   if (!lines.length) return null;
-  try { return saveNotes(notesHome, engine, lines); }
+  try { return saveNotes(notesHome, engine, [...lines, ...also]); }
   catch { process.stderr.write("notes: could not save summary safely\n"); return null; }
 }

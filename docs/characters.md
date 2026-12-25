@@ -18,6 +18,7 @@ Choose the [English and Ukrainian voices](configuration.md#voice-голос) sep
   - The wake phrase and its instructions follow the name.
   - A name given in one language is used in the other until you give one there.
   - Each character keeps its own name and voices.
+- **Changing characters** starts a new conversation, so the new one doesn't take the last one's words for its own. What Buddy remembers about you, your instructions, stickers, timers and waiting news are shared by all of them. The conversation that ends is first read once more for what it taught Buddy about you ([notes about you](privacy.md#notes-about-you)); one in which something private was read isn't.
 - **Personality.** Under **Settings → Character → Personality**, describe how your character speaks and behaves in up to 500 characters. **Reset personality** keeps its name and voice. The shared instructions and outfit descriptions stay outside the editor.
 - **The octopus** is dry-witted, warm underneath, now and then put out (shaken, the same question three times, 3 a.m., a flat battery), and grumbles in one aside and helps anyway. He or she follows the chosen voice.
 - **Its own lines:** what the app says by itself (a timer ending, catch me, an update) is the app's plain line; everything in the character's own words comes from the conversation or a look around.
