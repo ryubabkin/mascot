@@ -7,6 +7,8 @@ tagged `v<version>`.
 
 ## Unreleased
 
+## 1.7.9 — 2026-12-25
+
 - News no longer gets stuck when many calendar changes wait. Buddy can tell anything it was shown while it still waits; before, choosing something from a moment ago lost everything it was about to say.
 - Calendar changes that wait are one item, such as "6 events added or changed", with the first and the last date, and are told in one go. Adding a calendar no longer fills the list.
 - Asked for all your news, Buddy no longer says there is nothing new while some still waits.
