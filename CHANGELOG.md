@@ -7,6 +7,8 @@ tagged `v<version>`.
 
 ## Unreleased
 
+## 1.7.10 — 2026-12-25
+
 - Buddy goes to the stickers it changes again. Standing a point below the edge of the screen, it found no way to any of them and changed them from where it stood. A sticker across the edge of a screen is written with the pencil too, along the part in view.
 - Stickers are sharp again on a Retina screen beside an ordinary one. They were drawn for the screen you were working on, not the one they are on.
 - Asked for a scene its body plainly can't do, Buddy says so at once in its own words: an alpaca has no hands to hold a guitar and strum it. This is rare: what it can do its own way, such as holding a hammer in its mouth, it still draws.
